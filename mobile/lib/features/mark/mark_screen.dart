@@ -1511,7 +1511,7 @@ class _MarkScreenState extends State<MarkScreen> {
           _submissionFingerprint = fingerprint;
         }
         final transferCancel = MakoloCancelHandle();
-        _transferCancel = transferCancel;
+        setState(() => _transferCancel = transferCancel);
         result = await repository.submitIntake(
           actor: actor,
           input: input,
