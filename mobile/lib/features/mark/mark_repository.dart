@@ -286,6 +286,27 @@ class MarkRepository {
     }
   }
 
+  Future<MarkResult> _resolveUncertainIntake({
+    required MakoloApiClient api,
+    required ActorContext actor,
+    required String intakePath,
+    required String requestKey,
+    String message = 'Réception à confirmer. Vous pouvez réessayer.',
+  }) async {
+    final confirmed = await _verifyIntakeReceipt(
+      api: api,
+      actor: actor,
+      intakePath: intakePath,
+      requestKey: requestKey,
+    );
+    if (confirmed != null) return confirmed;
+    return MarkResult(
+      state: 'receipt_unknown',
+      message: message,
+      offline: true,
+    );
+  }
+
   /// Submit a complete request to Sharing's private intake owner. A receipt
   /// means received into staging, never a completed Mark business action.
   Future<MarkResult> submitIntake({
@@ -297,6 +318,7 @@ class MarkRepository {
     required String requestKey,
     required String submissionFingerprint,
     Map<String, String>? selected,
+    MakoloCancelHandle? cancel,
   }) async {
     await saveDraft(
       actor: actor,
@@ -332,6 +354,7 @@ class MarkRepository {
           'context': jsonEncode(context),
         },
         files: uploads,
+        cancel: cancel,
         transferTimeout: const Duration(minutes: 5),
       );
       final envelope = response.jsonObject();
@@ -358,32 +381,37 @@ class MarkRepository {
         raw: data,
       );
     } on TimeoutException {
-      final confirmed = await _verifyIntakeReceipt(
-        api: api,
-        actor: actor,
-        intakePath: path,
-        requestKey: requestKey,
-      );
-      if (confirmed != null) return confirmed;
-      return const MarkResult(
-        state: 'receipt_unknown',
-        message: 'Réception non confirmée. Réessayez.',
-        offline: true,
+      return _resolveUncertainIntake(
+        api: api, actor: actor, intakePath: path, requestKey: requestKey,
       );
     } on MakoloTransportError {
-      final confirmed = await _verifyIntakeReceipt(
+      return _resolveUncertainIntake(
+        api: api, actor: actor, intakePath: path, requestKey: requestKey,
+      );
+    } on MakoloRequestCancelled {
+      // Stopping the phone does not revoke an already committed receipt.
+      return _resolveUncertainIntake(
         api: api,
         actor: actor,
         intakePath: path,
         requestKey: requestKey,
+        message: 'Envoi interrompu. Réception à confirmer.',
       );
-      if (confirmed != null) return confirmed;
-      return const MarkResult(
-        state: 'receipt_unknown',
-        message: 'Réception non confirmée. Réessayez.',
-        offline: true,
+    } on FormatException {
+      // An unreadable success response is not proof of a failed receipt.
+      return _resolveUncertainIntake(
+        api: api, actor: actor, intakePath: path, requestKey: requestKey,
       );
     } on MakoloApiError catch (error) {
+      if (error.statusCode >= 500 ||
+          error.statusCode == 408 ||
+          error.statusCode == 409 ||
+          error.statusCode == 425 ||
+          error.statusCode == 429) {
+        return _resolveUncertainIntake(
+          api: api, actor: actor, intakePath: path, requestKey: requestKey,
+        );
+      }
       return MarkResult(
         state: error.statusCode == 403 ? 'forbidden' : 'failed',
         message: error.message,
