@@ -9,6 +9,7 @@ import '../../data/local/profile_store.dart';
 import '../../design/makolo_theme.dart';
 import '../../sync/owner_source_state.dart';
 import '../resources/resource_presentation.dart';
+import 'space_media_preview.dart';
 
 class SpaceResourceFamilyScreen extends StatefulWidget {
   const SpaceResourceFamilyScreen({
@@ -178,10 +179,25 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
                     padding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
                     child: Card(
                       child: ListTile(
-                        leading: Icon(
-                          descriptor.$2,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
+                        leading:
+                            widget.kind == 'asset' &&
+                                _text(_map(row['metadata'])['preview_path']) !=
+                                    null
+                            ? SpaceMediaPreview(
+                                api: widget.runtime.api,
+                                path:
+                                    _text(
+                                      _map(row['metadata'])['preview_path'],
+                                    )!,
+                                width: 56,
+                                height: 56,
+                                borderRadius: 12,
+                                showLoading: false,
+                              )
+                            : Icon(
+                                descriptor.$2,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
                         title: Text(_text(row['title']) ?? 'Ressource'),
                         subtitle: _text(row['detail']) == null
                             ? null
@@ -249,6 +265,14 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
     ),
     children: children,
   );
+
+  static Map<String, dynamic> _map(Object? value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) {
+      return value.map((key, value) => MapEntry(key.toString(), value));
+    }
+    return const {};
+  }
 
   static List<Map<String, dynamic>> _rows(Object? value) {
     if (value is! List) return const [];
