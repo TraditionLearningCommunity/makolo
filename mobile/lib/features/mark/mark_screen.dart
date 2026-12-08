@@ -66,6 +66,8 @@ class _MarkScreenState extends State<MarkScreen> {
   ActorContext _actor = const PersonalActorContext();
   MarkResult? _result;
   bool _busy = false;
+  MakoloCancelHandle? _transferCancel;
+  bool _cancellingTransfer = false;
   bool _restoring = true;
   List<Map<String, dynamic>> _attachments = const [];
   List<String> _links = const [];
@@ -136,6 +138,9 @@ class _MarkScreenState extends State<MarkScreen> {
   void didUpdateWidget(covariant MarkScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.runtime, widget.runtime)) {
+      _transferCancel?.cancel();
+      _transferCancel = null;
+      _cancellingTransfer = false;
       oldWidget.runtime.actorContext?.removeListener(_onActorChanged);
       widget.runtime.actorContext?.addListener(_onActorChanged);
       _draftRevision++;
@@ -183,6 +188,7 @@ class _MarkScreenState extends State<MarkScreen> {
 
   @override
   void dispose() {
+    _transferCancel?.cancel();
     widget.runtime.actorContext?.removeListener(_onActorChanged);
     _shareSubscription?.cancel();
     _input.dispose();
@@ -194,6 +200,9 @@ class _MarkScreenState extends State<MarkScreen> {
   void _onActorChanged() {
     final actor = widget.runtime.actorContext?.value;
     if (actor == null || actor == _actor) return;
+    _transferCancel?.cancel();
+    _transferCancel = null;
+    _cancellingTransfer = false;
     _draftRevision++;
     setState(() {
       _actor = actor;
@@ -282,14 +291,9 @@ class _MarkScreenState extends State<MarkScreen> {
         _pendingConfirmationKey = null;
       });
     }
-    // Do not dispose the original recording until the new draft is durable.
+    // Keep the recorder and the staged original after saving the transcript.
+    // The person can still add the audio, or dismiss it to send text only.
     await _saveDraft();
-    if (!mounted || revision != _draftRevision || actor != _actor) return;
-    setState(() {
-      _voiceCapture = false;
-      _voiceStore = null;
-      _appliedTranscriptFileId = null;
-    });
   }
 
   Future<void> _restoreDraft() async {
@@ -1479,7 +1483,11 @@ class _MarkScreenState extends State<MarkScreen> {
     final selected = _selectedContext == null
         ? null
         : Map<String, String>.of(_selectedContext!);
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _cancellingTransfer = false;
+      _result = null;
+    });
     late final MarkResult result;
     try {
       if (hasReferences && !_textOnlyConsent) {
@@ -1502,6 +1510,8 @@ class _MarkScreenState extends State<MarkScreen> {
           _submissionKey = _newIdempotencyKey();
           _submissionFingerprint = fingerprint;
         }
+        final transferCancel = MakoloCancelHandle();
+        _transferCancel = transferCancel;
         result = await repository.submitIntake(
           actor: actor,
           input: input,
@@ -1511,6 +1521,7 @@ class _MarkScreenState extends State<MarkScreen> {
           requestKey: _submissionKey!,
           submissionFingerprint: _submissionFingerprint!,
           selected: selected,
+          cancel: transferCancel,
         );
       } else {
         result = await repository.submit(
@@ -1535,8 +1546,10 @@ class _MarkScreenState extends State<MarkScreen> {
         repository != _repository ||
         actor != _actor)
       return;
+    _transferCancel = null;
     setState(() {
       _busy = false;
+      _cancellingTransfer = false;
       _result = result;
       if (result.state == 'received') {
         _draftSaved = false;
@@ -1558,6 +1571,15 @@ class _MarkScreenState extends State<MarkScreen> {
     });
     if (_pendingConfirmationCode != null) await _saveDraft();
     unawaited(_drainSharedInputs());
+  }
+
+  void _cancelTransfer() {
+    final transfer = _transferCancel;
+    if (transfer == null || !_busy || _cancellingTransfer) return;
+    setState(() => _cancellingTransfer = true);
+    // A transport cancel is not a server-side revocation. The repository
+    // verifies the stable request key before reporting any receipt.
+    transfer.cancel();
   }
 
   void _show(String message) {
@@ -1960,33 +1982,6 @@ class _MarkScreenState extends State<MarkScreen> {
                                       ),
                                     ),
                                   ],
-                                  if ((_attachments.isNotEmpty ||
-                                          _links.isNotEmpty) &&
-                                      _input.text.trim().isNotEmpty &&
-                                      _result?.state == 'failed') ...[
-                                    const SizedBox(height: 6),
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: Tooltip(
-                                        message:
-                                            'Les pièces restent dans la demande. '
-                                            'Seul le texte sera envoyé.',
-                                        child: FilterChip(
-                                          avatar: const Icon(
-                                            Icons.text_fields_rounded,
-                                            size: 17,
-                                          ),
-                                          label: const Text('Texte seul'),
-                                          selected: _textOnlyConsent,
-                                          onSelected: _busy
-                                              ? null
-                                              : (selected) => setState(() {
-                                                  _textOnlyConsent = selected;
-                                                }),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
                                   if (_voiceCapture && _voiceStore != null) ...[
                                     const SizedBox(height: 8),
                                     MarkVoiceCapture(
@@ -2108,6 +2103,20 @@ class _MarkScreenState extends State<MarkScreen> {
                                 ],
                               ),
                             ),
+                            if (_busy && _transferCancel != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: _cancellingTransfer
+                                      ? const Text('Vérification de la réception…')
+                                      : TextButton.icon(
+                                          onPressed: _cancelTransfer,
+                                          icon: const Icon(Icons.stop_circle_outlined),
+                                          label: const Text('Annuler l’envoi'),
+                                        ),
+                                ),
+                              ),
                             if (_dictating) ...[
                               const SizedBox(height: 12),
                               MarkDictationCapture(
@@ -2168,7 +2177,22 @@ class _MarkScreenState extends State<MarkScreen> {
                                   ],
                                 ),
                               ),
+                            if (_result?.state == 'failed' &&
+                                (_attachments.isNotEmpty ||
+                                    _links.isNotEmpty))
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Text(
+                                  _result?.message ??
+                                      'Vérifiez les pièces et réessayez.',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: scheme.error),
+                                ),
+                              ),
                             if (_result != null &&
+                                !(_result!.state == 'failed' &&
+                                    (_attachments.isNotEmpty ||
+                                        _links.isNotEmpty)) &&
                                 !const {
                                   'offline_draft',
                                   'receipt_unknown',
@@ -2283,8 +2307,8 @@ class _MarkDocumentThumbnail extends StatelessWidget {
     final ext = p.extension(filename).replaceFirst('.', '').toUpperCase();
     final label = ext.isEmpty ? 'Fichier' : ext;
     return SizedBox(
-      width: 96,
-      height: 108,
+      width: 88,
+      height: 96,
       child: Stack(
         children: [
           Positioned.fill(
@@ -2296,7 +2320,7 @@ class _MarkDocumentThumbnail extends StatelessWidget {
               child: InkWell(
                 onTap: onOpen,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 5),
+                  padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -2304,7 +2328,7 @@ class _MarkDocumentThumbnail extends StatelessWidget {
                         label == 'PDF'
                             ? Icons.picture_as_pdf_outlined
                             : Icons.description_outlined,
-                        size: 32,
+                        size: 27,
                         color: scheme.primary,
                       ),
                       const SizedBox(height: 4),
