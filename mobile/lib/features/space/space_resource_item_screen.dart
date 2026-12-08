@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
@@ -122,6 +123,14 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
                     )
                   : item == null
                   ? const Center(child: Text('Ressource indisponible.'))
+                  : widget.kind == 'asset'
+                  ? _MediaResourceBody(
+                      slug: widget.slug,
+                      title: title,
+                      detail: detail,
+                      metadata: metadata,
+                      stale: state.lastErrorCode != null,
+                    )
                   : ListView(
                       padding: const EdgeInsets.all(MakoloSpacing.inner),
                       children: [
@@ -173,6 +182,152 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
       },
     );
   }
+}
+
+class _MediaResourceBody extends StatelessWidget {
+  const _MediaResourceBody({
+    required this.slug,
+    required this.title,
+    required this.detail,
+    required this.metadata,
+    required this.stale,
+  });
+
+  final String slug;
+  final String title;
+  final String? detail;
+  final Map<String, dynamic> metadata;
+  final bool stale;
+
+  @override
+  Widget build(BuildContext context) {
+    final uses = _maps(metadata['uses']);
+    return ListView(
+      padding: const EdgeInsets.all(MakoloSpacing.inner),
+      children: [
+        ResourceDocumentHeader(
+          title: title,
+          subtitle:
+              detail ?? 'Image disponible pour les présentations de cet Espace',
+        ),
+        const SizedBox(height: MakoloSpacing.lg),
+        Text(
+          uses.isEmpty ? 'Prêt à être utilisé' : 'Utilisé dans',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: MakoloSpacing.sm),
+        if (uses.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(MakoloSpacing.inner),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.auto_awesome_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: MakoloSpacing.md),
+                  const Expanded(
+                    child: Text(
+                      'Ce média appartient à cet Espace. Il peut être associé '
+                      'à une Activity par une personne qui en a l’autorité.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          for (final use in uses)
+            Padding(
+              padding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
+              child: Card(
+                child: ListTile(
+                  leading: Icon(
+                    Icons.play_circle_outline_rounded,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: Text(
+                    _text(use['activity_title']) ?? 'Activity',
+                  ),
+                  subtitle: Text(
+                    [
+                      _text(use['purpose_label']),
+                      _text(use['state_label']),
+                    ].whereType<String>().join(' · '),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: _text(use['activity_id']) case final activityId?
+                      ? () => context.push('/activities/$activityId')
+                      : null,
+                ),
+              ),
+            ),
+        const SizedBox(height: MakoloSpacing.md),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
+          leading: const Icon(Icons.info_outline_rounded),
+          title: const Text('Informations du fichier'),
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(MakoloSpacing.inner),
+                child: Column(
+                  children: [
+                    if (_text(metadata['mime_type']) case final mime?)
+                      _DetailRow(label: 'Format', value: mime),
+                    if (metadata['size'] is num) ...[
+                      const Divider(height: MakoloSpacing.lg),
+                      _DetailRow(
+                        label: 'Taille',
+                        value: _formatBytes(
+                          (metadata['size'] as num).toInt(),
+                        ),
+                      ),
+                    ],
+                    if (metadata['width'] is num &&
+                        metadata['height'] is num) ...[
+                      const Divider(height: MakoloSpacing.lg),
+                      _DetailRow(
+                        label: 'Dimensions',
+                        value:
+                            '${(metadata['width'] as num).toInt()} × '
+                            '${(metadata['height'] as num).toInt()}',
+                      ),
+                    ],
+                    if (_displayDate(metadata['created_at']) case final date?) ...[
+                      const Divider(height: MakoloSpacing.lg),
+                      _DetailRow(label: 'Ajouté le', value: date),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (stale) ...[
+          const SizedBox(height: MakoloSpacing.sm),
+          Text(
+            'Dernières informations disponibles sur cet appareil.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+List<Map<String, dynamic>> _maps(Object? value) {
+  if (value is! List) return const [];
+  return [
+    for (final raw in value)
+      if (raw is Map)
+        raw.map((key, value) => MapEntry(key.toString(), value)),
+  ];
 }
 
 class _DetailRow extends StatelessWidget {
