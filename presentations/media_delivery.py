@@ -6,6 +6,7 @@ from django.views.decorators.http import require_GET
 from activities.models import OccurrenceStatus
 from authorization.constants import PermissionCode
 from authorization.services import can
+from organizations.models import Organization
 from core.participant_selectors import (
     participant_accesses_visible_to_buyer, participant_journeys,
 )
@@ -67,6 +68,40 @@ def published_media_file(request, use_id):
     response["Cross-Origin-Resource-Policy"] = "same-site"
     return response
 
+
+
+@require_GET
+def space_asset_file(request, slug, asset_id):
+    """Deliver a Space-owned PresentationAsset to an authorized Space manager."""
+    if not getattr(request.user, "is_authenticated", False):
+        raise Http404
+    space = Organization.objects.filter(slug=slug).first()
+    if space is None or not can(
+        request.user, PermissionCode.SPACE_MANAGE, space=space
+    ):
+        raise Http404
+    asset = PresentationAsset.objects.filter(
+        pk=asset_id,
+        owner_space=space,
+        mime_type__in=("image/jpeg", "image/png"),
+    ).first()
+    if asset is None:
+        raise Http404
+    stored = asset.private_file if asset.private_file else asset.file
+    if not stored:
+        raise Http404
+    try:
+        if not stored.storage.exists(stored.name):
+            raise Http404
+        stream = stored.open("rb")
+    except (OSError, ValueError):
+        raise Http404 from None
+    response = FileResponse(stream, content_type=asset.mime_type)
+    response["Content-Disposition"] = "inline"
+    response["Cache-Control"] = "private, no-store, max-age=0"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cross-Origin-Resource-Policy"] = "same-site"
+    return response
 
 
 @require_GET
