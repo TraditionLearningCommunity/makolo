@@ -147,7 +147,7 @@ class InboundCaptureBundle(models.Model):
             ),
         ]
         indexes = [
-            models.Index(fields=["created_by", "received_at"], name="sharing_bundle_owner_received_idx"),
+            models.Index(fields=["created_by", "received_at"], name="sharing_bundle_recv_idx"),
         ]
 
     @property
