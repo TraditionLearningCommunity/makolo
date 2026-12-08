@@ -1,11 +1,14 @@
 """Authenticated sharing owner receipts for multi-input Mark."""
 import json
 from uuid import uuid4
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.db import OperationalError, connection
+from django.db.models.fields.files import FieldFile
+from django.test import TestCase, TransactionTestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from sharing.inbound_bundle_services import receive_inbound_bundle
@@ -187,3 +190,73 @@ class MarkInboundBundleTests(TestCase):
     def test_empty_request_is_not_a_receipt(self):
         self.assertEqual(self._post().status_code, 400)
         self.assertFalse(InboundCaptureBundle.objects.exists())
+
+
+class MarkInboundBundleTransactionTests(TransactionTestCase):
+    """Real commits: file staging must not prolong SQLite write locks."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="mark-intake-transaction", password="test",
+        )
+
+    def test_media_is_staged_before_the_database_transaction(self):
+        save = FieldFile.save
+        writes = []
+
+        def checked_save(field, *args, **kwargs):
+            self.assertFalse(connection.in_atomic_block)
+            result = save(field, *args, **kwargs)
+            writes.append((field.storage, field.name))
+            return result
+
+        with patch.object(FieldFile, "save", checked_save):
+            receipt, created = receive_inbound_bundle(
+                actor=self.user, request_key=uuid4().hex, files=[pdf(), audio()],
+            )
+        self.assertTrue(created)
+        self.assertEqual(receipt.captures.count(), 2)
+        self.assertEqual(len(writes), 2)
+        self.assertTrue(all(storage.exists(name) for storage, name in writes))
+
+    def test_transient_sqlite_writer_lock_retries_without_restaging(self):
+        save = InboundCaptureBundle.save
+        attempts = 0
+
+        def transient_lock(instance, *args, **kwargs):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise OperationalError("database is locked")
+            return save(instance, *args, **kwargs)
+
+        with patch.object(InboundCaptureBundle, "save", transient_lock):
+            receipt, created = receive_inbound_bundle(
+                actor=self.user, request_key=uuid4().hex, files=[pdf()],
+            )
+        self.assertTrue(created)
+        self.assertEqual(attempts, 2)
+        self.assertEqual(InboundCapture.objects.count(), 1)
+        self.assertEqual(receipt.captures.count(), 1)
+
+    def test_permanent_database_lock_removes_uncommitted_private_file(self):
+        save = FieldFile.save
+        staged = []
+
+        def collect_save(field, *args, **kwargs):
+            result = save(field, *args, **kwargs)
+            staged.append((field.storage, field.name))
+            return result
+
+        with patch.object(FieldFile, "save", collect_save), patch.object(
+            InboundCaptureBundle, "save",
+            side_effect=OperationalError("database is locked"),
+        ):
+            with self.assertRaises(OperationalError):
+                receive_inbound_bundle(
+                    actor=self.user, request_key=uuid4().hex, files=[pdf()],
+                )
+        self.assertEqual(len(staged), 1)
+        self.assertFalse(staged[0][0].exists(staged[0][1]))
+        self.assertFalse(InboundCaptureBundle.objects.exists())
+        self.assertFalse(InboundCapture.objects.exists())
