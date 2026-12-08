@@ -5,11 +5,12 @@ This is staging, not a Mark action, Resource, Proof, or Requirement.
 import hashlib
 import json
 import re
+import time
 from uuid import UUID
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
-from django.db import transaction
+from django.db import IntegrityError, OperationalError, connection, transaction
 from django.utils import timezone
 
 from journeys.collaboration_services import validate_artifact_upload
@@ -132,50 +133,98 @@ def receive_inbound_bundle(*, actor, request_key, text="", links=None,
         ],
     }
     digest = hashlib.sha256(
-        json.dumps(manifest, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
-    created_files = []
+        json.dumps(manifest, sort_keys=True, ensure_ascii=False,    # Check completed receipts before writing files. The unique owner/key
+    # constraint remains the final arbiter if another client races this read.
+    existing = InboundCaptureBundle.objects.filter(
+        created_by=actor, request_key=request_key,
+    ).first()
+    if existing is not None:
+        if existing.payload_digest != digest:
+            raise ValidationError("Cette demande a changé. Enregistrez-la comme nouvelle demande.")
+        return existing, False
+
+    # Private file I/O must never hold the database write transaction open.
+    # Staged paths are unique to these captures and are deleted unless the
+    # complete bundle commits. The database remains the authoritative receipt.
+    staged = []
+    committed = False
     try:
-        with transaction.atomic():
-            # Serialize retries from the same authenticated Profile even when
-            # the same request is concurrently submitted via mobile and Web.
-            actor.__class__.objects.select_for_update().get(pk=actor.pk)
-            existing = InboundCaptureBundle.objects.filter(
-                created_by=actor, request_key=request_key
-            ).first()
-            if existing is not None:
-                if existing.payload_digest != digest:
-                    raise ValidationError("Cette demande a changé. Enregistrez-la comme nouvelle demande.")
-                return existing, False
-            bundle = InboundCaptureBundle.objects.create(
-                created_by=actor, space=space, request_key=request_key,
-                payload_digest=digest, text=text, links=urls, context=context,
+        for filename, mime, data, _sha in verified:
+            capture = InboundCapture(
+                created_by=actor, source_kind=InboundCaptureSourceKind.FILE,
+                original_filename=filename, mime_type=mime, size=len(data),
             )
-            if text.strip():
-                bundle.captures.add(create_inbound_capture(
-                    actor=actor, source_kind=InboundCaptureSourceKind.TEXT, text=text,
-                ))
-            for url in urls:
-                bundle.captures.add(create_inbound_capture(
-                    actor=actor, source_kind=InboundCaptureSourceKind.URL, source_url=url,
-                ))
-            for filename, mime, data, _sha in verified:
-                capture = InboundCapture(
-                    created_by=actor, source_kind=InboundCaptureSourceKind.FILE,
-                    original_filename=filename, mime_type=mime, size=len(data),
-                )
-                capture.file.save("capture.bin", ContentFile(data), save=False)
-                created_files.append((capture.file.storage, capture.file.name))
-                capture.save()
-                bundle.captures.add(_capture_created(capture))
-            return bundle, True
-    except Exception:
-        # Storage is not transactional; never leave files that belong to a
-        # rolled-back receipt.
-        for storage, name in created_files:
+            capture.file.save("capture.bin", ContentFile(data), save=False)
+            staged.append(capture)
+
+        for attempt in range(5):
             try:
-                storage.delete(name)
-            except Exception:
+                with transaction.atomic():
+                    # PostgreSQL serializes same-Profile requests; SQLite
+                    # instead relies on the unique constraint and retries.
+                    actor.__class__.objects.select_for_update().get(pk=actor.pk)
+                    existing = InboundCaptureBundle.objects.filter(
+                        created_by=actor, request_key=request_key,
+                    ).first()
+                    if existing is not None:
+                        if existing.payload_digest != digest:
+                            raise ValidationError(
+                                "Cette demande a changé. Enregistrez-la comme nouvelle demande."
+                            )
+                        receipt, created = existing, False
+                    else:
+                        bundle = InboundCaptureBundle.objects.create(
+                            created_by=actor, space=space, request_key=request_key,
+                            payload_digest=digest, text=text, links=urls, context=context,
+                        )
+                        if text.strip():
+                            bundle.captures.add(create_inbound_capture(
+                                actor=actor, source_kind=InboundCaptureSourceKind.TEXT,
+                                text=text,
+                            ))
+                        for url in urls:
+                            bundle.captures.add(create_inbound_capture(
+                                actor=actor, source_kind=InboundCaptureSourceKind.URL,
+                                source_url=url,
+                            ))
+                        for capture in staged:
+                            capture.save()
+                            bundle.captures.add(_capture_created(capture))
+                        receipt, created = bundle, True
+                committed = created
+                return receipt, created
+            except IntegrityError:
+                # A concurrent request may have committed the same key first.
+                # Do not mask unrelated integrity failures.
+                existing = InboundCaptureBundle.objects.filter(
+                    created_by=actor, request_key=request_key,
+                ).first()
+                if existing is None:
+                    raise
+                if existing.payload_digest != digest:
+                    raise ValidationError(
+                        "Cette demande a changé. Enregistrez-la comme nouvelle demande."
+                    )
+                return existing, False
+            except OperationalError as exc:
+                # SQLite may momentarily reject a writer or its COMMIT.
+                # Retry the short, fully rolled-back DB transaction only;
+                # never re-upload files or change the request identity.
+                if (connection.vendor != "sqlite" or
+                        "locked" not in str(exc).lower() or attempt == 4):
+                    raise
+                time.sleep((0.1, 0.2, 0.4, 0.6)[attempt])
+    finally:
+        if not committed:
+            # Storage is not transactional: a rejected/rolled-back attempt
+            # must not retain unreferenced private uploads.
+            for capture in staged:
+                if capture.file.name:
+                    try:
+                        capture.file.storage.delete(capture.file.name)
+                    except Exception:
+                        pass
+     except Exception:
                 pass
         raise
 
