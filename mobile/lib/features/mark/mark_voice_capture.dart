@@ -45,6 +45,7 @@ class _MarkVoiceCaptureState extends State<MarkVoiceCapture>
   bool _paused = false;
   bool _busy = false;
   bool _adopted = false;
+  bool _transcribed = false;
   int _seconds = 0;
   String? _error;
 
@@ -226,9 +227,13 @@ class _MarkVoiceCaptureState extends State<MarkVoiceCapture>
     });
     try {
       await transcribe(file);
-      // A successful transcription can remove this recorder from its parent.
-      // Its staged original is kept until the parent has saved the text.
-      if (mounted) setState(() => _busy = false);
+      // The recording stays available for an explicit Add Audio choice.
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _transcribed = true;
+        });
+      }
     } on Object {
       if (mounted) {
         setState(() {
@@ -322,7 +327,7 @@ class _MarkVoiceCaptureState extends State<MarkVoiceCapture>
                   _recording
                       ? (_paused ? 'En pause · $time' : 'En cours · $time')
                       : _staged != null
-                      ? 'Audio · $time'
+                      ? (_transcribed ? 'Audio transcrit · $time' : 'Audio · $time')
                       : _busy
                       ? 'Microphone…'
                       : 'Audio',
@@ -354,7 +359,7 @@ class _MarkVoiceCaptureState extends State<MarkVoiceCapture>
                   onPressed: _busy ? null : () => unawaited(_play()),
                   icon: const Icon(Icons.play_arrow_rounded),
                 ),
-                if (widget.onTranscribe != null)
+                if (widget.onTranscribe != null && !_transcribed)
                   IconButton(
                     tooltip: 'Transcrire',
                     onPressed: _busy ? null : () => unawaited(_transcribe()),
