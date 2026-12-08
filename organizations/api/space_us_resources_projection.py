@@ -138,8 +138,7 @@ def _item(kind, row, *, slug, profile):
                 "height": row.height,
                 "created_at": row.created_at.isoformat(),
                 "preview_path": (
-                    f"/api/v1/organizations/workspaces/{slug}/us/resources/"
-                    f"assets/{row.pk}/file/"
+                    f"/api/v1/presentations/spaces/{slug}/assets/{row.pk}/file/"
                 ),
                 "uses": uses,
                 "use_count": len(uses),
