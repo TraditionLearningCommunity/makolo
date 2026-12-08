@@ -311,6 +311,9 @@ class _ObjectiveCreateScreenState extends State<ObjectiveCreateScreen> {
     } else if (_restoreFailed || _draftSaveFailed) {
       label = 'Sauvegarde indisponible';
       symbol = Icons.error_outline_rounded;
+    } else if (_submitting) {
+      label = 'Envoi en cours';
+      symbol = Icons.hourglass_top_rounded;
     } else if (_attempted) {
       label = 'À vérifier avant de renvoyer';
       symbol = Icons.schedule_outlined;
@@ -688,15 +691,14 @@ class _ObjectiveCreateScreenState extends State<ObjectiveCreateScreen> {
                       icon: const Icon(Icons.refresh_rounded),
                       label: const Text('Réessayer'),
                     ),
-                  if (_attempted) ...[
-                    if (!_submitting)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 10),
-                        child: Text(
-                          'La création n’a pas pu être confirmée. Vérifiez '
-                          'dans Mes démarches avant de tenter un nouvel envoi.',
-                        ),
+                  if (_attempted && !_submitting) ...[
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        'La création n’a pas pu être confirmée. Vérifiez '
+                        'dans Mes démarches avant de tenter un nouvel envoi.',
                       ),
+                    ),
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Row(
