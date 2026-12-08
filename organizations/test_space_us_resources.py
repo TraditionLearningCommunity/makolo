@@ -1,6 +1,7 @@
 """Targeted contract coverage for Space Resources composed in Nous."""
 from unittest.mock import patch
 
+from django.core.files.base import ContentFile
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -213,6 +214,11 @@ class SpaceUsResourcesTests(TestCase):
         self.assertEqual(item["detail"], "Utilisée dans Forum des membres")
         self.assertEqual(item["metadata"]["use_count"], 1)
         self.assertEqual(
+            item["metadata"]["preview_path"],
+            f"/api/v1/organizations/workspaces/{self.space.slug}/us/resources/"
+            f"assets/{asset.pk}/file/",
+        )
+        self.assertEqual(
             item["metadata"]["uses"][0]["activity_id"],
             str(activity.pk),
         )
@@ -220,6 +226,30 @@ class SpaceUsResourcesTests(TestCase):
             item["metadata"]["uses"][0]["purpose_label"],
             "Comprendre",
         )
+
+    def test_space_media_preview_requires_current_space_management(self):
+        asset = self._asset(self.space)
+        asset.file.save("preview.png", ContentFile(b"not-a-real-png"), save=True)
+        path = (
+            f"/api/v1/organizations/workspaces/{self.space.slug}/us/resources/"
+            f"assets/{asset.pk}/file/"
+        )
+
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/png")
+        self.assertEqual(response["Cache-Control"], "private, no-store, max-age=0")
+
+        viewer = User.objects.create_user(username="us-res-viewer", password="x")
+        grant_space_role(
+            profile=viewer,
+            space=self.space,
+            role=SystemRoleCode.MARKETING,
+            granted_by=self.owner,
+        )
+        self.client.force_authenticate(viewer)
+        self.assertEqual(self.client.get(path).status_code, 404)
 
     def test_received_titles_are_a_document_view_without_double_counting(self):
         SpaceDocument.objects.create(
