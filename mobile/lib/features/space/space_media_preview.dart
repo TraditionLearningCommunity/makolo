@@ -91,7 +91,15 @@ class _SpaceMediaPreviewState extends State<SpaceMediaPreview> {
             ),
           );
         }
-        return const SizedBox.shrink();
+        return frame(
+          ColoredBox(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            child: Icon(
+              Icons.image_outlined,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        );
       },
     );
   }
