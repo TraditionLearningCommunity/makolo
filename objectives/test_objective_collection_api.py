@@ -80,6 +80,53 @@ class ObjectiveCollectionAPIContractTests(TestCase):
                 400,
             )
 
+    def test_personal_creation_with_horizon_and_deadline_is_authoritative(self):
+        self.client.force_authenticate(self.viewer)
+        project_response = self.client.post(
+            "/api/v1/objectives/projects/",
+            {
+                "title": "Projet des prochaines semaines",
+                "description": "Horizon planifié",
+                "starts_on": "2026-12-08",
+                "ends_on": "2026-12-24",
+            },
+            format="json",
+        )
+        self.assertEqual(project_response.status_code, 201, project_response.data)
+        project = Project.objects.get(pk=project_response.data["id"])
+        self.assertEqual(project.owner_profile_id, self.viewer.pk)
+        self.assertIsNone(project.owning_space_id)
+        self.assertEqual(project.starts_on.isoformat(), "2026-12-08")
+        self.assertEqual(project.ends_on.isoformat(), "2026-12-24")
+
+        dossier_response = self.client.post(
+            "/api/v1/objectives/dossiers/",
+            {
+                "title": "Dossier personnel confirmé",
+                "description": "Démarche à préparer",
+            },
+            format="json",
+        )
+        self.assertEqual(dossier_response.status_code, 201, dossier_response.data)
+        self.assertTrue(
+            Dossier.objects.filter(
+                pk=dossier_response.data["id"],
+                owner_profile=self.viewer,
+            ).exists()
+        )
+        visible_projects = self.client.get("/api/v1/objectives/projects/")
+        self.assertEqual(visible_projects.status_code, 200)
+        self.assertIn(
+            str(project.pk),
+            [row["id"] for row in visible_projects.json()["data"]["items"]],
+        )
+        visible_dossiers = self.client.get("/api/v1/objectives/dossiers/")
+        self.assertEqual(visible_dossiers.status_code, 200)
+        self.assertIn(
+            dossier_response.data["id"],
+            [row["id"] for row in visible_dossiers.json()["data"]["items"]],
+        )
+
     def test_unauthenticated_collection_is_not_public(self):
         self.dossier("Privé", self.viewer)
         self.client.force_authenticate(user=None)
