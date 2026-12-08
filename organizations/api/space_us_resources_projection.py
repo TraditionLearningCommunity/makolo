@@ -13,6 +13,7 @@ from authorization.selectors import has_direct_space_permission
 from authorization.services import can
 from presentations.asset_models import PresentationAsset
 from presentations.enums import VersionStatus
+from presentations.media_models import PresentationMediaState, PresentationMediaUse
 from presentations.models import PresentationTemplateVersion, PresentationThemeVersion
 from space_assets.models import SpaceDocument
 from space_assets.services import visible_documents, can_manage_documents
@@ -72,7 +73,32 @@ def _families(space, profile):
     }
 
 
-def _item(kind, row, *, slug):
+def _asset_uses(asset, *, profile):
+    rows = (
+        PresentationMediaUse.objects.filter(asset=asset)
+        .exclude(state=PresentationMediaState.RETIRED)
+        .select_related("activity", "occurrence")
+        .order_by("-updated_at", "pk")
+    )
+    visible = []
+    for use in rows[:20]:
+        if not can(profile, PermissionCode.ACTIVITY_VIEW, activity=use.activity):
+            continue
+        visible.append({
+            "id": str(use.pk),
+            "activity_id": str(use.activity_id),
+            "activity_title": use.activity.title,
+            "occurrence_id": str(use.occurrence_id) if use.occurrence_id else None,
+            "purpose": use.purpose,
+            "purpose_label": use.get_purpose_display(),
+            "state": use.state,
+            "state_label": use.get_state_display(),
+            "alt_text": use.alt_text,
+        })
+    return visible
+
+
+def _item(kind, row, *, slug, profile):
     if kind == "document":
         return {
             "kind": kind,
@@ -86,18 +112,33 @@ def _item(kind, row, *, slug):
             "handoff": f"/space/{slug}/us/documents/{row.pk}",
         }
     if kind == "asset":
+        uses = _asset_uses(row, profile=profile)
+        first_use = uses[0] if uses else None
+        title = (
+            first_use["alt_text"]
+            if first_use and first_use["alt_text"]
+            else "Image de présentation"
+        )
+        detail = (
+            f"Utilisée dans {first_use['activity_title']}"
+            if first_use else "Disponible pour les présentations de cet Espace"
+        )
         return {
             "kind": kind,
             "id": str(row.pk),
-            "title": "Média de présentation",
-            "detail": "Image appartenant à cet Espace",
+            "title": title,
+            "detail": detail,
             "issued_at": row.created_at.isoformat(),
             "owner": "presentations",
             "handoff": None,
             "metadata": {
                 "mime_type": row.mime_type,
                 "size": row.size,
+                "width": row.width,
+                "height": row.height,
                 "created_at": row.created_at.isoformat(),
+                "uses": uses,
+                "use_count": len(uses),
             },
         }
     if kind == "received_title":
@@ -173,7 +214,7 @@ def build_space_us_resources_projection(
         items = []
         for name in ("document", "asset", "template", "theme", "credential"):
             items.extend(
-                _item(name, row, slug=space.slug)
+                _item(name, row, slug=space.slug, profile=profile)
                 for row in families[name][:1]
             )
         return {
@@ -195,7 +236,7 @@ def build_space_us_resources_projection(
         "space_id": str(space.pk),
         "visibility": "visible",
         "kind": kind,
-        "items": [_item(kind, row, slug=space.slug) for row in page],
+        "items": [_item(kind, row, slug=space.slug, profile=profile) for row in page],
         "count": counts[kind],
         "counts": counts,
         "total_count": total,
