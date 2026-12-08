@@ -173,6 +173,17 @@ void main() {
               'mime_type': 'image/png',
               'size': 2048,
               'created_at': '2026-11-21T10:00:00Z',
+              'uses': [
+                {
+                  'id': 'use-1',
+                  'activity_id': 'activity-1',
+                  'activity_title': 'Forum des membres',
+                  'purpose_label': 'Comprendre',
+                  'state_label': 'Brouillon',
+                  'alt_text': 'Photo du forum',
+                },
+              ],
+              'use_count': 1,
             },
           },
         ],
@@ -229,8 +240,11 @@ void main() {
     await tester.pump();
 
     expect(find.text('Média de présentation'), findsOneWidget);
-    expect(find.text('image/png'), findsOneWidget);
-    expect(find.text('2.0 Ko'), findsOneWidget);
+    expect(find.text('Utilisé dans'), findsOneWidget);
+    expect(find.text('Forum des membres'), findsOneWidget);
+    expect(find.text('Comprendre · Brouillon'), findsOneWidget);
+    expect(find.text('Informations du fichier'), findsOneWidget);
+    expect(find.text('image/png'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
