@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -8,9 +7,9 @@ import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../data/local/profile_store.dart';
 import '../../design/makolo_theme.dart';
-import '../../network/makolo_api_client.dart';
 import '../../sync/owner_source_state.dart';
 import '../resources/resource_presentation.dart';
+import 'space_media_preview.dart';
 
 class SpaceResourceItemScreen extends StatefulWidget {
   const SpaceResourceItemScreen({
@@ -197,7 +196,7 @@ class _MediaResourceBody extends StatelessWidget {
     required this.stale,
   });
 
-  final MakoloApiClient? api;
+  final dynamic api;
   final String slug;
   final String title;
   final String? detail;
@@ -217,7 +216,12 @@ class _MediaResourceBody extends StatelessWidget {
         ),
         const SizedBox(height: MakoloSpacing.md),
         if (_text(metadata['preview_path']) case final previewPath?)
-          _AuthenticatedMediaPreview(api: api, path: previewPath),
+          SpaceMediaPreview(
+            api: api,
+            path: previewPath,
+            height: 220,
+            borderRadius: 18,
+          ),
         const SizedBox(height: MakoloSpacing.lg),
         Text(
           uses.isEmpty ? 'Prêt à être utilisé' : 'Utilisé dans',
@@ -336,71 +340,6 @@ List<Map<String, dynamic>> _maps(Object? value) {
       if (raw is Map)
         raw.map((key, value) => MapEntry(key.toString(), value)),
   ];
-}
-
-class _AuthenticatedMediaPreview extends StatefulWidget {
-  const _AuthenticatedMediaPreview({required this.api, required this.path});
-
-  final MakoloApiClient? api;
-  final String path;
-
-  @override
-  State<_AuthenticatedMediaPreview> createState() =>
-      _AuthenticatedMediaPreviewState();
-}
-
-class _AuthenticatedMediaPreviewState
-    extends State<_AuthenticatedMediaPreview> {
-  Future<Uint8List>? _future;
-
-  @override
-  void initState() {
-    super.initState();
-    final api = widget.api;
-    if (api != null) {
-      _future = api.getPresentationImage(widget.path);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final future = _future;
-    if (future == null) return const SizedBox.shrink();
-    return FutureBuilder<Uint8List>(
-      future: future,
-      builder: (context, snapshot) {
-        final data = snapshot.data;
-        if (data == null) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return AspectRatio(
-              aspectRatio: 16 / 10,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: const Center(
-                  child: CircularProgressIndicator.adaptive(),
-                ),
-              ),
-            );
-          }
-          return const SizedBox.shrink();
-        }
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: AspectRatio(
-            aspectRatio: 16 / 10,
-            child: Image.memory(
-              data,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-            ),
-          ),
-        );
-      },
-    );
-  }
 }
 
 class _DetailRow extends StatelessWidget {
