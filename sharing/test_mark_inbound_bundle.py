@@ -1,5 +1,7 @@
 """Authenticated sharing owner receipts for multi-input Mark."""
 import json
+import io
+import zipfile
 from uuid import uuid4
 from unittest.mock import patch
 
@@ -34,6 +36,30 @@ def audio():
         content_type="audio/mp4",
     )
 
+
+
+def photo(index):
+    return SimpleUploadedFile(
+        f"photo-{index}.jpg", bytes((0xff, 0xd8, 0xff)) + bytes([index]) * 64,
+        content_type="image/jpeg",
+    )
+
+
+def text_document():
+    return SimpleUploadedFile(
+        "note.txt", b"Voici ma demande.", content_type="text/plain",
+    )
+
+
+def docx():
+    payload = io.BytesIO()
+    with zipfile.ZipFile(payload, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("word/document.xml", "<document/>")
+    return SimpleUploadedFile(
+        "lettre.docx", payload.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
 
 class MarkInboundBundleTests(TestCase):
     def setUp(self):
@@ -81,6 +107,35 @@ class MarkInboundBundleTests(TestCase):
         self.assertEqual(mixed.status_code, 201)
         self.assertEqual(mixed.data["data"]["file_count"], 2)
         self.assertEqual(mixed.data["data"]["capture_count"], 4)
+        self.assertEqual(InboundCaptureBundle.objects.count(), 2)
+
+    def test_five_photos_without_text_receive_one_complete_bundle(self):
+        key = uuid4().hex
+        first = self._post(key=key, files=[photo(n) for n in range(5)])
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(first.data["data"]["file_count"], 5)
+        self.assertEqual(first.data["data"]["capture_count"], 5)
+        self.assertFalse(first.data["data"]["action_confirmed"])
+        retried = self._post(key=key, files=[photo(n) for n in range(5)])
+        self.assertEqual(retried.status_code, 200)
+        self.assertEqual(
+            first.data["data"]["receipt_id"], retried.data["data"]["receipt_id"],
+        )
+        self.assertEqual(InboundCapture.objects.count(), 5)
+        self.assertEqual(InboundCaptureBundle.objects.count(), 1)
+
+    def test_docx_pdf_txt_and_image_audio_combinations(self):
+        docs = self._post(files=[docx(), pdf(), text_document()])
+        self.assertEqual(docs.status_code, 201)
+        self.assertEqual(docs.data["data"]["file_count"], 3)
+        mixed = self._post(
+            text="Préparer la réservation",
+            files=[photo(1), audio()],
+            links=["https://example.org/inscription"],
+        )
+        self.assertEqual(mixed.status_code, 201)
+        self.assertEqual(mixed.data["data"]["capture_count"], 5)
+        self.assertEqual(mixed.data["data"]["file_count"], 2)
         self.assertEqual(InboundCaptureBundle.objects.count(), 2)
 
     def test_retry_returns_same_receipt_and_rejects_changed_body(self):
