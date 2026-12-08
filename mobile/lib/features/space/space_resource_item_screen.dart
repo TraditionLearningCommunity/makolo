@@ -125,6 +125,7 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
                   ? const Center(child: Text('Ressource indisponible.'))
                   : widget.kind == 'asset'
                   ? _MediaResourceBody(
+                      api: widget.runtime.api,
                       slug: widget.slug,
                       title: title,
                       detail: detail,
@@ -186,6 +187,7 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
 
 class _MediaResourceBody extends StatelessWidget {
   const _MediaResourceBody({
+    required this.api,
     required this.slug,
     required this.title,
     required this.detail,
@@ -193,6 +195,7 @@ class _MediaResourceBody extends StatelessWidget {
     required this.stale,
   });
 
+  final dynamic api;
   final String slug;
   final String title;
   final String? detail;
@@ -210,6 +213,9 @@ class _MediaResourceBody extends StatelessWidget {
           subtitle:
               detail ?? 'Image disponible pour les présentations de cet Espace',
         ),
+        const SizedBox(height: MakoloSpacing.md),
+        if (_text(metadata['preview_path']) case final previewPath?)
+          _AuthenticatedMediaPreview(api: api, path: previewPath),
         const SizedBox(height: MakoloSpacing.lg),
         Text(
           uses.isEmpty ? 'Prêt à être utilisé' : 'Utilisé dans',
@@ -328,6 +334,71 @@ List<Map<String, dynamic>> _maps(Object? value) {
       if (raw is Map)
         raw.map((key, value) => MapEntry(key.toString(), value)),
   ];
+}
+
+class _AuthenticatedMediaPreview extends StatefulWidget {
+  const _AuthenticatedMediaPreview({required this.api, required this.path});
+
+  final dynamic api;
+  final String path;
+
+  @override
+  State<_AuthenticatedMediaPreview> createState() =>
+      _AuthenticatedMediaPreviewState();
+}
+
+class _AuthenticatedMediaPreviewState
+    extends State<_AuthenticatedMediaPreview> {
+  Future<Object?>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    final api = widget.api;
+    if (api != null) {
+      _future = api.getPresentationImage(widget.path);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final future = _future;
+    if (future == null) return const SizedBox.shrink();
+    return FutureBuilder<Object?>(
+      future: future,
+      builder: (context, snapshot) {
+        final data = snapshot.data;
+        if (data == null) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return AspectRatio(
+              aspectRatio: 16 / 10,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: const Center(
+                  child: CircularProgressIndicator.adaptive(),
+                ),
+              ),
+            );
+          }
+          return const SizedBox.shrink();
+        }
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: AspectRatio(
+            aspectRatio: 16 / 10,
+            child: Image.memory(
+              data as dynamic,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _DetailRow extends StatelessWidget {
