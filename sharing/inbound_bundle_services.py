@@ -133,7 +133,12 @@ def receive_inbound_bundle(*, actor, request_key, text="", links=None,
         ],
     }
     digest = hashlib.sha256(
-        json.dumps(manifest, sort_keys=True, ensure_ascii=False,    # Check completed receipts before writing files. The unique owner/key
+        json.dumps(
+            manifest, sort_keys=True, ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    # Check completed receipts before writing files. The unique owner/key
     # constraint remains the final arbiter if another client races this read.
     existing = InboundCaptureBundle.objects.filter(
         created_by=actor, request_key=request_key,
@@ -222,12 +227,7 @@ def receive_inbound_bundle(*, actor, request_key, text="", links=None,
                 if capture.file.name:
                     try:
                         capture.file.storage.delete(capture.file.name)
-                    except Exception:
-                        pass
-     except Exception:
-                pass
-        raise
-
+               
 
 def bundle_receipt(bundle):
     return {
