@@ -2109,10 +2109,14 @@ class _MarkScreenState extends State<MarkScreen> {
                                 child: Align(
                                   alignment: Alignment.centerRight,
                                   child: _cancellingTransfer
-                                      ? const Text('Vérification de la réception…')
+                                      ? const Text(
+                                          'Vérification de la réception…',
+                                        )
                                       : TextButton.icon(
                                           onPressed: _cancelTransfer,
-                                          icon: const Icon(Icons.stop_circle_outlined),
+                                          icon: const Icon(
+                                            Icons.stop_circle_outlined,
+                                          ),
                                           label: const Text('Annuler l’envoi'),
                                         ),
                                 ),
@@ -2178,8 +2182,7 @@ class _MarkScreenState extends State<MarkScreen> {
                                 ),
                               ),
                             if (_result?.state == 'failed' &&
-                                (_attachments.isNotEmpty ||
-                                    _links.isNotEmpty))
+                                (_attachments.isNotEmpty || _links.isNotEmpty))
                               Padding(
                                 padding: const EdgeInsets.only(top: 8),
                                 child: Text(

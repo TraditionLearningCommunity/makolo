@@ -327,7 +327,9 @@ class _MarkVoiceCaptureState extends State<MarkVoiceCapture>
                   _recording
                       ? (_paused ? 'En pause · $time' : 'En cours · $time')
                       : _staged != null
-                      ? (_transcribed ? 'Audio transcrit · $time' : 'Audio · $time')
+                      ? (_transcribed
+                            ? 'Audio transcrit · $time'
+                            : 'Audio · $time')
                       : _busy
                       ? 'Microphone…'
                       : 'Audio',

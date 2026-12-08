@@ -382,11 +382,17 @@ class MarkRepository {
       );
     } on TimeoutException {
       return _resolveUncertainIntake(
-        api: api, actor: actor, intakePath: path, requestKey: requestKey,
+        api: api,
+        actor: actor,
+        intakePath: path,
+        requestKey: requestKey,
       );
     } on MakoloTransportError {
       return _resolveUncertainIntake(
-        api: api, actor: actor, intakePath: path, requestKey: requestKey,
+        api: api,
+        actor: actor,
+        intakePath: path,
+        requestKey: requestKey,
       );
     } on MakoloRequestCancelled {
       // Stopping the phone does not revoke an already committed receipt.
@@ -400,7 +406,10 @@ class MarkRepository {
     } on FormatException {
       // An unreadable success response is not proof of a failed receipt.
       return _resolveUncertainIntake(
-        api: api, actor: actor, intakePath: path, requestKey: requestKey,
+        api: api,
+        actor: actor,
+        intakePath: path,
+        requestKey: requestKey,
       );
     } on MakoloApiError catch (error) {
       if (error.statusCode >= 500 ||
@@ -409,7 +418,10 @@ class MarkRepository {
           error.statusCode == 425 ||
           error.statusCode == 429) {
         return _resolveUncertainIntake(
-          api: api, actor: actor, intakePath: path, requestKey: requestKey,
+          api: api,
+          actor: actor,
+          intakePath: path,
+          requestKey: requestKey,
         );
       }
       return MarkResult(

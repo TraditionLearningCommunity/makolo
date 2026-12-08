@@ -202,40 +202,48 @@ void main() {
       expect(api.lastFields?['context'], contains('mandate:1'));
     },
   );
-  test('HTTP 500 without receipt retains the same idempotent request', () async {
-    api.serverErrorStatus = 500;
-    final result = await repository.submitIntake(
-      actor: const PersonalActorContext(),
-      input: '',
-      attachments: const [],
-      links: const ['https://example.org/failing-receipt'],
-      uploads: const [],
-      requestKey: '22222222222222222222222222222222',
-      submissionFingerprint: 'server-error-payload',
-    );
-    expect(result.state, 'receipt_unknown');
-    expect(
-      (await repository.readDraft(const PersonalActorContext()))?['submission_key'],
-      '22222222222222222222222222222222',
-    );
-  });
+  test(
+    'HTTP 500 without receipt retains the same idempotent request',
+    () async {
+      api.serverErrorStatus = 500;
+      final result = await repository.submitIntake(
+        actor: const PersonalActorContext(),
+        input: '',
+        attachments: const [],
+        links: const ['https://example.org/failing-receipt'],
+        uploads: const [],
+        requestKey: '22222222222222222222222222222222',
+        submissionFingerprint: 'server-error-payload',
+      );
+      expect(result.state, 'receipt_unknown');
+      expect(
+        (await repository.readDraft(
+          const PersonalActorContext(),
+        ))?['submission_key'],
+        '22222222222222222222222222222222',
+      );
+    },
+  );
 
-  test('HTTP 500 after commit resolves a real receipt by request key', () async {
-    api.serverErrorStatus = 500;
-    api.receiptExists = true;
-    final result = await repository.submitIntake(
-      actor: const PersonalActorContext(),
-      input: '',
-      attachments: const [],
-      links: const ['https://example.org/already-received'],
-      uploads: const [],
-      requestKey: '33333333333333333333333333333333',
-      submissionFingerprint: 'post-commit-error',
-    );
-    expect(result.state, 'received');
-    expect(result.raw['action_confirmed'], isFalse);
-    expect(await repository.readDraft(const PersonalActorContext()), isNull);
-  });
+  test(
+    'HTTP 500 after commit resolves a real receipt by request key',
+    () async {
+      api.serverErrorStatus = 500;
+      api.receiptExists = true;
+      final result = await repository.submitIntake(
+        actor: const PersonalActorContext(),
+        input: '',
+        attachments: const [],
+        links: const ['https://example.org/already-received'],
+        uploads: const [],
+        requestKey: '33333333333333333333333333333333',
+        submissionFingerprint: 'post-commit-error',
+      );
+      expect(result.state, 'received');
+      expect(result.raw['action_confirmed'], isFalse);
+      expect(await repository.readDraft(const PersonalActorContext()), isNull);
+    },
+  );
 
   test('cancelling the phone transfer preserves the local request', () async {
     api.cancelOnUpload = true;
@@ -284,5 +292,4 @@ void main() {
     expect(result.raw['action_confirmed'], isFalse);
     expect(await repository.readDraft(const PersonalActorContext()), isNull);
   });
-
 }
