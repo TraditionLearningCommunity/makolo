@@ -53,6 +53,7 @@ from .space_activity_create import SpaceG1ActivityCreateAPIView
 from .space_zs4_views import (
     SpacePilotAPIView, SpaceRelationshipsAPIView, SpaceUsAPIView,
     SpaceUsAuthorityAPIView, SpaceUsResourcesAPIView,
+    SpaceUsResourceAssetFileAPIView,
 )
 from .space_passport_views import (
     SpacePassportAPIView, SpacePassportPdfAPIView, SpacePassportIssueAPIView,
@@ -154,6 +155,11 @@ urlpatterns = [
     path("workspaces/<slug:slug>/us/", SpaceUsAPIView.as_view(), name="workspace-us"),
     path("workspaces/<slug:slug>/us/authority/", SpaceUsAuthorityAPIView.as_view(), name="workspace-us-authority"),
     path("workspaces/<slug:slug>/us/resources/", SpaceUsResourcesAPIView.as_view(), name="workspace-us-resources"),
+    path(
+        "workspaces/<slug:slug>/us/resources/assets/<uuid:asset_id>/file/",
+        SpaceUsResourceAssetFileAPIView.as_view(),
+        name="workspace-us-resource-asset-file",
+    ),
     path("workspaces/<slug:slug>/documents/", SpaceDocumentCollectionAPIView.as_view(), name="workspace-documents"),
     path("workspaces/<slug:slug>/documents/eligible-journeys/", SpaceDocumentEligibleJourneysAPIView.as_view(), name="workspace-documents-eligible-journeys"),
     path("workspaces/<slug:slug>/documents/<uuid:document_id>/", SpaceDocumentDetailAPIView.as_view(), name="workspace-document"),
