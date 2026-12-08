@@ -215,8 +215,8 @@ class SpaceUsResourcesTests(TestCase):
         self.assertEqual(item["metadata"]["use_count"], 1)
         self.assertEqual(
             item["metadata"]["preview_path"],
-            f"/api/v1/organizations/workspaces/{self.space.slug}/us/resources/"
-            f"assets/{asset.pk}/file/",
+            f"/api/v1/presentations/spaces/{self.space.slug}/assets/"
+            f"{asset.pk}/file/",
         )
         self.assertEqual(
             item["metadata"]["uses"][0]["activity_id"],
