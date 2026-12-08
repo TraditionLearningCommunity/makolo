@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +8,7 @@ import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../data/local/profile_store.dart';
 import '../../design/makolo_theme.dart';
+import '../../network/makolo_api_client.dart';
 import '../../sync/owner_source_state.dart';
 import '../resources/resource_presentation.dart';
 
@@ -195,7 +197,7 @@ class _MediaResourceBody extends StatelessWidget {
     required this.stale,
   });
 
-  final dynamic api;
+  final MakoloApiClient? api;
   final String slug;
   final String title;
   final String? detail;
@@ -339,7 +341,7 @@ List<Map<String, dynamic>> _maps(Object? value) {
 class _AuthenticatedMediaPreview extends StatefulWidget {
   const _AuthenticatedMediaPreview({required this.api, required this.path});
 
-  final dynamic api;
+  final MakoloApiClient? api;
   final String path;
 
   @override
@@ -349,7 +351,7 @@ class _AuthenticatedMediaPreview extends StatefulWidget {
 
 class _AuthenticatedMediaPreviewState
     extends State<_AuthenticatedMediaPreview> {
-  Future<Object?>? _future;
+  Future<Uint8List>? _future;
 
   @override
   void initState() {
@@ -364,7 +366,7 @@ class _AuthenticatedMediaPreviewState
   Widget build(BuildContext context) {
     final future = _future;
     if (future == null) return const SizedBox.shrink();
-    return FutureBuilder<Object?>(
+    return FutureBuilder<Uint8List>(
       future: future,
       builder: (context, snapshot) {
         final data = snapshot.data;
@@ -390,7 +392,7 @@ class _AuthenticatedMediaPreviewState
           child: AspectRatio(
             aspectRatio: 16 / 10,
             child: Image.memory(
-              data as dynamic,
+              data,
               fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => const SizedBox.shrink(),
             ),
