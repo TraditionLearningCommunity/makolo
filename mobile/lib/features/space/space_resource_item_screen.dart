@@ -7,6 +7,7 @@ import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../data/local/profile_store.dart';
 import '../../design/makolo_theme.dart';
+import '../../network/makolo_api_client.dart';
 import '../../sync/owner_source_state.dart';
 import '../resources/resource_presentation.dart';
 import 'space_media_preview.dart';
@@ -196,7 +197,7 @@ class _MediaResourceBody extends StatelessWidget {
     required this.stale,
   });
 
-  final dynamic api;
+  final MakoloApiClient? api;
   final String slug;
   final String title;
   final String? detail;
