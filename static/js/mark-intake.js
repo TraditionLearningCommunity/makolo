@@ -30,6 +30,8 @@
     let requestFingerprint = null;
     let received = false;
     let sending = false;
+    let intakeController = null;
+    let cancellingIntake = false;
     let offerFallback = false;
     let editRevision = 0;
     let links = [];
@@ -404,6 +406,12 @@
       if (send) send.disabled = sending || received ||
         (!input.value.trim() && !hasParts) ||
         input.value.length > maxLength;
+      const stopSend = $('[data-mk-mark-cancel-send]');
+      if (stopSend) {
+        stopSend.hidden = !sending || !intakeController;
+        stopSend.disabled = cancellingIntake;
+        stopSend.textContent = cancellingIntake ? 'Vérification…' : 'Annuler l’envoi';
+      }
       root.classList.toggle(
         'mk-mark-writing',
         document.activeElement === input ||
@@ -647,7 +655,9 @@
           input.value = existing + separator + text;
           input.dispatchEvent(new Event('input', { bubbles: true }));
           persist();
-          closeDictation(true);
+          // Keep the recorded file available for an explicit Add Audio choice.
+          audioStatus('Audio transcrit · ' + audioClock());
+          if (transcribeAudio) transcribeAudio.hidden = true;
           input.focus();
         } catch (_) {
           audioStatus('Transcription indisponible. Réessayez.');
@@ -741,15 +751,18 @@
       formData.append('context', JSON.stringify(markContext()));
       for (const file of attachments) formData.append('files', file, file.name);
       const token = form.elements.namedItem('csrfmiddlewaretoken')?.value;
+      const controller = new AbortController();
+      intakeController = controller;
+      cancellingIntake = false;
       sending = true;
       announce('');
       updateComposer();
-      let uncertain = false;
       try {
         const response = await fetch(intakeUrl, {
           method: 'POST', credentials: 'same-origin',
           headers: { Accept: 'application/json', ...(token ? { 'X-CSRFToken': token } : {}) },
           body: formData,
+          signal: controller.signal,
         });
         if (!response.ok) {
           const error = new Error('Reception rejected');
@@ -762,7 +775,9 @@
         }
         acknowledgeReceipt(revision);
       } catch (error) {
-        uncertain = !error.status;
+        const status = error?.status;
+        const uncertain = !status || status >= 500 ||
+          [408, 409, 425, 429].includes(status);
         if (uncertain) {
           try {
             const verify = await fetch(intakeUrl + '?request_key=' + encodeURIComponent(requestKey), {
@@ -771,25 +786,36 @@
             });
             if (verify.ok) {
               const payload = await verify.json();
-              if (payload?.data?.state === 'received') {
+              if (payload?.data?.state === 'received' && payload?.data?.receipt_id) {
                 acknowledgeReceipt(revision);
                 return;
               }
             }
-          } catch (_) { /* The original reception is still unknown. */ }
+          } catch (_) { /* No verified receipt: keep the full intent locally. */ }
         }
         if (!received) {
           announce(uncertain ? 'Réception à confirmer. Réessayez.' :
-            'Envoi impossible. Réessayez ou retirez la pièce concernée.');
-          offerFallback = Boolean(input.value.trim() && attachments.length);
+            'Envoi impossible. Vérifiez votre demande et réessayez.');
+          // A server error never proves that files are incompatible.
+          offerFallback = false;
           const panel = $('[data-mk-mark-text-consent]');
-          if (panel) panel.hidden = !offerFallback;
+          if (panel) panel.hidden = true;
         }
       } finally {
+        intakeController = null;
+        cancellingIntake = false;
         sending = false;
         updateComposer();
       }
     }
+
+    $('[data-mk-mark-cancel-send]')?.addEventListener('click', () => {
+      if (!intakeController || !sending || cancellingIntake) return;
+      cancellingIntake = true;
+      intakeController.abort();
+      announce('Envoi interrompu. Vérification de la réception…');
+      updateComposer();
+    });
 
     form.addEventListener('submit', (event) => {
       // Do not hijack confirmation/clarification actions owned by Mark.
@@ -870,6 +896,7 @@
       }
     }
     function teardown() {
+      intakeController?.abort();
       window.removeEventListener('resize', handleResize);
       window.visualViewport?.removeEventListener('resize', alignFocusedComposer);
       window.visualViewport?.removeEventListener('scroll', alignFocusedComposer);
