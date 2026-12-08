@@ -15,6 +15,7 @@ from personal_assets.models import PersonalAsset
 from presentations.asset_models import PresentationAsset
 from presentations.enums import Provenance, VersionStatus, Visibility
 from presentations.essential import ESSENTIAL_MANIFEST, ESSENTIAL_THEME
+from presentations.media_models import PresentationMediaPurpose, PresentationMediaUse
 from presentations.models import (
     PresentationTemplate,
     PresentationTemplateVersion,
@@ -187,6 +188,38 @@ class SpaceUsResourcesTests(TestCase):
             "Attestation institutionnelle",
         )
         self.assertNotIn("payload", str(docs.data))
+
+    def test_asset_projection_exposes_actionable_activity_usage(self):
+        asset = self._asset(self.space)
+        activity = Activity.objects.create(
+            title="Forum des membres",
+            slug="forum-des-membres",
+            created_by=self.owner,
+            space=self.space,
+        )
+        PresentationMediaUse.objects.create(
+            activity=activity,
+            asset=asset,
+            purpose=PresentationMediaPurpose.UNDERSTAND,
+            alt_text="Photo du forum",
+            created_by=self.owner,
+        )
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.get(self.url + "?kind=asset")
+        self.assertEqual(response.status_code, 200, response.data)
+        item = response.data["items"][0]
+        self.assertEqual(item["title"], "Photo du forum")
+        self.assertEqual(item["detail"], "Utilisée dans Forum des membres")
+        self.assertEqual(item["metadata"]["use_count"], 1)
+        self.assertEqual(
+            item["metadata"]["uses"][0]["activity_id"],
+            str(activity.pk),
+        )
+        self.assertEqual(
+            item["metadata"]["uses"][0]["purpose_label"],
+            "Comprendre",
+        )
 
     def test_received_titles_are_a_document_view_without_double_counting(self):
         SpaceDocument.objects.create(
