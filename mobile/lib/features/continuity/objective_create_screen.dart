@@ -426,6 +426,8 @@ class _ObjectiveCreateScreenState extends State<ObjectiveCreateScreen> {
         return;
       }
       requestStarted = true;
+      // The request may have reached the owner even when its response is lost.
+      // Bound the UI wait, but NEVER automatically replay an uncertain POST.
       final result = await submittedApi.post(
         'api/v1/objectives/${submittedKind == 'project' ? 'projects' : 'dossiers'}/'
         '${ObjectiveRepository.contextQuery(submittedSpaceSlug)}',
@@ -439,7 +441,7 @@ class _ObjectiveCreateScreenState extends State<ObjectiveCreateScreen> {
           if (submittedKind != 'project' && values['deadline'] != null)
             'deadline': values['deadline'],
         },
-      );
+      ).timeout(const Duration(seconds: 25));
       final id = result.jsonObject()['id']?.toString();
       if (id == null || id.isEmpty) {
         throw const FormatException('Invalid Objectives owner response');
@@ -468,21 +470,9 @@ class _ObjectiveCreateScreenState extends State<ObjectiveCreateScreen> {
         if (mounted) setState(() => _draftSaveFailed = true);
       }
 
-      try {
-        await submittedRepository.refreshOrganizerPage(
-          0,
-          spaceSlug: submittedSpaceSlug,
-        );
-        if (submittedSpaceSlug != null) {
-          try {
-            await submittedRepository.refreshOrganizerPage(0);
-          } on Object {
-            // Personal collection refresh is secondary to confirmed creation.
-          }
-        }
-      } on Object {
-        // The owner-confirmed detail may still be opened directly.
-      }
+      // The owner has already returned a confirmed id. The organizer
+      // refresh is opportunistic and must not delay navigation or re-enable
+      // creation while an eventually consistent collection catches up.
       if (mounted &&
           _actorValid &&
           widget.kind == submittedKind &&
@@ -490,6 +480,22 @@ class _ObjectiveCreateScreenState extends State<ObjectiveCreateScreen> {
           identical(widget.repository, submittedRepository)) {
         widget.onCreated(id);
       }
+      unawaited(
+        submittedRepository
+            .refreshOrganizerPage(0, spaceSlug: submittedSpaceSlug)
+            .then((_) async {
+              if (submittedSpaceSlug != null) {
+                try {
+                  await submittedRepository.refreshOrganizerPage(0);
+                } on Object {
+                  // Secondary personal collection never blocks creation.
+                }
+              }
+            })
+            .catchError((Object _) {
+              // Local organizer will reconcile through its normal sync.
+            }),
+      );
     } on MakoloApiError catch (error) {
       final definitive =
           requestStarted &&
@@ -522,8 +528,10 @@ class _ObjectiveCreateScreenState extends State<ObjectiveCreateScreen> {
         setState(() {
           _attempted = false;
           _draftSaveFailed = true;
+          _error = 'La demande n’a pas été envoyée.';
         });
       }
+      // An uncertain send must remain reviewable, without silent retry.
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -681,6 +689,14 @@ class _ObjectiveCreateScreenState extends State<ObjectiveCreateScreen> {
                       label: const Text('Réessayer'),
                     ),
                   if (_attempted) ...[
+                    if (!_submitting)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          'La création n’a pas pu être confirmée. Vérifiez '
+                          'dans Mes démarches avant de tenter un nouvel envoi.',
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Row(
@@ -727,7 +743,7 @@ class _ObjectiveCreateScreenState extends State<ObjectiveCreateScreen> {
                     const SizedBox(height: 12),
                   ],
                   MakoloActionButton(
-                    label: _submitting ? 'Confirmation…' : title,
+                    label: _submitting ? 'Envoi en cours…' : title,
                     onPressed:
                         _submitting ||
                             _restoring ||
