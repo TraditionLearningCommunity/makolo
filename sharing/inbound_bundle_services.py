@@ -227,7 +227,9 @@ def receive_inbound_bundle(*, actor, request_key, text="", links=None,
                 if capture.file.name:
                     try:
                         capture.file.storage.delete(capture.file.name)
-               
+                    except Exception:
+                        pass
+
 
 def bundle_receipt(bundle):
     return {
