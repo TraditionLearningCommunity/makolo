@@ -39,7 +39,9 @@ class _ReceiptApi extends MakoloApiClient {
 }
 
 void main() {
-  testWidgets('the receipt history is loaded only on user demand', (tester) async {
+  testWidgets('the receipt history is loaded only on user demand', (
+    tester,
+  ) async {
     final api = _ReceiptApi();
     final repository = MarkRepository(
       AppRuntime(
@@ -65,11 +67,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.reads, 1);
     expect(find.textContaining('personal-file.jpg'), findsOneWidget);
-    expect(find.textContaining('Aucune action encore confirmée'), findsOneWidget);
+    expect(
+      find.textContaining('Aucune action encore confirmée'),
+      findsOneWidget,
+    );
     api.close(force: true);
   });
 
-  testWidgets('changing actor removes the previous private receipts', (tester) async {
+  testWidgets('changing actor removes the previous private receipts', (
+    tester,
+  ) async {
     final api = _ReceiptApi();
     final repository = MarkRepository(
       AppRuntime(
@@ -90,10 +97,12 @@ void main() {
     expect(find.textContaining('personal-file.jpg'), findsOneWidget);
 
     await tester.pumpWidget(
-      view(SpaceActorContext(
-        space: SpaceActorIdentity(id: 'space-id', slug: 'atelier'),
-        perspective: ActorPerspective.opaque('mandate:1'),
-      )),
+      view(
+        SpaceActorContext(
+          space: SpaceActorIdentity(id: 'space-id', slug: 'atelier'),
+          perspective: ActorPerspective.opaque('mandate:1'),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('personal-file.jpg'), findsNothing);
