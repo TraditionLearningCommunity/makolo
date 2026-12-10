@@ -292,6 +292,26 @@ class MarkInboundBundleTests(TestCase):
         self.assertEqual(bundle.space, space)
         self.assertFalse(response.data["data"]["action_confirmed"])
 
+        recent_request = self.factory.get(path, {"recent": "1"})
+        force_authenticate(recent_request, user=self.user)
+        recent = view(recent_request, slug=space.slug)
+        self.assertEqual(recent.status_code, 200)
+        self.assertEqual(
+            [row["receipt_id"] for row in recent.data["data"]["receipts"]],
+            [receipt_id],
+        )
+        personal_request = self.factory.get(
+            "/api/v1/me/mark/intake/", {"recent": "1"},
+        )
+        force_authenticate(personal_request, user=self.user)
+        personal = self.collection(personal_request)
+        self.assertEqual(personal.data["data"]["receipts"], [])
+
+        foreign_recent = self.factory.get(path, {"recent": "1"})
+        force_authenticate(foreign_recent, user=self.other)
+        denied_recent = view(foreign_recent, slug=space.slug)
+        self.assertIn(denied_recent.status_code, (403, 404))
+
         foreign = self.factory.post(
             path, data={
                 "request_key": uuid4().hex,
