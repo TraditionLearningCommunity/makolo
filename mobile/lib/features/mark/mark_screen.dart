@@ -1555,6 +1555,16 @@ class _MarkScreenState extends State<MarkScreen> {
       _cancellingTransfer = false;
       _result = result;
       if (result.state == 'received') {
+        // Sharing confirmed receipt of this exact bundle, not execution of
+        // any Mark business action. Reset the composer for a new intention.
+        // Do not remove private staged files: a receipt does not authorize
+        // deleting the user's original media.
+        _input.clear();
+        _attachments = const [];
+        _links = const [];
+        _selectedContext = null;
+        _teamMember = null;
+        _appliedTranscriptFileId = null;
         _draftSaved = false;
         _submissionKey = null;
         _submissionFingerprint = null;
