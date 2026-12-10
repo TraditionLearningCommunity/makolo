@@ -253,6 +253,47 @@ class MarkRepository {
     }
   }
 
+  /// Explicit, read-only lookup of private receipts already accepted by
+  /// Sharing. This does not interpret the media or claim any business action.
+  /// A failed lookup must not turn into an empty history.
+  Future<List<Map<String, dynamic>>> recentIntakeReceipts({
+    required ActorContext actor,
+  }) async {
+    final api = runtime.api;
+    if (api == null) {
+      throw StateError('La consultation des réceptions nécessite une connexion.');
+    }
+    final path = switch (actor) {
+      PersonalActorContext() => 'api/v1/me/mark/intake/',
+      SpaceActorContext(:final space) =>
+        'api/v1/organizations/workspaces/${space.slug}/mark/intake/',
+    };
+    final response = await api.get('${path}?recent=1');
+    final envelope = response.jsonObject();
+    final data = envelope['data'];
+    if (data is! Map || data['receipts'] is! List) {
+      throw const FormatException('Réceptions non vérifiables.');
+    }
+    final receipts = data['receipts'] as List;
+    if (receipts.length > 10) {
+      throw const FormatException('Trop de réceptions retournées.');
+    }
+    final verified = <Map<String, dynamic>>[];
+    for (final raw in receipts) {
+      if (raw is! Map ||
+          raw['receipt_id'] is! String ||
+          raw['state'] is! String ||
+          raw['capture_count'] is! int ||
+          raw['file_count'] is! int ||
+          raw['action_confirmed'] != false ||
+          raw['captures'] is! List) {
+        throw const FormatException('Réception incomplète.');
+      }
+      verified.add(Map<String, dynamic>.from(raw));
+    }
+    return verified;
+  }
+
   Future<MarkResult?> _verifyIntakeReceipt({
     required MakoloApiClient api,
     required ActorContext actor,
