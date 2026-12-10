@@ -105,3 +105,46 @@ jobs:
           path: mobile/build/app/outputs/flutter-apk/app-dev-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      # Only a successful, trusted #522 build may refresh the public APK.
+      # Configure the repository Actions secret MAKOLO_BLOB_READ_WRITE_TOKEN once.
+      - name: Refresh public Vercel APK
+        if: >-
+          (github.event_name == 'pull_request' &&
+           github.event.pull_request.head.repo.full_name == github.repository &&
+           github.event.pull_request.head.ref == 'fix/discover-a-continuation-context-20261014') ||
+          (github.event_name == 'workflow_dispatch' &&
+           github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014')
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.MAKOLO_BLOB_READ_WRITE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${BLOB_READ_WRITE_TOKEN}" ]]; then
+            echo "::notice::Optional Vercel Blob publication skipped: set MAKOLO_BLOB_READ_WRITE_TOKEN in GitHub Actions secrets."
+            exit 0
+          fi
+          apk=build/app/outputs/flutter-apk/app-dev-debug.apk
+          test -s "$apk"
+          unzip -tq "$apk" > /dev/null
+          npm install --silent --no-audit --no-fund --prefix "$RUNNER_TEMP/makolo-apk-blob" @vercel/blob@2.9.0
+          MAKOLO_APK_FILE="$apk" MAKOLO_BLOB_MODULE="$RUNNER_TEMP/makolo-apk-blob/node_modules/@vercel/blob" node - <<'NODE'
+          const { readFileSync } = require('node:fs');
+          const { put } = require(process.env.MAKOLO_BLOB_MODULE);
+          async function main() {
+            const pathname = 'makolo-app-debug.apk';
+            const result = await put(pathname, readFileSync(process.env.MAKOLO_APK_FILE), {
+              access: 'public',
+              addRandomSuffix: false,
+              allowOverwrite: true,
+              multipart: true,
+              cacheControlMaxAge: 60,
+              contentType: 'application/vnd.android.package-archive',
+            });
+            console.log('Public APK updated: ' + result.pathname);
+          }
+          main().catch((error) => {
+            console.error('APK Blob upload failed: ' + error.message);
+            process.exitCode = 1;
+          });
+          NODE
