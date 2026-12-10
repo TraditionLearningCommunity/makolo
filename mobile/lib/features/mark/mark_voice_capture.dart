@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:just_audio/just_audio.dart';
 import 'package:record/record.dart';
 
 import '../../data/files/profile_file_store.dart';
@@ -36,7 +35,6 @@ class _MarkVoiceCaptureState extends State<MarkVoiceCapture>
     with WidgetsBindingObserver {
   static const maxSeconds = 600;
   final AudioRecorder _recorder = AudioRecorder();
-  final AudioPlayer _player = AudioPlayer();
 
   Timer? _ticker;
   StoredLocalFile? _staged;
@@ -184,19 +182,6 @@ class _MarkVoiceCaptureState extends State<MarkVoiceCapture>
     }
   }
 
-  Future<void> _play() async {
-    final file = _staged;
-    if (file == null || _busy) return;
-    try {
-      await _player.setFilePath(file.path);
-      await _player.play();
-    } on Object {
-      if (mounted) {
-        setState(() => _error = 'Impossible de lire cet enregistrement.');
-      }
-    }
-  }
-
   Future<void> _addAudio() async {
     final file = _staged;
     if (file == null || _busy) return;
@@ -238,7 +223,7 @@ class _MarkVoiceCaptureState extends State<MarkVoiceCapture>
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = 'Transcription impossible. Vous pouvez réessayer ou garder l’audio.';
+          _error = 'Transcription indisponible. Réessayez ou envoyez l’audio.';
         });
       }
     }
@@ -287,7 +272,6 @@ class _MarkVoiceCaptureState extends State<MarkVoiceCapture>
           .catchError((Object _) {})
           .then((_) => _recorder.dispose()),
     );
-    unawaited(_player.dispose());
     unawaited(_removeTemporaryFile());
     final staged = _staged;
     if (staged != null && !_adopted) {
@@ -356,11 +340,6 @@ class _MarkVoiceCaptureState extends State<MarkVoiceCapture>
                 ),
               ],
               if (_staged != null) ...[
-                IconButton(
-                  tooltip: 'Écouter l’audio',
-                  onPressed: _busy ? null : () => unawaited(_play()),
-                  icon: const Icon(Icons.play_arrow_rounded),
-                ),
                 if (widget.onTranscribe != null && !_transcribed)
                   IconButton(
                     tooltip: 'Transcrire',
@@ -368,9 +347,9 @@ class _MarkVoiceCaptureState extends State<MarkVoiceCapture>
                     icon: const Icon(Icons.text_fields_rounded),
                   ),
                 IconButton.filledTonal(
-                  tooltip: 'Ajouter l’audio à la demande',
+                  tooltip: 'Envoyer l’audio',
                   onPressed: _busy ? null : () => unawaited(_addAudio()),
-                  icon: const Icon(Icons.graphic_eq_rounded),
+                  icon: const Icon(Icons.arrow_upward_rounded),
                 ),
               ],
               IconButton(

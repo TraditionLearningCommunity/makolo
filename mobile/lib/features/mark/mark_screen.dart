@@ -257,7 +257,6 @@ class _MarkScreenState extends State<MarkScreen> {
     final profileId = widget.runtime.session?.profileId;
     if (actor is! PersonalActorContext ||
         transcriber == null ||
-        !_canTranscribeAudio ||
         !_voiceCapture ||
         profileId == null ||
         widget.runtime.drafts == null) {
@@ -291,9 +290,13 @@ class _MarkScreenState extends State<MarkScreen> {
         _pendingConfirmationKey = null;
       });
     }
-    // Keep the recorder and the staged original after saving the transcript.
-    // The person can still add the audio, or dismiss it to send text only.
     await _saveDraft();
+    if (!mounted || revision != _draftRevision || actor != _actor) return;
+    setState(() {
+      _voiceCapture = false;
+      _voiceStore = null;
+    });
+    _inputFocus.requestFocus();
   }
 
   Future<void> _restoreDraft() async {
@@ -2003,10 +2006,15 @@ class _MarkScreenState extends State<MarkScreen> {
                                       ),
                                       store: _voiceStore!,
                                       owner: _owner,
-                                      onCaptured: _acceptVoiceFile,
+                                      onCaptured: (file) async {
+                                        await _acceptVoiceFile(file);
+                                        if (mounted && actor == _actor) {
+                                          await _submit();
+                                        }
+                                      },
                                       onTranscribe:
-                                          _canTranscribeAudio &&
-                                              actor is PersonalActorContext
+                                          actor is PersonalActorContext &&
+                                              _audioTranscriber != null
                                           ? _transcribeVoiceFile
                                           : null,
                                       onClose: () {

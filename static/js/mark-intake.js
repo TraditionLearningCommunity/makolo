@@ -442,8 +442,6 @@
     });
 
     // A single browser recording session, not an OS dictation loop.
-    // Transcription from a *recorded file* is not exposed without a real
-    // configured audio-transcription owner. Never fake a transcript.
     const voiceButton = $('[data-mk-mark-voice]');
     const speechPanel = $('[data-mk-mark-dictation]');
     const status = $('[data-mk-mark-speech-status]');
@@ -452,19 +450,7 @@
     const attachAudio = $('[data-mk-mark-speech-use]');
     const transcribeAudio = $('[data-mk-mark-speech-transcribe]');
     const transcriptionEndpoint = '/api/v1/me/mark/transcription/';
-    let canTranscribeAudio = false;
-    if (root.dataset.mkMarkContext !== 'space') {
-      fetch(transcriptionEndpoint, {
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json' },
-      }).then((response) => response.ok ? response.json() : null)
-        .then((payload) => {
-          canTranscribeAudio = payload?.data?.available === true;
-          if (transcribeAudio && readyAudio) {
-            transcribeAudio.hidden = !canTranscribeAudio;
-          }
-        }).catch(() => { canTranscribeAudio = false; });
-    }
+    const canTranscribeAudio = root.dataset.mkMarkContext !== 'space';
     const supportsRecording = typeof window.MediaRecorder === 'function' &&
       Boolean(navigator.mediaDevices?.getUserMedia);
     let stream = null;
@@ -620,7 +606,10 @@
         if (!readyAudio) return;
         const countBefore = attachments.length;
         addFiles([readyAudio]);
-        if (attachments.length > countBefore) closeDictation(true);
+        if (attachments.length > countBefore) {
+          closeDictation(true);
+          void sendMultimodal();
+        }
       });
       transcribeAudio?.addEventListener('click', async () => {
         if (!readyAudio || !canTranscribeAudio || transcribeAudio.disabled) return;
@@ -657,9 +646,7 @@
           input.value = existing + separator + text;
           input.dispatchEvent(new Event('input', { bubbles: true }));
           persist();
-          // Keep the recorded file available for an explicit Add Audio choice.
-          audioStatus('Audio transcrit · ' + audioClock());
-          if (transcribeAudio) transcribeAudio.hidden = true;
+          closeDictation(false);
           input.focus();
         } catch (_) {
           audioStatus('Transcription indisponible. Réessayez.');
