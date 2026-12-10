@@ -271,9 +271,11 @@ class _MediaResourceBody extends StatelessWidget {
                     ].whereType<String>().join(' · '),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: _text(use['activity_id']) case final activityId?
-                      ? () => context.push('/activities/$activityId')
-                      : null,
+                  onTap: _text(use['activity_id']) == null
+                      ? null
+                      : () => context.push(
+                            '/activities/${_text(use['activity_id'])}',
+                          ),
                 ),
               ),
             ),
