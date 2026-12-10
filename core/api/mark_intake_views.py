@@ -87,12 +87,44 @@ def _receipt(request, *, space, receipt_id, projection):
     return result
 
 
+def _recent_receipts(request, *, space, projection):
+    """Bounded, actor-scoped history of actual Sharing receipts.
+
+    A locally lost request key must not make a successfully received batch
+    undiscoverable. This is not an inbox of interpreted actions.
+    """
+    batches = list(
+        InboundCaptureBundle.objects.filter(
+            created_by=request.user, space=space,
+        )
+        .select_related("space")
+        .prefetch_related("captures")
+        .order_by("-received_at", "-pk")[:11]
+    )
+    result = Response(projection_envelope(
+        projection=projection,
+        data={
+            "receipts": [bundle_receipt(bundle) for bundle in batches[:10]],
+            "has_more": len(batches) > 10,
+        },
+        generated_at=timezone.now(),
+        **({"scope": "space"} if space is not None else {}),
+    ))
+    result["Cache-Control"] = "private, no-store"
+    result["X-Content-Type-Options"] = "nosniff"
+    return result
+
+
 class PersonalMarkIntakeAPIView(PersonalProjectionAPIView):
     projection_code = "personal.mark.intake"
     parser_classes = [MultiPartParser, FormParser]
 
     def get(self, request):
         self._guard_personal_scope(request)
+        if request.query_params.get("recent") == "1":
+            return _recent_receipts(
+                request, space=None, projection=self.projection_code,
+            )
         key = str(request.query_params.get("request_key") or "")
         if not key or len(key) > 64:
             raise ValidationError({"request_key": "Identifiant requis."})
@@ -135,6 +167,10 @@ class SpaceMarkIntakeAPIView(APIView):
 
     def get(self, request, slug):
         space = self._space(request, slug)
+        if request.query_params.get("recent") == "1":
+            return _recent_receipts(
+                request, space=space, projection="space.mark.intake",
+            )
         key = str(request.query_params.get("request_key") or "")
         if not key or len(key) > 64:
             raise ValidationError({"request_key": "Identifiant requis."})
