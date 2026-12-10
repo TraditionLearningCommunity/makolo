@@ -27,6 +27,9 @@
     };
     const scope = root.dataset.mkMarkScope || 'unknown';
     const draftKey = 'mk:mark:tab-draft:' + scope;
+    const draftScope = scope + ':' + (root.dataset.mkMarkResponsibility || 'all');
+    let activeDraftId = null;
+    let draftBusy = false;
     const intakeUrl = root.dataset.mkMarkIntakeUrl;
     let requestKey = null;
     let requestFingerprint = null;
@@ -45,17 +48,165 @@
     let previewUrl = null;
     const hasLocalReferences = () => attachments.length > 0 || links.length > 0;
 
-    // Only the active browser tab may keep a text/link draft. No File, media,
-    // Profile cache or credential is written to browser storage.
+    // Explicit local drafts use IndexedDB (File objects, not paths or base64).
+    // Session storage continues to retain only the current text/link editor.
     function setSaved(saved) {
       const action = $('[data-mk-mark-save]');
       if (!action) return;
-      action.title = saved ? 'Enregistré' : 'Enregistrer';
-      action.setAttribute('aria-label', action.title);
-      const available = action.querySelector('[data-mk-orbit-available]');
-      const retained = action.querySelector('[data-mk-orbit-saved]');
-      if (available) available.hidden = saved;
-      if (retained) retained.hidden = !saved;
+      action.title = 'Brouillon';
+      action.setAttribute('aria-label', 'Brouillon');
+    }
+
+    async function draftStore(mode, operation) {
+      if (scope === 'unknown' || !window.indexedDB) throw new Error('Local storage unavailable');
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('makolo-mark-local-drafts', 1);
+        request.onupgradeneeded = () => {
+          const store = request.result.createObjectStore('drafts', { keyPath: 'id' });
+          store.createIndex('scope', 'scope');
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error('Local storage blocked'));
+      });
+      try {
+        return await new Promise((resolve, reject) => {
+          const transaction = db.transaction('drafts', mode);
+          const request = operation(transaction.objectStore('drafts'));
+          transaction.oncomplete = () => resolve(request.result);
+          transaction.onabort = () => reject(transaction.error || new Error('Local storage interrupted'));
+          transaction.onerror = () => reject(transaction.error);
+        });
+      } finally { db.close(); }
+    }
+    function draftSnapshot(id) {
+      return {
+        id, scope: draftScope, text: input.value, links: [...links],
+        files: [...attachments], fileIds: attachments.map(fileIdentity),
+        context: markContext(), requestKey, requestFingerprint,
+        updatedAt: Date.now(),
+      };
+    }
+    async function saveCurrentDraft() {
+      if (!input.value.trim() && !hasLocalReferences()) return null;
+      const id = activeDraftId || newRequestKey();
+      await draftStore('readwrite', store => store.put(draftSnapshot(id)));
+      activeDraftId = id;
+      return id;
+    }
+    function resetDraftEditor() {
+      closePreview();
+      closeAssetForm();
+      input.value = '';
+      links = [];
+      attachments = [];
+      $('[data-mk-mark-selected]')?.remove();
+      requestKey = null;
+      requestFingerprint = null;
+      activeDraftId = null;
+      resetConsent();
+      renderReferences();
+      try { window.sessionStorage.removeItem(draftKey); } catch (_) {}
+      updateComposer();
+    }
+    function restoreSelection(selected) {
+      $('[data-mk-mark-selected]')?.remove();
+      if (!selected?.kind || !selected?.id) return;
+      const group = document.createElement('div');
+      group.className = 'mk-mark-selected';
+      group.setAttribute('data-mk-mark-selected', '');
+      const label = document.createElement('span');
+      label.textContent = 'Élément sélectionné';
+      group.append(label);
+      for (const key of ['kind', 'id', 'family']) {
+        if (typeof selected[key] !== 'string') continue;
+        const field = document.createElement('input');
+        field.type = 'hidden'; field.name = 'selected_' + key; field.value = selected[key];
+        group.append(field);
+      }
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'mk-action-button';
+      remove.dataset.variant = 'secondary'; remove.textContent = 'Retirer';
+      remove.addEventListener('click', () => { group.remove(); resetConsent(); });
+      group.append(remove);
+      input.after(group);
+    }
+    function applyDraft(draft) {
+      resetDraftEditor();
+      activeDraftId = draft.id;
+      input.value = draft.text || '';
+      links = (draft.links || []).filter(isSafeUrl);
+      attachments = (draft.files || []).filter(file => file instanceof File);
+      attachments.forEach((file, index) => {
+        if (draft.fileIds?.[index]) fileIdentities.set(file, draft.fileIds[index]);
+      });
+      restoreSelection(draft.context?.selected);
+      requestKey = draft.requestKey || null;
+      requestFingerprint = draft.requestFingerprint || null;
+      renderReferences();
+      persist();
+      updateComposer();
+    }
+    async function showDrafts() {
+      if (sending || draftBusy || (speechPanel && !speechPanel.hidden)) return;
+      const dialog = $('[data-mk-mark-drafts]');
+      const list = $('[data-mk-mark-draft-list]');
+      if (!dialog?.showModal || !list) return;
+      draftBusy = true;
+      try {
+        const records = await draftStore('readonly', store => store.index('scope').getAll(draftScope));
+        list.replaceChildren();
+        if (!records.length) {
+          const empty = document.createElement('p');
+          empty.textContent = 'Aucun brouillon';
+          list.append(empty);
+        }
+        for (const draft of records.sort((x,y) => y.updatedAt - x.updatedAt)) {
+          const row = document.createElement('div');
+          row.className = 'mk-mark-draft-row';
+          const open = document.createElement('button');
+          open.type = 'button'; open.className = 'mk-mark-draft-open';
+          const title = document.createElement('strong');
+          title.textContent = draft.text?.trim().slice(0, 100) || 'Pièces jointes';
+          const detail = document.createElement('small');
+          detail.textContent = new Date(draft.updatedAt).toLocaleString() +
+            (draft.files?.length ? ' · ' + draft.files.length + ' pièce(s)' : '');
+          open.append(title, detail);
+          open.addEventListener('click', async () => {
+            if (draftBusy || sending) return;
+            draftBusy = true;
+            try {
+              if (activeDraftId !== draft.id) {
+                await saveCurrentDraft();
+                applyDraft(draft);
+              }
+              dialog.close(); input.focus();
+            } catch (_) { announce('Impossible de reprendre ce brouillon.'); dialog.close(); }
+            finally { draftBusy = false; }
+          });
+          const remove = document.createElement('button');
+          remove.type = 'button'; remove.className = 'mk-action-button';
+          remove.dataset.variant = 'quiet'; remove.textContent = 'Supprimer';
+          remove.setAttribute('aria-label', 'Supprimer le brouillon : ' + title.textContent);
+          remove.addEventListener('click', async () => {
+            if (draftBusy || !window.confirm('Supprimer ce brouillon ?')) return;
+            draftBusy = true;
+            try {
+              await draftStore('readwrite', store => store.delete(draft.id));
+              if (activeDraftId === draft.id) resetDraftEditor();
+              row.remove();
+              if (!list.children.length) {
+                const empty = document.createElement('p');
+                empty.textContent = 'Aucun brouillon'; list.append(empty);
+              }
+            } catch (_) { announce('Suppression impossible.'); dialog.close(); }
+            finally { draftBusy = false; }
+          });
+          row.append(open, remove); list.append(row);
+        }
+        if (!dialog.open) dialog.showModal();
+      } catch (_) { announce('Impossible d’ouvrir les brouillons sur cet appareil.'); }
+      finally { draftBusy = false; }
     }
 
     function persist() {
@@ -711,6 +862,9 @@
         updateComposer();
         return;
       }
+      const submittedDraftId = activeDraftId;
+      activeDraftId = null;
+      if (submittedDraftId) void draftStore('readwrite', store => store.delete(submittedDraftId)).catch(() => announce('Demande reçue. Le brouillon local reste disponible.', 'receipt'));
       // Clear only the submitted browser composer, not the user's source
       // media or Sharing's private staged files. The receipt is retained by
       // Sharing and can be read again with ?recent=1.
@@ -733,7 +887,7 @@
       updateComposer();
     }
     async function sendMultimodal() {
-      if (!intakeUrl || sending) return;
+      if (!intakeUrl || sending || draftBusy) return;
       if (speechPanel && !speechPanel.hidden) {
         announce('Terminez ou annulez l’enregistrement avant l’envoi.');
         return;
@@ -770,6 +924,7 @@
       announce('');
       updateComposer();
       try {
+        if (activeDraftId) await saveCurrentDraft();
         const response = await fetch(intakeUrl, {
           method: 'POST', credentials: 'same-origin',
           headers: { Accept: 'application/json', ...(token ? { 'X-CSRFToken': token } : {}) },
@@ -834,7 +989,7 @@
       // Only the primary compose action sends an intake bundle.
       if (event.submitter &&
           !event.submitter.hasAttribute('data-mk-mark-send')) return;
-      if (sending || received) {
+      if (sending || received || draftBusy) {
         event.preventDefault();
         return;
       }
@@ -867,12 +1022,24 @@
       input.focus();
     });
 
-    $('[data-mk-mark-save]')?.addEventListener('click', () => {
-      if (!persist()) announce('Impossible d’enregistrer le brouillon ici.');
+    $('[data-mk-mark-save]')?.addEventListener('click', async () => {
+      if (sending || draftBusy || (speechPanel && !speechPanel.hidden)) return;
+      if (!input.value.trim() && !hasLocalReferences()) return;
+      draftBusy = true;
+      const revision = editRevision;
+      try {
+        await saveCurrentDraft();
+        if (revision === editRevision) resetDraftEditor();
+        announce('Brouillon enregistré sur cet appareil.', 'receipt');
+      } catch (_) { announce('Impossible d’enregistrer le brouillon sur cet appareil.'); }
+      finally { draftBusy = false; }
     });
+    $('[data-mk-mark-drafts-open]')?.addEventListener('click', () => void showDrafts());
+    $('[data-mk-mark-drafts-close]')?.addEventListener('click', () => $('[data-mk-mark-drafts]')?.close());
 
     $('[data-mk-mark-clear]')?.addEventListener('click', () => {
-      if (!window.confirm('Effacer votre brouillon de cet onglet ? Cette action ne revient pas sur les décisions déjà confirmées.')) return;
+      if (sending || draftBusy || !window.confirm('Effacer la composition actuelle ? Les brouillons enregistrés restent disponibles.')) return;
+      activeDraftId = null;
       closePreview();
       closeAssetForm();
       if (speechPanel && !speechPanel.hidden) closeDictation(false);
@@ -936,8 +1103,7 @@
     document.addEventListener('htmx:beforeSwap', beforeSwap);
     window.addEventListener('pagehide', teardown);
     updateComposer();
-    // Files intentionally cannot survive a navigation/reload; the server must
-    // never be told that they were submitted by the text-only Mark endpoint.
+    // Named drafts are durable only after an explicit local save.
   }
 
   function scan(container = document) {

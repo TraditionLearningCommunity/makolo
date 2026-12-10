@@ -11,6 +11,7 @@
       <button type="button" data-mk-mark-inline hidden>Afficher sur la page</button>
       <button type="button" data-mk-mark-clear>Effacer mon brouillon</button>
     </div>
+  {% include 'partials/mark_drafts.html' %}
   <section class="mk-mark-intro">
     <span class="mk-mark-orb" aria-hidden="true">{% include 'partials/makolo_mark_inline.html' %}</span>
     <p class="text-sm font-semibold" aria-label="Contexte courant">{{ space.name }}{% if selected_responsibility.key != "all" %} · {{ selected_responsibility.label }}{% endif %}</p>

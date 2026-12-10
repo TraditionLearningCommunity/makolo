@@ -663,3 +663,10 @@
 @media (max-width: 767px) {
   .mk-mark-page .mk-mark-composer { padding-right: 112px; }
 }
+
+.mk-mark-drafts-header { display: flex; justify-content: flex-end; }
+.mk-mark-drafts-header button { min-width: 44px; min-height: 44px; }
+.mk-mark-draft-heading, .mk-mark-draft-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mk-mark-draft-row { padding: 12px 0; border-bottom: 1px solid var(--mk-border); }
+.mk-mark-draft-open { flex: 1; min-width: 0; text-align: left; display: grid; gap: 4px; color: inherit; background: none; border: 0; cursor: pointer; min-height: 44px; overflow-wrap: anywhere; }
+.mk-mark-draft-open small { color: var(--mk-muted); }
