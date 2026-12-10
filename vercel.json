@@ -2,5 +2,17 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": false
-  }
+  },
+  "redirects": [
+    {
+      "source": "/makolo-apk",
+      "destination": "https://github.com/TraditionLearningCommunity/makolo/releases/download/makolo-apk-latest/makolo.apk",
+      "permanent": false
+    },
+    {
+      "source": "/makolo-apk/",
+      "destination": "https://github.com/TraditionLearningCommunity/makolo/releases/download/makolo-apk-latest/makolo.apk",
+      "permanent": false
+    }
+  ]
 }
