@@ -58,6 +58,13 @@ class _AppuisCreditsUseScreenState extends State<AppuisCreditsUseScreen> {
 
   void _actorChanged() {
     if (widget.actorIsCurrent?.call() == false && mounted) {
+      // A root page may not have a route to pop. Rebuild immediately so
+      // private credits cannot remain painted for the previous actor.
+      setState(() {
+        _data = const <String, dynamic>{};
+        _balanceUnverified = true;
+        _spendEpoch++;
+      });
       unawaited(Navigator.of(context).maybePop());
     }
   }
