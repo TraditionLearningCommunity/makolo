@@ -84,8 +84,27 @@ jobs:
             jq --arg api "$MAKOLO_APK_API_BASE_URL"               '.MAKOLO_API_BASE_URL = $api'               /tmp/makolo-dev-runtime.json > /tmp/makolo-dev-runtime.override.json
             mv /tmp/makolo-dev-runtime.override.json /tmp/makolo-dev-runtime.json
           fi
+      # The optional Firebase channel requires one stable DEV debug keystore.
+      # Without it, keep the original artifact-only build behavior.
+      - name: Prepare stable DEV debug signing
+        id: dev-signing
+        env:
+          DEV_DEBUG_KEYSTORE_BASE64: ${{ secrets.MAKOLO_ANDROID_DEV_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DEV_DEBUG_KEYSTORE_BASE64" ]]; then
+            echo "stable=false" >> "$GITHUB_OUTPUT"
+            echo "Stable DEV signing not configured; artifact-only build."
+            exit 0
+          fi
+          mkdir -p "$HOME/.android"
+          chmod 700 "$HOME/.android"
+          printf '%s' "$DEV_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey > /dev/null
+          echo "stable=true" >> "$GITHUB_OUTPUT"
       - name: Build Android DEV debug APK
-        run: flutter build apk --debug --flavor dev --dart-define-from-file=/tmp/makolo-dev-runtime.json
+        run: flutter build apk --debug --flavor dev --build-number=${{ github.run_number }} --dart-define-from-file=/tmp/makolo-dev-runtime.json
       - name: Publish Android DEV debug APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -93,3 +112,28 @@ jobs:
           path: mobile/build/app/outputs/flutter-apk/app-dev-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      # Independent, optional publication. GitHub artifact remains available.
+      - name: Distribute DEV APK with Firebase App Distribution
+        if: github.ref == 'refs/heads/main' && steps.dev-signing.outputs.stable == 'true'
+        env:
+          FIREBASE_APP_ID: ${{ vars.MAKOLO_FIREBASE_DEV_APP_ID }}
+          FIREBASE_TESTER_GROUP: ${{ vars.MAKOLO_FIREBASE_TESTER_GROUP }}
+          FIREBASE_CREDENTIALS_JSON: ${{ secrets.MAKOLO_FIREBASE_DISTRIBUTION_SERVICE_ACCOUNT_JSON }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$FIREBASE_APP_ID" || -z "$FIREBASE_TESTER_GROUP" || -z "$FIREBASE_CREDENTIALS_JSON" ]]; then
+            echo "::notice::Firebase distribution not configured. APK remains in GitHub Actions artifacts."
+            exit 0
+          fi
+          credentials="$(mktemp)"
+          trap 'rm -f "$credentials"' EXIT
+          chmod 600 "$credentials"
+          printf '%s' "$FIREBASE_CREDENTIALS_JSON" > "$credentials"
+          export GOOGLE_APPLICATION_CREDENTIALS="$credentials"
+          npx --yes firebase-tools@15.38.1 appdistribution:distribute \
+            build/app/outputs/flutter-apk/app-dev-debug.apk \
+            --app "$FIREBASE_APP_ID" \
+            --groups "$FIREBASE_TESTER_GROUP" \
+            --release-notes "Makolo DEV - commit ${GIT_SHA:0:12}"
