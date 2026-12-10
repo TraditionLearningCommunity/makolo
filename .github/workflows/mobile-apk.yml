@@ -24,6 +24,11 @@ on:
           - pythonanywhere
           - vercel
           - both
+      distribute_firebase:
+        description: "Also send the Vercel DEV APK to Firebase App Distribution (requires configured credentials)"
+        required: false
+        default: false
+        type: boolean
       api_base_url:
         description: "Optional Makolo API override; empty keeps config/dev.json"
         required: false
@@ -127,9 +132,23 @@ jobs:
             ' "$config" > /dev/null
           done
           echo "Both DEV configurations validated (no provider values printed)."
+      - name: Prepare stable DEV signing for Firebase distribution
+        if: github.event_name == 'workflow_dispatch' && inputs.distribute_firebase
+        env:
+          DEV_KEYSTORE_B64: ${{ secrets.MAKOLO_ANDROID_DEV_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DEV_KEYSTORE_B64" ]]; then
+            echo "::error::Configure MAKOLO_ANDROID_DEV_DEBUG_KEYSTORE_BASE64 before Firebase distribution."
+            exit 1
+          fi
+          install -d -m 700 "$HOME/.android"
+          printf '%s' "$DEV_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey > /dev/null
       - name: Build Android DEV debug APK (PythonAnywhere)
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'pythonanywhere' || inputs.backend_target == 'both'))
-        run: flutter build apk --debug --flavor dev --dart-define-from-file=/tmp/makolo-dev-pythonanywhere.json
+        run: flutter build apk --debug --flavor dev --build-number=${{ github.run_number }} --dart-define-from-file=/tmp/makolo-dev-pythonanywhere.json
       - name: Publish Android DEV debug APK (PythonAnywhere)
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'pythonanywhere' || inputs.backend_target == 'both'))
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -140,7 +159,7 @@ jobs:
           retention-days: 14
       - name: Build Android DEV debug APK (Vercel PR 522)
         if: (github.event_name == 'push' && github.ref != 'refs/heads/main') || ((github.event_name == 'push' && github.ref != 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both')))
-        run: flutter build apk --debug --flavor dev --dart-define-from-file=/tmp/makolo-dev-vercel.json
+        run: flutter build apk --debug --flavor dev --build-number=${{ github.run_number }} --dart-define-from-file=/tmp/makolo-dev-vercel.json
       - name: Publish Android DEV debug APK (Vercel PR 522)
         if: github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -149,3 +168,27 @@ jobs:
           path: mobile/build/app/outputs/flutter-apk/app-dev-debug.apk
           if-no-files-found: error
           retention-days: 14
+      # Optional second channel, preserving the GitHub Actions artifacts above.
+      - name: Publish Vercel DEV APK to Firebase App Distribution
+        if: github.event_name == 'workflow_dispatch' && inputs.distribute_firebase && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both')
+        env:
+          FIREBASE_APP_ID: ${{ vars.MAKOLO_FIREBASE_DEV_APP_ID }}
+          FIREBASE_TESTER_GROUP: ${{ vars.MAKOLO_FIREBASE_TESTER_GROUP }}
+          FIREBASE_CREDENTIALS_JSON: ${{ secrets.MAKOLO_FIREBASE_DISTRIBUTION_SERVICE_ACCOUNT_JSON }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$FIREBASE_APP_ID" || -z "$FIREBASE_TESTER_GROUP" || -z "$FIREBASE_CREDENTIALS_JSON" ]]; then
+            echo "::error::Firebase DEV app ID, tester group and credentials must be configured."
+            exit 1
+          fi
+          credential_file="$(mktemp)"
+          trap 'rm -f "$credential_file"' EXIT
+          chmod 600 "$credential_file"
+          printf '%s' "$FIREBASE_CREDENTIALS_JSON" > "$credential_file"
+          export GOOGLE_APPLICATION_CREDENTIALS="$credential_file"
+          npx --yes firebase-tools@14.22.0 appdistribution:distribute \
+            build/app/outputs/flutter-apk/app-dev-debug.apk \
+            --app "$FIREBASE_APP_ID" \
+            --groups "$FIREBASE_TESTER_GROUP" \
+            --release-notes "Makolo DEV Vercel PR #522 - commit ${GIT_SHA:0:12}"
