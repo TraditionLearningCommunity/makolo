@@ -269,35 +269,42 @@ void main() {
     expect(api.calls, 1);
   });
 
-  testWidgets('timed-out project is reviewable and never automatically replayed', (
-    tester,
-  ) async {
-    await tester.pumpWidget(createScreen(kind: 'project'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextFormField).first,
-      'Projet dont la réponse manque',
-    );
-    await tester.tap(
-      find.widgetWithText(MakoloActionButton, 'Créer un projet'),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 160));
-    expect(api.calls, 1);
-    // The POST future intentionally never completes.
-    await tester.pump(const Duration(seconds: 26));
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(find.text('Envoi en cours…'), findsNothing);
-    expect(find.text('À vérifier'), findsOneWidget);
-    expect(find.textContaining('La création n’a pas pu être confirmée'), findsOneWidget);
-    final draft = ObjectiveCreationDraft(
-      repository: drafts,
-      profileId: 'viewer',
-      kind: 'project',
-    );
-    expect((await draft.read())?.payload['submission_state'], 'verification_required');
-    expect(api.calls, 1);
-  });
+  testWidgets(
+    'timed-out project is reviewable and never automatically replayed',
+    (tester) async {
+      await tester.pumpWidget(createScreen(kind: 'project'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Projet dont la réponse manque',
+      );
+      await tester.tap(
+        find.widgetWithText(MakoloActionButton, 'Créer un projet'),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 160));
+      expect(api.calls, 1);
+      // The POST future intentionally never completes.
+      await tester.pump(const Duration(seconds: 26));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('Envoi en cours…'), findsNothing);
+      expect(find.text('À vérifier'), findsOneWidget);
+      expect(
+        find.textContaining('La création n’a pas pu être confirmée'),
+        findsOneWidget,
+      );
+      final draft = ObjectiveCreationDraft(
+        repository: drafts,
+        profileId: 'viewer',
+        kind: 'project',
+      );
+      expect(
+        (await draft.read())?.payload['submission_state'],
+        'verification_required',
+      );
+      expect(api.calls, 1);
+    },
+  );
 
   test('stale screens cannot downgrade pending or confirmed drafts', () async {
     final first = ObjectiveCreationDraft(

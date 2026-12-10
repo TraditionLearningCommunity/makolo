@@ -261,9 +261,7 @@ class _MediaResourceBody extends StatelessWidget {
                     Icons.play_circle_outline_rounded,
                     color: Theme.of(context).colorScheme.primary,
                   ),
-                  title: Text(
-                    _text(use['activity_title']) ?? 'Activity',
-                  ),
+                  title: Text(_text(use['activity_title']) ?? 'Activity'),
                   subtitle: Text(
                     [
                       _text(use['purpose_label']),
@@ -274,8 +272,8 @@ class _MediaResourceBody extends StatelessWidget {
                   onTap: _text(use['activity_id']) == null
                       ? null
                       : () => context.push(
-                            '/activities/${_text(use['activity_id'])}',
-                          ),
+                          '/activities/${_text(use['activity_id'])}',
+                        ),
                 ),
               ),
             ),
@@ -297,9 +295,7 @@ class _MediaResourceBody extends StatelessWidget {
                       const Divider(height: MakoloSpacing.lg),
                       _DetailRow(
                         label: 'Taille',
-                        value: _formatBytes(
-                          (metadata['size'] as num).toInt(),
-                        ),
+                        value: _formatBytes((metadata['size'] as num).toInt()),
                       ),
                     ],
                     if (metadata['width'] is num &&
@@ -312,7 +308,8 @@ class _MediaResourceBody extends StatelessWidget {
                             '${(metadata['height'] as num).toInt()}',
                       ),
                     ],
-                    if (_displayDate(metadata['created_at']) case final date?) ...[
+                    if (_displayDate(metadata['created_at'])
+                        case final date?) ...[
                       const Divider(height: MakoloSpacing.lg),
                       _DetailRow(label: 'Ajouté le', value: date),
                     ],
@@ -327,8 +324,8 @@ class _MediaResourceBody extends StatelessWidget {
           Text(
             'Dernières informations disponibles sur cet appareil.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ],
@@ -340,8 +337,7 @@ List<Map<String, dynamic>> _maps(Object? value) {
   if (value is! List) return const [];
   return [
     for (final raw in value)
-      if (raw is Map)
-        raw.map((key, value) => MapEntry(key.toString(), value)),
+      if (raw is Map) raw.map((key, value) => MapEntry(key.toString(), value)),
   ];
 }
 

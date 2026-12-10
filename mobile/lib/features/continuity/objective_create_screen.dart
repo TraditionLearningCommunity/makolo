@@ -431,20 +431,22 @@ class _ObjectiveCreateScreenState extends State<ObjectiveCreateScreen> {
       requestStarted = true;
       // The request may have reached the owner even when its response is lost.
       // Bound the UI wait, but NEVER automatically replay an uncertain POST.
-      final result = await submittedApi.post(
-        'api/v1/objectives/${submittedKind == 'project' ? 'projects' : 'dossiers'}/'
-        '${ObjectiveRepository.contextQuery(submittedSpaceSlug)}',
-        body: {
-          'title': (values['title'] as String).trim(),
-          'description': (values['description'] as String).trim(),
-          if (submittedKind == 'project' && values['starts_on'] != null)
-            'starts_on': values['starts_on'],
-          if (submittedKind == 'project' && values['ends_on'] != null)
-            'ends_on': values['ends_on'],
-          if (submittedKind != 'project' && values['deadline'] != null)
-            'deadline': values['deadline'],
-        },
-      ).timeout(const Duration(seconds: 25));
+      final result = await submittedApi
+          .post(
+            'api/v1/objectives/${submittedKind == 'project' ? 'projects' : 'dossiers'}/'
+            '${ObjectiveRepository.contextQuery(submittedSpaceSlug)}',
+            body: {
+              'title': (values['title'] as String).trim(),
+              'description': (values['description'] as String).trim(),
+              if (submittedKind == 'project' && values['starts_on'] != null)
+                'starts_on': values['starts_on'],
+              if (submittedKind == 'project' && values['ends_on'] != null)
+                'ends_on': values['ends_on'],
+              if (submittedKind != 'project' && values['deadline'] != null)
+                'deadline': values['deadline'],
+            },
+          )
+          .timeout(const Duration(seconds: 25));
       final id = result.jsonObject()['id']?.toString();
       if (id == null || id.isEmpty) {
         throw const FormatException('Invalid Objectives owner response');

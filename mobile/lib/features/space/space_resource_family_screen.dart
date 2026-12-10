@@ -185,10 +185,9 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
                                     null
                             ? SpaceMediaPreview(
                                 api: widget.runtime.api,
-                                path:
-                                    _text(
-                                      _map(row['metadata'])['preview_path'],
-                                    )!,
+                                path: _text(
+                                  _map(row['metadata'])['preview_path'],
+                                )!,
                                 width: 56,
                                 height: 56,
                                 borderRadius: 12,
