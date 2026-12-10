@@ -158,16 +158,19 @@ void main() {
     },
   );
 
-  test('private receipt history reads server reality without local guesses', () async {
-    final receipts = await repository.recentIntakeReceipts(
-      actor: const PersonalActorContext(),
-    );
-    expect(api.recentPath, 'api/v1/me/mark/intake/?recent=1');
-    expect(receipts.single['capture_count'], 2);
-    expect(receipts.single['file_count'], 1);
-    expect(receipts.single['action_confirmed'], isFalse);
-    expect((receipts.single['captures'] as List).length, 2);
-  });
+  test(
+    'private receipt history reads server reality without local guesses',
+    () async {
+      final receipts = await repository.recentIntakeReceipts(
+        actor: const PersonalActorContext(),
+      );
+      expect(api.recentPath, 'api/v1/me/mark/intake/?recent=1');
+      expect(receipts.single['capture_count'], 2);
+      expect(receipts.single['file_count'], 1);
+      expect(receipts.single['action_confirmed'], isFalse);
+      expect((receipts.single['captures'] as List).length, 2);
+    },
+  );
 
   test('Space history never falls back to personal endpoint', () async {
     final space = SpaceActorContext(

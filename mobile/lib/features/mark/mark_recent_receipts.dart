@@ -62,7 +62,9 @@ class _MarkRecentReceiptsState extends State<MarkRecentReceipts> {
                   : Icons.receipt_long_outlined,
               size: 18,
             ),
-            label: Text(_expanded ? 'Masquer les réceptions' : 'Mes réceptions'),
+            label: Text(
+              _expanded ? 'Masquer les réceptions' : 'Mes réceptions',
+            ),
           ),
         ),
         if (_expanded)
@@ -81,7 +83,10 @@ class _MarkRecentReceiptsState extends State<MarkRecentReceipts> {
                     const Expanded(
                       child: Text('Impossible de vérifier les réceptions.'),
                     ),
-                    TextButton(onPressed: _load, child: const Text('Réessayer')),
+                    TextButton(
+                      onPressed: _load,
+                      child: const Text('Réessayer'),
+                    ),
                   ],
                 );
               }
@@ -95,8 +100,7 @@ class _MarkRecentReceiptsState extends State<MarkRecentReceipts> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final receipt in receipts)
-                    _ReceiptRow(receipt: receipt),
+                  for (final receipt in receipts) _ReceiptRow(receipt: receipt),
                 ],
               );
             },
@@ -134,7 +138,9 @@ class _ReceiptRow extends StatelessWidget {
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
       leading: Icon(
-        expired ? Icons.history_toggle_off_outlined : Icons.check_circle_outline,
+        expired
+            ? Icons.history_toggle_off_outlined
+            : Icons.check_circle_outline,
         color: expired
             ? Theme.of(context).colorScheme.onSurfaceVariant
             : Theme.of(context).colorScheme.primary,

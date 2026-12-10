@@ -261,7 +261,9 @@ class MarkRepository {
   }) async {
     final api = runtime.api;
     if (api == null) {
-      throw StateError('La consultation des réceptions nécessite une connexion.');
+      throw StateError(
+        'La consultation des réceptions nécessite une connexion.',
+      );
     }
     final path = switch (actor) {
       PersonalActorContext() => 'api/v1/me/mark/intake/',
