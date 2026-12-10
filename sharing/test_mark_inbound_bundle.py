@@ -138,6 +138,72 @@ class MarkInboundBundleTests(TestCase):
         self.assertEqual(mixed.data["data"]["file_count"], 2)
         self.assertEqual(InboundCaptureBundle.objects.count(), 2)
 
+    def test_receipt_exposes_exact_private_staged_manifest_not_media_contents(self):
+        result = self._post(
+            text="Contenu personnel privé",
+            files=[photo(2), audio()],
+            links=["https://example.org/private-intention"],
+        )
+        self.assertEqual(result.status_code, 201)
+        data = result.data["data"]
+        self.assertEqual(data["capture_count"], 4)
+        self.assertEqual(data["file_count"], 2)
+        self.assertEqual(data["processing_state"], "staged")
+        self.assertFalse(data["interpretation_confirmed"])
+        self.assertFalse(data["action_confirmed"])
+        self.assertCountEqual(
+            [item["kind"] for item in data["captures"]],
+            ["text", "url", "file", "file"],
+        )
+        files = [item for item in data["captures"] if item["kind"] == "file"]
+        self.assertCountEqual(
+            [item["filename"] for item in files],
+            ["photo-2.jpg", "voix.m4a"],
+        )
+        self.assertTrue(all(item["status"] == "pending" for item in data["captures"]))
+        self.assertTrue(all(item["capture_id"] for item in data["captures"]))
+        serialized = json.dumps(data)
+        self.assertNotIn("Contenu personnel privé", serialized)
+        self.assertNotIn("example.org/private-intention", serialized)
+        self.assertNotIn("sharing/inbound/", serialized)
+        self.assertNotIn("download_url", serialized)
+
+        request = self.factory.get(
+            f"/api/v1/me/mark/intake/{data['receipt_id']}/",
+        )
+        force_authenticate(request, user=self.user)
+        recovered = PersonalMarkReceiptAPIView.as_view()(
+            request, receipt_id=data["receipt_id"],
+        )
+        self.assertEqual(recovered.status_code, 200)
+        self.assertEqual(recovered.data["data"]["captures"], data["captures"])
+
+    def test_recent_receipts_are_bounded_and_scoped_to_actor(self):
+        for number in range(11):
+            self.assertEqual(self._post(text=f"Requête {number}").status_code, 201)
+        other = self._post(text="Autre Profil", actor=self.other)
+        self.assertEqual(other.status_code, 201)
+        request = self.factory.get("/api/v1/me/mark/intake/", {"recent": "1"})
+        force_authenticate(request, user=self.user)
+        response = self.collection(request)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["data"]["receipts"]), 10)
+        self.assertTrue(response.data["data"]["has_more"])
+        self.assertNotIn(
+            other.data["data"]["receipt_id"],
+            [row["receipt_id"] for row in response.data["data"]["receipts"]],
+        )
+        self.assertFalse(any(
+            row["action_confirmed"] for row in response.data["data"]["receipts"]
+        ))
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+
+        request = self.factory.get("/api/v1/me/mark/intake/", {"recent": "1"})
+        force_authenticate(request, user=self.other)
+        response = self.collection(request)
+        self.assertEqual(len(response.data["data"]["receipts"]), 1)
+        self.assertFalse(response.data["data"]["has_more"])
+
     def test_retry_returns_same_receipt_and_rejects_changed_body(self):
         key = uuid4().hex
         first = self._post(key=key, files=[pdf()])
