@@ -13,6 +13,20 @@ class MatureMarkContractTests(TestCase):
         )
         self.client.force_login(self.user)
 
+    def test_mark_web_template_renders_with_and_without_selected_context(self):
+        # Exercise the real Django template parser, not a source string
+        # assertion: malformed if/endif delimiters must fail this contract.
+        plain = self.client.get(reverse("core:makolo-mark"))
+        self.assertEqual(plain.status_code, 200)
+        self.assertContains(plain, "Qu’est-ce que vous avez en tête ?")
+
+        selected = self.client.get(
+            reverse("core:makolo-mark"),
+            {"selected_kind": "journey", "selected_id": "test-selected"},
+        )
+        self.assertEqual(selected.status_code, 200)
+        self.assertContains(selected, "Retirer cet élément")
+
     def test_personal_mark_response_exposes_actor_context_and_safe_input_contract(self):
         response = self.client.post(
             reverse("personal-mark:mark"),
