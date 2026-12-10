@@ -53,7 +53,9 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
     if (actor == null || repository == null || repository.sync == null) return;
     try {
       await repository.ensureResourceFamily(actor.space, widget.kind);
-    } on Object {}
+    } on Object {
+      // Local projections stay usable when an automatic refresh fails.
+    }
   }
 
   Future<void> _refresh() async {
@@ -66,9 +68,11 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
     try {
       await repository.refreshResourceFamily(actor.space, widget.kind);
     } on Object {
+      // A failed automatic refresh leaves the existing local data intact.
     } finally {
-      if (mounted && _actor?.space.id == expected)
+      if (mounted && _actor?.space.id == expected) {
         setState(() => _refreshing = false);
+      }
     }
   }
 
@@ -375,8 +379,9 @@ Map<String, dynamic>? _findItem(Object? value, String id) {
 
 Map<String, dynamic> _map(Object? value) {
   if (value is Map<String, dynamic>) return value;
-  if (value is Map)
+  if (value is Map) {
     return value.map((key, value) => MapEntry(key.toString(), value));
+  }
   return const {};
 }
 
@@ -408,8 +413,9 @@ List<(String, String)> _detailRows(
 ) {
   final rows = <(String, String)>[];
   final owner = _text(item['owner']);
-  if (owner != null)
+  if (owner != null) {
     rows.add(('Propriétaire', owner == 'trust' ? 'Confiance' : 'Présentation'));
+  }
   void add(String label, Object? value) {
     final text = _text(value);
     if (text != null) rows.add((label, text));
@@ -447,13 +453,13 @@ String? _displayDate(Object? value) {
   final local = parsed.toLocal();
   final day = local.day.toString().padLeft(2, '0');
   final month = local.month.toString().padLeft(2, '0');
-  return day + '/' + month + '/' + local.year.toString();
+  return '$day/$month/${local.year}';
 }
 
 String _formatBytes(int bytes) {
-  if (bytes < 1024) return bytes.toString() + ' o';
+  if (bytes < 1024) return '$bytes o';
   final kb = bytes / 1024;
-  if (kb < 1024) return kb.toStringAsFixed(kb >= 10 ? 0 : 1) + ' Ko';
+  if (kb < 1024) return '${kb.toStringAsFixed(kb >= 10 ? 0 : 1)} Ko';
   final mb = kb / 1024;
-  return mb.toStringAsFixed(mb >= 10 ? 0 : 1) + ' Mo';
+  return '${mb.toStringAsFixed(mb >= 10 ? 0 : 1)} Mo';
 }
