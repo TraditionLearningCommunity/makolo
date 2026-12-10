@@ -47,7 +47,7 @@ class _SpaceMediaPreviewState extends State<SpaceMediaPreview> {
 
   void _load() {
     final api = widget.api;
-    _future = api == null ? null : api.getPresentationImage(widget.path);
+    _future = api?.getPresentationImage(widget.path);
   }
 
   @override
@@ -73,7 +73,7 @@ class _SpaceMediaPreviewState extends State<SpaceMediaPreview> {
             Image.memory(
               data,
               fit: widget.fit,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
           );
         }
