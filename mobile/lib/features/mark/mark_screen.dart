@@ -2163,6 +2163,16 @@ class _MarkScreenState extends State<MarkScreen> {
                                   ],
                                 ),
                               ),
+                            if (_result?.state == 'received' &&
+                                _result?.raw['action_confirmed'] == false)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  'Aucune action encore confirmée.',
+                                  textAlign: TextAlign.end,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
                             if (const {
                               'offline_draft',
                               'receipt_unknown',
