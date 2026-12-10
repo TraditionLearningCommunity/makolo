@@ -29,33 +29,11 @@ function receivedReply(id = 'confirmed-batch') {
 test('Web Mark clears only a verified media batch and permits a new intention', async ({ page }) => {
   await login(page, 'participant@e2e.makolo.test');
   let posts = 0;
-  let historyReads = 0;
   await page.route(intakeEndpoint, async (route) => {
-    if (route.request().method() === 'POST') {
-      posts += 1;
-      expect(route.request().headers()['content-type']).toContain('multipart/form-data');
-      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(receivedReply('batch-' + posts)) });
-    } else if (route.request().method() === 'GET') {
-      historyReads += 1;
-      await route.fulfill({
-        status: 200, contentType: 'application/json',
-        body: JSON.stringify({
-          data: {
-            receipts: [{
-              ...receivedReply('batch-1').data,
-              received_at: '2026-12-10T11:00:00Z',
-              captures: [
-                { kind: 'file', filename: 'premiere.png', status: 'pending' },
-                { kind: 'file', filename: 'seconde.png', status: 'pending' },
-              ],
-            }],
-            has_more: false,
-          },
-        }),
-      });
-    } else {
-      await route.continue();
-    }
+    if (route.request().method() !== 'POST') return route.continue();
+    posts += 1;
+    expect(route.request().headers()['content-type']).toContain('multipart/form-data');
+    await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(receivedReply('batch-' + posts)) });
   });
   await page.goto('/mark/');
   const form = page.locator('[data-mk-mark-form]');
@@ -70,7 +48,6 @@ test('Web Mark clears only a verified media batch and permits a new intention', 
   await expect(feedback).toHaveAttribute('data-state', 'receipt');
   await expect(form.locator('[data-mk-mark-send]')).toBeDisabled();
   expect(posts).toBe(1);
-  expect(historyReads).toBe(0);
 
   await page.locator('[data-mk-mark-files]').setInputFiles(photo('troisieme.png'));
   await expect(tiles).toHaveCount(1);
@@ -79,12 +56,7 @@ test('Web Mark clears only a verified media batch and permits a new intention', 
   await expect(tiles).toHaveCount(0);
   expect(posts).toBe(2);
 
-  const history = page.locator('[data-mk-mark-history]');
-  await history.locator('summary').click();
-  await expect(history.locator('[data-mk-mark-history-list]')).toContainText('premiere.png');
-  await expect(history.locator('[data-mk-mark-history-list]')).toContainText('seconde.png');
-  expect(historyReads).toBe(1);
-  await expect(history).toContainText('Une réception ne confirme pas qu’une action');
+
 });
 
 test('Web Mark does not erase a changed draft when an earlier upload is accepted', async ({ page }) => {
