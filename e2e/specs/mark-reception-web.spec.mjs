@@ -1,0 +1,156 @@
+import { expect, test } from '../fixtures/makolo.mjs';
+import { login } from '../helpers/auth.mjs';
+
+const ONE_PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l0cAAAAASUVORK5CYII=',
+  'base64',
+);
+const intakeEndpoint = /\/api\/v1\/me\/mark\/intake\/(?:\?.*)?$/;
+
+function photo(name) {
+  return { name, mimeType: 'image/png', buffer: ONE_PIXEL_PNG };
+}
+
+function receivedReply(id = 'confirmed-batch') {
+  return {
+    data: {
+      state: 'received',
+      receipt_id: id,
+      capture_count: 2,
+      file_count: 2,
+      action_confirmed: false,
+      processing_state: 'staged',
+      interpretation_confirmed: false,
+      message: 'Demande reçue.',
+    },
+  };
+}
+
+test('Web Mark clears only a verified media batch and permits a new intention', async ({ page }) => {
+  await login(page, 'participant@e2e.makolo.test');
+  let posts = 0;
+  let historyReads = 0;
+  await page.route(intakeEndpoint, async (route) => {
+    if (route.request().method() === 'POST') {
+      posts += 1;
+      expect(route.request().headers()['content-type']).toContain('multipart/form-data');
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(receivedReply('batch-' + posts)) });
+    } else if (route.request().method() === 'GET') {
+      historyReads += 1;
+      await route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({
+          data: {
+            receipts: [{
+              ...receivedReply('batch-1').data,
+              received_at: '2026-12-10T11:00:00Z',
+              captures: [
+                { kind: 'file', filename: 'premiere.png', status: 'pending' },
+                { kind: 'file', filename: 'seconde.png', status: 'pending' },
+              ],
+            }],
+            has_more: false,
+          },
+        }),
+      });
+    } else {
+      await route.continue();
+    }
+  });
+  await page.goto('/mark/');
+  const form = page.locator('[data-mk-mark-form]');
+  const tiles = page.locator('[data-mk-mark-references] .mk-mark-file-tile');
+  await page.locator('[data-mk-mark-files]').setInputFiles([photo('premiere.png'), photo('seconde.png')]);
+  await expect(tiles).toHaveCount(2);
+  await form.locator('[data-mk-mark-send]').click();
+  await expect(tiles).toHaveCount(0);
+  await expect(form.locator('textarea')).toBeEmpty();
+  const feedback = form.locator('[data-mk-mark-feedback]');
+  await expect(feedback).toHaveText('Demande reçue.');
+  await expect(feedback).toHaveAttribute('data-state', 'receipt');
+  await expect(form.locator('[data-mk-mark-send]')).toBeDisabled();
+  expect(posts).toBe(1);
+  expect(historyReads).toBe(0);
+
+  await page.locator('[data-mk-mark-files]').setInputFiles(photo('troisieme.png'));
+  await expect(tiles).toHaveCount(1);
+  await expect(form.locator('[data-mk-mark-send]')).toBeEnabled();
+  await form.locator('[data-mk-mark-send]').click();
+  await expect(tiles).toHaveCount(0);
+  expect(posts).toBe(2);
+
+  const history = page.locator('[data-mk-mark-history]');
+  await history.locator('summary').click();
+  await expect(history.locator('[data-mk-mark-history-list]')).toContainText('premiere.png');
+  await expect(history.locator('[data-mk-mark-history-list]')).toContainText('seconde.png');
+  expect(historyReads).toBe(1);
+  await expect(history).toContainText('Une réception ne confirme pas qu’une action');
+});
+
+test('Web Mark does not erase a changed draft when an earlier upload is accepted', async ({ page }) => {
+  await login(page, 'participant@e2e.makolo.test');
+  let acceptUpload;
+  await page.route(intakeEndpoint, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await new Promise((resolve) => { acceptUpload = resolve; });
+    await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(receivedReply()) });
+  });
+  await page.goto('/mark/');
+  const input = page.locator('[data-mk-mark-form] textarea');
+  await page.locator('[data-mk-mark-files]').setInputFiles(photo('premiere.png'));
+  await page.locator('[data-mk-mark-send]').click();
+  await expect(page.locator('[data-mk-mark-send]')).toBeDisabled();
+  await expect.poll(() => Boolean(acceptUpload)).toBe(true);
+
+  await input.fill('Texte nouveau, non transmis');
+  acceptUpload();
+  await expect(page.locator('[data-mk-mark-feedback]')).toContainText('Votre modification reste à envoyer');
+  await expect(input).toHaveValue('Texte nouveau, non transmis');
+  await expect(page.locator('[data-mk-mark-references] .mk-mark-file-tile')).toHaveCount(1);
+  await expect(page.locator('[data-mk-mark-send]')).toBeEnabled();
+});
+
+test('Web Mark can attach recorded audio and receive it as a normal file', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: async () => ({
+          getTracks: () => [{ stop() {} }],
+        }),
+      },
+    });
+    window.MediaRecorder = class {
+      static isTypeSupported(type) { return type.startsWith('audio/webm'); }
+      constructor() { this.mimeType = 'audio/webm'; this.state = 'inactive'; }
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable?.({
+          data: new Blob([Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0, 1, 2, 3])], { type: 'audio/webm' }),
+        });
+        this.onstop?.();
+      }
+      pause() { this.state = 'paused'; }
+      resume() { this.state = 'recording'; }
+    };
+  });
+  await login(page, 'participant@e2e.makolo.test');
+  let uploadHasAudio = false;
+  await page.route(intakeEndpoint, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const data = route.request().postDataBuffer()?.toString('utf8') || '';
+    uploadHasAudio = data.includes('Audio-Mark-') && data.includes('audio/webm');
+    await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(receivedReply('audio-batch')) });
+  });
+  await page.goto('/mark/');
+  await page.locator('[data-mk-mark-voice]').click();
+  await expect(page.locator('[data-mk-mark-dictation]')).toBeVisible();
+  await page.locator('[data-mk-mark-speech-stop]').click();
+  await expect(page.locator('[data-mk-mark-speech-use]')).toBeVisible();
+  await page.locator('[data-mk-mark-speech-use]').click();
+  await expect(page.locator('[data-mk-mark-references] .mk-mark-file-tile')).toHaveCount(1);
+  await page.locator('[data-mk-mark-send]').click();
+  await expect(page.locator('[data-mk-mark-feedback]')).toHaveText('Demande reçue.');
+  expect(uploadHasAudio).toBe(true);
+});
