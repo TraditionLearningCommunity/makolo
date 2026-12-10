@@ -117,6 +117,7 @@ void main() {
       ),
     );
     await tester.tap(find.byTooltip('Modifier'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Autre titre');
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
