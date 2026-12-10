@@ -54,8 +54,11 @@ class _BillingScreenState extends State<BillingScreen> {
     _requestRevision++;
     setState(() {
       _data = null;
-      _error = null;
+      _error = _currentSpace == null
+          ? 'Sélectionnez cet Espace dans « Agir comme » pour consulter son abonnement.'
+          : null;
       _loading = _currentSpace != null;
+      _section = 'overview';
     });
     if (_currentSpace != null) unawaited(_load());
   }
