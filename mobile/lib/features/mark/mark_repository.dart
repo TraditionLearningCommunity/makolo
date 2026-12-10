@@ -144,7 +144,10 @@ class MarkRepository {
       resourceKind: _archiveKind,
     );
     return rows
-        .where((row) => ActorContextCodec.decode(row.payload['actor_context']) == actor)
+        .where(
+          (row) =>
+              ActorContextCodec.decode(row.payload['actor_context']) == actor,
+        )
         .toList(growable: false);
   }
 

@@ -108,7 +108,9 @@ class _MarkDraftsScreenState extends State<MarkDraftsScreen> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(count == 0 ? date : '$date · $count pièce(s)'),
-                onTap: _deleting ? null : () => Navigator.pop(context, draft.draftId),
+                onTap: _deleting
+                    ? null
+                    : () => Navigator.pop(context, draft.draftId),
                 trailing: IconButton(
                   tooltip: 'Supprimer le brouillon',
                   onPressed: _deleting ? null : () => _delete(draft),

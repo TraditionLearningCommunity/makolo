@@ -1275,7 +1275,8 @@ class _MarkScreenState extends State<MarkScreen> {
   }
 
   Future<void> _saveIntent() async {
-    if (_busy || _restoring || _voiceCapture || _dictating || _processingShare) return;
+    if (_busy || _restoring || _voiceCapture || _dictating || _processingShare)
+      return;
     if (widget.runtime.drafts == null) {
       _show('Impossible d’enregistrer ce brouillon.');
       return;
@@ -1287,8 +1288,11 @@ class _MarkScreenState extends State<MarkScreen> {
     try {
       await _saveDraft();
       await repository.archiveDraft(actor, _newIdempotencyKey());
-      if (!mounted || actor != _actor || repository != _repository ||
-          revision != _draftRevision) return;
+      if (!mounted ||
+          actor != _actor ||
+          repository != _repository ||
+          revision != _draftRevision)
+        return;
       _resetDraftComposition();
       _show('Brouillon enregistré sur cet appareil.');
     } on Object {
@@ -1304,7 +1308,8 @@ class _MarkScreenState extends State<MarkScreen> {
   }
 
   Future<void> _openDrafts() async {
-    if (_busy || _restoring || _voiceCapture || _dictating || _processingShare) return;
+    if (_busy || _restoring || _voiceCapture || _dictating || _processingShare)
+      return;
     if (widget.runtime.drafts == null) {
       _show('Brouillons indisponibles dans cette session.');
       return;
@@ -1317,21 +1322,34 @@ class _MarkScreenState extends State<MarkScreen> {
     try {
       final selected = await Navigator.of(context).push<String>(
         MaterialPageRoute(
-          builder: (_) => MarkDraftsScreen(repository: repository, actor: actor),
+          builder: (_) =>
+              MarkDraftsScreen(repository: repository, actor: actor),
         ),
       );
-      if (!mounted || actor != _actor || repository != _repository ||
-          revision != _draftRevision || selected == null) return;
+      if (!mounted ||
+          actor != _actor ||
+          repository != _repository ||
+          revision != _draftRevision ||
+          selected == null)
+        return;
       await _saveDraft();
-      await repository.resumeArchivedDraft(actor, selected, _newIdempotencyKey());
-      if (!mounted || actor != _actor || repository != _repository ||
-          revision != _draftRevision) return;
+      await repository.resumeArchivedDraft(
+        actor,
+        selected,
+        _newIdempotencyKey(),
+      );
+      if (!mounted ||
+          actor != _actor ||
+          repository != _repository ||
+          revision != _draftRevision)
+        return;
       _resetDraftComposition();
       setState(() => _restoring = true);
       await _restoreDraft();
       if (mounted && actor == _actor) _inputFocus.requestFocus();
     } on Object {
-      if (mounted && actor == _actor) _show('Impossible de reprendre ce brouillon.');
+      if (mounted && actor == _actor)
+        _show('Impossible de reprendre ce brouillon.');
     } finally {
       if (mounted && actor == _actor && repository == _repository) {
         setState(() => _busy = false);
@@ -2129,7 +2147,9 @@ class _MarkScreenState extends State<MarkScreen> {
                                                     _links.isEmpty)
                                             ? null
                                             : () => unawaited(_saveIntent()),
-                                        icon: const Icon(Icons.edit_note_outlined),
+                                        icon: const Icon(
+                                          Icons.edit_note_outlined,
+                                        ),
                                         constraints: const BoxConstraints(
                                           minWidth: 44,
                                           minHeight: 44,
