@@ -37,6 +37,14 @@ def audio():
     )
 
 
+def browser_audio():
+    # Browser MediaRecorder WebM + Opus starts with the EBML magic marker.
+    return SimpleUploadedFile(
+        "Audio-Mark-2026.webm", bytes.fromhex("1a45dfa3") + b"\x00" * 128,
+        content_type="audio/webm",
+    )
+
+
 
 def photo(index):
     return SimpleUploadedFile(
@@ -108,6 +116,21 @@ class MarkInboundBundleTests(TestCase):
         self.assertEqual(mixed.data["data"]["file_count"], 2)
         self.assertEqual(mixed.data["data"]["capture_count"], 4)
         self.assertEqual(InboundCaptureBundle.objects.count(), 2)
+
+    def test_browser_media_recorder_webm_is_received_without_transcription(self):
+        reply = self._post(files=[browser_audio()])
+        self.assertEqual(reply.status_code, 201)
+        self.assertEqual(reply.data["data"]["capture_count"], 1)
+        self.assertEqual(reply.data["data"]["file_count"], 1)
+        self.assertEqual(reply.data["data"]["processing_state"], "staged")
+        self.assertFalse(reply.data["data"]["interpretation_confirmed"])
+        self.assertFalse(reply.data["data"]["action_confirmed"])
+        stored = InboundCapture.objects.get(
+            pk=reply.data["data"]["captures"][0]["capture_id"],
+        )
+        self.assertEqual(stored.mime_type, "audio/webm")
+        self.assertTrue(stored.file.name)
+        self.assertEqual(stored.original_filename, "Audio-Mark-2026.webm")
 
     def test_five_photos_without_text_receive_one_complete_bundle(self):
         key = uuid4().hex
