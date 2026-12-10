@@ -10,7 +10,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
 import 'package:go_router/go_router.dart';
 
-import '../../app/app_shell.dart';
+import '../../navigation/primary_navigation.dart';
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../data/files/profile_file_store.dart';
