@@ -50,14 +50,16 @@ class _MarkRecentReceiptsState extends State<MarkRecentReceipts> {
         Align(
           alignment: Alignment.centerRight,
           child: TextButton.icon(
-            onPressed: !widget.enabled ? null : () {
-              if (_expanded) {
-                setState(() => _expanded = false);
-              } else {
-                _expanded = true;
-                _load();
-              }
-            },
+            onPressed: !widget.enabled
+                ? null
+                : () {
+                    if (_expanded) {
+                      setState(() => _expanded = false);
+                    } else {
+                      _expanded = true;
+                      _load();
+                    }
+                  },
             icon: Icon(
               _expanded
                   ? Icons.expand_less_rounded
