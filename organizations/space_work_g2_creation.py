@@ -8,8 +8,8 @@ from django.db import transaction
 
 from activities.models import ActivityStatus, ActivityVisibility
 from activities.services import create_activity
-from authorization.constants import PermissionCode
-from authorization.services import can
+from authorization.constants import PermissionCode, SystemRoleCode
+from authorization.services import can, grant_activity_role
 from organizations.models import SpaceArchetype
 from services.models import ServiceKind
 from services.services import create_service_details
@@ -56,6 +56,17 @@ def create_g2_owner(*, actor, space, title, short_description="",
     )
     service = None
     if space.archetype == SpaceArchetype.SERVICE_PROVIDER:
+        # ServiceDetails requires an Activity-scoped manager. The caller
+        # already passed the explicit Space Activities permission gate above.
+        # Record the newly created Activity authority as a narrow, auditable
+        # mandate in this same atomic creation, never as a Space-wide shortcut.
+        grant_activity_role(
+            profile=actor,
+            activity=activity,
+            role_code=SystemRoleCode.ACTIVITY_SERVICE_MANAGER,
+            granted_by=actor,
+            source="space-g2-service-creation",
+        )
         # Canonical Services policy/validation; default intake and completion
         # are the existing domain defaults, not new MT4 product states.
         service = create_service_details(
