@@ -818,6 +818,7 @@
       if (revision !== editRevision) {
         received = false;
         announce('La demande précédente a été reçue. Votre modification reste à envoyer.', 'receipt');
+        if (receiptHistory?.open) void loadReceiptHistory();
         updateComposer();
         return;
       }
@@ -838,6 +839,7 @@
       if (panel) panel.hidden = true;
       renderReferences();
       announce('Demande reçue.', 'receipt');
+      if (receiptHistory?.open) void loadReceiptHistory();
       try { window.sessionStorage.removeItem(draftKey); } catch (_) {}
       setSaved(false);
       updateComposer();
