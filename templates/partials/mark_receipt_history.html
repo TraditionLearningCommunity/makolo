@@ -1,0 +1,14 @@
+{% comment %}
+Optional, read-only view of Sharing's private Mark intake receipts.
+Shared by personal and Space Web: the root determines the authorized API.
+No files, credentials or business result are cached in the browser.
+{% endcomment %}
+<details class="mk-mark-receipt-history" data-mk-mark-history>
+  <summary>Mes réceptions</summary>
+  <div class="mk-mark-receipt-history-body">
+    <div data-mk-mark-history-list aria-live="polite"></div>
+    <button type="button" class="mk-action-button" data-variant="secondary"
+      data-mk-mark-history-retry hidden>Réessayer</button>
+    <p class="mk-mark-receipt-history-note">Une réception ne confirme pas qu’une action a été réalisée.</p>
+  </div>
+</details>
