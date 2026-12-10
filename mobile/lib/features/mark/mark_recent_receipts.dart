@@ -10,10 +10,12 @@ class MarkRecentReceipts extends StatefulWidget {
     super.key,
     required this.repository,
     required this.actor,
+    this.enabled = true,
   });
 
   final MarkRepository repository;
   final ActorContext actor;
+  final bool enabled;
 
   @override
   State<MarkRecentReceipts> createState() => _MarkRecentReceiptsState();
@@ -48,7 +50,7 @@ class _MarkRecentReceiptsState extends State<MarkRecentReceipts> {
         Align(
           alignment: Alignment.centerRight,
           child: TextButton.icon(
-            onPressed: () {
+            onPressed: !widget.enabled ? null : () {
               if (_expanded) {
                 setState(() => _expanded = false);
               } else {
