@@ -43,6 +43,7 @@ class MakoloMarkPrimaryNavigation extends StatelessWidget {
 
 class MakoloBottomNavigation extends StatelessWidget {
   const MakoloBottomNavigation({
+    super.key,
     required this.destinations,
     required this.selectedDoor,
     required this.onDestination,
@@ -101,6 +102,7 @@ class MakoloBottomNavigation extends StatelessWidget {
 
 class MakoloNavigationRail extends StatelessWidget {
   const MakoloNavigationRail({
+    super.key,
     required this.destinations,
     required this.selectedDoor,
     required this.onDestination,
