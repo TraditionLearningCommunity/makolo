@@ -134,6 +134,11 @@
   line-height: 1.4;
   font-size: .82rem;
 }
+/* An acknowledged receipt is information, not a validation error. */
+.mk-mark-page [data-mk-mark-feedback][data-state="receipt"] {
+  color: var(--mk-muted);
+  font-weight: 500;
+}
 .mk-mark-page .mk-mark-form {
   margin-top: 16px;
 }
