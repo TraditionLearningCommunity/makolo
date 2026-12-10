@@ -120,7 +120,9 @@ void main() {
     await repository.archiveDraft(actor, 'two');
     final archived = await repository.archivedDrafts(actor);
     expect(archived.length, 2);
-    final workshop = archived.singleWhere((row) => row.payload['input'] == 'Atelier');
+    final workshop = archived.singleWhere(
+      (row) => row.payload['input'] == 'Atelier',
+    );
     final space = SpaceActorContext(
       space: SpaceActorIdentity(id: 'space-1', slug: 'space-1'),
     );
