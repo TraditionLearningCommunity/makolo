@@ -10,7 +10,6 @@ import '../navigation/avatar_sheet.dart';
 import '../navigation/active_context_avatar.dart';
 import '../navigation/destination.dart';
 import '../navigation/primary_navigation.dart';
-export '../navigation/primary_navigation.dart' show MakoloMarkPrimaryNavigation;
 import '../navigation/shell_header.dart';
 import '../sync/sync_status.dart';
 import 'launch_preferences.dart';
@@ -18,6 +17,8 @@ import 'providers.dart';
 import 'runtime/actor_context.dart';
 import 'runtime/actor_context_controller.dart';
 import 'session_recovery.dart';
+
+export '../navigation/primary_navigation.dart' show MakoloMarkPrimaryNavigation;
 
 class AppShell extends StatefulWidget {
   const AppShell({
