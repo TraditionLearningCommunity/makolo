@@ -16,11 +16,13 @@
     if (!workspace || !form || !input) return;
 
     const $ = (selector) => root.querySelector(selector);
-    const announce = (message) => {
+    const announce = (message, state = 'error') => {
       const feedback = $('[data-mk-mark-feedback]');
       if (feedback) {
         feedback.textContent = message;
         feedback.hidden = !message;
+        // A verified intake is not a validation failure.
+        feedback.dataset.state = message ? state : '';
       }
     };
     const scope = root.dataset.mkMarkScope || 'unknown';
@@ -533,7 +535,7 @@
       if (transcribeAudio) transcribeAudio.hidden = !canTranscribeAudio;
     }
     async function startRecording() {
-      if (!supportsRecording || recorder || !speechPanel) return;
+      if (!supportsRecording || recorder || !speechPanel || sending) return;
       audioRevision += 1;
       discardOnStop = false;
       chunks = [];
@@ -711,21 +713,44 @@
       return result;
     }
     function acknowledgeReceipt(revision) {
-      if (revision !== editRevision || !root.isConnected) {
-        announce('La demande précédente a été reçue. Votre modification reste à envoyer.');
+      // This key belongs to a complete, confirmed batch, never to a new
+      // intention. A concurrent edit keeps its draft and its private files.
+      requestKey = null;
+      requestFingerprint = null;
+      if (!root.isConnected) return;
+      if (revision !== editRevision) {
+        received = false;
+        announce('La demande précédente a été reçue. Votre modification reste à envoyer.', 'receipt');
+        updateComposer();
         return;
       }
-      received = true;
+      // Clear only the submitted browser composer, not the user's source
+      // media or Sharing's private staged files. The receipt is retained by
+      // Sharing and can be read again with ?recent=1.
+      closePreview();
+      closeAssetForm();
+      input.value = '';
+      links = [];
+      attachments = [];
+      const selected = $('[data-mk-mark-selected]');
+      selected?.remove();
+      received = false;
+      consent = false;
       offerFallback = false;
       const panel = $('[data-mk-mark-text-consent]');
       if (panel) panel.hidden = true;
-      announce('Demande reçue.');
+      renderReferences();
+      announce('Demande reçue.', 'receipt');
       try { window.sessionStorage.removeItem(draftKey); } catch (_) {}
       setSaved(false);
       updateComposer();
     }
     async function sendMultimodal() {
       if (!intakeUrl || sending) return;
+      if (speechPanel && !speechPanel.hidden) {
+        announce('Terminez ou annulez l’enregistrement avant l’envoi.');
+        return;
+      }
       const allLinks = [...new Set([...links, ...typedLinks()])];
       const fingerprint = JSON.stringify({
         text: input.value,
@@ -824,6 +849,11 @@
           !event.submitter.hasAttribute('data-mk-mark-send')) return;
       if (sending || received) {
         event.preventDefault();
+        return;
+      }
+      if (speechPanel && !speechPanel.hidden) {
+        event.preventDefault();
+        announce('Terminez ou annulez l’enregistrement avant l’envoi.');
         return;
       }
       const hasParts = hasLocalReferences() || typedLinks().length > 0;
