@@ -36,7 +36,6 @@ import '../../runtime/runtime_providers.dart';
 import 'mark_dictation_capture.dart';
 import 'mark_navigation.dart';
 import 'mark_repository.dart';
-import 'mark_recent_receipts.dart';
 import 'mark_recorded_audio_transcriber.dart';
 import 'mark_team_member_clarification.dart';
 import 'mark_transcript_composition.dart';
@@ -2174,16 +2173,6 @@ class _MarkScreenState extends State<MarkScreen> {
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                               ),
-                            // Private Sharing history is opened explicitly;
-                            // never fetch it automatically on each rebuild.
-                            MarkRecentReceipts(
-                              key: ValueKey(
-                                'mark-receipts:${widget.runtime.session?.profileId}:$_owner',
-                              ),
-                              repository: _repository,
-                              actor: actor,
-                              enabled: !_busy && !_restoring,
-                            ),
                             if (const {
                               'offline_draft',
                               'receipt_unknown',
