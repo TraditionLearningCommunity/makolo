@@ -159,8 +159,8 @@ def receive_inbound_bundle(*, actor, request_key, text="", links=None,
                 created_by=actor, source_kind=InboundCaptureSourceKind.FILE,
                 original_filename=filename, mime_type=mime, size=len(data),
             )
-            capture.file.save("capture.bin", ContentFile(data), save=False)
             staged.append(capture)
+            capture.file.save("capture.bin", ContentFile(data), save=False)
 
         for attempt in range(5):
             try:
@@ -232,14 +232,35 @@ def receive_inbound_bundle(*, actor, request_key, text="", links=None,
 
 
 def bundle_receipt(bundle):
+    """Private read projection of the actual stored batch, never its file URLs.
+
+    The capture rows are the only authority for what arrived. Do not expose
+    original text, link targets or storage paths in a receipt, and never
+    infer interpretation, authorization or business completion from storage.
+    """
+    captures = list(bundle.captures.all().order_by("created_at", "pk"))
+    items = [
+        {
+            "capture_id": str(capture.pk),
+            "kind": capture.source_kind,
+            "status": "expired" if capture.is_expired else capture.status,
+            "filename": capture.original_filename if capture.source_kind == InboundCaptureSourceKind.FILE else None,
+            "mime_type": capture.mime_type if capture.source_kind == InboundCaptureSourceKind.FILE else None,
+            "size": capture.size if capture.source_kind == InboundCaptureSourceKind.FILE else None,
+        }
+        for capture in captures
+    ]
     return {
         "state": "received" if not bundle.is_expired else "expired",
         "receipt_id": str(bundle.pk),
         "received_at": bundle.received_at.isoformat(),
         "expires_at": bundle.expires_at.isoformat(),
         "actor_context": {"kind": "space", "slug": bundle.space.slug} if bundle.space_id else {"kind": "profile"},
-        "capture_count": bundle.captures.count(),
-        "file_count": bundle.captures.filter(source_kind=InboundCaptureSourceKind.FILE).count(),
+        "capture_count": len(items),
+        "file_count": sum(item["kind"] == InboundCaptureSourceKind.FILE for item in items),
+        "captures": items,
+        "processing_state": "staged" if not bundle.is_expired else "expired",
+        "interpretation_confirmed": False,
         "message": "Demande reçue." if not bundle.is_expired else "Cette demande n'est plus disponible.",
         "action_confirmed": False,
     }
