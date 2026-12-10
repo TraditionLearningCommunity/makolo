@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/design/surface_states.dart';
+import 'package:makolo_mobile/design/makolo_theme.dart';
 
 void main() {
   for (final cue in [
@@ -14,6 +15,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         MaterialApp(
+          theme: buildMakoloTheme(),
           home: Scaffold(
             body: Column(
               children: [
@@ -40,6 +42,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         MaterialApp(
+          theme: buildMakoloTheme(),
           home: Scaffold(body: MakoloFreshnessNotice(freshness: cue)),
         ),
       );
