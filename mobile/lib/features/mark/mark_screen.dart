@@ -19,7 +19,6 @@ import '../../network/makolo_api_client.dart';
 import '../../design/action_controls.dart';
 import '../../design/makolo_mark.dart';
 import '../../design/makolo_theme.dart';
-import '../../presentation/possibilities/discovery_save_icon.dart';
 import '../../navigation/avatar_sheet.dart';
 import '../../navigation/destination.dart';
 import '../../navigation/shell_header.dart';
@@ -36,6 +35,7 @@ import '../../runtime/runtime_providers.dart';
 import 'mark_dictation_capture.dart';
 import 'mark_navigation.dart';
 import 'mark_repository.dart';
+import 'mark_drafts_screen.dart';
 import 'mark_recorded_audio_transcriber.dart';
 import 'mark_team_member_clarification.dart';
 import 'mark_transcript_composition.dart';
@@ -1255,16 +1255,88 @@ class _MarkScreenState extends State<MarkScreen> {
     }
   }
 
+  void _resetDraftComposition() {
+    _draftRevision++;
+    _input.clear();
+    setState(() {
+      _attachments = const [];
+      _links = const [];
+      _selectedContext = null;
+      _teamMember = null;
+      _result = null;
+      _pendingConfirmationCode = null;
+      _pendingConfirmationKey = null;
+      _submissionKey = null;
+      _submissionFingerprint = null;
+      _appliedTranscriptFileId = null;
+      _textOnlyConsent = false;
+      _draftSaved = false;
+    });
+  }
+
   Future<void> _saveIntent() async {
-    if (_busy || _restoring) return;
+    if (_busy || _restoring || _voiceCapture || _dictating || _processingShare) return;
     if (widget.runtime.drafts == null) {
-      _show('Impossible d’enregistrer cette demande.');
+      _show('Impossible d’enregistrer ce brouillon.');
       return;
     }
+    final actor = _actor;
+    final repository = _repository;
+    final revision = _draftRevision;
+    setState(() => _busy = true);
     try {
       await _saveDraft();
+      await repository.archiveDraft(actor, _newIdempotencyKey());
+      if (!mounted || actor != _actor || repository != _repository ||
+          revision != _draftRevision) return;
+      _resetDraftComposition();
+      _show('Brouillon enregistré sur cet appareil.');
     } on Object {
-      _show('Impossible d’enregistrer cette demande. Réessayez.');
+      if (mounted && actor == _actor) {
+        _show('Impossible d’enregistrer ce brouillon. Réessayez.');
+      }
+    } finally {
+      if (mounted && actor == _actor && repository == _repository) {
+        setState(() => _busy = false);
+        unawaited(_drainSharedInputs());
+      }
+    }
+  }
+
+  Future<void> _openDrafts() async {
+    if (_busy || _restoring || _voiceCapture || _dictating || _processingShare) return;
+    if (widget.runtime.drafts == null) {
+      _show('Brouillons indisponibles dans cette session.');
+      return;
+    }
+    final actor = _actor;
+    final repository = _repository;
+    final revision = _draftRevision;
+    _inputFocus.unfocus();
+    setState(() => _busy = true);
+    try {
+      final selected = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => MarkDraftsScreen(repository: repository, actor: actor),
+        ),
+      );
+      if (!mounted || actor != _actor || repository != _repository ||
+          revision != _draftRevision || selected == null) return;
+      await _saveDraft();
+      await repository.resumeArchivedDraft(actor, selected, _newIdempotencyKey());
+      if (!mounted || actor != _actor || repository != _repository ||
+          revision != _draftRevision) return;
+      _resetDraftComposition();
+      setState(() => _restoring = true);
+      await _restoreDraft();
+      if (mounted && actor == _actor) _inputFocus.requestFocus();
+    } on Object {
+      if (mounted && actor == _actor) _show('Impossible de reprendre ce brouillon.');
+    } finally {
+      if (mounted && actor == _actor && repository == _repository) {
+        setState(() => _busy = false);
+        unawaited(_drainSharedInputs());
+      }
     }
   }
 
@@ -1685,6 +1757,7 @@ class _MarkScreenState extends State<MarkScreen> {
               avatarApi: widget.runtime.api,
               avatarRevision: snapshot.data?.receivedAt,
               onAvatar: _openAvatar,
+              onDrafts: _openDrafts,
             );
           },
         ),
@@ -2047,9 +2120,7 @@ class _MarkScreenState extends State<MarkScreen> {
                                       const Spacer(),
                                       IconButton(
                                         key: const ValueKey('mark-save'),
-                                        tooltip: _draftSaved
-                                            ? 'Enregistré'
-                                            : 'Enregistrer',
+                                        tooltip: 'Brouillon',
                                         onPressed:
                                             _busy ||
                                                 _restoring ||
@@ -2058,13 +2129,7 @@ class _MarkScreenState extends State<MarkScreen> {
                                                     _links.isEmpty)
                                             ? null
                                             : () => unawaited(_saveIntent()),
-                                        icon: DiscoveryOrbitIcon(
-                                          saved: _draftSaved,
-                                          size: 23,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .primary,
-                                        ),
+                                        icon: const Icon(Icons.edit_note_outlined),
                                         constraints: const BoxConstraints(
                                           minWidth: 44,
                                           minHeight: 44,

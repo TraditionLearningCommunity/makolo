@@ -21,6 +21,7 @@ class MakoloPrimaryHeader extends StatelessWidget
     this.onSearch,
     this.onMap,
     this.onCalendar,
+    this.onDrafts,
     this.hasConversationAttention = false,
     this.hasUnreadNotifications = false,
     this.avatarLetter,
@@ -40,6 +41,7 @@ class MakoloPrimaryHeader extends StatelessWidget
   final VoidCallback? onSearch;
   final VoidCallback? onMap;
   final VoidCallback? onCalendar;
+  final VoidCallback? onDrafts;
   final bool hasConversationAttention;
   final bool hasUnreadNotifications;
   final String? avatarLetter;
@@ -143,7 +145,15 @@ class MakoloPrimaryHeader extends StatelessWidget
           attention: hasUnreadNotifications,
         ),
     ],
-    MakoloHeaderKind.mark || MakoloHeaderKind.work => const [],
+    MakoloHeaderKind.mark => [
+      if (onDrafts != null)
+        _HeaderAction(
+          tooltip: 'Brouillons',
+          icon: Icons.edit_note_outlined,
+          onPressed: onDrafts,
+        ),
+    ],
+    MakoloHeaderKind.work => const [],
   };
 
   Widget _titleWidget(BuildContext context) {

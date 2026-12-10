@@ -133,6 +133,22 @@ class DraftRepository {
     );
   }
 
+  Future<List<StoredLocalDraft>> listForOwner({
+    required String owner,
+    required String resourceKind,
+  }) async {
+    final rows = await (database.select(database.localDrafts)
+          ..where(
+            (row) =>
+                row.profileId.equals(profileId) &
+                row.owner.equals(owner) &
+                row.resourceKind.equals(resourceKind),
+          )
+          ..orderBy([(row) => OrderingTerm.desc(row.updatedAt)]))
+        .get();
+    return rows.map(_stored).toList(growable: false);
+  }
+
   Future<int> delete({
     required String owner,
     required String resourceKind,

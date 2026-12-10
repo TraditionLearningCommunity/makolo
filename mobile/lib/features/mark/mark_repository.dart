@@ -4,6 +4,7 @@ import 'dart:convert';
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../network/api_error.dart';
+import '../../repositories/draft_repository.dart';
 import '../../network/makolo_api_client.dart';
 
 class MarkResult {
@@ -125,6 +126,114 @@ class MarkRepository {
       resourceKind: 'mark_intake',
       resourceId: id,
     );
+  }
+
+  static const _archiveKind = 'mark_intake_archive';
+
+  bool _hasContent(Map<String, dynamic> payload) =>
+      (payload['input']?.toString().trim().isNotEmpty ?? false) ||
+      (payload['attachments'] is List &&
+          (payload['attachments'] as List).isNotEmpty) ||
+      (payload['links'] is List && (payload['links'] as List).isNotEmpty);
+
+  Future<List<StoredLocalDraft>> archivedDrafts(ActorContext actor) async {
+    final drafts = runtime.drafts;
+    if (drafts == null) return const [];
+    final rows = await drafts.listForOwner(
+      owner: _owner(actor),
+      resourceKind: _archiveKind,
+    );
+    return rows
+        .where((row) => ActorContextCodec.decode(row.payload['actor_context']) == actor)
+        .toList(growable: false);
+  }
+
+  // Move rather than copy. Only one local record owns the working media
+  // references; the existing active-intake APIs retain their original key.
+  Future<void> archiveDraft(ActorContext actor, String archiveKey) async {
+    final drafts = runtime.drafts;
+    if (drafts == null) throw StateError('Local storage unavailable');
+    final id = _draftId(actor);
+    final pending = _draftWrites[id];
+    if (pending != null) await pending;
+    await drafts.database.transaction(() async {
+      final current = await drafts.read(
+        owner: _owner(actor),
+        resourceKind: 'mark_intake',
+        resourceId: id,
+      );
+      if (current == null || !_hasContent(current.payload)) return;
+      final archiveId = '${id}:archive:$archiveKey';
+      await drafts.saveLocal(
+        draftId: archiveId,
+        owner: _owner(actor),
+        resourceKind: _archiveKind,
+        resourceId: archiveId,
+        payload: current.payload,
+      );
+      await drafts.delete(
+        owner: _owner(actor),
+        resourceKind: 'mark_intake',
+        resourceId: id,
+      );
+    });
+  }
+
+  Future<void> resumeArchivedDraft(
+    ActorContext actor,
+    String archiveId,
+    String currentArchiveKey,
+  ) async {
+    final drafts = runtime.drafts;
+    if (drafts == null) throw StateError('Local storage unavailable');
+    final id = _draftId(actor);
+    final pending = _draftWrites[id];
+    if (pending != null) await pending;
+    await drafts.database.transaction(() async {
+      final saved = await drafts.read(
+        owner: _owner(actor),
+        resourceKind: _archiveKind,
+        resourceId: archiveId,
+      );
+      if (saved == null ||
+          ActorContextCodec.decode(saved.payload['actor_context']) != actor) {
+        throw StateError('Draft unavailable for this actor');
+      }
+      await archiveDraft(actor, currentArchiveKey);
+      await drafts.saveLocal(
+        draftId: id,
+        owner: _owner(actor),
+        resourceKind: 'mark_intake',
+        resourceId: id,
+        payload: saved.payload,
+      );
+      await drafts.delete(
+        owner: _owner(actor),
+        resourceKind: _archiveKind,
+        resourceId: archiveId,
+      );
+    });
+  }
+
+  Future<void> deleteArchivedDraft(ActorContext actor, String archiveId) async {
+    final drafts = runtime.drafts;
+    if (drafts == null) throw StateError('Local storage unavailable');
+    await drafts.database.transaction(() async {
+      final saved = await drafts.read(
+        owner: _owner(actor),
+        resourceKind: _archiveKind,
+        resourceId: archiveId,
+      );
+      if (saved == null ||
+          ActorContextCodec.decode(saved.payload['actor_context']) != actor) {
+        throw StateError('Draft unavailable for this actor');
+      }
+      await drafts.delete(
+        owner: _owner(actor),
+        resourceKind: _archiveKind,
+        resourceId: archiveId,
+      );
+    });
   }
 
   Future<MarkResult> submit({
