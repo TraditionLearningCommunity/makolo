@@ -118,7 +118,7 @@ test('an uncertain transfer keeps private files and the same retry key', async (
   expect(keys[0]).toBe(keys[1]);
 });
 
-test('Web Mark can attach recorded audio and receive it as a normal file', async ({ page }) => {
+test('Web Mark can send recorded audio directly and receive it as a normal file', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
@@ -157,8 +157,107 @@ test('Web Mark can attach recorded audio and receive it as a normal file', async
   await page.locator('[data-mk-mark-speech-stop]').click();
   await expect(page.locator('[data-mk-mark-speech-use]')).toBeVisible();
   await page.locator('[data-mk-mark-speech-use]').click();
-  await expect(page.locator('[data-mk-mark-references] .mk-mark-file-tile')).toHaveCount(1);
-  await page.locator('[data-mk-mark-send]').click();
   await expect(page.locator('[data-mk-mark-feedback]')).toHaveText('Demande reçue.');
+  await expect(page.locator('[data-mk-mark-references] .mk-mark-file-tile')).toHaveCount(0);
   expect(uploadHasAudio).toBe(true);
+});
+
+
+test('Web Mark transcribes into editable text without submitting an intake', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: async () => ({
+          getTracks: () => [{ stop() {} }],
+        }),
+      },
+    });
+    window.MediaRecorder = class {
+      static isTypeSupported(type) { return type.startsWith('audio/webm'); }
+      constructor() { this.mimeType = 'audio/webm'; this.state = 'inactive'; }
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable?.({
+          data: new Blob([Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0, 1, 2, 3])], { type: 'audio/webm' }),
+        });
+        this.onstop?.();
+      }
+      pause() { this.state = 'paused'; }
+      resume() { this.state = 'recording'; }
+    };
+  });
+  await login(page, 'participant@e2e.makolo.test');
+  let intakePosts = 0;
+  let transcriptionPosts = 0;
+  await page.route(intakeEndpoint, async route => {
+    if (route.request().method() === 'POST') intakePosts += 1;
+    return route.continue();
+  });
+  await page.route('**/api/v1/me/mark/transcription/', async route => {
+    if (route.request().method() === 'POST') {
+      transcriptionPosts += 1;
+      await route.fulfill({ status: 200, contentType: 'application/json',
+        body: JSON.stringify({ data: { text: 'Une expression transcrite.' } }) });
+    } else {
+      await route.fulfill({ status: 200, contentType: 'application/json',
+        body: JSON.stringify({ data: { available: false } }) });
+    }
+  });
+  await page.goto('/mark/');
+  const input = page.locator('[data-mk-mark-form] textarea');
+  await input.fill('Début');
+  await page.locator('[data-mk-mark-voice]').click();
+  await page.locator('[data-mk-mark-speech-stop]').click();
+  await expect(page.locator('[data-mk-mark-speech-transcribe]')).toBeVisible();
+  await page.locator('[data-mk-mark-speech-transcribe]').click();
+  await expect(input).toHaveValue('Début\nUne expression transcrite.');
+  await expect(page.locator('[data-mk-mark-dictation]')).toBeHidden();
+  await input.fill('Texte corrigé');
+  await expect(input).toHaveValue('Texte corrigé');
+  expect(transcriptionPosts).toBe(1);
+  expect(intakePosts).toBe(0);
+});
+
+test('Web Mark stores multiple local drafts and resumes attachments after reload', async ({ page, context }) => {
+  await login(page, 'participant@e2e.makolo.test');
+  let posts = 0;
+  await page.route(intakeEndpoint, async route => {
+    if (route.request().method() === 'POST') posts += 1;
+    return route.continue();
+  });
+  await page.goto('/mark/');
+  const input = page.locator('[data-mk-mark-form] textarea');
+  const tiles = page.locator('[data-mk-mark-references] .mk-mark-file-tile');
+  const save = page.locator('[data-mk-mark-save]');
+  const list = page.locator('[data-mk-mark-drafts]');
+  await input.fill('Atelier test');
+  await page.locator('[data-mk-mark-files]').setInputFiles([
+    photo('atelier-a.png'), photo('atelier-b.png'),
+    { name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') },
+  ]);
+  await context.setOffline(true);
+  await save.click();
+  await expect(input).toBeEmpty();
+  await expect(tiles).toHaveCount(0);
+  await input.fill('Deuxième brouillon');
+  await save.click();
+  await expect(input).toBeEmpty();
+  await context.setOffline(false);
+  await page.reload();
+  await page.locator('[data-mk-mark-drafts-open]').click();
+  await expect(list.locator('.mk-mark-draft-row')).toHaveCount(2);
+  await list.locator('.mk-mark-draft-open').filter({ hasText: 'Atelier test' }).click();
+  await expect(input).toHaveValue('Atelier test');
+  await expect(tiles).toHaveCount(3);
+  await input.fill('Atelier modifié');
+  await save.click();
+  await expect(input).toBeEmpty();
+  await page.locator('[data-mk-mark-drafts-open]').click();
+  await expect(list.locator('.mk-mark-draft-row')).toHaveCount(2);
+  page.once('dialog', dialog => dialog.accept());
+  await list.getByRole('button', { name: 'Supprimer le brouillon : Atelier modifié' }).click();
+  await expect(list.locator('.mk-mark-draft-row')).toHaveCount(1);
+  expect(posts).toBe(0);
 });

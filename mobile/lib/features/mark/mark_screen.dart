@@ -2098,8 +2098,11 @@ class _MarkScreenState extends State<MarkScreen> {
                                       store: _voiceStore!,
                                       owner: _owner,
                                       onCaptured: (file) async {
+                                        final revision = _draftRevision;
                                         await _acceptVoiceFile(file);
-                                        if (mounted && actor == _actor) {
+                                        if (mounted &&
+                                            actor == _actor &&
+                                            revision == _draftRevision) {
                                           await _submit();
                                         }
                                       },

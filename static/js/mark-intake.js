@@ -29,6 +29,7 @@
     const draftKey = 'mk:mark:tab-draft:' + scope;
     const draftScope = scope + ':' + (root.dataset.mkMarkResponsibility || 'all');
     let activeDraftId = null;
+    let resumeDraftId = null;
     let draftBusy = false;
     const intakeUrl = root.dataset.mkMarkIntakeUrl;
     let requestKey = null;
@@ -90,7 +91,8 @@
     async function saveCurrentDraft() {
       if (!input.value.trim() && !hasLocalReferences()) return null;
       const id = activeDraftId || newRequestKey();
-      await draftStore('readwrite', store => store.put(draftSnapshot(id)));
+      const snapshot = draftSnapshot(id);
+      await draftStore('readwrite', store => store.put(snapshot));
       activeDraftId = id;
       return id;
     }
@@ -211,7 +213,7 @@
 
     function persist() {
       try {
-        const snapshot = { text: input.value, links };
+        const snapshot = { text: input.value, links, draftId: activeDraftId, draftScope };
         window.sessionStorage.setItem(draftKey, JSON.stringify(snapshot));
         setSaved(Boolean(input.value.trim() || links.length));
         return true;
@@ -227,6 +229,7 @@
         const raw = window.sessionStorage.getItem(draftKey);
         if (!raw) return;
         const saved = JSON.parse(raw);
+        if (saved.draftScope === draftScope && typeof saved.draftId === 'string') resumeDraftId = saved.draftId;
         if (!input.value && typeof saved.text === 'string') input.value = saved.text;
         setSaved(Boolean(input.value.trim() || saved.links?.length));
         if (Array.isArray(saved.links)) {
@@ -1103,6 +1106,22 @@
     document.addEventListener('htmx:beforeSwap', beforeSwap);
     window.addEventListener('pagehide', teardown);
     updateComposer();
+    // Restore saved media on reload without replacing a newer edit.
+    if (resumeDraftId) {
+      const revision = editRevision;
+      const text = input.value;
+      const currentLinks = [...links];
+      void draftStore('readonly', store => store.get(resumeDraftId)).then(draft => {
+        if (!draft || draft.scope !== draftScope || !root.isConnected ||
+            revision !== editRevision || sending || draftBusy) return;
+        applyDraft(draft);
+        input.value = text;
+        links = currentLinks;
+        renderReferences();
+        persist();
+        updateComposer();
+      }).catch(() => announce('Impossible de restaurer les pièces du brouillon.'));
+    }
     // Named drafts are durable only after an explicit local save.
   }
 

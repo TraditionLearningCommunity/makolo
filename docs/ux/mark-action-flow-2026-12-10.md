@@ -16,3 +16,8 @@ B01 texte ; B02 deux images et un PDF ; B03 fermeture/réouverture ; B04 plusieu
 
 ## État
 Phase 1 validée conceptuellement. Ce document ne constitue pas une attestation de recette du runtime. Aucun changement de main ni fusion de #522.
+
+## Recette bloquante avant phase 3
+- Voix : après arrêt, Transcrire (texte modifiable, sans intake) ou Envoyer l'audio (intake direct). Retirer la lecture du panneau de capture. En cas d'indisponibilité, garder l'audio et permettre une nouvelle tentative. La transcription personnelle exige un fournisseur serveur configuré ; Space n'utilise pas l'API personnelle pour ses données privées.
+- Phase 2 : enregistrer explicitement un brouillon libère le composeur ; sélectionner un brouillon reprend ses pièces. Flutter réutilise DraftRepository et ses références de fichiers ; Web utilise IndexedDB borné au profil/acteur/contexte. Un brouillon soumis via l'ancien parcours texte n'a pas de reçu uniforme : ne pas le supprimer sur un succès supposé.
+- Tests ciblés Web (stockage hors ligne, reload, reprise, modification, suppression, voix) et Flutter (archive, reprise, pièces, isolation). Exécution des tests et validation réelle Android/Web à confirmer. Aucun algorithme ni travail phase 3 engagé.

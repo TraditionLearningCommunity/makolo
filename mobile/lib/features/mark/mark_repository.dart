@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
+import '../../data/files/profile_file_store.dart';
 import '../../network/api_error.dart';
 import '../../repositories/draft_repository.dart';
 import '../../network/makolo_api_client.dart';
@@ -221,7 +222,7 @@ class MarkRepository {
   Future<void> deleteArchivedDraft(ActorContext actor, String archiveId) async {
     final drafts = runtime.drafts;
     if (drafts == null) throw StateError('Local storage unavailable');
-    await drafts.database.transaction(() async {
+    final removed = await drafts.database.transaction(() async {
       final saved = await drafts.read(
         owner: _owner(actor),
         resourceKind: _archiveKind,
@@ -236,7 +237,34 @@ class MarkRepository {
         resourceKind: _archiveKind,
         resourceId: archiveId,
       );
+      return saved;
     });
+    // Shared cleanup checks remaining draft and outbox references.
+    final attachments = removed.payload['attachments'];
+    if (attachments is List && runtime.session?.profileId == drafts.profileId) {
+      final ids = {
+        for (final item in attachments)
+          if (item is Map && item['file_id'] is String)
+            item['file_id'] as String,
+      };
+      if (ids.isNotEmpty) {
+        try {
+          final store = await ProfileFileStore.open(
+            database: drafts.database,
+            profileId: drafts.profileId,
+          );
+          await store.cleanupStaging(
+            canRemove: (file) =>
+                ids.contains(file.fileId) &&
+                file.owner == _owner(actor) &&
+                file.purpose == 'mark_intake' &&
+                file.sensitivity == 'private',
+          );
+        } on Object {
+          // Unreferenced staging uses normal cleanup.
+        }
+      }
+    }
   }
 
   Future<MarkResult> submit({
