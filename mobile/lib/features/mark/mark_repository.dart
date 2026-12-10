@@ -335,7 +335,7 @@ class MarkRepository {
       return const MarkResult(state: 'offline_draft', offline: true);
     }
     final context = <String, dynamic>{
-      if (selected != null) 'selected': selected,
+      'selected': ?selected,
       if (actor case SpaceActorContext(:final perspective))
         if (!perspective.isAll) 'responsibility': perspective.id,
     };
