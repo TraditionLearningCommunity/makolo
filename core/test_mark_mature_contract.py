@@ -19,6 +19,8 @@ class MatureMarkContractTests(TestCase):
         plain = self.client.get(reverse("core:makolo-mark"))
         self.assertEqual(plain.status_code, 200)
         self.assertContains(plain, "Qu’est-ce que vous avez en tête ?")
+        self.assertNotContains(plain, "Mes réceptions")
+        self.assertNotContains(plain, 'data-mk-mark-history')
 
         selected = self.client.get(
             reverse("core:makolo-mark"),
