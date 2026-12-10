@@ -919,8 +919,9 @@ class _MarkScreenState extends State<MarkScreen> {
       if (!mounted ||
           revision != _draftRevision ||
           actor != _actor ||
-          transcriber != _audioTranscriber)
+          transcriber != _audioTranscriber) {
         return;
+      }
       final combined = appendMarkTranscript(_input.text, recognized);
       setState(() {
         _input.value = TextEditingValue(
@@ -1495,8 +1496,9 @@ class _MarkScreenState extends State<MarkScreen> {
         if (!mounted ||
             revision != _draftRevision ||
             repository != _repository ||
-            actor != _actor)
+            actor != _actor) {
           return;
+        }
         // The payload identity survives a transport timeout and app restart.
         // A changed input gets a different key on the next attempt.
         final fingerprint = jsonEncode({
@@ -1544,8 +1546,9 @@ class _MarkScreenState extends State<MarkScreen> {
     if (!mounted ||
         revision != _draftRevision ||
         repository != _repository ||
-        actor != _actor)
+        actor != _actor) {
       return;
+    }
     _transferCancel = null;
     setState(() {
       _busy = false;
