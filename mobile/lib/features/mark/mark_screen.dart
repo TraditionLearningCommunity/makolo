@@ -2182,6 +2182,7 @@ class _MarkScreenState extends State<MarkScreen> {
                               ),
                               repository: _repository,
                               actor: actor,
+                              enabled: !_busy && !_restoring,
                             ),
                             if (const {
                               'offline_draft',
