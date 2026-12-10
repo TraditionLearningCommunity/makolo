@@ -350,6 +350,103 @@
       else if (next === 'floating') input.focus();
     }
 
+    // Reading receipts is an explicit user action. Sharing owns the rows;
+    // this projection neither guesses interpretation nor downloads media.
+    const receiptHistory = $('[data-mk-mark-history]');
+    const receiptHistoryList = $('[data-mk-mark-history-list]');
+    const receiptRetry = $('[data-mk-mark-history-retry]');
+    let receiptHistoryController = null;
+    let receiptHistoryRevision = 0;
+
+    function closeReceiptHistory() {
+      receiptHistoryRevision += 1;
+      receiptHistoryController?.abort();
+      receiptHistoryController = null;
+      receiptHistoryList?.replaceChildren();
+      if (receiptRetry) receiptRetry.hidden = true;
+    }
+
+    async function loadReceiptHistory() {
+      if (!receiptHistory?.open || !receiptHistoryList || !intakeUrl) return;
+      closeReceiptHistory();
+      const revision = receiptHistoryRevision;
+      const controller = new AbortController();
+      receiptHistoryController = controller;
+      receiptHistoryList.textContent = 'Consultation des réceptions…';
+      try {
+        const response = await fetch(intakeUrl + '?recent=1', {
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error('Receipt history unavailable');
+        const payload = await response.json();
+        const data = payload?.data;
+        if (!Array.isArray(data?.receipts)) {
+          throw new Error('Invalid receipt history');
+        }
+        if (revision !== receiptHistoryRevision || !receiptHistory.open ||
+            !root.isConnected) return;
+
+        receiptHistoryList.replaceChildren();
+        if (!data.receipts.length) {
+          receiptHistoryList.textContent = 'Aucune réception confirmée.';
+          return;
+        }
+        const list = document.createElement('ul');
+        list.className = 'mk-mark-receipt-list';
+        for (const receipt of data.receipts.slice(0, 10)) {
+          if (!receipt || typeof receipt !== 'object') continue;
+          const item = document.createElement('li');
+          const label = document.createElement('strong');
+          const date = new Date(receipt.received_at);
+          const dateLabel = Number.isNaN(date.getTime())
+            ? '' : ' · ' + date.toLocaleDateString('fr');
+          label.textContent = (receipt.state === 'expired' ? 'Réception expirée' : 'Reçue') + dateLabel;
+          item.appendChild(label);
+
+          const count = Number.isInteger(receipt.capture_count) ? receipt.capture_count : 0;
+          const files = Number.isInteger(receipt.file_count) ? receipt.file_count : 0;
+          const summary = document.createElement('span');
+          summary.textContent = count + ' élément(s), dont ' + files + ' fichier(s)';
+          item.appendChild(summary);
+
+          const names = Array.isArray(receipt.captures)
+            ? receipt.captures
+              .filter(capture => capture?.kind === 'file' && typeof capture.filename === 'string')
+              .map(capture => capture.filename)
+              .slice(0, 3)
+            : [];
+          if (names.length) {
+            const filesDescription = document.createElement('small');
+            filesDescription.textContent = names.join(' · ');
+            item.appendChild(filesDescription);
+          }
+          list.appendChild(item);
+        }
+        receiptHistoryList.appendChild(list);
+        if (data.has_more === true) {
+          const note = document.createElement('p');
+          note.textContent = 'Seules les dix dernières réceptions sont affichées.';
+          receiptHistoryList.appendChild(note);
+        }
+      } catch (error) {
+        if (controller.signal.aborted || revision !== receiptHistoryRevision ||
+            !receiptHistory.open || !root.isConnected) return;
+        receiptHistoryList.textContent = 'Impossible de vérifier les réceptions.';
+        if (receiptRetry) receiptRetry.hidden = false;
+      } finally {
+        if (receiptHistoryController === controller) receiptHistoryController = null;
+      }
+    }
+
+    receiptHistory?.addEventListener('toggle', () => {
+      if (receiptHistory.open) void loadReceiptHistory();
+      else closeReceiptHistory();
+    });
+    receiptRetry?.addEventListener('click', loadReceiptHistory);
+
     restore();
     renderReferences();
     setMode('inline');
@@ -927,6 +1024,7 @@
     }
     function teardown() {
       intakeController?.abort();
+      closeReceiptHistory();
       window.removeEventListener('resize', handleResize);
       window.visualViewport?.removeEventListener('resize', alignFocusedComposer);
       window.visualViewport?.removeEventListener('scroll', alignFocusedComposer);
