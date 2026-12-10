@@ -6,16 +6,26 @@
       "main": true
     }
   },
-  "redirects": [
+  "rewrites": [
     {
       "source": "/makolo-apk",
-      "destination": "https://github.com/TraditionLearningCommunity/makolo/releases/download/makolo-apk-latest/makolo.apk",
-      "permanent": false
+      "destination": "https://u5ran9kqcgnef26w.public.blob.vercel-storage.com/makolo-app-debug.apk"
     },
     {
-      "source": "/makolo-apk/",
-      "destination": "https://github.com/TraditionLearningCommunity/makolo/releases/download/makolo-apk-latest/makolo.apk",
-      "permanent": false
+      "source": "/makolo-app",
+      "destination": "https://u5ran9kqcgnef26w.public.blob.vercel-storage.com/makolo-app-debug.apk"
+    },
+    {
+      "source": "/makolo-app/",
+      "destination": "https://u5ran9kqcgnef26w.public.blob.vercel-storage.com/makolo-app-debug.apk"
+    },
+    {
+      "source": "/makolo-app/:apk",
+      "destination": "https://u5ran9kqcgnef26w.public.blob.vercel-storage.com/:apk"
+    },
+    {
+      "source": "/makolo-app/:apk/",
+      "destination": "https://u5ran9kqcgnef26w.public.blob.vercel-storage.com/:apk"
     }
   ]
 }
