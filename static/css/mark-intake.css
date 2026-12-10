@@ -591,54 +591,6 @@
 .mk-mark-page .mk-mark-composer:focus-within {
   box-shadow: 0 12px 36px color-mix(in srgb, #5232DB 12%, transparent);
 }
-/* A quiet, user-opened history of actual Sharing receipts. */
-.mk-mark-page .mk-mark-receipt-history {
-  margin-top: 8px;
-  color: var(--mk-muted);
-  font-size: .82rem;
-}
-.mk-mark-page .mk-mark-receipt-history summary {
-  width: fit-content;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  padding: 8px 3px;
-  font-weight: 650;
-  color: var(--mk-brand);
-}
-.mk-mark-page .mk-mark-receipt-history summary:focus-visible {
-  outline: 3px solid var(--mk-brand);
-  outline-offset: 2px;
-}
-.mk-mark-page .mk-mark-receipt-history-body {
-  border-top: 1px solid var(--mk-border);
-  padding: 12px 4px;
-}
-.mk-mark-page .mk-mark-receipt-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.mk-mark-page .mk-mark-receipt-list li {
-  display: grid;
-  gap: 3px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--mk-border);
-}
-.mk-mark-page .mk-mark-receipt-list strong {
-  color: var(--mk-text);
-  font-weight: 650;
-}
-.mk-mark-page .mk-mark-receipt-list small {
-  font-size: .76rem;
-  overflow-wrap: anywhere;
-}
-.mk-mark-page .mk-mark-receipt-history-note {
-  margin-top: 10px;
-  font-size: .78rem;
-}
-
 .mk-mark-page .mk-mark-composer .mk-mark-references {
   max-height: 205px;
   overflow-y: auto;
