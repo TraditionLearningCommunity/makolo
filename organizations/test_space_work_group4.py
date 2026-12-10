@@ -204,7 +204,12 @@ class SpaceWorkGroup4Tests(TestCase):
         self.assertNotIn("private_file", str(row))
         response = self.client.get(binding["url"])
         self.assertEqual(response.status_code, 200)
-        response.close()
+        self.assertTrue(response.streaming)
+        # FileResponse.close() emits request_finished, which closes the
+        # PostgreSQL connection underneath TestCase's open transaction.
+        # Close only the streamed private file while keeping the DB usable
+        # for the subsequent revocation assertions.
+        response.file_to_stream.close()
         retire_presentation_media(actor=self.owner, media_use=draft)
         after = self.client.get(self.url)
         self.assertNotIn(
