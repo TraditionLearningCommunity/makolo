@@ -377,6 +377,13 @@ class MT4SpaceEducationServicesTests(TestCase):
         activity = Activity.objects.get(pk=allowed.json()["activity"]["id"])
         self.assertEqual(activity.space_id, self.space.pk)
         self.assertEqual(activity.status, "draft")
+        from authorization.models import Mandate
+        self.assertTrue(Mandate.objects.filter(
+            activity=activity,
+            profile=self.owner,
+            role__code=SystemRoleCode.ACTIVITY_SERVICE_MANAGER,
+            status="active",
+        ).exists())
         self.assertEqual(
             activity.service_details.service_kind,
             ServiceKind.ADMINISTRATIVE_SUPPORT,
