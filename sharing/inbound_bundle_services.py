@@ -238,7 +238,11 @@ def bundle_receipt(bundle):
     original text, link targets or storage paths in a receipt, and never
     infer interpretation, authorization or business completion from storage.
     """
-    captures = list(bundle.captures.all().order_by("created_at", "pk"))
+    # Respect prefetch_related on recent listings; do not issue a new query
+    # per receipt merely to provide stable chronological ordering.
+    captures = sorted(
+        bundle.captures.all(), key=lambda capture: (capture.created_at, capture.pk),
+    )
     items = [
         {
             "capture_id": str(capture.pk),
