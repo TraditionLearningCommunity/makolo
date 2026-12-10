@@ -205,11 +205,10 @@ class SpaceWorkGroup4Tests(TestCase):
         response = self.client.get(binding["url"])
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.streaming)
-        # FileResponse.close() emits request_finished, which closes the
-        # PostgreSQL connection underneath TestCase's open transaction.
-        # Close only the streamed private file while keeping the DB usable
-        # for the subsequent revocation assertions.
-        response.file_to_stream.close()
+        # Do not call response.close() inside TestCase's open transaction:
+        # Django emits request_finished and closes its PostgreSQL connection.
+        # The test does not consume the stream; its temporary media root is
+        # released by the fixture after the transaction ends.
         retire_presentation_media(actor=self.owner, media_use=draft)
         after = self.client.get(self.url)
         self.assertNotIn(
