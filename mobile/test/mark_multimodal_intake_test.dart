@@ -28,6 +28,8 @@ class _IntakeApi extends MakoloApiClient {
   bool cancelOnUpload = false;
   int? serverErrorStatus;
   MakoloCancelHandle? lastCancel;
+  String? recentPath;
+  bool recentUnavailable = false;
 
   @override
   Future<ApiResponse> get(
@@ -35,6 +37,19 @@ class _IntakeApi extends MakoloApiClient {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
   }) async {
+    if (path.endsWith('?recent=1')) {
+      recentPath = path;
+      if (recentUnavailable) throw TimeoutException('server unavailable');
+      return ApiResponse(
+        200,
+        '{"data":{"receipts":[{"receipt_id":"receipt-1",'
+        '"state":"received","capture_count":2,"file_count":1,'
+        '"action_confirmed":false,"captures":['
+        '{"kind":"file","status":"pending","filename":"photo.jpg"},'
+        '{"kind":"text","status":"pending"}]}],"has_more":false}}',
+        const {},
+      );
+    }
     expect(path, contains('request_key='));
     if (!receiptExists) throw TimeoutException('server unavailable');
     return ApiResponse(
@@ -142,6 +157,38 @@ void main() {
       expect(await repository.readDraft(const PersonalActorContext()), isNull);
     },
   );
+
+  test('private receipt history reads server reality without local guesses', () async {
+    final receipts = await repository.recentIntakeReceipts(
+      actor: const PersonalActorContext(),
+    );
+    expect(api.recentPath, 'api/v1/me/mark/intake/?recent=1');
+    expect(receipts.single['capture_count'], 2);
+    expect(receipts.single['file_count'], 1);
+    expect(receipts.single['action_confirmed'], isFalse);
+    expect((receipts.single['captures'] as List).length, 2);
+  });
+
+  test('Space history never falls back to personal endpoint', () async {
+    final space = SpaceActorContext(
+      space: SpaceActorIdentity(id: 'space-id', slug: 'atelier'),
+      perspective: ActorPerspective.opaque('mandate:1'),
+    );
+    final receipts = await repository.recentIntakeReceipts(actor: space);
+    expect(
+      api.recentPath,
+      'api/v1/organizations/workspaces/atelier/mark/intake/?recent=1',
+    );
+    expect(receipts.single['action_confirmed'], isFalse);
+  });
+
+  test('unreachable history is not presented as an empty inbox', () async {
+    api.recentUnavailable = true;
+    await expectLater(
+      repository.recentIntakeReceipts(actor: const PersonalActorContext()),
+      throwsA(isA<TimeoutException>()),
+    );
+  });
 
   test('timeout retains durable same-key draft for explicit retry', () async {
     api.shouldTimeout = true;
