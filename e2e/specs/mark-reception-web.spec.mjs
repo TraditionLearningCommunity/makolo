@@ -110,6 +110,42 @@ test('Web Mark does not erase a changed draft when an earlier upload is accepted
   await expect(page.locator('[data-mk-mark-send]')).toBeEnabled();
 });
 
+test('an uncertain transfer keeps private files and the same retry key', async ({ page }) => {
+  await login(page, 'participant@e2e.makolo.test');
+  let attempts = 0;
+  const keys = [];
+  await page.route(intakeEndpoint, async (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') {
+      await route.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"Not found."}' });
+      return;
+    }
+    if (request.method() !== 'POST') return route.continue();
+    attempts += 1;
+    const body = request.postDataBuffer()?.toString('utf8') || '';
+    const found = body.match(/name="request_key"[^\r\n]*\r?\n\r?\n([^\r\n]+)/);
+    expect(found).not.toBeNull();
+    keys.push(found[1]);
+    if (attempts === 1) {
+      await route.abort('failed');
+      return;
+    }
+    await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(receivedReply('recovered-batch')) });
+  });
+  await page.goto('/mark/');
+  await page.locator('[data-mk-mark-files]').setInputFiles(photo('preserved.png'));
+  await page.locator('[data-mk-mark-send]').click();
+  await expect(page.locator('[data-mk-mark-feedback]')).toContainText('Réception à confirmer');
+  await expect(page.locator('[data-mk-mark-references] .mk-mark-file-tile')).toHaveCount(1);
+  await expect(page.locator('[data-mk-mark-send]')).toBeEnabled();
+
+  await page.locator('[data-mk-mark-send]').click();
+  await expect(page.locator('[data-mk-mark-feedback]')).toHaveText('Demande reçue.');
+  await expect(page.locator('[data-mk-mark-references] .mk-mark-file-tile')).toHaveCount(0);
+  expect(attempts).toBe(2);
+  expect(keys[0]).toBe(keys[1]);
+});
+
 test('Web Mark can attach recorded audio and receive it as a normal file', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'mediaDevices', {
