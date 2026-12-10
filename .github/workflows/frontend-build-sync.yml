@@ -1,0 +1,64 @@
+name: Frontend Build Sync
+
+on:
+  push:
+    branches:
+      - fix/discover-a-continuation-context-20261014
+    paths:
+      - ".github/workflows/frontend-build-sync.yml"
+      - "frontend/**"
+      - "templates/**"
+      - "static/js/**"
+      - "static/css/**"
+  workflow_dispatch:
+
+concurrency:
+  group: frontend-build-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Guard the feature branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ github.ref_name }}" = "fix/discover-a-continuation-context-20261014"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.18.0"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Build checked-in assets and publish only generated files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          npm ci
+          for attempt in 1 2 3 4; do
+            git fetch origin "${{ github.ref_name }}"
+            git reset --hard "origin/${{ github.ref_name }}"
+            npm run build
+            git diff --exit-code -- package-lock.json
+            if git diff --quiet -- static/dist && test -z "$(git ls-files --others --exclude-standard -- static/dist)"; then
+              echo "Frontend production artifacts are synchronized."
+              exit 0
+            fi
+            git add -- static/dist
+            git commit -m "Build synchronized frontend production assets"
+            if git push origin "HEAD:${{ github.ref_name }}"; then
+              exit 0
+            fi
+            echo "Branch advanced; rebuilding from latest remote HEAD."
+          done
+          exit 1
