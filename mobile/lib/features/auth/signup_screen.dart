@@ -306,7 +306,8 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _submit() async {
-    if (_busy || _googleBusy || !(_formKey.currentState?.validate() ?? false)) return;
+    if (_busy || _googleBusy || !(_formKey.currentState?.validate() ?? false))
+      return;
     final api = widget.runtime.api;
     if (api == null) {
       setState(() {

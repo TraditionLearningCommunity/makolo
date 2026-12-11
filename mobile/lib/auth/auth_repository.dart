@@ -65,7 +65,9 @@ class AuthRepository {
     final user = result['user'] as Map<String, dynamic>;
     final profileId = user['id'] as String;
     final username = user['username'] as String;
-    if (profileId.isEmpty || username.isEmpty || user['username_configured'] != true) {
+    if (profileId.isEmpty ||
+        username.isEmpty ||
+        user['username_configured'] != true) {
       throw const FormatException('Incomplete Makolo identity');
     }
     final session = AuthSession(

@@ -148,7 +148,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _login() async {
-    if (_busy || _googleBusy || !(_formKey.currentState?.validate() ?? false)) return;
+    if (_busy || _googleBusy || !(_formKey.currentState?.validate() ?? false))
+      return;
     final api = widget.runtime.api;
     if (api == null) {
       setState(() {
@@ -313,7 +314,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: MakoloAuthTextAction(
                   label: 'Mot de passe oublié ?',
                   buttonKey: const Key('forgot-password-link'),
-                  onPressed: (_busy || _googleBusy) ? null : () => unawaited(_forgotPassword()),
+                  onPressed: (_busy || _googleBusy)
+                      ? null
+                      : () => unawaited(_forgotPassword()),
                   underline: true,
                 ),
               ),

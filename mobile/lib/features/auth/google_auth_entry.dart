@@ -88,10 +88,14 @@ class _GoogleAuthEntryState extends State<GoogleAuthEntry> {
         if (!mounted || completed == null) return;
         result = completed;
       }
-      await AuthRepository(api, widget.runtime.tokens).acceptGoogleSession(result);
+      await AuthRepository(
+        api,
+        widget.runtime.tokens,
+      ).acceptGoogleSession(result);
       authenticated = true;
     } on Object catch (error) {
-      final message = error is MakoloApiError && error.fields.containsKey('email')
+      final message =
+          error is MakoloApiError && error.fields.containsKey('email')
           ? 'Cette adresse est déjà associée à un compte Makolo. Connectez-vous à ce compte.'
           : await resolvedAuthErrorMessage(
               error,
@@ -125,7 +129,10 @@ class _GoogleAuthEntryState extends State<GoogleAuthEntry> {
                 liveRegion: true,
                 child: Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(_error!, style: const TextStyle(color: Colors.white)),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: Colors.white),
+                  ),
                 ),
               ),
             const Padding(
@@ -192,14 +199,15 @@ class _IdentifierDialogState extends State<_IdentifierDialog> {
       );
       if (mounted) Navigator.of(context).pop(response.jsonObject());
     } on Object catch (error) {
-      final message = error is MakoloApiError && error.fields.containsKey('username')
+      final message =
+          error is MakoloApiError && error.fields.containsKey('username')
           ? 'Cet identifiant ne peut pas être utilisé. Choisissez-en un autre.'
           : error is MakoloApiError && error.statusCode == 401
-              ? 'Cette demande a expiré. Reconnectez-vous avec Google.'
-              : await resolvedAuthErrorMessage(
-                  error,
-                  fallback: 'Impossible de confirmer votre identifiant. Réessayez.',
-                );
+          ? 'Cette demande a expiré. Reconnectez-vous avec Google.'
+          : await resolvedAuthErrorMessage(
+              error,
+              fallback: 'Impossible de confirmer votre identifiant. Réessayez.',
+            );
       if (mounted) setState(() => _error = message);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -211,9 +219,11 @@ class _IdentifierDialogState extends State<_IdentifierDialog> {
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(
-        title: Text(widget.firstName.isEmpty
-            ? 'Bienvenue sur Makolo.'
-            : 'Bienvenue, ${widget.firstName}.'),
+        title: Text(
+          widget.firstName.isEmpty
+              ? 'Bienvenue sur Makolo.'
+              : 'Bienvenue, ${widget.firstName}.',
+        ),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -234,7 +244,9 @@ class _IdentifierDialogState extends State<_IdentifierDialog> {
                   errorMaxLines: 4,
                 ),
               ),
-              const Text('C’est sous cet identifiant que les autres pourront vous retrouver.'),
+              const Text(
+                'C’est sous cet identifiant que les autres pourront vous retrouver.',
+              ),
             ],
           ),
         ),
