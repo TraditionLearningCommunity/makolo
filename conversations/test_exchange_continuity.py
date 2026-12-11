@@ -34,9 +34,9 @@ class ExchangeContinuityTests(ExchangeFixture, TestCase):
         artifact,reference=self.artifact()
         self.client.force_login(self.owner)
         url=reverse("conversations-api:entry-reference-file",kwargs={"reference_pk":reference.pk})
-        response=self.client.get(url);self.assertEqual(response.status_code,200);response.close()
+        response=self.client.get(url);self.assertEqual(response.status_code,200);self.assertEqual(b"".join(response.streaming_content), b"Document prive")
         self.assertEqual(self.client.get(url,{"mode":"download"}).status_code,409)
-        response=self.client.get(url,{"mode":"download","confirm":"1"});self.assertEqual(response.status_code,200);response.close()
+        response=self.client.get(url,{"mode":"download","confirm":"1"});self.assertEqual(response.status_code,200);self.assertEqual(b"".join(response.streaming_content), b"Document prive")
         self.client.force_login(self.member)
         self.assertEqual(self.client.get(url).status_code,403)
         self.assertEqual(self.client.get(url,{"mode":"download","confirm":"1"}).status_code,403)
@@ -45,7 +45,7 @@ class ExchangeContinuityTests(ExchangeFixture, TestCase):
         artifact,reference=self.artifact(kind="identity_document")
         self.client.force_login(self.owner)
         url=reverse("conversations-api:entry-reference-file",kwargs={"reference_pk":reference.pk})
-        response=self.client.get(url);self.assertEqual(response.status_code,200);response.close()
+        response=self.client.get(url);self.assertEqual(response.status_code,200);self.assertEqual(b"".join(response.streaming_content), b"Document prive")
         self.assertEqual(self.client.get(url,{"mode":"download","confirm":"1"}).status_code,403)
 
     def test_unopened_conversation_summary_uses_entry_acl_and_separate_unread(self):

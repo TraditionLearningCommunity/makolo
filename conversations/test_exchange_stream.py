@@ -253,6 +253,10 @@ class ExchangeStreamTests(ExchangeFixture, TestCase):
 
 @skipUnless(connection.vendor == "postgresql", "Exchange lock evidence requires PostgreSQL")
 class ExchangeConcurrencyTests(ExchangeFixture, TransactionTestCase):
+    # Preserve the migrated role catalog across TransactionTestCase flushes,
+    # consistently with the J7 concurrency contracts.
+    serialized_rollback = True
+
     def race(self, same_reference):
         barrier = Barrier(2)
         def worker(index):
@@ -264,7 +268,7 @@ class ExchangeConcurrencyTests(ExchangeFixture, TransactionTestCase):
                 barrier.wait(timeout=10)
                 return send_entry(actor=actor, point=point, body="Concurrent", client_reference="race-shared" if same_reference else f"race-{index}").pk
             finally:
-                close_old_connections()
+                connection.close()
         with ThreadPoolExecutor(max_workers=2) as pool:
             return list(pool.map(worker, range(2)))
 

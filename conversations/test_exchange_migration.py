@@ -7,6 +7,8 @@ from .test_exchange_stream import ExchangeFixture
 
 
 class ExchangeMigrationTests(ExchangeFixture, TransactionTestCase):
+    serialized_rollback = True
+
     def test_old_rows_backfill_in_deterministic_order_without_recreating_them(self):
         first = self.send(reference="historical-first")
         second = self.send(reference="historical-second", reply_to=first)

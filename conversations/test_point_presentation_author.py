@@ -45,13 +45,16 @@ class ConversationPointAuthorProjectionTests(SimpleTestCase):
 
     def test_point_has_minimal_author_identity_and_viewer_ownership(self):
         person = SimpleNamespace(
-            pk="user-1", username="marie", phone="private",
+            pk="user-1", username="marie", is_active=True, phone="private",
             email="private@example.test", get_full_name=lambda: "Marie N.",
         )
         own = self._serialize(_point(author=person), person)
         self.assertEqual(
             own["author"],
-            {"label": "Marie N.", "is_mine": True, "represented_space": False},
+            {
+                "label": "Marie N.", "is_mine": True, "represented_space": False,
+                "public_profile_id": None, "space_label": None,
+            },
         )
         self.assertNotIn("published_by_id", own)
         self.assertNotIn("email", str(own))
@@ -59,7 +62,7 @@ class ConversationPointAuthorProjectionTests(SimpleTestCase):
 
     def test_other_author_uses_public_handle_not_private_name(self):
         person = SimpleNamespace(
-            pk="user-1", username="marie", get_full_name=lambda: "Private Name",
+            pk="user-1", username="marie", is_active=True, get_full_name=lambda: "Private Name",
         )
         viewer = SimpleNamespace(pk="user-2")
         row = self._serialize(_point(author=person), viewer)
@@ -67,9 +70,26 @@ class ConversationPointAuthorProjectionTests(SimpleTestCase):
         self.assertFalse(row["author"]["is_mine"])
         self.assertNotIn("Private Name", str(row))
 
+    def test_public_profile_link_requires_active_public_searchable_author(self):
+        person = SimpleNamespace(
+            pk="user-1", username="marie", is_active=True,
+            profile=SimpleNamespace(public_profile=True, searchable=True),
+            get_full_name=lambda: "Private Name",
+        )
+        viewer = SimpleNamespace(pk="user-2")
+        self.assertEqual(self._serialize(_point(author=person), viewer)["author"]["public_profile_id"], "user-1")
+        for active, public, searchable in (
+            (False, True, True), (True, False, True), (True, True, False),
+        ):
+            with self.subTest(active=active, public=public, searchable=searchable):
+                person.is_active = active
+                person.profile.public_profile = public
+                person.profile.searchable = searchable
+                self.assertIsNone(self._serialize(_point(author=person), viewer)["author"]["public_profile_id"])
+
     def test_idempotency_reference_is_visible_to_author_only(self):
         person = SimpleNamespace(
-            pk="user-1", username="marie", get_full_name=lambda: "Marie N.",
+            pk="user-1", username="marie", is_active=True, get_full_name=lambda: "Marie N.",
         )
         own = self._serialize(_point(author=person), person)
         self.assertEqual(own["client_reference"], "client-owned-ref")
@@ -80,7 +100,7 @@ class ConversationPointAuthorProjectionTests(SimpleTestCase):
 
     def test_point_represented_space_is_not_a_global_profile(self):
         person = SimpleNamespace(
-            pk="user-1", username="marie", get_full_name=lambda: "Marie N.",
+            pk="user-1", username="marie", is_active=True, get_full_name=lambda: "Marie N.",
         )
         viewer = SimpleNamespace(pk="user-2")
         space = SimpleNamespace(pk="space-1", name="Coopérative")
@@ -89,7 +109,10 @@ class ConversationPointAuthorProjectionTests(SimpleTestCase):
         )
         self.assertEqual(
             other["author"],
-            {"label": "Coopérative", "is_mine": False, "represented_space": True},
+            {
+                "label": "marie", "is_mine": False, "represented_space": True,
+                "public_profile_id": None, "space_label": "Coopérative",
+            },
         )
         self.assertNotIn("user-1", str(other))
         self.assertNotIn("space-1", str(other))

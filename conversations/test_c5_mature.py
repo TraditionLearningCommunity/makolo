@@ -203,9 +203,23 @@ class ConversationC5MatureTests(TestCase):
         from events.models import Event
         from activities.models import ActivityStatus, ActivityVisibility
 
+        from io import BytesIO
+        from tempfile import TemporaryDirectory
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+
+        media = TemporaryDirectory()
+        self.addCleanup(media.cleanup)
+        settings = self.settings(MEDIA_ROOT=media.name)
+        settings.enable()
+        self.addCleanup(settings.disable)
+        image = BytesIO()
+        Image.new("RGB", (8, 8), "white").save(image, format="JPEG")
         event = Event.objects.create(
             activity=self.activity,
-            cover_image='events/covers/public-c5-test.jpg',
+            cover_image=SimpleUploadedFile(
+                "public-c5-test.jpg", image.getvalue(), content_type="image/jpeg",
+            ),
         )
         self.activity.status = ActivityStatus.PUBLISHED
         self.activity.visibility = ActivityVisibility.PUBLIC
