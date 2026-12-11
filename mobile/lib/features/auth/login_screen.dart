@@ -219,7 +219,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return AuthEntryFrame(
       legalBaseUri:
           widget.runtime.api?.baseUri ?? widget.runtime.config?.api.baseUri,
-      title: 'Connectez-vous à Makolo',
+      title: 'Connexion',
       subtitle: 'Makolo marche pour vous.',
       child: AutofillGroup(
         child: Form(
@@ -234,16 +234,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     key: const Key('login-notice'),
                     padding: const EdgeInsets.all(MakoloSpacing.md),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.12),
+                      color: const Color(0xFFF0ECFF),
                       borderRadius: BorderRadius.circular(MakoloRadii.card),
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.25),
+                        color: const Color(0xFFC6B9F3),
                       ),
                     ),
                     child: Text(
                       _notice!,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: MakoloColors.deep,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -259,7 +259,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               MakoloAuthField(
                 fieldKey: const Key('login-email'),
-                label: 'Identifiant Makolo ou adresse e-mail',
+                label: 'Identifiant ou e-mail',
                 hint: 'Identifiant ou e-mail',
                 controller: _identifier,
                 enabled: !_busy && !_googleBusy,
@@ -334,7 +334,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     _error!,
                     key: const Key('login-error'),
                     style: const TextStyle(
-                      color: Color(0xFFFFE5E0),
+                      color: MakoloColors.danger,
                       fontWeight: FontWeight.w700,
                       height: 1.45,
                     ),
@@ -346,7 +346,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 buttonKey: const Key('login-submit'),
                 label: 'Se connecter',
                 busy: _busy,
-                onPressed: () => unawaited(_login()),
+                onPressed: _googleBusy ? null : () => unawaited(_login()),
               ),
               const SizedBox(height: MakoloSpacing.sm),
               MakoloAuthSecondaryButton(

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../app/providers.dart';
 import '../../auth/auth_repository.dart';
+import '../../design/makolo_theme.dart';
 import '../../network/api_error.dart';
 import 'auth_error_messages.dart';
 import 'google_sign_in_button.dart';
@@ -131,7 +132,7 @@ class _GoogleAuthEntryState extends State<GoogleAuthEntry> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
                     _error!,
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(color: MakoloColors.danger),
                   ),
                 ),
               ),
@@ -139,12 +140,12 @@ class _GoogleAuthEntryState extends State<GoogleAuthEntry> {
               padding: EdgeInsets.symmetric(vertical: 16),
               child: Row(
                 children: [
-                  Expanded(child: Divider(color: Colors.white54)),
+                  Expanded(child: Divider(color: Color(0xFF8C859D))),
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: 12),
-                    child: Text('ou', style: TextStyle(color: Colors.white)),
+                    child: Text('ou', style: TextStyle(color: MakoloColors.lightMuted)),
                   ),
-                  Expanded(child: Divider(color: Colors.white54)),
+                  Expanded(child: Divider(color: Color(0xFF8C859D))),
                 ],
               ),
             ),

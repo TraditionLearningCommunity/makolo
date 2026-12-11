@@ -615,7 +615,7 @@ void main() {
     expect((await tokens.readSession())?.profileId, 'profile-no-email');
   });
 
-  testWidgets('forgot password uses a neutral modal confirmation', (
+  testWidgets('forgot password uses a neutral full-screen confirmation', (
     tester,
   ) async {
     var forgotCalls = 0;
@@ -843,10 +843,10 @@ void main() {
 
     await _pumpLogin(tester, runtime, textScale: 2);
     expect(tester.takeException(), isNull);
-    expect(find.text('Connectez-vous à Makolo'), findsOneWidget);
+    expect(find.text('Connexion'), findsOneWidget);
     expect(find.text('Makolo marche pour vous.'), findsOneWidget);
     expect(find.text('Makolo marche avec vous.'), findsNothing);
-    expect(find.text('Identifiant Makolo ou adresse e-mail'), findsOneWidget);
+    expect(find.text('Identifiant ou e-mail'), findsOneWidget);
     expect(find.text('Mot de passe'), findsOneWidget);
     expect(find.byKey(const Key('login-submit')), findsOneWidget);
 
@@ -1014,7 +1014,7 @@ void main() {
         isNotNull,
       );
       expect(find.text(makoloServerUnavailableMessage), findsOneWidget);
-      await _tapVisible(tester, find.text('J’ai déjà un compte'));
+      await _tapVisible(tester, find.text('Se connecter'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('login-submit')), findsOneWidget);
     },
@@ -1032,14 +1032,17 @@ void main() {
     await _pumpLogin(tester, runtime);
     await _tapVisible(tester, find.byKey(const Key('create-account-link')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('signup-first-name')), findsNothing);
+    await _tapVisible(tester, find.byKey(const Key('signup-optional-toggle')));
+    await tester.pumpAndSettle();
     const fields = [
-      'signup-email',
       'signup-username',
+      'signup-password',
+      'signup-password-confirm',
+      'signup-email',
       'signup-first-name',
       'signup-last-name',
       'signup-phone',
-      'signup-password',
-      'signup-password-confirm',
     ];
     for (var i = 0; i < fields.length - 1; i++) {
       await tester.showKeyboard(find.byKey(Key(fields[i])));
@@ -1153,7 +1156,7 @@ void main() {
       expect(saved.containsKey('password'), isFalse);
       expect(saved.containsKey('password_confirm'), isFalse);
       expect(saved.values, isNot(contains('signup-secret')));
-      await _tapVisible(tester, find.text('J’ai déjà un compte'));
+      await _tapVisible(tester, find.text('Se connecter'));
       await tester.pumpAndSettle();
       expect(
         tester
@@ -1206,8 +1209,14 @@ void main() {
           final fields = tester
               .widgetList<TextFormField>(find.byType(TextFormField))
               .toList();
-          expect(fields.length, signup ? 7 : 2);
-          for (final field in fields) {
+          expect(fields.length, signup ? 4 : 2);
+          if (signup) {
+            await _tapVisible(tester, find.byKey(const Key('signup-optional-toggle')));
+            await tester.pumpAndSettle();
+            expect(find.byType(TextFormField), findsNWidgets(7));
+          }
+          final visibleFields = tester.widgetList<TextFormField>(find.byType(TextFormField)).toList();
+          for (final field in visibleFields) {
             final finder = find.byKey(field.key!);
             await tester.ensureVisible(finder);
             await tester.pumpAndSettle();
