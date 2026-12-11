@@ -1428,17 +1428,16 @@ void main() {
       const query = DiscoveryQuery(pageSize: 12);
       final emptyWire = DiscoveryWire.receive(
         convert.jsonDecode(
-              _mockResponseJson({
-                'data': {
-                  'count': 0,
-                  'page': 1,
-                  'page_size': 12,
-                  'has_next': false,
-                  'results': <Object>[],
-                },
-              }),
-            )
-            as Map<String, dynamic>,
+          _mockResponseJson({
+            'data': {
+              'count': 0,
+              'page': 1,
+              'page_size': 12,
+              'has_next': false,
+              'results': <Object>[],
+            },
+          }),
+        ) as Map<String, dynamic>,
         scope: 'public',
       );
       await store.putProjection(
@@ -1470,7 +1469,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(
-        find.text('Aucune possibilité publique à afficher pour cette recherche.'),
+        find.text(
+          'Aucune possibilité publique à afficher pour cette recherche.',
+        ),
         findsNothing,
       );
       expect(find.byType(CircularProgressIndicator), findsWidgets);
@@ -1491,7 +1492,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.text('Aucune possibilité publique à afficher pour cette recherche.'),
+        find.text(
+          'Aucune possibilité publique à afficher pour cette recherche.',
+        ),
         findsOneWidget,
       );
     },
