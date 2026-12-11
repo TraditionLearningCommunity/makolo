@@ -14,6 +14,12 @@ on:
       - "mobile/config/dev.json"
       - ".github/workflows/mobile-android-build.yml"
   workflow_dispatch:
+    inputs:
+      publish_public_apk:
+        description: "Publish the validated APK to the public Makolo download page"
+        required: false
+        default: false
+        type: boolean
 
 # Allow the active Android build to finish so frequent unrelated PR commits
 # cannot repeatedly abort APK production; only retain the newest pending run.
@@ -83,6 +89,26 @@ jobs:
             and ((.MAKOLO_GEOCODING_API_KEY // "") | length > 0)
           ' config/dev.json > /dev/null
           echo "DEV maps and geographic suggestions configured."
+      - name: Prepare stable DEV signing for trusted Makolo builds
+        if: >-
+          (github.event_name == 'pull_request' &&
+           github.event.pull_request.head.repo.full_name == github.repository &&
+           github.event.pull_request.head.ref == 'fix/discover-a-continuation-context-20261014') ||
+          (github.event_name == 'workflow_dispatch' &&
+           github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014')
+        env:
+          DEV_KEYSTORE_B64: ${{ secrets.MAKOLO_ANDROID_DEV_DEBUG_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$DEV_KEYSTORE_B64" ]]; then
+            echo "::error::Configure MAKOLO_ANDROID_DEV_DEBUG_KEYSTORE_BASE64 before packaging a trusted DEV APK."
+            exit 1
+          fi
+          install -d -m 700 "$HOME/.android"
+          printf '%s' "$DEV_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey > /dev/null
       - name: Build Android debug
         shell: bash
         run: |
@@ -107,23 +133,20 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # Only a successful, trusted #522 build may refresh the public APK.
-      # Configure the repository Actions secret MAKOLO_BLOB_READ_WRITE_TOKEN once.
+      # Public distribution is opt-in and restricted to the trusted branch.
       - name: Refresh public Vercel APK
         if: >-
-          (github.event_name == 'pull_request' &&
-           github.event.pull_request.head.repo.full_name == github.repository &&
-           github.event.pull_request.head.ref == 'fix/discover-a-continuation-context-20261014') ||
-          (github.event_name == 'workflow_dispatch' &&
-           github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014')
+          github.event_name == 'workflow_dispatch' &&
+          inputs.publish_public_apk &&
+          github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014'
         env:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.MAKOLO_BLOB_READ_WRITE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
           if [[ -z "${BLOB_READ_WRITE_TOKEN}" ]]; then
-            echo "::notice::Optional Vercel Blob publication skipped: set MAKOLO_BLOB_READ_WRITE_TOKEN in GitHub Actions secrets."
-            exit 0
+            echo "::error::Configure MAKOLO_BLOB_READ_WRITE_TOKEN before public publication."
+            exit 1
           fi
           apk=build/app/outputs/flutter-apk/app-dev-debug.apk
           test -s "$apk"
