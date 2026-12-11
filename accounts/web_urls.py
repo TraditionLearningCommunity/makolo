@@ -4,6 +4,7 @@ from topics.web_views import ProfileInterestSettingsView, ProfileOpenToSettingsV
 
 from .activation_views import DismissProfileInterestPromptView, ProfileInterestQuickCaptureView
 from .public_views import PublicProfileView
+from core.legal_views import AccountDeletionInfoView
 from .web_views import (
     AccountDeleteView, AccountHomeView, AccountPasswordChangeView, AccountProfileView, AccountRegistrationView,
     AccountSettingsView,
@@ -31,5 +32,6 @@ urlpatterns = [
     path("password/", AccountPasswordChangeView.as_view(), name="password-change"),
     path("password/forgot/", PasswordForgotView.as_view(), name="password-forgot"),
     path("password/reset/<str:uid>/<str:token>/", PasswordResetConfirmView.as_view(), name="password-reset-confirm"),
+    path("deletion/", AccountDeletionInfoView.as_view(), name="deletion-info"),
     path("delete/", AccountDeleteView.as_view(), name="delete"),
 ]

@@ -1,0 +1,41 @@
+{% extends 'legal/base.html' %}
+{% block legal_title %}Politique de confidentialité{% endblock %}
+{% block legal_heading %}Politique de confidentialité{% endblock %}
+{% block legal_body %}
+<p>Makolo accompagne les personnes et les organisations dans ce qu’elles veulent vivre, faire ou obtenir. Les informations confiées à Makolo servent à retrouver vos démarches, préparer vos engagements, coordonner les personnes concernées et sécuriser vos actions. Votre vie personnelle et votre activité au sein d’un Espace ne se confondent pas.</p>
+<section>
+    <h2 class="text-lg font-extrabold">Les informations que nous traitons</h2>
+    <p>Votre compte comprend votre identifiant Makolo, vos coordonnées lorsqu’elles sont renseignées, vos informations de connexion et vos préférences. Selon vos usages, Makolo traite aussi vos centres d’intérêt, recherches enregistrées, démarches, réservations, accès, documents, réponses aux formulaires, conversations et relations avec les personnes et les Espaces. Les informations de paiement et de transaction sont traitées lorsqu’une action les nécessite.</p>
+    <p>Des informations sur vos appareils, sessions et événements techniques servent à sécuriser l’accès, diagnostiquer les incidents et assurer la continuité du service. La localisation, les fichiers, la caméra ou les notifications peuvent être utilisés lorsque la fonction choisie et les autorisations de votre appareil le permettent. Leur refus peut limiter la fonction concernée.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Pourquoi ces informations sont utilisées</h2>
+    <p>Makolo utilise ces données pour administrer votre compte, présenter les possibilités pertinentes, préparer et exécuter vos démarches, délivrer ou contrôler des accès, transmettre les communications utiles, gérer les transactions et prévenir les abus. Les données nécessaires à une démarche ne donnent pas, par elles-mêmes, une autorisation pour un autre usage.</p>
+    <p>Les préférences de visibilité et de communication sont distinctes de la sécurité du compte et des messages nécessaires à une opération engagée.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Connexion avec Google</h2>
+    <p>Lorsque vous choisissez de vous connecter avec Google, Makolo demande les informations d’identité de base autorisées par Google : un identifiant stable du compte, votre adresse e-mail, son état de vérification et les informations de profil telles que votre nom. Elles servent à reconnaître ou créer votre compte Makolo, à sécuriser votre connexion et à renseigner votre identité de compte. L’association avec votre identité Google est conservée pour vous reconnaître lors des connexions suivantes.</p>
+    <p>Makolo ne reçoit pas votre mot de passe Google et ne demande pas l’accès à vos messages Gmail, à votre agenda, à vos fichiers Drive ni à vos contacts Google dans ce parcours. Les jetons d’accès Google ne sont pas conservés par défaut. Makolo ne vend pas les données obtenues de Google et ne les utilise pas pour la publicité personnalisée. Leur communication est limitée aux prestataires nécessaires au fonctionnement et à la sécurité de cette connexion, ou aux obligations légales applicables.</p>
+    <p>Vous pouvez retirer l’autorisation depuis votre <a style="text-decoration:underline" href="https://myaccount.google.com/connections">compte Google</a>. Ce retrait ne supprime pas automatiquement votre compte Makolo ni les engagements que vous y avez pris.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Qui peut accéder à vos informations</h2>
+    <p>Les informations de votre Profil ne sont pas toutes publiques. Les informations publiées ou partagées dépendent de vos choix et du contexte de la relation. Une équipe, un groupe ou un Espace ne reçoit pas automatiquement accès à vos données privées.</p>
+    <p>Lors d’une inscription, réservation, prestation ou autre démarche, les personnes et organisations concernées reçoivent les informations nécessaires à leur responsabilité : par exemple, traiter une demande, vérifier une pièce, confirmer une transaction ou contrôler un accès. Elles peuvent traiter certaines informations sous leur propre responsabilité. Les prestataires techniques d’hébergement, de stockage, de messagerie, de paiement ou de sécurité peuvent intervenir selon les services utilisés. Les autorités compétentes peuvent recevoir les informations légalement requises.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Conservation et sécurité</h2>
+    <p>Les informations sont conservées selon les besoins du compte, des démarches et des obligations applicables. Certains enregistrements nécessaires à la preuve d’une transaction, à la sécurité ou au règlement d’un différend peuvent subsister après la fermeture d’un compte. La durée dépend de leur finalité et des obligations concernées.</p>
+    <p>L’application peut conserver sur votre appareil les données utiles à la continuité de vos actions, notamment des brouillons, documents et informations déjà consultées. La déconnexion ne constitue pas une suppression de ces données. Les sessions, autorisations et informations privées font l’objet de protections propres à leur usage. Aucun dispositif ne garantit toutefois une sécurité absolue.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Vos choix et vos droits</h2>
+    <p>Vous pouvez consulter et modifier les informations de votre compte, régler la visibilité de votre Profil et vos préférences de communication dans Makolo. Vous pouvez également retirer les autorisations accordées à votre appareil. Selon le droit applicable, vous pouvez demander l’accès, la rectification, l’effacement, la limitation du traitement ou vous opposer à certains usages de vos données.</p>
+    <p>La <a style="text-decoration:underline" href="{% url 'account:deletion-info' %}">suppression du compte</a> est distincte de la déconnexion et du retrait de l’autorisation Google.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Évolution de cette politique</h2>
+    <p>Cette politique est actualisée lorsque les traitements de données évoluent. Un nouvel usage des données Google nécessite une information et, lorsqu’il est requis, un nouveau consentement avant sa mise en œuvre.</p>
+</section>
+{% endblock %}

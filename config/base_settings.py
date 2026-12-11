@@ -447,6 +447,10 @@ else:
         )
 DEFAULT_FROM_EMAIL = os.environ.get("DJANGO_DEFAULT_FROM_EMAIL", "Makolo <noreply@localhost>")
 
+# Public legal identity and monitored contact; never infer them from SMTP credentials.
+MAKOLO_LEGAL_OPERATOR = os.environ.get("MAKOLO_LEGAL_OPERATOR", "").strip()
+MAKOLO_PRIVACY_CONTACT_EMAIL = os.environ.get("MAKOLO_PRIVACY_CONTACT_EMAIL", "").strip()
+
 PAYMENTS_SANDBOX_ENABLED = env_bool(
     "PAYMENTS_SANDBOX_ENABLED",
     default=IS_DEVELOPMENT or IS_TEST or IS_E2E,

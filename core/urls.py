@@ -24,11 +24,14 @@ from .participant_views import (
     ParticipantJourneyListView,
 )
 from .views import DashboardView, PublicHomeView, RateLimitedLoginView
+from .legal_views import PrivacyView, TermsView
 
 
 app_name = "core"
 
 urlpatterns = [
+    path("privacy/", PrivacyView.as_view(), name="privacy"),
+    path("terms/", TermsView.as_view(), name="terms"),
     path("login/", RateLimitedLoginView.as_view(), name="login"),
     path(
         "logout/",

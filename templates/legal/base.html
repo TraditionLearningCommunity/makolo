@@ -1,0 +1,20 @@
+{% extends 'base/public.html' %}
+{% block title %}{% block legal_title %}{% endblock %} | Makolo{% endblock %}
+{% block content %}
+<article class="mx-auto max-w-3xl px-4 py-10 sm:px-6" style="line-height:1.7">
+    <header class="mb-8">
+        <h1 class="mk-page-title">{% block legal_heading %}{% endblock %}</h1>
+        <p class="mt-3 text-sm" style="color:var(--mk-muted)">Version du 11 décembre 2026</p>
+        {% if legal_operator %}<p class="mt-2 text-sm">Éditeur : {{ legal_operator }}</p>{% endif %}
+    </header>
+    <div class="space-y-6">
+        {% block legal_body %}{% endblock %}
+        {% if privacy_contact_email %}
+        <section aria-labelledby="legal-contact">
+            <h2 id="legal-contact" class="text-lg font-extrabold">Nous contacter</h2>
+            <p>Pour une question relative à ces informations ou à vos données, écrivez à <a style="text-decoration:underline" href="mailto:{{ privacy_contact_email }}">{{ privacy_contact_email }}</a>.</p>
+        </section>
+        {% endif %}
+    </div>
+</article>
+{% endblock %}

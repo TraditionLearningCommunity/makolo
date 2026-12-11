@@ -1,0 +1,28 @@
+{% extends 'legal/base.html' %}
+{% block legal_title %}Suppression du compte{% endblock %}
+{% block legal_heading %}Suppression du compte{% endblock %}
+{% block legal_body %}
+<p>Vous pouvez mettre fin à votre compte Makolo. La suppression est une décision distincte de la déconnexion, de la désinstallation de l’application ou du retrait d’une autorisation Google.</p>
+<section>
+    <h2 class="text-lg font-extrabold">Demander la suppression</h2>
+    <p>La procédure actuelle requiert une connexion à votre compte, votre mot de passe Makolo et une confirmation. La suppression est exécutée après vérification de ces éléments et des responsabilités qui vous restent confiées.</p>
+    <a class="mk-btn mk-btn-primary mt-4" href="{% url 'account:delete' %}">Supprimer mon compte</a>
+    <p class="mt-3 text-sm">Si vous avez perdu votre mot de passe, <a style="text-decoration:underline" href="{% url 'account:password-forgot' %}">demandez sa réinitialisation</a> lorsque votre compte dispose d’une adresse de récupération.</p>
+    {% if privacy_contact_email %}<p>Si vous utilisez Google sans mot de passe Makolo ou ne pouvez plus accéder à votre compte, contactez-nous à l’adresse ci-dessous pour demander la suppression après vérification de votre identité.</p>{% else %}<p>La confirmation directe par Google, sans mot de passe Makolo, n’est pas encore disponible dans cette procédure.</p>{% endif %}
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Ce qui change pour vous</h2>
+    <p>Une suppression confirmée désactive définitivement l’accès au compte et révoque les sessions et responsabilités traitées par cette procédure. Les coordonnées, le nom, l’identifiant et d’autres informations du compte sont effacés ou remplacés ; la visibilité publique du Profil est désactivée. Les préférences de notification et les appareils enregistrés sont retirés.</p>
+    <p>Des informations sont anonymisées ou dissociées dans les enregistrements commerciaux concernés. La procédure actuelle n’efface pas automatiquement toutes les données liées à vos activités, conversations, documents, partages et autres démarches. Les données qui restent associées à ces usages doivent être examinées selon leur finalité, les droits des autres personnes et les obligations applicables.</p>
+    <p>Des traces nécessaires à la comptabilité, à la preuve d’une transaction, à la sécurité ou à la résolution d’un litige peuvent être conservées. La suppression du compte ne supprime pas votre compte Google. Vous pouvez révoquer séparément l’autorisation Makolo dans vos paramètres Google.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Vos engagements et vos Espaces</h2>
+    <p>Avant la suppression, transférez la responsabilité des Espaces ou groupes personnels actifs dont vous êtes le dernier propriétaire. La procédure bloque la suppression tant que cette continuité n’est pas assurée. Vérifiez aussi vos démarches, réservations et transactions en cours : la fermeture du compte ne les annule pas automatiquement.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Vos appareils</h2>
+    <p>Des brouillons, fichiers ou copies locales peuvent rester sur vos appareils après la suppression côté serveur. Conservez les documents dont vous avez besoin avant de retirer les données locales de Makolo sur vos appareils. Ne supprimez pas les données des autres comptes présents sur un appareil partagé.</p>
+    <p>Pour en savoir plus sur le traitement des données, consultez la <a style="text-decoration:underline" href="{% url 'core:privacy' %}">politique de confidentialité</a>.</p>
+</section>
+{% endblock %}

@@ -29,7 +29,9 @@
                     <div><p class="mk-brand-wordmark text-sm">Makolo</p><p class="text-[10px] uppercase tracking-[.12em]" style="color:var(--mk-subtle)">Makolo marche pour vous.</p></div>
                 </a>
                 <div class="mk-auth-card p-6 sm:p-8">{% block content %}{% endblock %}</div>
-                <p class="mt-6 text-center text-[11px]" style="color:var(--mk-subtle)">Makolo marche pour vous.</p>
+                <nav class="mt-6 flex flex-wrap justify-center gap-4 text-xs" aria-label="Informations légales" style="color:var(--mk-muted)">
+                    {% include 'partials/legal_links.html' %}
+                </nav>
             </div>
         </section>
     </main>
