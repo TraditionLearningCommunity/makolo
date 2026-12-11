@@ -88,11 +88,23 @@ class ConversationC3CompositionTests(TestCase):
         self.assertEqual(member.json()["composer"]["default_audience_id"], str(self.audience.pk))
         self.assertFalse(member.json()["members"]["can_manage"])
         self.assertIsNone(member.json()["composer"]["representable_space_id"])
-        # An accepted participation is not a mandate to manage the context.
-        self.assertEqual(self.client.post(reverse(
+        # Reopening an existing authorized Conversation is not creation.
+        reopened = self.client.post(reverse(
             "conversations-api:context-ensure",
             kwargs={"kind": "activity", "context_pk": self.activity.pk},
+        ), {}, content_type="application/json")
+        self.assertEqual(reopened.status_code, 200)
+        self.assertEqual(reopened.json()["id"], str(self.conversation.pk))
+        # Participation grants no authority to create another Conversation.
+        another = Activity.objects.create(
+            space=self.space, created_by=self.owner, title="Autre activité C3",
+        )
+        before = Conversation.objects.count()
+        self.assertEqual(self.client.post(reverse(
+            "conversations-api:context-ensure",
+            kwargs={"kind": "activity", "context_pk": another.pk},
         ), {}, content_type="application/json").status_code, 403)
+        self.assertEqual(Conversation.objects.count(), before)
 
         self.client.force_login(self.outsider)
         self.assertEqual(self.client.get(reverse(
