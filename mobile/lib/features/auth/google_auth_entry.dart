@@ -280,7 +280,6 @@ class _IdentifierDialogState extends State<_IdentifierDialog> {
   }
 }
 
-
 class _GoogleLinkDialog extends StatefulWidget {
   const _GoogleLinkDialog({required this.exchange});
 
@@ -310,7 +309,8 @@ class _GoogleLinkDialogState extends State<_GoogleLinkDialog> {
     try {
       final result = await widget.exchange(_password.text);
       if (result['link_required'] == true) {
-        if (mounted) setState(() => _error = 'Confirmez votre mot de passe Makolo.');
+        if (mounted)
+          setState(() => _error = 'Confirmez votre mot de passe Makolo.');
         return;
       }
       if (mounted) Navigator.of(context).pop(result);
@@ -338,7 +338,9 @@ class _GoogleLinkDialogState extends State<_GoogleLinkDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Confirmez une seule fois votre mot de passe Makolo pour associer Google à votre compte existant.'),
+              const Text(
+                'Confirmez une seule fois votre mot de passe Makolo pour associer Google à votre compte existant.',
+              ),
               const SizedBox(height: 16),
               TextField(
                 controller: _password,
