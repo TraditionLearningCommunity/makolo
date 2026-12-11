@@ -13,7 +13,35 @@ from notifications.models import (
     PushEndpoint,
 )
 from notifications.services import create_notification, dispatch_delivery
-from notifications.push import revoke_push_endpoint_by_id
+from notifications.push import register_push_endpoint, revoke_push_endpoint_by_id
+
+
+class PushEndpointRetryTests(TestCase):
+    def test_nested_transaction_does_not_retry_sqlite_lock(self):
+        from unittest.mock import patch
+        from django.db import OperationalError
+        with patch("notifications.push._register_push_endpoint_once", side_effect=OperationalError("locked")) as operation:
+            with self.assertRaises(OperationalError):
+                register_push_endpoint()
+        self.assertEqual(operation.call_count, 1)
+
+    def test_sqlite_busy_replays_entire_operation_outside_transaction(self):
+        import sqlite3
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from django.db import OperationalError
+        native = sqlite3.OperationalError("database is locked")
+        native.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        failure = OperationalError("database is locked")
+        failure.__cause__ = native
+        expected = object()
+        with (
+            patch("notifications.push.connection", SimpleNamespace(vendor="sqlite", in_atomic_block=False)),
+            patch("notifications.push._register_push_endpoint_once", side_effect=[failure, expected]) as operation,
+            patch("notifications.push.time.sleep"),
+        ):
+            self.assertIs(register_push_endpoint(), expected)
+        self.assertEqual(operation.call_count, 2)
 
 
 class PushEndpointApiTests(TestCase):

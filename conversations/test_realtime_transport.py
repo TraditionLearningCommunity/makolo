@@ -11,6 +11,7 @@ from channels.testing import WebsocketCommunicator
 from django.test import SimpleTestCase, override_settings
 from redis.exceptions import ConnectionError as RedisConnectionError
 
+from .realtime_api import ConversationRealtimeTicketAPIView
 from .realtime_auth import consume_ticket, ticket_key
 from .realtime_events import point_group
 from .routing import websocket_urlpatterns
@@ -18,6 +19,23 @@ from .routing import websocket_urlpatterns
 
 @override_settings(CONVERSATIONS_REDIS_PREFIX="test:conversations")
 class RealtimeTicketTests(SimpleTestCase):
+    @override_settings(CONVERSATIONS_REALTIME_ENABLED=False)
+    def test_disabled_transport_advertises_cooldown(self):
+        response = ConversationRealtimeTicketAPIView().post(None)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["reason"], "disabled")
+        self.assertEqual(response["Retry-After"], "300")
+
+    @override_settings(CONVERSATIONS_REALTIME_ENABLED=True)
+    @patch("conversations.realtime_api.within_budget", side_effect=RedisConnectionError("unavailable"))
+    def test_unavailable_transport_advertises_cooldown(self, budget):
+        from types import SimpleNamespace
+        request = SimpleNamespace(user=SimpleNamespace(pk="owner"))
+        response = ConversationRealtimeTicketAPIView().post(request)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["reason"], "unavailable")
+        self.assertEqual(response["Retry-After"], "60")
+
     def test_ticket_key_contains_hash_only(self):
         ticket = "temporary-credential-which-must-not-be-logged"
         self.assertNotIn(ticket, ticket_key(ticket))

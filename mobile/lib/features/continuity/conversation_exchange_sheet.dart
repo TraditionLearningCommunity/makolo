@@ -115,9 +115,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
       }
       if (signal['type'] == 'transport_unavailable' ||
           signal['type'] == 'disconnected') {
-        setState(
-          () => _ephemeral = 'Temps réel interrompu · Actualisation périodique',
-        );
+        if (_ephemeral != null) setState(() => _ephemeral = null);
         return;
       }
       if (signal['point_id'] != widget.pointId) return;

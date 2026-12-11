@@ -421,7 +421,8 @@ class MakoloApiClient {
         refreshToken: (json['refresh'] as String?) ?? current.refreshToken,
         profileId: current.profileId,
       );
-      await _tokens.writeSession(current);
+      // This refresh is only for revoking the remote session. Local logout
+      // may already have cleared credentials or selected another Profile.
       response = await _send(
         'POST',
         'api/v1/accounts/auth/logout/',
@@ -548,8 +549,7 @@ class MakoloApiClient {
       return rotated;
     } on Object catch (error) {
       if (error is MakoloApiError &&
-          error.statusCode >= 400 &&
-          error.statusCode < 500) {
+          (error.statusCode == 400 || error.statusCode == 401)) {
         await _tokens.clearSession();
       }
       rethrow;

@@ -14,11 +14,20 @@ class ConversationRealtimeTicketAPIView(ConversationProfileScopeMixin, PrivateNo
 
     def post(self, request):
         if not settings.CONVERSATIONS_REALTIME_ENABLED:
-            return Response({"available": False}, status=503)
+            return Response(
+                {"available": False, "reason": "disabled", "retry_after": 300},
+                status=503, headers={"Retry-After": "300"},
+            )
         try:
             if not within_budget("ticket-budget", str(request.user.pk), maximum=12, seconds=60):
-                return Response({"detail": "Réessayez dans une minute."}, status=429)
+                return Response(
+                    {"detail": "Réessayez dans une minute.", "retry_after": 60},
+                    status=429, headers={"Retry-After": "60"},
+                )
             return Response({"ticket": issue_ticket(request), "expires_in": 60, "profile_id": str(request.user.pk),
                              "websocket_path": "/ws/v1/conversations/"})
         except (RedisError, OSError):
-            return Response({"available": False}, status=503)
+            return Response(
+                {"available": False, "reason": "unavailable", "retry_after": 60},
+                status=503, headers={"Retry-After": "60"},
+            )

@@ -615,5 +615,27 @@ void main() {
 
     expect(refreshCalls, 1);
     expect(loggedOutRefresh, 'fresh-refresh');
+    expect((await tokens.readSession())?.refreshToken, 'old-refresh');
+  });
+
+  test('remote logout cannot recreate a locally cleared session', () async {
+    final tokens = MemoryTokenStore();
+    final api = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: tokens,
+      dio: testDio((request, _) async {
+        if (request.path.endsWith('/auth/refresh/')) {
+          return jsonResponse({'access': 'fresh', 'refresh': 'rotated'}, 200);
+        }
+        if (request.headers['Authorization'] == 'Bearer expired') {
+          return jsonResponse({'detail': 'expired'}, 401);
+        }
+        return jsonResponse({'ok': true}, 200);
+      }),
+    );
+    await api.logoutSession(
+      const AuthSession(accessToken: 'expired', refreshToken: 'old'),
+    );
+    expect(await tokens.readSession(), isNull);
   });
 }

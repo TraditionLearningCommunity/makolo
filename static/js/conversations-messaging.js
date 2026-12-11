@@ -24,13 +24,15 @@
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&activeCard){activeCard.remove();activeCard=null;event.stopImmediatePropagation();}},true);
   async function request(path, method = 'GET', body) {
     const response = await fetch(api + path, { method, credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json', 'X-Makolo-Profile':profile, ...(method !== 'GET' ? { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' } : {}) }, body: body == null ? undefined : JSON.stringify(body) });
-    if (!response.ok) { const error = new Error(response.status === 409 ? 'Le contenu a changé. Rechargez avant de réessayer.' : 'Action non confirmée. Réessayez.'); error.status = response.status; throw error; }
+    if (!response.ok) { const error = new Error(response.status === 409 ? 'Le contenu a changé. Rechargez avant de réessayer.' : 'Action non confirmée. Réessayez.'); error.status = response.status; const retry=Number(response.headers.get('Retry-After')); error.retryAfter=Number.isFinite(retry)&&retry>0?Math.min(300,Math.max(60,retry)):60; throw error; }
     return response.json();
   }
   class Realtime {
-    constructor() { this.socket = null; this.attempt = 0; this.timer = null; this.closed = false; this.connecting=false; this.authenticated=false; }
+    constructor() { this.socket = null; this.attempt = 0; this.timer = null; this.closed = false; this.connecting=false; this.authenticated=false; this.retryNotBefore=0; }
     async connect() {
       if (this.closed || this.connecting || this.socket) return;
+      if (Date.now()<this.retryNotBefore) { if(!this.timer)this.retry(); return; }
+      if(this.timer)return;
       this.connecting=true;
       try {
         const ticket = await request('realtime-ticket/', 'POST', {});
@@ -40,7 +42,7 @@
         socket.onopen = () => socket.send(JSON.stringify({ type: 'authenticate', ticket: ticket.ticket }));
         socket.onmessage = event => {
           let data; try { data = JSON.parse(event.data); } catch { socket.close(); return; }
-          if (data.type === 'authenticated') { this.authenticated=true; scheduleList(); this.attempt = 0; for (const point of new Set([...views].map(v => v.point).filter(Boolean))) this.send('subscribe', point);for(const id of new Set([...views].map(v=>v.conversation)))this.sendConversation('subscribe',id); for (const view of views) view.sync(); }
+          if (data.type === 'authenticated') { this.authenticated=true; scheduleList(); this.attempt = 0; this.retryNotBefore=0; for (const point of new Set([...views].map(v => v.point).filter(Boolean))) this.send('subscribe', point);for(const id of new Set([...views].map(v=>v.conversation)))this.sendConversation('subscribe',id); for (const view of views) view.sync(); }
           if(data.type==='conversation_changed')scheduleList();if(data.code==='access_revoked'&&data.conversation_id){for(const view of views)if(view.conversation===data.conversation_id)view.revoke();scheduleList();}
           for (const view of views) {
             if (data.point_id !== view.point) continue;
@@ -52,9 +54,9 @@
         };
         socket.onerror = () => socket.close();
         socket.onclose = () => { if (this.socket === socket) this.socket = null; this.authenticated=false; this.retry(); };
-      } catch { this.retry(); } finally {this.connecting=false;}
+      } catch(error) { if(error.status===503||error.status===429)this.retryNotBefore=Date.now()+error.retryAfter*1000; this.retry(); } finally {this.connecting=false;}
     }
-    retry() { clearTimeout(this.timer); if (!this.closed) this.timer = setTimeout(() => this.connect(), Math.min(60000, 1000 * 2 ** Math.min(this.attempt++, 6)) * (.75 + Math.random() / 2)); }
+    retry() { clearTimeout(this.timer); this.timer=null; if (!this.closed) this.timer = setTimeout(() => {this.timer=null;this.connect();}, Math.max(this.retryNotBefore-Date.now(),Math.min(60000, 1000 * 2 ** Math.min(this.attempt++, 6)) * (.75 + Math.random() / 2))); }
     sendConversation(type,conversation_id){if(this.authenticated&&this.socket?.readyState===WebSocket.OPEN)this.socket.send(JSON.stringify({type,conversation_id}));}
     send(type, point_id) { if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type, ...(point_id ? { point_id } : {}) })); }
   }

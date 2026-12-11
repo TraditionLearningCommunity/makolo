@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
+import time
 from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.db import transaction
+from django.db import connection, OperationalError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -27,8 +29,27 @@ def _token_hint(token: str) -> str:
     return f"{value[:4]}••••{value[-6:]}"
 
 
+def register_push_endpoint(**kwargs) -> PushEndpoint:
+    """Replay only the complete, rolled-back SQLite transaction on contention.
+
+    SQLite cannot upgrade a stale read transaction to a writer. Retrying inside
+    that transaction cannot fix it; PostgreSQL and nested atomic callers keep
+    their existing semantics.
+    """
+    retryable = connection.vendor == "sqlite" and not connection.in_atomic_block
+    for attempt in range(3):
+        try:
+            return _register_push_endpoint_once(**kwargs)
+        except OperationalError as exc:
+            code = getattr(exc.__cause__, "sqlite_errorcode", None)
+            if (not retryable or attempt == 2 or code is None
+                    or (code & 0xff) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)):
+                raise
+            time.sleep(0.05 * (attempt + 1))
+
+
 @transaction.atomic
-def register_push_endpoint(
+def _register_push_endpoint_once(
     *,
     user,
     provider: str,

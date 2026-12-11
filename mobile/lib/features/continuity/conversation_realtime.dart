@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import '../../network/api_error.dart';
 import '../../network/makolo_api_client.dart';
 
 /// One adapter per authenticated repository. REST remains the mutation owner.
@@ -37,6 +38,8 @@ class ConversationRealtime {
   bool _authenticated = false;
   int _attempt = 0;
   int _generation = 0;
+  DateTime? _retryNotBefore;
+  bool _inboxRefreshing = false;
 
   void acquire(String pointId) {
     _points[pointId] = (_points[pointId] ?? 0) + 1;
@@ -104,11 +107,14 @@ class ConversationRealtime {
   }
 
   Future<void> _refreshInbox() async {
-    if (_disposed || !_foreground) return;
+    if (_disposed || !_foreground || _inboxRefreshing) return;
+    _inboxRefreshing = true;
     try {
       await onInbox?.call();
     } on Object {
       if (!_disposed) _signals.add({'type': 'sync_unavailable'});
+    } finally {
+      _inboxRefreshing = false;
     }
   }
 
@@ -147,6 +153,12 @@ class ConversationRealtime {
         _socket != null) {
       return;
     }
+    final retryAt = _retryNotBefore;
+    if (retryAt != null && DateTime.now().isBefore(retryAt)) {
+      if (_retry?.isActive != true) _schedule();
+      return;
+    }
+    if (_retry?.isActive == true) return;
     _connecting = true;
     final generation = _generation;
     try {
@@ -210,6 +222,7 @@ class ConversationRealtime {
               }
               unawaited(_refreshInbox());
               _attempt = 0;
+              _retryNotBefore = null;
               for (final point in _points.keys) {
                 _send('subscribe', point);
                 unawaited(_refresh(point));
@@ -246,9 +259,16 @@ class ConversationRealtime {
           _send('presence', point);
         }
       });
-    } on Object {
-      if (!_disposed) _signals.add({'type': 'transport_unavailable'});
-      _schedule();
+    } on Object catch (error) {
+      if (!_disposed && generation == _generation) {
+        if (error is MakoloApiError &&
+            (error.statusCode == 503 || error.statusCode == 429)) {
+          final seconds = error.fields['reason'] == 'disabled' ? 300 : 60;
+          _retryNotBefore = DateTime.now().add(Duration(seconds: seconds));
+        }
+        _signals.add({'type': 'transport_unavailable'});
+        _schedule();
+      }
     } finally {
       _connecting = false;
       if (!_disposed &&
@@ -273,12 +293,15 @@ class ConversationRealtime {
     _retry?.cancel();
     if (_disposed || !_foreground || !_hasScopes) return;
     final seconds = min(60, pow(2, min(_attempt++, 6)).toInt());
+    final backoff = (seconds * 1000 * (.75 + Random().nextDouble() / 2))
+        .round();
+    final remaining = _retryNotBefore?.difference(DateTime.now()).inMilliseconds ?? 0;
     _retry = Timer(
-      Duration(
-        milliseconds: (seconds * 1000 * (.75 + Random().nextDouble() / 2))
-            .round(),
-      ),
-      _connect,
+      Duration(milliseconds: max(backoff, remaining)),
+      () {
+        _retry = null;
+        unawaited(_connect());
+      },
     );
   }
 
