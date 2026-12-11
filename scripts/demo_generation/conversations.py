@@ -430,7 +430,22 @@ def main(argv=None):
                 if conversation.lifecycle != ConversationLifecycle.OPEN:
                     counts["closed_conversations_preserved"] += 1
                     continue
-                # Explicitly materialize only participants already granted
+                # This scenario intentionally includes its selected principal.
+                # Do not infer membership in production or undo a prior exit.
+                if can_view_conversation(actor, conversation):
+                    own = ConversationParticipation.objects.filter(
+                        conversation=conversation, profile=actor,
+                    ).first()
+                    if own is None:
+                        activate_participation(
+                            actor=actor, conversation=conversation, profile=actor,
+                        )
+                        counts["principal_participations_created"] += 1
+                    elif own.status == ConversationParticipationStatus.ACTIVE:
+                        counts["principal_participations_existing"] += 1
+                    else:
+                        counts["principal_participations_inactive_preserved"] += 1
+                # Explicitly materialize only selected demo peers already granted
                 # contextual viewing rights by the canonical audience selector.
                 eligible = conversation_viewer_ids(conversation) - {actor.pk}
                 eligible_people = U.objects.filter(
@@ -449,17 +464,24 @@ def main(argv=None):
                 counts["selected_peers"] += len(demo_participants)
                 if not demo_participants:
                     counts["single_viewer_contexts"] += 1
+                active_demo_participants = []
                 for participant in demo_participants:
-                    if ConversationParticipation.objects.filter(
+                    existing_participation = ConversationParticipation.objects.filter(
                         conversation=conversation, profile=participant,
-                        status=ConversationParticipationStatus.ACTIVE,
-                    ).exists():
-                        counts["participations_existing"] += 1
+                    ).first()
+                    if existing_participation is not None:
+                        if existing_participation.status == ConversationParticipationStatus.ACTIVE:
+                            counts["participations_existing"] += 1
+                            active_demo_participants.append(participant)
+                        else:
+                            counts["participations_inactive_preserved"] += 1
                         continue
                     activate_participation(
                         actor=actor, conversation=conversation, profile=participant,
                     )
+                    active_demo_participants.append(participant)
                     counts["participations_ensured"] += 1
+                demo_participants = active_demo_participants
                 refs = point_blueprints(phase, label)[:args.points]
                 for index, (point_kind, title, body, response_mode, options) in enumerate(refs):
                     ref = scenario_reference(kind, target.pk, phase, index)

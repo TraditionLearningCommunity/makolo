@@ -80,10 +80,41 @@ void main() {
     );
     expect(find.byKey(const Key('conversation-details-tabs')), findsOneWidget);
     expect(
-      find.textContaining('Leur liste n’est pas affichée ici.'),
+      find.text('Liste privée'),
       findsOneWidget,
     );
     expect(find.text('Partager'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('restricted members show the confirmed personal participation', (
+    tester,
+  ) async {
+    await putDetail(
+      people: const [
+        {
+          'id': 'profile-a',
+          'participation_id': 'participation-a',
+          'identifier': 'marie',
+          'label': 'Marie',
+          'is_me': true,
+          'status': 'active',
+        },
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConversationDetailsScreen(
+          repository: repository,
+          conversationId: 'conv-1',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Marie'), findsOneWidget);
+    expect(find.text('@marie · Vous'), findsOneWidget);
+    expect(find.text('Aucun participant ajouté'), findsNothing);
+    expect(find.byKey(const Key('conversation-invite-identifier')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

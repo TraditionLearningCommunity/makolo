@@ -29,15 +29,51 @@ class ConversationDetailPresentationTests(SimpleTestCase):
         conversation = SimpleNamespace(
             context=SimpleNamespace(kind="group"),
         )
-        with patch("conversations.detail_presentation.can_manage_conversation",
-                   return_value=False):
+        with (
+            patch("conversations.detail_presentation.can_manage_conversation",
+                  return_value=False),
+            patch("conversations.detail_presentation.ConversationParticipation.objects") as participants,
+        ):
+            participants.filter.return_value.select_related.return_value.first.return_value = None
             data = conversation_members_for_profile(viewer, conversation)
+            participants.filter.assert_called_once_with(
+                conversation=conversation, profile=viewer, profile__is_active=True,
+                status="active",
+            )
         self.assertEqual(data["scope"], "restricted")
         self.assertEqual(data["people"], [])
         self.assertIs(data["can_manage"], False)
         self.assertNotIn("total_count", data)
         self.assertNotIn("invitations", data)
         self.assertNotIn("collectives", data)
+
+    def test_nonmanager_sees_only_own_active_explicit_participation(self):
+        viewer = SimpleNamespace(pk="viewer", full_name="Marie", username="marie")
+        conversation = SimpleNamespace(context=SimpleNamespace(kind="group"))
+        own = SimpleNamespace(
+            pk="membership", profile=viewer, profile_id=viewer.pk,
+            source="manual", status="active",
+        )
+        with (
+            patch("conversations.detail_presentation.can_manage_conversation",
+                  return_value=False),
+            patch("conversations.detail_presentation.ConversationParticipation.objects") as participants,
+        ):
+            participants.filter.return_value.select_related.return_value.first.return_value = own
+            data = conversation_members_for_profile(viewer, conversation)
+            participants.filter.assert_called_once_with(
+                conversation=conversation, profile=viewer, profile__is_active=True,
+                status="active",
+            )
+        self.assertEqual(data["scope"], "restricted")
+        self.assertEqual(data["people"], [{
+            "id": "viewer", "participation_id": "membership",
+            "identifier": "marie", "label": "Marie", "is_me": True,
+            "source": "manual", "status": "active",
+        }])
+        self.assertFalse(data["can_manage"])
+        for key in ("total_count", "invitations", "collectives", "derived"):
+            self.assertNotIn(key, data)
 
     def test_direct_avatar_obeys_profile_visibility(self):
         viewer = SimpleNamespace(pk="viewer")

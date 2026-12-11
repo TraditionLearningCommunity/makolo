@@ -746,7 +746,7 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
         ],
         Text('Participants', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        if (restricted)
+        if (restricted && people.isEmpty)
           ListTile(
             leading: const Icon(Icons.lock_outline_rounded),
             title: const Text('Liste privée'),
@@ -756,7 +756,7 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
             ),
           )
         else ...[
-          if (people.isEmpty)
+          if (people.isEmpty && members['scope'] != null)
             const ListTile(title: Text('Aucun participant ajouté')),
           for (final member in people)
             ListTile(

@@ -80,6 +80,16 @@ def conversation_subject_for_profile(profile, conversation, label):
     }
 
 
+def _explicit_member(row, profile):
+    return {
+        "id": str(row.profile_id), "participation_id": str(row.pk),
+        "identifier": row.profile.username,
+        "label": row.profile.full_name or row.profile.username,
+        "is_me": row.profile_id == profile.pk,
+        "source": row.source, "status": row.status,
+    }
+
+
 def conversation_members_for_profile(profile, conversation):
     """Separate explicit membership from derived collective access.
 
@@ -98,8 +108,14 @@ def conversation_members_for_profile(profile, conversation):
                 if item is not None and item.is_active
             ]
             return {"scope": "direct", "people": people, "can_manage": False}
+        own = ConversationParticipation.objects.filter(
+            conversation=conversation, profile=profile, profile__is_active=True,
+            status=ConversationParticipationStatus.ACTIVE,
+        ).select_related("profile").first()
         return {
-            "scope": "restricted", "people": [], "can_manage": False,
+            "scope": "restricted",
+            "people": [_explicit_member(own, profile)] if own else [],
+            "can_manage": False,
             "explanation": (
                 "L'accès peut provenir du contexte ou d'un collectif. "
                 "La liste des autres personnes est réservée aux responsables."
@@ -110,19 +126,20 @@ def conversation_members_for_profile(profile, conversation):
         conversation=conversation, profile__is_active=True,
         status=ConversationParticipationStatus.ACTIVE,
     ).select_related("profile").order_by("joined_at", "pk")[:80])
+    # The bounded management preview must not omit the viewer's own membership.
+    if len(explicit) == 80 and not any(row.profile_id == profile.pk for row in explicit):
+        own = ConversationParticipation.objects.filter(
+            conversation=conversation, profile=profile, profile__is_active=True,
+            status=ConversationParticipationStatus.ACTIVE,
+        ).select_related("profile").first()
+        if own:
+            explicit[-1] = own
     pending = list(ConversationInvitation.objects.filter(
         conversation=conversation, status=ConversationInvitationStatus.PENDING,
     ).select_related("invitee").order_by("created_at", "pk")[:80])
     result = {
         "scope": "explicit", "can_manage": True,
-        "people": [
-            {"id": str(row.profile_id), "participation_id": str(row.pk),
-             "identifier": row.profile.username,
-             "label": row.profile.full_name or row.profile.username,
-             "is_me": row.profile_id == profile.pk,
-             "source": row.source, "status": row.status}
-            for row in explicit
-        ],
+        "people": [_explicit_member(row, profile) for row in explicit],
         "invitations": [
             {"id": str(row.pk), "identifier": row.invitee.username,
              "status": ("expired" if row.expires_at and row.expires_at <= timezone.now()

@@ -48,7 +48,8 @@
       <p class="mt-4 text-sm" style="color:var(--mk-muted)">
         La liste des autres participants est réservée aux responsables.
       </p>
-    {% else %}
+    {% endif %}
+    {% if members.people or members.scope != 'restricted' %}
       <div class="mt-3 divide-y" style="border-color:var(--mk-border)">
         {% for item in members.people %}
           <div class="flex items-center justify-between gap-3 py-3">
