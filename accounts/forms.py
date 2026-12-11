@@ -153,6 +153,19 @@ class AccountDeleteForm(forms.Form):
         _style_form_fields(self)
 
 
+class AccountDeleteByEmailForm(forms.Form):
+    confirmation_code = forms.CharField(
+        label="Code de confirmation",
+        max_length=200,
+        widget=forms.TextInput(attrs={"autocomplete": "one-time-code"}),
+    )
+    confirm = forms.BooleanField(label="Je comprends que mon compte sera désactivé et anonymisé.")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _style_form_fields(self)
+
+
 class AccountProfileForm(forms.ModelForm):
     """Edit one progressive Profile section without overwriting the others."""
 

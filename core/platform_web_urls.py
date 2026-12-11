@@ -1,4 +1,5 @@
 from django.urls import path
+from accounts.privacy_web import PrivacyRequestQueueView, PrivacyRequestDetailView
 from .platform_trust_views import PlatformTrustCaseView
 from .platform_curation_views import PlatformCurationDecisionView, PlatformCurationDetailView, PlatformSubmissionReviewView
 
@@ -15,6 +16,8 @@ urlpatterns = [
     path("investigate/", PlatformInvestigateView.as_view(), name="investigate"),
     path("investigate/spaces/<uuid:pk>/", PlatformSpaceInvestigationView.as_view(), name="investigation-space"),
     path("investigate/events/<uuid:pk>/", PlatformEventInvestigationView.as_view(), name="investigation-event"),
+    path("privacy-requests/", PrivacyRequestQueueView.as_view(), name="privacy-requests"),
+    path("privacy-requests/<uuid:pk>/", PrivacyRequestDetailView.as_view(), name="privacy-request"),
     path("operations/", PlatformOperationsView.as_view(), name="operations"),
     path("operations/spaces/<uuid:pk>/decide/", PlatformSpaceDecisionView.as_view(), name="space-decision"),
     path("operations/events/<uuid:pk>/decide/", PlatformEventDecisionView.as_view(), name="event-decision"),

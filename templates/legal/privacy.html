@@ -15,8 +15,9 @@
 </section>
 <section>
     <h2 class="text-lg font-extrabold">Connexion avec Google</h2>
-    <p>Lorsque vous choisissez de vous connecter avec Google, Makolo demande les informations d’identité de base autorisées par Google : un identifiant stable du compte, votre adresse e-mail, son état de vérification et les informations de profil telles que votre nom. Elles servent à reconnaître ou créer votre compte Makolo, à sécuriser votre connexion et à renseigner votre identité de compte. L’association avec votre identité Google est conservée pour vous reconnaître lors des connexions suivantes.</p>
-    <p>Makolo ne reçoit pas votre mot de passe Google et ne demande pas l’accès à vos messages Gmail, à votre agenda, à vos fichiers Drive ni à vos contacts Google dans ce parcours. Les jetons d’accès Google ne sont pas conservés par défaut. Makolo ne vend pas les données obtenues de Google et ne les utilise pas pour la publicité personnalisée. Leur communication est limitée aux prestataires nécessaires au fonctionnement et à la sécurité de cette connexion, ou aux obligations légales applicables.</p>
+    <p>Lorsque vous choisissez de vous connecter avec Google, Makolo demande les informations d’identité de base autorisées par Google : un identifiant stable du compte, votre adresse e-mail, son état de vérification et les informations de profil telles que votre nom. Elles servent à reconnaître ou créer votre compte Makolo, à sécuriser votre connexion et à renseigner votre identité de compte. L’association avec votre identité Google est conservée pour vous reconnaître lors des connexions suivantes et retirée à la fermeture du compte.</p>
+    <p>Makolo ne reçoit pas votre mot de passe Google et ne demande pas l’accès à vos messages Gmail, à votre agenda, à vos fichiers Drive ni à vos contacts Google dans ce parcours. Makolo ne conserve pas les jetons d’accès Google issus de cette connexion. Makolo ne vend pas les données obtenues de Google et ne les utilise pas pour la publicité personnalisée. Les informations techniques de connexion restent réservées à la gestion et à la sécurité du compte et aux obligations légales applicables. Les informations de profil issues de cette connexion suivent les mêmes règles de visibilité et de partage que les autres informations de votre Profil.</p>
+    <p>Votre autorisation de connexion est limitée à l’identité de votre compte. Elle ne vaut pas autorisation d’accéder à d’autres données Google ni de les utiliser à d’autres fins.</p>
     <p>Vous pouvez retirer l’autorisation depuis votre <a style="text-decoration:underline" href="https://myaccount.google.com/connections">compte Google</a>. Ce retrait ne supprime pas automatiquement votre compte Makolo ni les engagements que vous y avez pris.</p>
 </section>
 <section>
@@ -27,15 +28,12 @@
 <section>
     <h2 class="text-lg font-extrabold">Conservation et sécurité</h2>
     <p>Les informations sont conservées selon les besoins du compte, des démarches et des obligations applicables. Certains enregistrements nécessaires à la preuve d’une transaction, à la sécurité ou au règlement d’un différend peuvent subsister après la fermeture d’un compte. La durée dépend de leur finalité et des obligations concernées.</p>
+    <p>Sur le Web, les cookies et le stockage du navigateur servent notamment à maintenir votre session, protéger les formulaires et retrouver vos préférences d’affichage. Dans l’application, l’enregistrement de l’appareil permet de gérer vos connexions et, selon vos choix, les notifications.</p>
     <p>L’application peut conserver sur votre appareil les données utiles à la continuité de vos actions, notamment des brouillons, documents et informations déjà consultées. La déconnexion ne constitue pas une suppression de ces données. Les sessions, autorisations et informations privées font l’objet de protections propres à leur usage. Aucun dispositif ne garantit toutefois une sécurité absolue.</p>
 </section>
 <section>
     <h2 class="text-lg font-extrabold">Vos choix et vos droits</h2>
-    <p>Vous pouvez consulter et modifier les informations de votre compte, régler la visibilité de votre Profil et vos préférences de communication dans Makolo. Vous pouvez également retirer les autorisations accordées à votre appareil. Selon le droit applicable, vous pouvez demander l’accès, la rectification, l’effacement, la limitation du traitement ou vous opposer à certains usages de vos données.</p>
+    <p>Vous pouvez consulter et modifier les informations de votre compte, régler la visibilité de votre Profil et vos préférences de communication dans Makolo. Vous pouvez également retirer les autorisations accordées à votre appareil. Vous pouvez <a style="text-decoration:underline" href="{% url 'account:privacy-request' %}">adresser une demande relative à vos données</a> : accès, rectification, effacement, limitation du traitement ou opposition, dans les conditions du droit applicable.</p>
     <p>La <a style="text-decoration:underline" href="{% url 'account:deletion-info' %}">suppression du compte</a> est distincte de la déconnexion et du retrait de l’autorisation Google.</p>
-</section>
-<section>
-    <h2 class="text-lg font-extrabold">Évolution de cette politique</h2>
-    <p>Cette politique est actualisée lorsque les traitements de données évoluent. Un nouvel usage des données Google nécessite une information et, lorsqu’il est requis, un nouveau consentement avant sa mise en œuvre.</p>
 </section>
 {% endblock %}

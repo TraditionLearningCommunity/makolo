@@ -13,6 +13,7 @@ class PublicLegalPagesTests(TestCase):
                 self.assertEqual(reverse(name), path)
                 response = self.client.get(path)
                 self.assertContains(response, title)
+                self.assertContains(response, reverse("account:privacy-request"))
                 self.assertEqual(response.status_code, 200)
 
     def test_public_and_auth_pages_link_to_legal_information(self):

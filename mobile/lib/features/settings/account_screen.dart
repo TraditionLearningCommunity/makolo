@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../auth/token_store.dart';
 import '../../design/makolo_theme.dart';
+import '../../platform/links/legal_page_links.dart';
 
 class AccountScreen extends StatelessWidget {
   const AccountScreen({
@@ -28,6 +29,7 @@ class AccountScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final baseUri = runtime.api?.baseUri ?? runtime.config?.api.baseUri;
     return Scaffold(
       appBar: AppBar(title: const Text('Sécurité et appareils')),
       body: ListView(
@@ -78,6 +80,20 @@ class AccountScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: onRememberedAccounts,
           ),
+          if (baseUri != null) ...[
+            const Divider(),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.person_remove_outlined),
+              title: Text(MakoloLegalPage.deletion.label),
+              trailing: const Icon(Icons.open_in_new),
+              onTap: () => openMakoloLegalPage(
+                context,
+                baseUri,
+                MakoloLegalPage.deletion,
+              ),
+            ),
+          ],
         ],
       ),
     );

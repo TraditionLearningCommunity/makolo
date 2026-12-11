@@ -19,6 +19,7 @@
 {% if module.key == 'operations' %}
 <a href="{% url 'platform_web:operations' %}" {% if platform_page == 'operations' %}aria-current="page"{% endif %}>Opérations</a>
 <a href="{% url 'platform_web:system' %}" {% if platform_page == 'system' %}aria-current="page"{% endif %}>Système</a>
+<a href="{% url 'platform_web:privacy-requests' %}" {% if platform_page == 'privacy_requests' %}aria-current="page"{% endif %}>Données personnelles</a>
 <a href="{% url 'platform_web:audit' %}" {% if platform_page == 'audit' %}aria-current="page"{% endif %}>Audit Operations</a>
 {% elif module.key == 'trust_review' %}<a href="{% url 'platform_web:trust' %}" {% if platform_page == 'trust' %}aria-current="page"{% endif %}>Confiance</a>
 {% elif module.key == 'opportunity_curation' %}<a href="{% url 'platform_web:curation' %}" {% if platform_page == 'curation' %}aria-current="page"{% endif %}>Curation</a>

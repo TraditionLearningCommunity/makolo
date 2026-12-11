@@ -350,6 +350,8 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   Widget build(BuildContext context) {
     return AuthEntryFrame(
+      legalBaseUri:
+          widget.runtime.api?.baseUri ?? widget.runtime.config?.api.baseUri,
       title: 'Créer un compte',
       onBack: () => widget.onBackToLogin(_loginHint()),
       child: AutofillGroup(

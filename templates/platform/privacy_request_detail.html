@@ -1,0 +1,22 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<a class="link secondary" href="{% url 'platform_web:privacy-requests' %}">Retour aux demandes</a>
+<section class="section">
+    <h2>{{ case.get_topic_display }}</h2>
+    <p class="muted">{{ case.pk }} · {{ case.created_at|date:'d/m/Y H:i' }}</p>
+    <p>Adresse de réponse : <a href="mailto:{{ case.contact_email }}">{{ case.contact_email }}</a></p>
+    {% if case.requester_id %}<p>Profil à l’origine de la demande : {{ case.requester_id }}</p>{% else %}<p>Demande déposée sans connexion au compte.</p>{% endif %}
+    <p>{{ case.message|linebreaksbr }}</p>
+    {% if case.closed_at %}
+    <p><strong>Close le {{ case.closed_at|date:'d/m/Y H:i' }}</strong></p>
+    <p>{{ case.resolution|linebreaksbr }}</p>
+    {% else %}
+    <p class="notice">Une demande ne prouve pas l’identité du demandeur. Vérifiez son identité et les droits concernés avant toute communication ou intervention. La clôture n’efface aucune donnée par elle-même.</p>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Clôturer la demande</button>
+    </form>
+    {% endif %}
+</section>
+{% endblock %}

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../design/makolo_mark.dart';
 import '../../design/makolo_theme.dart';
+import '../../platform/links/legal_page_links.dart';
 
 /// Shared purple identity for login, signup and account recovery.
 class AuthEntryFrame extends StatelessWidget {
@@ -14,6 +15,7 @@ class AuthEntryFrame extends StatelessWidget {
     this.onBack,
     this.onClose,
     this.footer = '',
+    this.legalBaseUri,
     this.compactIdentity = false,
   });
 
@@ -23,6 +25,7 @@ class AuthEntryFrame extends StatelessWidget {
   final VoidCallback? onBack;
   final VoidCallback? onClose;
   final String footer;
+  final Uri? legalBaseUri;
   final bool compactIdentity;
 
   @override
@@ -159,6 +162,24 @@ class AuthEntryFrame extends StatelessWidget {
                               ),
                             ),
                           ],
+                          if (!keyboardOpen && legalBaseUri != null)
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              children: [
+                                for (final page in MakoloLegalPage.values)
+                                  TextButton(
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    onPressed: () => openMakoloLegalPage(
+                                      context,
+                                      legalBaseUri!,
+                                      page,
+                                    ),
+                                    child: Text(page.label),
+                                  ),
+                              ],
+                            ),
                           const SizedBox(height: MakoloSpacing.md),
                         ],
                       ),

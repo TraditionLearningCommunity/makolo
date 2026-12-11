@@ -214,6 +214,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
 
     return AuthEntryFrame(
+      legalBaseUri:
+          widget.runtime.api?.baseUri ?? widget.runtime.config?.api.baseUri,
       title: 'Connectez-vous à Makolo',
       subtitle: 'Makolo marche pour vous.',
       child: AutofillGroup(

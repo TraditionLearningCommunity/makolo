@@ -25,7 +25,9 @@ from .device_accounts import (
     remembered_accounts_for_request,
     remembered_device_for_user,
 )
+from .deletion_confirmation import can_confirm_deletion_by_email, send_deletion_confirmation
 from .forms import (
+    AccountDeleteByEmailForm,
     AccountDeleteForm,
     AccountProfileForm,
     AccountRegistrationForm,
@@ -38,6 +40,8 @@ from .forms import (
 from .models import NotificationPreference, UserProfile
 from .services import (
     delete_account,
+    delete_account_with_email_confirmation,
+    email_delivery_mode,
     get_account_deletion_blockers,
     request_password_reset,
     reset_password,
@@ -485,23 +489,66 @@ class AccountDeleteView(LoginRequiredMixin, FormView):
     template_name = "accounts/delete_account.html"
     form_class = AccountDeleteForm
 
+    def dispatch(self, request, *args, **kwargs):
+        response = super().dispatch(request, *args, **kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    def get_form_class(self):
+        if self.request.user.has_usable_password():
+            return AccountDeleteForm
+        return AccountDeleteByEmailForm
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["deletion_blockers"] = get_account_deletion_blockers(self.request.user)
+        context["email_confirmation_available"] = (
+            can_confirm_deletion_by_email(self.request.user)
+            and email_delivery_mode() == "external"
+        )
         return context
+
+    def post(self, request, *args, **kwargs):
+        identities = [
+            client_rate_identity(request),
+            value_rate_identity("profile", str(request.user.pk)),
+        ]
+        if not allow_web_request(
+            request, scope="account-deletion", limit=10, window_seconds=600,
+            identities=identities,
+        ):
+            return _rate_limited_form_response(self)
+        if request.POST.get("action") == "send_code":
+            if not allow_web_request(
+                request, scope="account-deletion-code", limit=3, window_seconds=3600,
+                identities=identities,
+            ):
+                messages.error(request, RATE_LIMIT_MESSAGE)
+            else:
+                try:
+                    send_deletion_confirmation(request.user)
+                except ValidationError as exc:
+                    messages.error(request, exc.messages[0])
+                else:
+                    messages.success(request, "Un code de confirmation a été envoyé à votre adresse e-mail vérifiée.")
+            return redirect("account:delete")
+        return super().post(request, *args, **kwargs)
 
     def form_valid(self, form):
         try:
-            delete_account(user=self.request.user, current_password=form.cleaned_data["password"])
+            if self.request.user.has_usable_password():
+                delete_account(user=self.request.user, current_password=form.cleaned_data["password"])
+            else:
+                delete_account_with_email_confirmation(
+                    user=self.request.user, confirmation_code=form.cleaned_data["confirmation_code"],
+                )
         except ValidationError as exc:
             message_dict = getattr(exc, "message_dict", {})
-            password_messages = message_dict.get("password", [])
-            account_messages = message_dict.get("account", [])
-            for message in password_messages:
-                form.add_error("password", message)
-            for message in account_messages:
-                form.add_error(None, message)
-            if not password_messages and not account_messages:
+            if message_dict:
+                for field, errors in message_dict.items():
+                    for message in errors:
+                        form.add_error(field if field in form.fields else None, message)
+            else:
                 for message in exc.messages:
                     form.add_error(None, message)
             return self.form_invalid(form)

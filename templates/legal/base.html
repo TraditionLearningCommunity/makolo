@@ -9,12 +9,11 @@
     </header>
     <div class="space-y-6">
         {% block legal_body %}{% endblock %}
-        {% if privacy_contact_email %}
         <section aria-labelledby="legal-contact">
             <h2 id="legal-contact" class="text-lg font-extrabold">Nous contacter</h2>
-            <p>Pour une question relative à ces informations ou à vos données, écrivez à <a style="text-decoration:underline" href="mailto:{{ privacy_contact_email }}">{{ privacy_contact_email }}</a>.</p>
+            <p>Pour une question concernant votre compte, vos droits ou les présentes informations, <a style="text-decoration:underline" href="{% url 'account:privacy-request' %}">adressez votre demande à Makolo</a>.</p>
+            {% if privacy_contact_email %}<p><a style="text-decoration:underline" href="mailto:{{ privacy_contact_email }}">{{ privacy_contact_email }}</a></p>{% endif %}
         </section>
-        {% endif %}
     </div>
 </article>
 {% endblock %}

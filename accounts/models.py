@@ -508,3 +508,35 @@ class ProfileVisibilityAudience(UUIDModel):
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
+
+
+class PrivacyRequestTopic(models.TextChoices):
+    ACCESS = "access", "Accès à mes données"
+    RECTIFICATION = "rectification", "Rectification de mes données"
+    DELETION = "deletion", "Suppression de mon compte ou de mes données"
+    RESTRICTION = "restriction", "Limitation ou opposition à un traitement"
+    OTHER = "other", "Autre question"
+
+
+class PrivacyRequest(models.Model):
+    """A private request addressed to Accounts, not proof of identity or deletion."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    topic = models.CharField(max_length=20, choices=PrivacyRequestTopic.choices)
+    contact_email = models.EmailField()
+    message = models.TextField(max_length=2000, blank=True)
+    requester = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="privacy_requests",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="closed_privacy_requests",
+    )
+    resolution = models.TextField(max_length=2000, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [models.Index(fields=["closed_at", "created_at"], name="acct_privacy_queue_idx")]

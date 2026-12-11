@@ -120,6 +120,39 @@ void main() {
     expect(find.text('Langue'), findsNothing);
   });
 
+  testWidgets('legal information exposes all three public pages', (tester) async {
+    final runtime = AppRuntime(
+      tokens: MemoryTokenStore(),
+      session: null,
+      recovery: SessionRecoveryController(),
+      config: MakoloRuntimeConfig.fromValues(const {
+        'MAKOLO_API_BASE_URL': 'http://127.0.0.1:9999/',
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppSettingsScreen(
+          runtime: runtime,
+          packageInfo: Future.value(
+            PackageInfo(
+              appName: 'Makolo',
+              packageName: 'com.makolo.mobile',
+              version: '1.0.0',
+              buildNumber: '1',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Informations légales'), 200);
+    await tester.tap(find.text('Informations légales'));
+    await tester.pumpAndSettle();
+    expect(find.text('Politique de confidentialité'), findsOneWidget);
+    expect(find.text('Conditions d’utilisation'), findsOneWidget);
+    expect(find.text('Suppression du compte'), findsOneWidget);
+  });
+
   testWidgets('privacy settings hand off to the existing Profile owner', (
     tester,
   ) async {

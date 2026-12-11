@@ -4,6 +4,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../app/launch_preferences.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../design/makolo_theme.dart';
+import '../../platform/links/legal_page_links.dart';
 
 class AppSettingsScreen extends StatelessWidget {
   const AppSettingsScreen({
@@ -30,6 +31,7 @@ class AppSettingsScreen extends StatelessWidget {
   }
 
   void _showLegalInformation(BuildContext context) {
+    final baseUri = runtime.api?.baseUri ?? runtime.config?.api.baseUri;
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -48,6 +50,18 @@ class AppSettingsScreen extends StatelessWidget {
               style: Theme.of(sheetContext).textTheme.titleLarge,
             ),
             const SizedBox(height: MakoloSpacing.sm),
+            if (baseUri != null)
+              for (final page in MakoloLegalPage.values)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.description_outlined),
+                  title: Text(page.label),
+                  trailing: const Icon(Icons.open_in_new),
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    await openMakoloLegalPage(context, baseUri, page);
+                  },
+                ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.description_outlined),
