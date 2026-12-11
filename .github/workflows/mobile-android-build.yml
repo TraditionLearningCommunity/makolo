@@ -69,7 +69,7 @@ jobs:
           set -euo pipefail
           jq -e '
             .MAKOLO_ENVIRONMENT == "dev"
-            and .MAKOLO_API_BASE_URL == "https://makolo-seve.vercel.app/"
+            and .MAKOLO_API_BASE_URL == "https://makolo-seven.vercel.app/"
             and (.MAKOLO_API_BASE_URL | type == "string"
                  and test("^https://[^/]+/?$"))
             and (.MAKOLO_API_BASE_URL | test(
@@ -109,12 +109,21 @@ jobs:
           printf '%s' "$DEV_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey > /dev/null
+      - name: Compute shared DEV version code
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Same commit produces the same version across distribution channels.
+          version_code=$(( $(git show -s --format=%ct HEAD) - 1577836800 ))
+          test "$version_code" -gt 0
+          test "$version_code" -le 2100000000
+          echo "MAKOLO_DEV_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
       - name: Build Android debug
         shell: bash
         run: |
           set -o pipefail
           for attempt in 1 2 3; do
-            if flutter build apk --debug --flavor dev --dart-define-from-file=config/dev.json 2>&1 | tee /tmp/makolo-apk-build.log; then
+            if flutter build apk --debug --flavor dev --build-number=$MAKOLO_DEV_VERSION_CODE --dart-define-from-file=config/dev.json 2>&1 | tee /tmp/makolo-apk-build.log; then
               exit 0
             fi
             # Retry only a known transient download outage. Compilation,
