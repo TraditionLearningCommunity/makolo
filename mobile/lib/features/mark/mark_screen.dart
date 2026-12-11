@@ -1275,7 +1275,11 @@ class _MarkScreenState extends State<MarkScreen> {
   }
 
   Future<void> _saveIntent() async {
-    if (_busy || _restoring || _voiceCapture || _dictating || _processingShare) {
+    if (_busy ||
+        _restoring ||
+        _voiceCapture ||
+        _dictating ||
+        _processingShare) {
       return;
     }
     if (widget.runtime.drafts == null) {
@@ -1310,7 +1314,11 @@ class _MarkScreenState extends State<MarkScreen> {
   }
 
   Future<void> _openDrafts() async {
-    if (_busy || _restoring || _voiceCapture || _dictating || _processingShare) {
+    if (_busy ||
+        _restoring ||
+        _voiceCapture ||
+        _dictating ||
+        _processingShare) {
       return;
     }
     if (widget.runtime.drafts == null) {
