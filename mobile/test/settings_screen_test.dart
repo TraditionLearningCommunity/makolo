@@ -120,7 +120,9 @@ void main() {
     expect(find.text('Langue'), findsNothing);
   });
 
-  testWidgets('legal information exposes all three public pages', (tester) async {
+  testWidgets('legal information exposes all three public pages', (
+    tester,
+  ) async {
     final runtime = AppRuntime(
       tokens: MemoryTokenStore(),
       session: null,
