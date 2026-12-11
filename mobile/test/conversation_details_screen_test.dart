@@ -79,10 +79,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const Key('conversation-details-tabs')), findsOneWidget);
-    expect(
-      find.text('Liste privée'),
-      findsOneWidget,
-    );
+    expect(find.text('Liste privée'), findsOneWidget);
     expect(find.text('Partager'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -114,7 +111,10 @@ void main() {
     expect(find.text('Marie'), findsOneWidget);
     expect(find.text('@marie · Vous'), findsOneWidget);
     expect(find.text('Aucun participant ajouté'), findsNothing);
-    expect(find.byKey(const Key('conversation-invite-identifier')), findsNothing);
+    expect(
+      find.byKey(const Key('conversation-invite-identifier')),
+      findsNothing,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
