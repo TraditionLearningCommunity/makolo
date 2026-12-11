@@ -68,7 +68,12 @@ class _GoogleAuthEntryState extends State<GoogleAuthEntry> {
         'client_id': challenge['client_id'] as String,
         'nonce': nonce,
       });
-      if (!mounted || token == null) return;
+      if (!mounted) return;
+      if (token == null) {
+        setState(() => _error =
+            'Connexion Google interrompue. Réessayez ou choisissez un autre compte.');
+        return;
+      }
       var result = (await api.publicPost(
         'api/v1/accounts/auth/google/exchange/',
         body: {'nonce': nonce, 'id_token': token},
