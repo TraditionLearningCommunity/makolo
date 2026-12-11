@@ -27,6 +27,20 @@ void main() {
     expect(result.where((segment) => !segment.foldable).length, 3);
   });
 
+  test('folds never cross the local publication day', () {
+    final state = ConversationCompressionState();
+    final source = [
+      for (var i = 0; i < 4; i++)
+        ConversationThreadItem(
+          id: 'point-$i',
+          value: i,
+          keepVisible: false,
+          publishedAt: DateTime(2026, 12, i < 2 ? 10 : 11, i),
+        ),
+    ];
+    expect(state.project(source).map((row) => row.items.length), [2, 2]);
+  });
+
   test('open segment survives prepend and does not mutate unread metadata', () {
     final state = ConversationCompressionState();
     final source = [item(2), item(3), item(4, visible: true), item(5), item(6)];

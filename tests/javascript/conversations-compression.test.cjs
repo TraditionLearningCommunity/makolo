@@ -13,6 +13,16 @@ test('900 contributions retain exact order and contiguous ranges', () => {
   assert.equal(JSON.stringify(source), before);
   assert.equal(rows.filter(r => !r.foldable).length, 3);
 });
+test('folds never cross a publication day', () => {
+  const state = new CompressionState();
+  const rows = state.project([
+    {...item('a'), day: '2026-12-10'},
+    {...item('b'), day: '2026-12-10'},
+    {...item('c'), day: '2026-12-11'},
+    {...item('d'), day: '2026-12-11'},
+  ]);
+  assert.deepEqual(rows.map(row => row.items.map(i => i.id)), [['a', 'b'], ['c', 'd']]);
+});
 test('expansion survives prepend and does not change unread facts', () => {
   const state = new CompressionState();
   let rows = state.project([item(2), item(3), item(4, true), item(5), item(6)]);

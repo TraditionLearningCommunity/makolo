@@ -13,7 +13,10 @@
 
     function visible(item) {
       const article = item.querySelector('[data-thread-point]');
-      if (!article) return true;
+      if (!article || !item.dataset.day) return true;
+      if (item.dataset.entryId === root.dataset.focusPoint ||
+          location.hash === '#point-' + item.dataset.entryId) return true;
+      if (article.dataset.timelineCompact !== 'true') return true;
       if (article.dataset.actionPending === 'true') return true;
       if (article.dataset.important === 'true') return true;
       const resultAt = article.dataset.resultAt;
@@ -33,8 +36,15 @@
       const summary = document.createElement('summary');
       summary.className = 'mk-conversation-fold-summary';
       const title = document.createElement('span');
-      title.textContent = segment.items.length + ' échanges';
+      title.textContent = segment.items.length + ' Points traités';
+      const lastSummary = segment.items[segment.items.length - 1].element
+        .querySelector('[data-thread-point]')?.dataset.timelineSummary;
       summary.append(title);
+      if (lastSummary) {
+        const description = document.createElement('small');
+        description.textContent = lastSummary;
+        summary.append(description);
+      }
       const first = segment.items[0].element.dataset.day;
       const last = segment.items[segment.items.length - 1].element.dataset.day;
       if (first) {
@@ -75,6 +85,7 @@
       const segments = state.project(nodes.map((element) => ({
         id: element.dataset.entryId || '',
         keepVisible: visible(element),
+        day: element.dataset.day,
         element
       })));
       const result = document.createDocumentFragment();
@@ -140,6 +151,15 @@
       });
     }
     render();
+    if (root.dataset.focusPoint) {
+      const target = document.getElementById('point-' + root.dataset.focusPoint);
+      if (target && root.contains(target)) {
+        requestAnimationFrame(() => {
+          target.scrollIntoView({block: 'center'});
+          target.focus({preventScroll: true});
+        });
+      }
+    }
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot, {once: true});

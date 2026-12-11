@@ -32,7 +32,7 @@ def timeline_presentation(profile, point, *, interactions=None):
         profile, point,
     )
     lifecycle = point.lifecycle
-    if actions.get("revisit") and lifecycle not in TERMINAL_LIFECYCLES:
+    if actions.get("revisit"):
         return {"compact": False, "summary": ""}
     if getattr(point, "shared_pinned_at", None) and lifecycle not in TERMINAL_LIFECYCLES:
         return {"compact": False, "summary": ""}

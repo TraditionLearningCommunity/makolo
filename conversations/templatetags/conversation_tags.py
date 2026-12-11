@@ -118,6 +118,12 @@ def conversation_point_interactions(point, profile):
 
 
 @register.simple_tag
+def conversation_timeline_state(point, profile, actions):
+    from conversations.timeline import timeline_presentation
+    return timeline_presentation(profile, point, interactions=actions)
+
+
+@register.simple_tag
 def conversation_response_reference():
     from uuid import uuid4
     return "web-response-" + uuid4().hex

@@ -67,6 +67,11 @@ class ConversationCompressionState {
       run.clear();
     }
 
+    String? dayOf(ConversationThreadItem<T> item) {
+      final date = item.publishedAt?.toLocal();
+      return date == null ? null : '${date.year}-${date.month}-${date.day}';
+    }
+
     for (final item in orderedItems) {
       // Invalid or repeated identities cannot form reliable visual anchors.
       // A duplicated owner ID is one contribution, not a second message.
@@ -82,6 +87,7 @@ class ConversationCompressionState {
           ),
         );
       } else {
+        if (run.isNotEmpty && dayOf(run.last) != dayOf(item)) flush();
         run.add(item);
       }
     }

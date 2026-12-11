@@ -33,7 +33,10 @@
             id: `item:${item.id}`, items: Object.freeze([item]),
             foldable: false, expanded: true,
           }));
-        } else run.push(item);
+        } else {
+          if (run.length && run[run.length - 1].day !== item.day) flush();
+          run.push(item);
+        }
       }
       flush();
       return Object.freeze(result);

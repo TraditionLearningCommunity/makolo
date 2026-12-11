@@ -24,6 +24,48 @@ void main() {
   });
   tearDown(() async => database.close());
 
+  testWidgets('a confirmed long reply wraps on a narrow screen', (tester) async {
+    final repository = ConversationRepository(
+      database: database,
+      store: store,
+      profileId: 'profile-a',
+    );
+    final reply = List.filled(20, 'Une réponse détaillée.').join(' ');
+    await store.putProjection(
+      kind: ConversationRepository.detailProjectionKind,
+      resourceKey: 'conversation-1',
+      schemaVersion: 1,
+      payload: {
+        'id': 'conversation-1',
+        'title': 'Préparation',
+        'context': {'kind': 'activity', 'label': 'Atelier'},
+        'timeline': [
+          {
+            'id': 'question-1',
+            'title': 'Que faut-il apporter ?',
+            'kind': 'question',
+            'response_mode': 'free_text',
+            'lifecycle': 'open',
+            'published_at': '2026-12-10T10:00:00Z',
+            'my_response': {'value': reply, 'submitted_at': '2026-12-10T11:00:00Z'},
+            'timeline_compact': true,
+          },
+        ],
+        'points': [],
+        'essential': [],
+        'composer': {'can_create': false, 'media_kinds': []},
+      },
+    );
+    await PresentationHarness.pump(
+      tester,
+      viewport: const Size(320, 800),
+      child: ConversationDetailScreen(id: 'conversation-1', repository: repository),
+    );
+    expect(find.text('Réponse enregistrée : $reply'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a poll uses full-row choices and contextual Point actions', (
     tester,
   ) async {

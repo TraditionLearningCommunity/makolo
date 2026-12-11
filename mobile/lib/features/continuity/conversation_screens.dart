@@ -2060,7 +2060,7 @@ class _ConversationDetailScreenState extends State<ConversationDetailScreen> {
                       const SizedBox(width: MakoloSpacing.sm),
                       Expanded(
                         child: Text(
-                          '${entries.length} échanges',
+                          '${entries.length} Points traités',
                           style: Theme.of(context).textTheme.labelLarge,
                         ),
                       ),
@@ -2081,6 +2081,21 @@ class _ConversationDetailScreenState extends State<ConversationDetailScreen> {
                 ),
               ),
             ),
+            if (!expanded && (last.timelineSummary?.isNotEmpty ?? false))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  MakoloSpacing.md,
+                  0,
+                  MakoloSpacing.md,
+                  MakoloSpacing.sm,
+                ),
+                child: Text(
+                  last.timelineSummary!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             if (expanded)
               Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -2404,7 +2419,11 @@ class _ConversationDetailScreenState extends State<ConversationDetailScreen> {
                         ? point.canRespond
                         : point.responseWindowOpen) &&
                     !point.hasRespondedForScope(widget.representedSpaceId);
-                return awaitingResponse ||
+                return !point.timelineCompact ||
+                    point.publishedAt == null ||
+                    point.revisit ||
+                    point.canCloseResponses ||
+                    awaitingResponse ||
                     (point.canResolve && point.attentionReason == 'resolve') ||
                     point.importance == 'critical' ||
                     conversationPointNeedsVisibility(
@@ -3601,15 +3620,17 @@ class _PointCardState extends State<_PointCard> {
                   color: muted,
                 ),
                 const SizedBox(width: 5),
-                Text(
-                  point.responseLabelForScope(widget.representedSpaceId) ==
-                              null ||
-                          point
-                              .responseLabelForScope(widget.representedSpaceId)!
-                              .isEmpty
-                      ? 'Réponse enregistrée'
-                      : 'Réponse enregistrée : ${point.responseLabelForScope(widget.representedSpaceId)}',
-                  style: theme.bodySmall?.copyWith(color: muted),
+                Flexible(
+                  child: Text(
+                    point.responseLabelForScope(widget.representedSpaceId) ==
+                                null ||
+                            point
+                                .responseLabelForScope(widget.representedSpaceId)!
+                                .isEmpty
+                        ? 'Réponse enregistrée'
+                        : 'Réponse enregistrée : ${point.responseLabelForScope(widget.representedSpaceId)}',
+                    style: theme.bodySmall?.copyWith(color: muted),
+                  ),
                 ),
               ],
             ),
