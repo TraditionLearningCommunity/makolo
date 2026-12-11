@@ -25,7 +25,9 @@ void main() {
   });
   tearDown(() async => database.close());
 
-  testWidgets('composer enables and disables send as text changes', (tester) async {
+  testWidgets('composer enables and disables send as text changes', (
+    tester,
+  ) async {
     final repository = ConversationRepository(
       database: database,
       store: store,

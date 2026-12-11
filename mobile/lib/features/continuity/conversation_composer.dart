@@ -597,26 +597,26 @@ class _ConversationComposerState extends State<ConversationComposer> {
             Row(
               children: [
                 if (kinds.isNotEmpty || canForm)
-                TextButton.icon(
-                  key: const Key('conversation-compose-type'),
-                  onPressed: _sending ? null : _selectType,
-                  icon: const Icon(Icons.tune_rounded, size: 19),
-                  label: Text(
-                    (_selectedType == 'information'
-                        ? 'Information'
-                        : _selectedType == 'form'
-                        ? 'Formulaire'
-                        : _selectedType == 'poll'
-                        ? 'Sondage'
-                        : _selectedType == 'request'
-                        ? 'Demande'
-                        : _selectedType == 'confirmation'
-                        ? 'Confirmation'
-                        : _selectedType == 'exchange'
-                        ? 'Discussion'
-                        : 'Question'),
+                  TextButton.icon(
+                    key: const Key('conversation-compose-type'),
+                    onPressed: _sending ? null : _selectType,
+                    icon: const Icon(Icons.tune_rounded, size: 19),
+                    label: Text(
+                      (_selectedType == 'information'
+                          ? 'Information'
+                          : _selectedType == 'form'
+                          ? 'Formulaire'
+                          : _selectedType == 'poll'
+                          ? 'Sondage'
+                          : _selectedType == 'request'
+                          ? 'Demande'
+                          : _selectedType == 'confirmation'
+                          ? 'Confirmation'
+                          : _selectedType == 'exchange'
+                          ? 'Discussion'
+                          : 'Question'),
+                    ),
                   ),
-                ),
                 const Spacer(),
                 if (mediaKinds.contains('voice'))
                   IconButton(

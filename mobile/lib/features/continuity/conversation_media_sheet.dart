@@ -336,8 +336,10 @@ class _ConversationMediaSheetState extends State<ConversationMediaSheet> {
       widget.onPublished(id);
     } on Object {
       if (mounted) {
-        setState(() => _error =
-            'Envoi non confirmé. Vous pouvez réessayer avec ce fichier.');
+        setState(
+          () => _error =
+              'Envoi non confirmé. Vous pouvez réessayer avec ce fichier.',
+        );
       }
     } finally {
       if (mounted) {
@@ -517,15 +519,15 @@ class _ConversationMediaSheetState extends State<ConversationMediaSheet> {
                   ),
                 const SizedBox(height: 12),
                 if (widget.responsePointId == null)
-                TextField(
-                  controller: _caption,
-                  readOnly: _sending,
-                  maxLength: 5000,
-                  decoration: const InputDecoration(
-                    labelText: 'Légende (facultative)',
-                    border: OutlineInputBorder(),
+                  TextField(
+                    controller: _caption,
+                    readOnly: _sending,
+                    maxLength: 5000,
+                    decoration: const InputDecoration(
+                      labelText: 'Légende (facultative)',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
-                ),
                 if (_requiresPoint)
                   DropdownButtonFormField<String>(
                     initialValue: _selectedPointId,
