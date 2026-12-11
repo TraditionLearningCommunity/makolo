@@ -71,8 +71,7 @@ class _GoogleAuthEntryState extends State<GoogleAuthEntry> {
       if (!mounted) return;
       if (token == null) {
         setState(
-          () => _error =
-              'Connexion Google interrompue. Réessayez ou choisissez un autre compte.',
+          () => _error = 'Connexion Google interrompue. Réessayez ou choisissez un autre compte.',
         );
         return;
       }
