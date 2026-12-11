@@ -24,7 +24,9 @@ void main() {
   });
   tearDown(() async => database.close());
 
-  testWidgets('a confirmed long reply wraps on a narrow screen', (tester) async {
+  testWidgets('a confirmed long reply wraps on a narrow screen', (
+    tester,
+  ) async {
     final repository = ConversationRepository(
       database: database,
       store: store,
@@ -47,7 +49,10 @@ void main() {
             'response_mode': 'free_text',
             'lifecycle': 'open',
             'published_at': '2026-12-10T10:00:00Z',
-            'my_response': {'value': reply, 'submitted_at': '2026-12-10T11:00:00Z'},
+            'my_response': {
+              'value': reply,
+              'submitted_at': '2026-12-10T11:00:00Z',
+            },
             'timeline_compact': true,
           },
         ],
@@ -59,7 +64,10 @@ void main() {
     await PresentationHarness.pump(
       tester,
       viewport: const Size(320, 800),
-      child: ConversationDetailScreen(id: 'conversation-1', repository: repository),
+      child: ConversationDetailScreen(
+        id: 'conversation-1',
+        repository: repository,
+      ),
     );
     expect(find.text('Réponse enregistrée : $reply'), findsOneWidget);
     expect(tester.takeException(), isNull);

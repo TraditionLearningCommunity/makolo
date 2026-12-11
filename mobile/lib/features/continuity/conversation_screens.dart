@@ -3625,7 +3625,9 @@ class _PointCardState extends State<_PointCard> {
                     point.responseLabelForScope(widget.representedSpaceId) ==
                                 null ||
                             point
-                                .responseLabelForScope(widget.representedSpaceId)!
+                                .responseLabelForScope(
+                                  widget.representedSpaceId,
+                                )!
                                 .isEmpty
                         ? 'Réponse enregistrée'
                         : 'Réponse enregistrée : ${point.responseLabelForScope(widget.representedSpaceId)}',
