@@ -18,6 +18,7 @@ import '../../sync/sync_engine.dart';
 import 'me_local_preview.dart';
 import 'me_country_choices.dart';
 import 'passport_editor_field_rules.dart';
+import '../settings/email_verification_screen.dart';
 
 /// Passport editing mode backed by the existing Accounts owner API.
 class MeProfileScreen extends StatefulWidget {
@@ -83,6 +84,8 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
   Map<String, dynamic>? _confirmedEditor;
   // Owner account details are read-only here; never stored in the draft/PATCH.
   String? _accountEmail;
+  bool? _accountEmailVerified;
+  static const _emailProjection = 'personal.me.account_email';
   String? _accountIdentifier;
   bool _edited = false;
   Future<void> _draftWrites = Future<void>.value();
@@ -378,6 +381,7 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       final editor = await widget.personal.store.readProjection(
         _accountEditorProjection,
       );
+      final email = await widget.personal.store.readProjection(_emailProjection);
       final draft = await widget.drafts?.read(
         owner: _draftOwner,
         resourceKind: _draftKind,
@@ -386,6 +390,10 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       if (mounted) {
         setState(() {
           _cachedIdentity = local?.identity;
+          if (email != null) {
+            _accountEmail = email.payload['email'] as String?;
+            _accountEmailVerified = email.payload['email_verified'] as bool?;
+          }
           if (editor != null) {
             _confirmedEditor = editor.payload;
             _applyEditor(editor.payload);
@@ -413,6 +421,14 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       final editor = _editorProjection(account);
       try {
         await _persistEditor(editor);
+        await widget.personal.store.putProjection(
+          kind: _emailProjection,
+          schemaVersion: 1,
+          payload: {
+            'email': account['email'],
+            'email_verified': account['email_verified'],
+          },
+        );
       } on Object {
         // A valid Accounts reply can still render if local storage is full.
       }
@@ -422,6 +438,7 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
         // pending. Those edits are not yet confirmed by the owner.
         _confirmedEditor = editor;
         _accountEmail = account['email']?.toString();
+        _accountEmailVerified = account['email_verified'] as bool?;
         _accountIdentifier = account['username']?.toString();
         if (!_edited) _applyEditor(editor);
         _loading = false;
@@ -444,6 +461,15 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
         }
       });
     }
+  }
+
+  Future<void> _manageEmail() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => EmailVerificationScreen(api: widget.api),
+      ),
+    );
+    if (mounted) await _read();
   }
 
   Future<void> _changeIdentifier() async {
@@ -1059,7 +1085,31 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
                   ],
                 ),
                 _sectionTitle('Contact'),
-                _readOnlyAccountDetail('Adresse e-mail', _accountEmail),
+                _readOnlyAccountDetail(
+                  'Adresse e-mail',
+                  _accountEmailVerified == null
+                      ? null
+                      : _accountEmail ?? 'Non renseignée',
+                  onChange: _saving ? null : _manageEmail,
+                ),
+                if (_accountEmailVerified == true)
+                  const Text('Adresse vérifiée')
+                else if (_accountEmailVerified == false) ...[
+                  Text(
+                    _accountEmail == null
+                        ? 'Une adresse vérifiée vous permet de récupérer votre compte.'
+                        : 'Adresse non vérifiée.',
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: _saving ? null : _manageEmail,
+                      child: Text(_accountEmail == null
+                          ? 'Ajouter une adresse'
+                          : 'Vérifier mon adresse'),
+                    ),
+                  ),
+                ],
                 _field('Téléphone', _phone),
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,

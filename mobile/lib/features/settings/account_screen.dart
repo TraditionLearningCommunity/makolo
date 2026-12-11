@@ -4,6 +4,7 @@ import '../../app/runtime/app_runtime.dart';
 import '../../auth/token_store.dart';
 import '../../design/makolo_theme.dart';
 import '../../platform/links/legal_page_links.dart';
+import 'email_verification_screen.dart';
 
 class AccountScreen extends StatelessWidget {
   const AccountScreen({
@@ -59,10 +60,23 @@ class AccountScreen extends StatelessWidget {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.person_outline),
                 title: Text(account.publicIdentifier),
-                subtitle: account.email == null ? null : Text(account.email!),
+
               );
             },
           ),
+          if (runtime.api != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.email_outlined),
+              title: const Text('Adresse e-mail'),
+              subtitle: const Text('Récupération du compte'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => EmailVerificationScreen(api: runtime.api!),
+                ),
+              ),
+            ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.key_outlined),

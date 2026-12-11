@@ -47,7 +47,7 @@ else:
 
 MAKOLO_PUBLIC_BASE_URL = os.environ.get(
     "MAKOLO_PUBLIC_BASE_URL",
-    "http://127.0.0.1:8000" if not IS_PRODUCTION else "",
+    "http://127.0.0.1:9999" if not IS_PRODUCTION else "",
 ).rstrip("/")
 if IS_PRODUCTION:
     if not MAKOLO_PUBLIC_BASE_URL:
@@ -425,8 +425,8 @@ if IS_E2E:
         os.environ.get("DJANGO_EMAIL_FILE_PATH", BASE_DIR / ".e2e-emails")
     )
     EMAIL_FILE_PATH.mkdir(parents=True, exist_ok=True)
-elif IS_DEVELOPMENT or IS_TEST:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+elif IS_TEST:
+    EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 else:
     EMAIL_BACKEND = os.environ.get(
         "DJANGO_EMAIL_BACKEND",
@@ -438,6 +438,7 @@ else:
     EMAIL_USE_SSL = env_bool("DJANGO_EMAIL_USE_SSL", False)
     EMAIL_HOST_USER = os.environ.get("DJANGO_EMAIL_HOST_USER", "").strip()
     EMAIL_HOST_PASSWORD = os.environ.get("DJANGO_EMAIL_HOST_PASSWORD", "")
+    EMAIL_TIMEOUT = int(os.environ.get("DJANGO_EMAIL_TIMEOUT_SECONDS", "10"))
     if EMAIL_USE_TLS and EMAIL_USE_SSL:
         raise ImproperlyConfigured(
             "DJANGO_EMAIL_USE_TLS et DJANGO_EMAIL_USE_SSL ne peuvent pas être activés ensemble."

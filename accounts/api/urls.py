@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from .public_profile_views import PublicProfileAPIView
+from .email_api import EmailVerificationAPIView
 from .google_native import GoogleChallengeView, GoogleExchangeView, GoogleCompleteView
 from .views import (
     AccountDeleteAPIView,
@@ -53,6 +54,7 @@ urlpatterns = [
     path("auth/password/forgot/", PasswordForgotAPIView.as_view(), name="password-forgot"),
     path("auth/password/reset/", PasswordResetAPIView.as_view(), name="password-reset"),
     path("auth/password/change/", PasswordChangeAPIView.as_view(), name="password-change"),
+    path("auth/email/", EmailVerificationAPIView.as_view(), name="email-verification"),
     path("auth/me/", MeAPIView.as_view(), name="me"),
     path("auth/profile/update/", UpdateProfileAPIView.as_view(), name="profile-update"),
     path(

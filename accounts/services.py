@@ -47,7 +47,7 @@ def email_delivery_mode() -> str:
 
 def request_password_reset(*, email: str) -> None:
     normalized_email = (email or "").strip().lower()
-    user = User.objects.filter(email__iexact=normalized_email, is_active=True).first()
+    user = User.objects.filter(email__iexact=normalized_email, is_active=True, email_verified=True).first()
     if not user:
         return
 
@@ -76,7 +76,7 @@ def request_password_reset(*, email: str) -> None:
 def _resolve_password_reset_user(*, uid: str, token: str):
     try:
         user_id = force_str(urlsafe_base64_decode(uid))
-        user = User.objects.get(pk=user_id, is_active=True)
+        user = User.objects.select_for_update().get(pk=user_id, is_active=True, email_verified=True)
     except (TypeError, ValueError, OverflowError, User.DoesNotExist) as exc:
         raise ValidationError({"token": "Le lien de réinitialisation est invalide ou expiré."}) from exc
     if not default_token_generator.check_token(user, token):
@@ -301,6 +301,8 @@ def _delete_locked_account(locked):
     blacklist_user_refresh_tokens(locked)
     SocialAccount.objects.filter(user=locked).delete()
     EmailAddress.objects.filter(user=locked).delete()
+    from .models import EmailVerificationRequest
+    EmailVerificationRequest.objects.filter(user=locked).delete()
     locked.email_verified = False
     locked.phone_verified = False
     locked.set_unusable_password()

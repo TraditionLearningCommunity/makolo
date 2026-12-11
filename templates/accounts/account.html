@@ -11,8 +11,9 @@
     <h2 class="text-lg font-extrabold">Accès au compte</h2>
     <dl class="mt-4 grid gap-4 sm:grid-cols-2">
       <div><dt class="text-xs font-bold uppercase tracking-[.08em]" style="color:var(--mk-subtle)">Identifiant Makolo</dt><dd class="mt-1 font-bold">@{{ request.user.username }}</dd></div>
-      <div><dt class="text-xs font-bold uppercase tracking-[.08em]" style="color:var(--mk-subtle)">Adresse e-mail</dt><dd class="mt-1 font-bold">{{ request.user.email|default:"Non ajoutée" }}</dd></div>
+
     </dl>
+    {% include "accounts/_email_contact.html" %}
     <div class="mt-5 flex flex-wrap gap-2">
       <a href="{% url 'account:password-change' %}" class="mk-action-button" data-variant="secondary">Changer le mot de passe</a>
       <a href="{% url 'account:switcher' %}" class="mk-action-button" data-variant="secondary">Comptes mémorisés</a>

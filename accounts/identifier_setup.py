@@ -84,6 +84,7 @@ class IdentifierSetupMiddleware:
             reverse("account:delete"),
             reverse("account:privacy-request"),
             reverse("account:password-forgot"),
+            reverse("account:email-confirm"),
         }
         if path in allowed or path.startswith("/account/password/reset/"):
             return None

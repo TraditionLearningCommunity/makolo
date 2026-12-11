@@ -510,6 +510,19 @@ class ProfileVisibilityAudience(UUIDModel):
         return super().save(*args, **kwargs)
 
 
+class EmailVerificationRequest(models.Model):
+    """One expiring request per account, not a second contact identity."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    email = models.EmailField(blank=True)
+    digest = models.CharField(max_length=64, unique=True, null=True)
+    fingerprint = models.CharField(max_length=64, blank=True)
+    expires_at = models.DateTimeField()
+    last_requested_at = models.DateTimeField()
+    window_started_at = models.DateTimeField()
+    request_count = models.PositiveSmallIntegerField(default=0)
+
+
 class GoogleNativeChallenge(models.Model):
     """Short-lived single-use native identity proof; never a session."""
 

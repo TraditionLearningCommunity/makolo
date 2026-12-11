@@ -33,7 +33,7 @@
             <p class="text-xs font-bold uppercase tracking-[.1em]" style="color:var(--mk-subtle)">Statut</p>
             <div class="mt-3 flex flex-wrap gap-2">
                 {% if request.user.is_verified %}<span class="mk-badge mk-badge-success">Compte vérifié</span>{% else %}<span class="mk-badge mk-badge-warning">À vérifier</span>{% endif %}
-                {% if request.user.email %}{% if request.user.email_verified %}<span class="mk-badge mk-badge-success">E-mail vérifié</span>{% else %}<span class="mk-badge">E-mail non vérifié</span>{% endif %}{% else %}<span class="mk-badge">E-mail non ajouté</span>{% endif %}
+
             </div>
             <p class="mt-4 text-xs" style="color:var(--mk-muted)">Membre depuis le {{ request.user.created_at|date:'d/m/Y' }}</p>
         </div>
@@ -91,6 +91,7 @@
             <div><p class="text-xs font-bold uppercase tracking-[.1em]" style="color:var(--mk-subtle)">3 · Coordonnées</p><h2 class="mt-1 text-xl font-extrabold tracking-[-.03em]">Coordonnées et localisation</h2><p class="mt-1 text-sm" style="color:var(--mk-muted)">Votre adresse précise reste privée.</p></div>
         </div>
         {% if profile_forms.contact.non_field_errors %}<div class="mt-5 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-700">{{ profile_forms.contact.non_field_errors }}</div>{% endif %}
+        {% include 'accounts/_email_contact.html' %}
         <div class="mt-6 grid gap-5 md:grid-cols-2">{% include 'accounts/_profile_form_fields.html' with form=profile_forms.contact %}</div>
     </section>
 

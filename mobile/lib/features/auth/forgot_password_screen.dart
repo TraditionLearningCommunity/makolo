@@ -108,7 +108,7 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
         ? 'Consultez votre boîte de réception'
         : 'Demande prise en compte';
     final confirmationMessage = _externalDelivery
-        ? 'Si un compte correspond à ${_email.text.trim()}, Makolo a traité '
+        ? 'Si un compte possède l’adresse vérifiée ${_email.text.trim()}, Makolo a traité '
               'la demande de réinitialisation. Consultez votre boîte de '
               'réception et le dossier spam. Ouvrez le lien reçu pour choisir '
               'un nouveau mot de passe, puis revenez vous connecter.'
@@ -148,7 +148,7 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'Indiquez l’adresse e-mail de votre compte. Par sécurité, Makolo ne confirme pas ici si un compte y est associé.',
+                      'Indiquez l’adresse e-mail vérifiée de votre compte. Par sécurité, Makolo ne confirme pas ici si un compte y est associé.',
                     ),
                     const SizedBox(height: MakoloSpacing.lg),
                     MakoloAuthField(

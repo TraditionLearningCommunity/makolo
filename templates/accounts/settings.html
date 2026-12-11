@@ -7,6 +7,10 @@
     <h1 class="mk-page-title">Paramètres</h1>
   </section>
   {% if profile_error %}<div role="alert" class="rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-700">{{ profile_error }}</div>{% endif %}
+  <section class="mk-panel p-5 sm:p-6">
+    <h2 class="text-lg font-extrabold">Récupération du compte</h2>
+    {% include 'accounts/_email_contact.html' %}
+  </section>
   <form id="appearance" method="post" class="mk-panel p-5 sm:p-6">
     {% csrf_token %}<input type="hidden" name="section" value="appearance">
     <h2 class="text-lg font-extrabold">Apparence</h2>

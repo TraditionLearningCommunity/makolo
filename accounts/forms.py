@@ -23,7 +23,7 @@ class AccountRegistrationForm(forms.Form):
     email = forms.EmailField(
         required=False,
         label="Adresse e-mail (facultatif)",
-        help_text="Utile pour récupérer votre compte, mais non obligatoire pour créer un Profil Makolo.",
+        help_text="Facultative. Vous pourrez la vérifier plus tard pour récupérer votre compte.",
     )
     username = forms.CharField(
         max_length=30,
