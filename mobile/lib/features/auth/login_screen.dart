@@ -183,7 +183,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } on Object catch (error) {
       final message = await resolvedLoginErrorMessage(error);
       if (!mounted) return;
-      setState(() => _error = message);
+      setState(() => _error = message.isEmpty ? null : message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

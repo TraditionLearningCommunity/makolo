@@ -472,9 +472,40 @@ void main() {
         offlineProbe: () async => false,
       );
 
-      expect(message, makoloServerUnavailableMessage);
+      expect(message, makoloUnreachableMessage);
     },
   );
+
+  test('HTTP failure is not an offline or transport failure', () async {
+    final message = await resolvedAuthErrorMessage(
+      const MakoloApiError(statusCode: 500, code: 'api_error', message: 'internal'),
+      fallback: 'fallback',
+      offlineProbe: () async => throw StateError('must not probe'),
+    );
+    expect(message, makoloServerUnavailableMessage);
+  });
+
+  test('Google-specific unavailability differs from Makolo failure', () async {
+    final message = await resolvedGoogleErrorMessage(
+      const MakoloApiError(statusCode: 503, code: 'google_unavailable', message: 'provider'),
+    );
+    expect(message, googleUnavailableMessage);
+  });
+
+  testWidgets('failed automatic identifier check remains silent', (tester) async {
+    final runtime = _runtime(
+      tokens: MemoryTokenStore(),
+      client: MockClient((request) async => MockResponse('{}', 503)),
+    );
+    await _pumpLogin(tester, runtime);
+    await _tapVisible(tester, find.byKey(const Key('create-account-link')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('signup-username')), 'amina');
+    await tester.pump(const Duration(milliseconds: 401));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('signup-username-availability')), findsNothing);
+    expect(find.text(makoloServerUnavailableMessage), findsNothing);
+  });
 
   test('established device offline state is allowed to name offline', () async {
     final message = await resolvedAuthErrorMessage(

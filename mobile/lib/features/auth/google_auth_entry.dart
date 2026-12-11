@@ -108,12 +108,14 @@ class _GoogleAuthEntryState extends State<GoogleAuthEntry> {
         widget.runtime.tokens,
       ).acceptGoogleSession(result);
       authenticated = true;
+    } on PlatformException {
+      final offline = await deviceIsOffline();
+      if (mounted) {
+        setState(() => _error = offline ? deviceOfflineMessage : googleUnavailableMessage);
+      }
     } on Object catch (error) {
-      final message = await resolvedAuthErrorMessage(
-        error,
-        fallback: 'Connexion Google impossible. Réessayez.',
-      );
-      if (mounted) setState(() => _error = message);
+      final message = await resolvedGoogleErrorMessage(error);
+      if (mounted) setState(() => _error = message.isEmpty ? null : message);
     } finally {
       if (mounted) {
         setState(() => _busy = false);

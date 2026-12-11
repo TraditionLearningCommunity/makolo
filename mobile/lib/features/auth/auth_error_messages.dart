@@ -1,16 +1,17 @@
-import 'dart:async';
-
 import '../../network/api_error.dart';
 import '../../platform/network/device_connectivity.dart';
 
 const makoloServerUnavailableMessage =
-    'Service momentanément indisponible. Réessayez.';
-const deviceOfflineMessage = 'Cet appareil est hors connexion.';
+    'Makolo rencontre un problème temporaire. Réessayez plus tard.';
+const makoloUnreachableMessage = 'Impossible de joindre Makolo. Réessayez.';
+const googleUnavailableMessage =
+    'La connexion avec Google est momentanément indisponible.';
+const deviceOfflineMessage = 'Vous êtes hors connexion.';
 
 Future<bool> deviceIsOffline() => const DeviceConnectivity().isOffline();
 
 bool _mayBeConnectivityFailure(Object error) =>
-    error is TimeoutException || error is MakoloTransportError;
+    classifyMakoloFailure(error) == MakoloFailureKind.unreachable;
 
 Future<String> resolvedAuthErrorMessage(
   Object error, {
@@ -25,16 +26,15 @@ Future<String> resolvedAuthErrorMessage(
 }
 
 String authErrorMessage(Object error, {required String fallback}) {
-  if (error is TimeoutException || error is MakoloTransportError) {
-    return makoloServerUnavailableMessage;
-  }
-  if (error is! MakoloApiError) return fallback;
-
-  if (error.statusCode >= 500) return makoloServerUnavailableMessage;
-  if (error.code == 'throttled' || error.statusCode == 429) {
-    return 'Trop de tentatives. Réessayez plus tard.';
-  }
-  return fallback;
+  return switch (classifyMakoloFailure(error)) {
+    MakoloFailureKind.unreachable => makoloUnreachableMessage,
+    MakoloFailureKind.secureConnection =>
+      'Impossible d’établir une connexion sécurisée avec Makolo.',
+    MakoloFailureKind.server => makoloServerUnavailableMessage,
+    MakoloFailureKind.throttled => 'Trop de tentatives. Réessayez plus tard.',
+    MakoloFailureKind.cancelled => '',
+    _ => fallback,
+  };
 }
 
 String signupErrorMessage(Object error) {
@@ -45,6 +45,9 @@ String signupErrorMessage(Object error) {
     );
   }
 
+  if (error.statusCode >= 500 || error.statusCode == 429) {
+    return authErrorMessage(error, fallback: makoloServerUnavailableMessage);
+  }
   final fields = error.fields;
   if (fields.containsKey('email')) {
     final emailError = fields['email'].toString().toLowerCase();
@@ -102,6 +105,23 @@ Future<String> resolvedSignupErrorMessage(
   return resolvedAuthErrorMessage(
     error,
     fallback: 'Impossible de créer le compte. Réessayez.',
+    offlineProbe: offlineProbe,
+  );
+}
+
+Future<String> resolvedGoogleErrorMessage(
+  Object error, {
+  Future<bool> Function()? offlineProbe,
+}) async {
+  if (error is MakoloApiError && error.code == 'google_unavailable') {
+    return googleUnavailableMessage;
+  }
+  if (error is MakoloApiError && error.statusCode == 401) {
+    return 'Cette demande a expiré ou n’est plus valide. Reconnectez-vous avec Google.';
+  }
+  return resolvedAuthErrorMessage(
+    error,
+    fallback: 'Connexion Google impossible. Réessayez.',
     offlineProbe: offlineProbe,
   );
 }

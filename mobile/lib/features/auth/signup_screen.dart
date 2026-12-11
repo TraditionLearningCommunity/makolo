@@ -257,8 +257,7 @@ class _SignupScreenState extends State<SignupScreen> {
       if (!mounted || version != _usernameAvailabilityVersion) return;
       setState(() {
         _usernameAvailability = _IdentifierAvailability.unableToCheck;
-        _usernameAvailabilityMessage =
-            'Impossible de vérifier cet identifiant.';
+        _usernameAvailabilityMessage = null;
       });
       return;
     }
@@ -281,11 +280,7 @@ class _SignupScreenState extends State<SignupScreen> {
             ? 'Identifiant Makolo disponible.'
             : 'Cet Identifiant Makolo n’est pas disponible.';
       });
-    } on Object catch (error) {
-      final message = await resolvedAuthErrorMessage(
-        error,
-        fallback: 'Impossible de vérifier cet identifiant.',
-      );
+    } on Object {
       if (!mounted ||
           version != _usernameAvailabilityVersion ||
           _normalizedUsername(_username.text) != normalized) {
@@ -293,7 +288,7 @@ class _SignupScreenState extends State<SignupScreen> {
       }
       setState(() {
         _usernameAvailability = _IdentifierAvailability.unableToCheck;
-        _usernameAvailabilityMessage = message;
+        _usernameAvailabilityMessage = null;
       });
     }
   }
@@ -352,7 +347,7 @@ class _SignupScreenState extends State<SignupScreen> {
     } on Object catch (error) {
       final message = await resolvedSignupErrorMessage(error);
       if (!mounted) return;
-      setState(() => _error = message);
+      setState(() => _error = message.isEmpty ? null : message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -394,7 +389,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 validator: _requiredUsername,
                 onEditingComplete: () => _passwordFocus.requestFocus(),
               ),
-              if (_usernameAvailability != _IdentifierAvailability.idle) ...[
+              if (_usernameAvailabilityMessage != null) ...[
                 const SizedBox(height: MakoloSpacing.xs),
                 Semantics(
                   liveRegion: true,

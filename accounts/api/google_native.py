@@ -33,6 +33,7 @@ GOOGLE_KEYS = jwt.PyJWKClient("https://www.googleapis.com/oauth2/v3/certs", time
 
 class GoogleUnavailable(APIException):
     status_code = 503
+    default_code = "google_unavailable"
     default_detail = "Connexion Google momentanément indisponible."
 
 
