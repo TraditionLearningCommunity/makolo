@@ -145,7 +145,7 @@ void main() {
           DioException(
             requestOptions: options,
             type: DioExceptionType.connectionError,
-            error: const HandshakeException('test-only'),
+            error: HandshakeException('test-only'),
           ),
         ),
       ),
