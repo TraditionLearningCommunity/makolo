@@ -11,10 +11,14 @@ import 'package:makolo_mobile/app/providers.dart';
 import 'package:makolo_mobile/app/resumable_interaction_store.dart';
 import 'package:makolo_mobile/app/router.dart';
 import 'package:makolo_mobile/app/session_recovery.dart';
+import 'package:makolo_mobile/data/local/makolo_database.dart';
+import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/design/makolo_theme.dart';
 import 'package:makolo_mobile/features/auth/login_screen.dart';
 import 'package:makolo_mobile/features/auth/signup_screen.dart';
 import 'package:makolo_mobile/features/discovery/discovery_event_tickets_screen.dart';
+import 'package:makolo_mobile/features/discovery/discovery_repository.dart';
+import 'package:makolo_mobile/features/discovery/discovery_wire.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
 
 import 'dio_testing.dart';
@@ -42,6 +46,7 @@ AppRuntime _guestRuntime(
   MockClient? client,
   GeoSearchGateway? geoSearch,
   ResumableInteractionAccess? interactions,
+  ProfileStore? publicStore,
 }) {
   final tokens = MemoryTokenStore();
   return AppRuntime(
@@ -51,6 +56,7 @@ AppRuntime _guestRuntime(
     launchPreferences: _MemoryLaunchPreferences(),
     interactions: interactions ?? ResumableInteractionStore.memory(),
     geoSearch: geoSearch,
+    publicStore: publicStore,
     api: client == null
         ? null
         : MakoloApiClient(
@@ -1412,6 +1418,84 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets(
+    'empty cached Discovery never claims an empty field before server confirmation',
+    (tester) async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, '__makolo_public_v1__');
+      const query = DiscoveryQuery(pageSize: 12);
+      final emptyWire = DiscoveryWire.receive(
+        convert.jsonDecode(
+              _mockResponseJson({
+                'data': {
+                  'count': 0,
+                  'page': 1,
+                  'page_size': 12,
+                  'has_next': false,
+                  'results': <Object>[],
+                },
+              }),
+            )
+            as Map<String, dynamic>,
+        scope: 'public',
+      );
+      await store.putProjection(
+        kind: 'public.discovery.items',
+        resourceKey: query.fingerprint,
+        schemaVersion: 1,
+        payload: emptyWire.snapshotPayload,
+      );
+      expect(
+        await store.readProjection(
+          'public.discovery.items',
+          resourceKey: query.fingerprint,
+        ),
+        isNotNull,
+      );
+
+      final pending = Completer<MockResponse>();
+      final client = MockClient((request) => pending.future);
+      final router = _router(
+        _guestRuntime(
+          SessionRecoveryController(),
+          client: client,
+          publicStore: store,
+        ),
+      );
+      await _pump(tester, router);
+      router.go('/discover');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(
+        find.text('Aucune possibilité publique à afficher pour cette recherche.'),
+        findsNothing,
+      );
+      expect(find.byType(CircularProgressIndicator), findsWidgets);
+
+      pending.complete(
+        MockResponse(
+          _mockResponseJson({
+            'data': {
+              'count': 0,
+              'page': 1,
+              'page_size': 12,
+              'has_next': false,
+              'results': <Object>[],
+            },
+          }),
+          200,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Aucune possibilité publique à afficher pour cette recherche.'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('empty public contract stays calm without invented cards', (
     tester,
