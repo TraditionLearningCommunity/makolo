@@ -372,6 +372,18 @@ class _NowScreenState extends State<NowScreen> {
     final projection = snapshot.data;
 
     if (projection == null) {
+      // A previous sync failure cannot decide the first local read. Wait for
+      // Drift to deliver its snapshot (or an actual read error) before
+      // declaring Now unavailable; otherwise a valid local lot is hidden.
+      if (!snapshot.hasError &&
+          snapshot.connectionState == ConnectionState.waiting) {
+        return const MakoloSurfaceStateView(
+          state: MakoloSurfacePresentation(
+            availability: MakoloAvailabilityCue.loading,
+          ),
+          content: SizedBox.shrink(),
+        );
+      }
       if (snapshot.hasError ||
           source.lastErrorCode != null ||
           syncStatus?.state == SyncVisualState.failed) {
@@ -381,10 +393,7 @@ class _NowScreenState extends State<NowScreen> {
           onRetry: () => SyncRefreshScope.maybeOf(context)?.refresh(),
         );
       }
-      final loading =
-          snapshot.connectionState == ConnectionState.waiting ||
-          syncStatus?.state == SyncVisualState.syncing;
-      if (loading) {
+      if (syncStatus?.state == SyncVisualState.syncing) {
         return const MakoloSurfaceStateView(
           state: MakoloSurfacePresentation(
             availability: MakoloAvailabilityCue.loading,
