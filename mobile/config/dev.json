@@ -1,6 +1,6 @@
 {
   "MAKOLO_ENVIRONMENT": "dev",
-  "MAKOLO_API_BASE_URL": "https://makolo-seve.vercel.app/",
+  "MAKOLO_API_BASE_URL": "https://makolo-seven.vercel.app/",
   "MAKOLO_MAPS_ENABLED": "true",
   "MAKOLO_MAP_STYLE": "https://api.maptiler.com/maps/01a0f7dc-bb06-78b8-a3b9-ad87c2b75f94/style.json?key=aj0aSkjOGW9NQSHyaezr",
   "MAKOLO_FIREBASE_ENABLED": "true",
