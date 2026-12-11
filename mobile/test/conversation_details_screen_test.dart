@@ -127,33 +127,37 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('detail avoids duplicate identity and empty invitation sections', (
-    tester,
-  ) async {
-    await putDetail(
-      scope: 'explicit',
-      title: 'Salon des mines',
-      purpose: 'Salon des mines',
-      canManage: true,
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ConversationDetailsScreen(
-          repository: repository,
-          conversationId: 'conv-1',
+  testWidgets(
+    'detail avoids duplicate identity and empty invitation sections',
+    (tester) async {
+      await putDetail(
+        scope: 'explicit',
+        title: 'Salon des mines',
+        purpose: 'Salon des mines',
+        canManage: true,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConversationDetailsScreen(
+            repository: repository,
+            conversationId: 'conv-1',
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Salon des mines'), findsOneWidget);
-    expect(find.text('Aucune invitation en attente'), findsNothing);
-    expect(find.text('Aucun collectif invité'), findsNothing);
-    expect(find.byKey(const Key('conversation-invite-identifier')), findsNothing);
-    await tester.tap(find.text('Paramètres'));
-    await tester.pumpAndSettle();
-    expect(find.text('Gérer les demandes d’entrée'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Salon des mines'), findsOneWidget);
+      expect(find.text('Aucune invitation en attente'), findsNothing);
+      expect(find.text('Aucun collectif invité'), findsNothing);
+      expect(
+        find.byKey(const Key('conversation-invite-identifier')),
+        findsNothing,
+      );
+      await tester.tap(find.text('Paramètres'));
+      await tester.pumpAndSettle();
+      expect(find.text('Gérer les demandes d’entrée'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('authorized media index and personal settings are separate', (
     tester,

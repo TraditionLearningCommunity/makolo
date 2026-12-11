@@ -843,7 +843,8 @@ class _ConversationInvitationInboxState
     } on Object {
       if (mounted) {
         setState(
-          () => _refreshError = 'Impossible de vérifier les invitations maintenant.',
+          () => _refreshError =
+              'Impossible de vérifier les invitations maintenant.',
         );
       }
     } finally {
@@ -888,126 +889,138 @@ class _ConversationInvitationInboxState
             builder: (context, sourceSnapshot) {
               final projection = snapshot.data;
               final source = sourceSnapshot.data ?? OwnerSourceState.unknown;
-              final complete = projection != null &&
-                  ['results', 'collective_results', 'sent_results',
-                    'join_requests_to_decide', 'my_join_requests']
-                      .every((key) => projection.payload[key] is List) &&
-                  ['more_received', 'more_collective', 'more_sent',
-                    'more_join_requests', 'more_my_requests']
-                      .every((key) => projection.payload[key] == false);
-              final verified = projection != null && complete &&
+              final complete =
+                  projection != null &&
+                  [
+                    'results',
+                    'collective_results',
+                    'sent_results',
+                    'join_requests_to_decide',
+                    'my_join_requests',
+                  ].every((key) => projection.payload[key] is List) &&
+                  [
+                    'more_received',
+                    'more_collective',
+                    'more_sent',
+                    'more_join_requests',
+                    'more_my_requests',
+                  ].every((key) => projection.payload[key] == false);
+              final verified =
+                  projection != null &&
+                  complete &&
                   source.reachability == ReachabilityState.reachable &&
                   ConversationRepository.invitationsFreshness.evaluate(
-                    projection,
-                    now: DateTime.now(),
-                    invalidated: source.invalidated,
-                  ) == FreshnessState.fresh;
+                        projection,
+                        now: DateTime.now(),
+                        invalidated: source.invalidated,
+                      ) ==
+                      FreshnessState.fresh;
               return ListView(
-            padding: const EdgeInsets.all(MakoloSpacing.inner),
-            children: [
-              if (_refreshing) const LinearProgressIndicator(minHeight: 2),
-              if (_refreshError != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
-                  child: Text(
-                    _refreshError!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                padding: const EdgeInsets.all(MakoloSpacing.inner),
+                children: [
+                  if (_refreshing) const LinearProgressIndicator(minHeight: 2),
+                  if (_refreshError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
+                      child: Text(
+                        _refreshError!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              if (invitations.isEmpty &&
-                  toDecide.isEmpty &&
-                  sent.isEmpty &&
-                  mine.isEmpty &&
-                  !_refreshing)
-                Text(
-                  verified
-                      ? 'Aucune invitation ou demande en attente.'
-                      : 'Les invitations et demandes restent à vérifier.',
-                ),
-              if (invitations.isNotEmpty) ...[
-                Text(
-                  'Invitations reçues',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: MakoloSpacing.sm),
-                for (final invitation in invitations) ...[
-                  _ConversationInvitationCard(
-                    key: Key('conversation-received-${invitation.id}'),
-                    invitation: invitation,
-                    repository: widget.repository,
-                    onOpen: widget.onOpen,
-                  ),
-                  const SizedBox(height: MakoloSpacing.sm),
+                  if (invitations.isEmpty &&
+                      toDecide.isEmpty &&
+                      sent.isEmpty &&
+                      mine.isEmpty &&
+                      !_refreshing)
+                    Text(
+                      verified
+                          ? 'Aucune invitation ou demande en attente.'
+                          : 'Les invitations et demandes restent à vérifier.',
+                    ),
+                  if (invitations.isNotEmpty) ...[
+                    Text(
+                      'Invitations reçues',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: MakoloSpacing.sm),
+                    for (final invitation in invitations) ...[
+                      _ConversationInvitationCard(
+                        key: Key('conversation-received-${invitation.id}'),
+                        invitation: invitation,
+                        repository: widget.repository,
+                        onOpen: widget.onOpen,
+                      ),
+                      const SizedBox(height: MakoloSpacing.sm),
+                    ],
+                  ],
+                  if (toDecide.isNotEmpty) ...[
+                    const SizedBox(height: MakoloSpacing.md),
+                    Text(
+                      'Demandes à examiner',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: MakoloSpacing.sm),
+                    for (final row in toDecide) ...[
+                      _ConversationPendingActionCard(
+                        key: Key('conversation-request-${row.id}'),
+                        row: row,
+                        repository: widget.repository,
+                        isJoinRequest: true,
+                        onOpen: widget.onOpen,
+                      ),
+                      const SizedBox(height: MakoloSpacing.sm),
+                    ],
+                  ],
+                  if (sent.isNotEmpty) ...[
+                    const SizedBox(height: MakoloSpacing.md),
+                    Text(
+                      'Invitations envoyées',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: MakoloSpacing.sm),
+                    for (final row in sent) ...[
+                      _ConversationPendingActionCard(
+                        key: Key('conversation-sent-${row.id}'),
+                        row: row,
+                        repository: widget.repository,
+                        isJoinRequest: false,
+                        onOpen: widget.onOpen,
+                      ),
+                      const SizedBox(height: MakoloSpacing.sm),
+                    ],
+                  ],
+                  if (mine.isNotEmpty) ...[
+                    const SizedBox(height: MakoloSpacing.md),
+                    Text(
+                      'Mes demandes d’entrée',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: MakoloSpacing.sm),
+                    for (final row in mine) ...[
+                      _ConversationPersonalJoinCard(
+                        key: Key('conversation-my-request-${row.id}'),
+                        row: row,
+                        repository: widget.repository,
+                        onOpen: widget.onOpen,
+                      ),
+                      const SizedBox(height: MakoloSpacing.sm),
+                    ],
+                  ],
+                  if (snapshot.data?.payload['more_received'] == true ||
+                      snapshot.data?.payload['more_collective'] == true ||
+                      snapshot.data?.payload['more_sent'] == true ||
+                      snapshot.data?.payload['more_join_requests'] == true ||
+                      snapshot.data?.payload['more_my_requests'] == true)
+                    const Padding(
+                      padding: EdgeInsets.only(top: MakoloSpacing.sm),
+                      child: Text(
+                        'La liste affichée est partielle. Actualisez ou consultez les Conversations concernées.',
+                      ),
+                    ),
                 ],
-              ],
-              if (toDecide.isNotEmpty) ...[
-                const SizedBox(height: MakoloSpacing.md),
-                Text(
-                  'Demandes à examiner',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: MakoloSpacing.sm),
-                for (final row in toDecide) ...[
-                  _ConversationPendingActionCard(
-                    key: Key('conversation-request-${row.id}'),
-                    row: row,
-                    repository: widget.repository,
-                    isJoinRequest: true,
-                    onOpen: widget.onOpen,
-                  ),
-                  const SizedBox(height: MakoloSpacing.sm),
-                ],
-              ],
-              if (sent.isNotEmpty) ...[
-                const SizedBox(height: MakoloSpacing.md),
-                Text(
-                  'Invitations envoyées',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: MakoloSpacing.sm),
-                for (final row in sent) ...[
-                  _ConversationPendingActionCard(
-                    key: Key('conversation-sent-${row.id}'),
-                    row: row,
-                    repository: widget.repository,
-                    isJoinRequest: false,
-                    onOpen: widget.onOpen,
-                  ),
-                  const SizedBox(height: MakoloSpacing.sm),
-                ],
-              ],
-              if (mine.isNotEmpty) ...[
-                const SizedBox(height: MakoloSpacing.md),
-                Text(
-                  'Mes demandes d’entrée',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: MakoloSpacing.sm),
-                for (final row in mine) ...[
-                  _ConversationPersonalJoinCard(
-                    key: Key('conversation-my-request-${row.id}'),
-                    row: row,
-                    repository: widget.repository,
-                    onOpen: widget.onOpen,
-                  ),
-                  const SizedBox(height: MakoloSpacing.sm),
-                ],
-              ],
-              if (snapshot.data?.payload['more_received'] == true ||
-                  snapshot.data?.payload['more_collective'] == true ||
-                  snapshot.data?.payload['more_sent'] == true ||
-                  snapshot.data?.payload['more_join_requests'] == true ||
-                  snapshot.data?.payload['more_my_requests'] == true)
-                const Padding(
-                  padding: EdgeInsets.only(top: MakoloSpacing.sm),
-                  child: Text(
-                    'La liste affichée est partielle. Actualisez ou consultez les Conversations concernées.',
-                  ),
-                ),
-            ],
-          );
+              );
             },
           );
         },

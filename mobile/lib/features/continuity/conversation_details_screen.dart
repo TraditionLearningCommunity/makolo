@@ -175,7 +175,9 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
     final subjectLabel =
         subject['label']?.toString() ?? contextData['label']?.toString() ?? '';
     final purpose = data['purpose']?.toString().trim() ?? '';
-    final heading = subjectLabel.trim().isEmpty ? title.trim() : subjectLabel.trim();
+    final heading = subjectLabel.trim().isEmpty
+        ? title.trim()
+        : subjectLabel.trim();
     final secondaryTitle = title.trim();
     final kind =
         subject['kind']?.toString() ?? contextData['kind']?.toString() ?? '';
@@ -236,7 +238,9 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
             ),
           ),
         ],
-        if (purpose.isNotEmpty && purpose != heading && purpose != secondaryTitle) ...[
+        if (purpose.isNotEmpty &&
+            purpose != heading &&
+            purpose != secondaryTitle) ...[
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -402,8 +406,14 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
                           child: Text('Profil'),
                         ),
                         if (allowCollectives) ...[
-                          const DropdownMenuItem(value: 'space', child: Text('Espace')),
-                          const DropdownMenuItem(value: 'group', child: Text('Groupe')),
+                          const DropdownMenuItem(
+                            value: 'space',
+                            child: Text('Espace'),
+                          ),
+                          const DropdownMenuItem(
+                            value: 'group',
+                            child: Text('Groupe'),
+                          ),
                         ],
                       ],
                       onChanged: sending
@@ -762,7 +772,9 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
             ),
           )
         else ...[
-          if (people.isEmpty && members['people'] is List && members['scope'] != null)
+          if (people.isEmpty &&
+              members['people'] is List &&
+              members['scope'] != null)
             const ListTile(title: Text('Aucun participant ajouté')),
           for (final member in people)
             ListTile(
@@ -803,7 +815,7 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 6),
-           for (final item in invitations)
+          for (final item in invitations)
             ListTile(
               leading: const Icon(Icons.mark_email_unread_outlined),
               title: Text('@${item['identifier'] ?? ''}'),
@@ -828,7 +840,7 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
 
-           for (final item in collectives)
+          for (final item in collectives)
             ListTile(
               leading: Icon(
                 item['kind'] == 'space'
