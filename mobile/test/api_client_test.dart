@@ -235,7 +235,10 @@ void main() {
     );
     addTearDown(api.close);
     final pending = api.post('api/v1/example/', body: {'x': 1});
-    final checked = expectLater(pending, throwsA(isA<MakoloRequestCancelled>()));
+    final checked = expectLater(
+      pending,
+      throwsA(isA<MakoloRequestCancelled>()),
+    );
     await entered.future;
     await tokens.writeSession(next);
     release.complete();
@@ -245,46 +248,55 @@ void main() {
   });
 
   for (final refreshStatus in [200, 401]) {
-    test('late refresh $refreshStatus preserves the newly active Profile', () async {
-      final entered = Completer<void>();
-      final release = Completer<void>();
-      const original = AuthSession(
-        accessToken: 'old-access',
-        refreshToken: 'old-refresh',
-        profileId: 'profile-a',
-      );
-      const next = AuthSession(
-        accessToken: 'other-access',
-        refreshToken: 'other-refresh',
-        profileId: 'profile-b',
-      );
-      final tokens = MemoryTokenStore(session: original);
-      var requests = 0;
-      final api = MakoloApiClient(
-        baseUri: Uri.parse('https://makolo.invalid/'),
-        tokenStore: tokens,
-        dio: testDio((request, _) async {
-          requests++;
-          if (request.path.endsWith('/auth/refresh/')) {
-            entered.complete();
-            await release.future;
-            return refreshStatus == 200
-                ? jsonResponse({'access': 'rotated', 'refresh': 'rotated-r'}, 200)
-                : jsonResponse({'detail': 'invalid'}, 401);
-          }
-          return jsonResponse({'detail': 'expired'}, 401);
-        }),
-      );
-      addTearDown(api.close);
-      final pending = api.get('api/v1/me/now/');
-      final checked = expectLater(pending, throwsA(isA<MakoloRequestCancelled>()));
-      await entered.future;
-      await tokens.writeSession(next);
-      release.complete();
-      await checked;
-      expect(requests, 2);
-      expect(next.sameCredentials(await tokens.readSession()), isTrue);
-    });
+    test(
+      'late refresh $refreshStatus preserves the newly active Profile',
+      () async {
+        final entered = Completer<void>();
+        final release = Completer<void>();
+        const original = AuthSession(
+          accessToken: 'old-access',
+          refreshToken: 'old-refresh',
+          profileId: 'profile-a',
+        );
+        const next = AuthSession(
+          accessToken: 'other-access',
+          refreshToken: 'other-refresh',
+          profileId: 'profile-b',
+        );
+        final tokens = MemoryTokenStore(session: original);
+        var requests = 0;
+        final api = MakoloApiClient(
+          baseUri: Uri.parse('https://makolo.invalid/'),
+          tokenStore: tokens,
+          dio: testDio((request, _) async {
+            requests++;
+            if (request.path.endsWith('/auth/refresh/')) {
+              entered.complete();
+              await release.future;
+              return refreshStatus == 200
+                  ? jsonResponse({
+                      'access': 'rotated',
+                      'refresh': 'rotated-r',
+                    }, 200)
+                  : jsonResponse({'detail': 'invalid'}, 401);
+            }
+            return jsonResponse({'detail': 'expired'}, 401);
+          }),
+        );
+        addTearDown(api.close);
+        final pending = api.get('api/v1/me/now/');
+        final checked = expectLater(
+          pending,
+          throwsA(isA<MakoloRequestCancelled>()),
+        );
+        await entered.future;
+        await tokens.writeSession(next);
+        release.complete();
+        await checked;
+        expect(requests, 2);
+        expect(next.sameCredentials(await tokens.readSession()), isTrue);
+      },
+    );
   }
 
   test('refresh rotation is persisted before the retried mutation', () async {
