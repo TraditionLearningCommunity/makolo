@@ -1275,8 +1275,9 @@ class _MarkScreenState extends State<MarkScreen> {
   }
 
   Future<void> _saveIntent() async {
-    if (_busy || _restoring || _voiceCapture || _dictating || _processingShare)
+    if (_busy || _restoring || _voiceCapture || _dictating || _processingShare) {
       return;
+    }
     if (widget.runtime.drafts == null) {
       _show('Impossible d’enregistrer ce brouillon.');
       return;
@@ -1291,8 +1292,9 @@ class _MarkScreenState extends State<MarkScreen> {
       if (!mounted ||
           actor != _actor ||
           repository != _repository ||
-          revision != _draftRevision)
+          revision != _draftRevision) {
         return;
+      }
       _resetDraftComposition();
       _show('Brouillon enregistré sur cet appareil.');
     } on Object {
@@ -1308,8 +1310,9 @@ class _MarkScreenState extends State<MarkScreen> {
   }
 
   Future<void> _openDrafts() async {
-    if (_busy || _restoring || _voiceCapture || _dictating || _processingShare)
+    if (_busy || _restoring || _voiceCapture || _dictating || _processingShare) {
       return;
+    }
     if (widget.runtime.drafts == null) {
       _show('Brouillons indisponibles dans cette session.');
       return;
@@ -1330,8 +1333,9 @@ class _MarkScreenState extends State<MarkScreen> {
           actor != _actor ||
           repository != _repository ||
           revision != _draftRevision ||
-          selected == null)
+          selected == null) {
         return;
+      }
       await _saveDraft();
       await repository.resumeArchivedDraft(
         actor,
@@ -1341,15 +1345,17 @@ class _MarkScreenState extends State<MarkScreen> {
       if (!mounted ||
           actor != _actor ||
           repository != _repository ||
-          revision != _draftRevision)
+          revision != _draftRevision) {
         return;
+      }
       _resetDraftComposition();
       setState(() => _restoring = true);
       await _restoreDraft();
       if (mounted && actor == _actor) _inputFocus.requestFocus();
     } on Object {
-      if (mounted && actor == _actor)
+      if (mounted && actor == _actor) {
         _show('Impossible de reprendre ce brouillon.');
+      }
     } finally {
       if (mounted && actor == _actor && repository == _repository) {
         setState(() => _busy = false);

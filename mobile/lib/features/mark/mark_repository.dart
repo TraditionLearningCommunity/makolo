@@ -167,7 +167,7 @@ class MarkRepository {
         resourceId: id,
       );
       if (current == null || !_hasContent(current.payload)) return;
-      final archiveId = '${id}:archive:$archiveKey';
+      final archiveId = '$id:archive:$archiveKey';
       await drafts.saveLocal(
         draftId: archiveId,
         owner: _owner(actor),

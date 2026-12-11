@@ -148,8 +148,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _login() async {
-    if (_busy || _googleBusy || !(_formKey.currentState?.validate() ?? false))
+    if (_busy || _googleBusy || !(_formKey.currentState?.validate() ?? false)) {
       return;
+    }
     final api = widget.runtime.api;
     if (api == null) {
       setState(() {

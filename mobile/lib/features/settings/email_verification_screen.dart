@@ -88,8 +88,9 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
     if (error is MakoloApiError) {
       final field = error.fields['email'];
       if (field is List && field.isNotEmpty) return field.first.toString();
-      if (error.statusCode == 429)
+      if (error.statusCode == 429) {
         return 'Patientez avant de demander un nouveau lien.';
+      }
     }
     return 'Le lien n’a pas pu être envoyé. Réessayez.';
   }
