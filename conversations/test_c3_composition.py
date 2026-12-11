@@ -18,7 +18,7 @@ from .point_services import (
     create_exchange_entry, create_point, resolve_point,
     point_visible_to, point_response_allowed, submit_point_response,
 )
-from .services import activate_participation, ensure_context_conversation
+from .services import activate_participation, ensure_context_conversation, remove_participation
 
 
 User = get_user_model()
@@ -42,7 +42,7 @@ class ConversationC3CompositionTests(TestCase):
             actor=self.owner, kind=ConversationContextKind.ACTIVITY,
             activity=self.activity,
         )
-        activate_participation(
+        self.participation = activate_participation(
             actor=self.owner, conversation=self.conversation, profile=self.member,
         )
         self.audience = create_audience_set(
@@ -65,7 +65,7 @@ class ConversationC3CompositionTests(TestCase):
             content_type="application/json",
         )
 
-    def test_owner_capabilities_and_member_read_only_are_server_owned(self):
+    def test_owner_and_explicit_participant_capabilities_are_server_owned(self):
         self.client.force_login(self.owner)
         owner = self.client.get(reverse(
             "conversations-api:detail", kwargs={"pk": self.conversation.pk},
@@ -83,9 +83,16 @@ class ConversationC3CompositionTests(TestCase):
             "conversations-api:detail", kwargs={"pk": self.conversation.pk},
         ))
         self.assertEqual(member.status_code, 200)
-        self.assertFalse(member.json()["composer"]["can_create"])
-        self.assertIsNone(member.json()["composer"]["text_mode"])
-        self.assertEqual(member.json()["composer"]["audiences"], [])
+        self.assertTrue(member.json()["composer"]["can_create"])
+        self.assertEqual(member.json()["composer"]["text_mode"], "information")
+        self.assertEqual(member.json()["composer"]["default_audience_id"], str(self.audience.pk))
+        self.assertFalse(member.json()["members"]["can_manage"])
+        self.assertIsNone(member.json()["composer"]["representable_space_id"])
+        # An accepted participation is not a mandate to manage the context.
+        self.assertEqual(self.client.post(reverse(
+            "conversations-api:context-ensure",
+            kwargs={"kind": "activity", "context_pk": self.activity.pk},
+        ), {}, content_type="application/json").status_code, 403)
 
         self.client.force_login(self.outsider)
         self.assertEqual(self.client.get(reverse(
@@ -115,8 +122,14 @@ class ConversationC3CompositionTests(TestCase):
         self.assertEqual(ConversationPoint.objects.count(), 1)
 
         self.client.force_login(self.member)
-        denied = self._post({**payload, "client_reference": "c3-member-denied"})
-        self.assertEqual(denied.status_code, 403)
+        contributed = self._post({**payload, "client_reference": "c3-member-contribution"})
+        self.assertEqual(contributed.status_code, 200)
+        self.assertEqual(ConversationPoint.objects.get(pk=contributed.json()["point_id"]).published_by_id, self.member.pk)
+        self.assertEqual(ConversationPoint.objects.count(), 2)
+        remove_participation(actor=self.owner, participation=self.participation)
+        denied = self._post({**payload, "client_reference": "c3-member-revoked"})
+        self.assertEqual(denied.status_code, 404)
+        self.assertEqual(ConversationPoint.objects.count(), 2)
         self.client.force_login(self.outsider)
         self.assertEqual(self._post(payload).status_code, 404)
 
@@ -193,7 +206,7 @@ class ConversationC3CompositionTests(TestCase):
         self.assertEqual(ConversationPoint.objects.count(), 1)
         self.assertEqual(PointExchangeEntry.objects.count(), 1)
         self.assertEqual(
-            self._post({**payload, "body": "Message différent"}).status_code, 400,
+            self._post({**payload, "body": "Message différent"}).status_code, 409,
         )
         self.assertEqual(PointExchangeEntry.objects.count(), 1)
         detail = self.client.get(reverse(
@@ -268,7 +281,7 @@ class ConversationC3CompositionTests(TestCase):
         self.assertEqual(ConversationPoint.objects.count(), 1)
         self.assertEqual(PointExchangeEntry.objects.count(), 1)
         changed = self._post({**payload, "body": "Texte différent"})
-        self.assertEqual(changed.status_code, 400)
+        self.assertEqual(changed.status_code, 409)
         self.assertEqual(PointExchangeEntry.objects.count(), 1)
 
     def test_direct_profile_conversation_is_composable_only_after_owner_ensures_it(self):

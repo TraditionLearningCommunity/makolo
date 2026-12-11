@@ -235,7 +235,7 @@ class ConversationJ7ContractsTests(TestCase):
         # Lot 4: current/elsewhere are projections, not competing sorts of
         # the rendered timeline. Every Point remains in published order.
         html = page.content.decode()
-        self.assertIn("Fil chronologique", html)
+        self.assertIn("data-conversation-thread", html)
         self.assertLess(
             html.index(f'id="point-{information.pk}"'),
             html.index(f'id="point-{elsewhere.pk}"'),
@@ -489,7 +489,7 @@ class ConversationJ7ContractsTests(TestCase):
             source="j7-conversations-space-list",
         )
         space_conversation = ensure_context_conversation(
-            actor=self.owner,
+            actor=self.member,
             kind=ConversationContextKind.SPACE,
             space=self.space,
         )

@@ -243,7 +243,6 @@ def search_invitation_candidates(*, actor, conversation, query, limit=18):
     return found[:limit]
 
 
-@transaction.atomic
 def invitation_capabilities(actor, conversation):
     """Project entry commands without implying eligibility of any target."""
     allowed = (
@@ -259,6 +258,7 @@ def invitation_capabilities(actor, conversation):
     }
 
 
+@transaction.atomic
 def invite_identifier(*, actor, conversation, kind, identifier, client_reference=None):
     """Always resolve a canonical identifier, NEVER an ambiguous display name."""
     if not can_manage_conversation(actor, conversation):

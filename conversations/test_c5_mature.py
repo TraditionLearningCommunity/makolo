@@ -514,7 +514,10 @@ class ConversationC5MatureTests(TestCase):
             other.json()['results'][0]['replaced_by_point_id'],
             str(hidden_successor.pk),
         )
+        hidden_successor.refresh_from_db()
+        self.assertEqual(hidden_successor.lifecycle, "open")
         self.assertTrue(point_visible_to(self.other, hidden_successor))
+        self.assertFalse(point_visible_to(self.member, hidden_successor))
 
     def test_response_result_does_not_expose_private_count_to_peer(self):
         private_audience = self._audience(self.member, 'Membre répondant')
@@ -613,7 +616,7 @@ class ConversationC5MatureTests(TestCase):
         result = self.client.get(url, {'section': 'all', 'q': 'Contrôle'})
         self.assertEqual(result.status_code, 200)
         self.assertContains(result, 'Retrouver un Point')
-        self.assertContains(result, 'Voir les Points suivants')
+        self.assertContains(result, 'Voir les Points plus anciens')
         self.assertContains(result, 'cursor=')
         self.assertContains(result, 'q=Contr%C3%B4le')
         self.client.force_login(self.outside)
