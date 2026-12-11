@@ -69,6 +69,7 @@ class _GuestDiscoverScreenState extends State<GuestDiscoverScreen> {
   late final ProgressiveSearchCoordinator _searchCoordinator;
   final _filterRevision = ValueNotifier<int>(0);
   bool _loading = true;
+  bool _remoteResultConfirmed = false;
   bool _updatingCriteria = false;
   String? _error;
   String? _localWarning;
@@ -240,6 +241,7 @@ class _GuestDiscoverScreenState extends State<GuestDiscoverScreen> {
     if (mounted) {
       setState(() {
         _loading = true;
+        _remoteResultConfirmed = false;
         _error = null;
         _continuationRejected = false;
         _serviceUnavailable = false;
@@ -254,7 +256,9 @@ class _GuestDiscoverScreenState extends State<GuestDiscoverScreen> {
         final local = _selector.publicCollection(cached.payload);
         setState(() {
           _collection = local;
-          _loading = false;
+          // An empty local projection is not proof that the public field is empty.
+          // Keep the loading state until the server confirms the result.
+          _loading = local.items.isEmpty;
         });
       }
     } on Object {
@@ -290,6 +294,7 @@ class _GuestDiscoverScreenState extends State<GuestDiscoverScreen> {
             ? collection
             : _collection.reconcile(collection);
         _loading = false;
+        _remoteResultConfirmed = true;
         _updatingCriteria = false;
         _serviceUnavailable = false;
       });
@@ -672,7 +677,10 @@ class _GuestDiscoverScreenState extends State<GuestDiscoverScreen> {
                   const Divider(height: 1),
                   const SizedBox(height: MakoloSpacing.sm),
                 ],
-                if (_collection.items.isEmpty && !_loading && _error == null)
+                if (_collection.items.isEmpty &&
+                    !_loading &&
+                    _remoteResultConfirmed &&
+                    _error == null)
                   Padding(
                     padding: EdgeInsets.all(MakoloSpacing.lg),
                     child: Text(
