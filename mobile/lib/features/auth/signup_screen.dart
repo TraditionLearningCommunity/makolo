@@ -600,11 +600,11 @@ class _SignupScreenState extends State<SignupScreen> {
                 children: [
                   const Text('Déjà un compte ?'),
                   MakoloAuthTextAction(
-                label: 'Se connecter',
-                underline: true,
-                onPressed: (_busy || _googleBusy)
-                    ? null
-                    : () => widget.onBackToLogin(_loginHint()),
+                    label: 'Se connecter',
+                    underline: true,
+                    onPressed: (_busy || _googleBusy)
+                        ? null
+                        : () => widget.onBackToLogin(_loginHint()),
                   ),
                 ],
               ),

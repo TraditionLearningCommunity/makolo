@@ -252,7 +252,9 @@ class _EditorialAuthFrame extends StatelessWidget {
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final top = MediaQuery.paddingOf(context).top;
     final compact =
-        entry.compactForm || keyboardOpen || MediaQuery.sizeOf(context).height < 700;
+        entry.compactForm ||
+        keyboardOpen ||
+        MediaQuery.sizeOf(context).height < 700;
     final theme = Theme.of(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -403,7 +405,11 @@ class _EditorialAuthFrame extends StatelessWidget {
                                         ),
                                         Text(entry.subtitle!),
                                       ],
-                                      SizedBox(height: entry.compactForm ? MakoloSpacing.compact : MakoloSpacing.lg),
+                                      SizedBox(
+                                        height: entry.compactForm
+                                            ? MakoloSpacing.compact
+                                            : MakoloSpacing.lg,
+                                      ),
                                       entry.child,
                                     ],
                                   ),
