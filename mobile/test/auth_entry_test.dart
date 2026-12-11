@@ -478,7 +478,11 @@ void main() {
 
   test('HTTP failure is not an offline or transport failure', () async {
     final message = await resolvedAuthErrorMessage(
-      const MakoloApiError(statusCode: 500, code: 'api_error', message: 'internal'),
+      const MakoloApiError(
+        statusCode: 500,
+        code: 'api_error',
+        message: 'internal',
+      ),
       fallback: 'fallback',
       offlineProbe: () async => throw StateError('must not probe'),
     );
@@ -487,12 +491,18 @@ void main() {
 
   test('Google-specific unavailability differs from Makolo failure', () async {
     final message = await resolvedGoogleErrorMessage(
-      const MakoloApiError(statusCode: 503, code: 'google_unavailable', message: 'provider'),
+      const MakoloApiError(
+        statusCode: 503,
+        code: 'google_unavailable',
+        message: 'provider',
+      ),
     );
     expect(message, googleUnavailableMessage);
   });
 
-  testWidgets('failed automatic identifier check remains silent', (tester) async {
+  testWidgets('failed automatic identifier check remains silent', (
+    tester,
+  ) async {
     final runtime = _runtime(
       tokens: MemoryTokenStore(),
       client: MockClient((request) async => MockResponse('{}', 503)),

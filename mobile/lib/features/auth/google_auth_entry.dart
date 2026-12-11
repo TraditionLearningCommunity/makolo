@@ -111,7 +111,11 @@ class _GoogleAuthEntryState extends State<GoogleAuthEntry> {
     } on PlatformException {
       final offline = await deviceIsOffline();
       if (mounted) {
-        setState(() => _error = offline ? deviceOfflineMessage : googleUnavailableMessage);
+        setState(
+          () => _error = offline
+              ? deviceOfflineMessage
+              : googleUnavailableMessage,
+        );
       }
     } on Object catch (error) {
       final message = await resolvedGoogleErrorMessage(error);
