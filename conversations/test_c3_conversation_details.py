@@ -126,16 +126,38 @@ class ConversationDetailPresentationTests(SimpleTestCase):
                 conversation_media_for_profile(viewer, conversation), [],
             )
 
+    def test_invitation_capabilities_follow_lifecycle_and_context(self):
+        from conversations.participant_services import invitation_capabilities
+        viewer = SimpleNamespace(pk="viewer")
+        with patch("conversations.participant_services.can_manage_conversation", return_value=True):
+            for lifecycle, kind, expected in (
+                ("open", "group", (True, True)),
+                ("closed", "group", (False, False)),
+                ("open", "direct", (False, False)),
+                ("open", "journey", (True, False)),
+            ):
+                with self.subTest(lifecycle=lifecycle, kind=kind):
+                    data = invitation_capabilities(viewer, SimpleNamespace(
+                        lifecycle=lifecycle, context=SimpleNamespace(kind=kind),
+                    ))
+                    self.assertEqual((data["can_invite"], data["can_invite_collectives"]), expected)
+        with patch("conversations.participant_services.can_manage_conversation", return_value=False):
+            self.assertFalse(invitation_capabilities(viewer, SimpleNamespace(
+                lifecycle="open", context=SimpleNamespace(kind="group"),
+            ))["can_invite"])
+
     def test_group_count_is_only_returned_to_a_manager(self):
         viewer = SimpleNamespace(pk="owner")
         group = SimpleNamespace(pk="group-1", slug="group-1", name="Groupe 1")
-        conversation = SimpleNamespace(context=SimpleNamespace(
+        conversation = SimpleNamespace(lifecycle="open", context=SimpleNamespace(
             kind="group", group=group,
         ))
         person = SimpleNamespace(pk="member", full_name="Marie", username="marie")
         row = SimpleNamespace(profile=person, profile_id="member")
         with (
             patch("conversations.detail_presentation.can_manage_conversation",
+                  return_value=True),
+            patch("conversations.participant_services.can_manage_conversation",
                   return_value=True),
             patch("conversations.detail_presentation.ConversationParticipation.objects") as participants,
             patch("conversations.core_models.ConversationInvitation.objects") as invitations,

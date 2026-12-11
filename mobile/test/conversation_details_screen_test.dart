@@ -27,6 +27,10 @@ void main() {
 
   Future<void> putDetail({
     String scope = 'restricted',
+    String title = 'Préparation pratique — Salon des mines',
+    String purpose = 'Préparer la participation et suivre les décisions.',
+    bool canManage = false,
+    bool canInvite = false,
     List<Map<String, dynamic>> people = const [],
     List<Map<String, dynamic>> media = const [],
     List<Map<String, dynamic>> resources = const [],
@@ -36,15 +40,20 @@ void main() {
     schemaVersion: 1,
     payload: {
       'id': 'conv-1',
-      'title': 'Préparation pratique — Salon des mines',
-      'purpose': 'Préparer la participation et suivre les décisions.',
+      'title': title,
+      'purpose': purpose,
       'context': {'kind': 'group', 'label': 'Salon des mines'},
       'subject': {
         'kind': 'group',
         'label': 'Salon des mines',
         'image_url': null,
       },
-      'members': {'scope': scope, 'people': people},
+      'members': {
+        'scope': scope,
+        'people': people,
+        'can_manage': canManage,
+        'can_invite': canInvite,
+      },
       'media': media,
       'resources': resources,
       'personal_state': {
@@ -115,6 +124,34 @@ void main() {
       find.byKey(const Key('conversation-invite-identifier')),
       findsNothing,
     );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('detail avoids duplicate identity and empty invitation sections', (
+    tester,
+  ) async {
+    await putDetail(
+      scope: 'explicit',
+      title: 'Salon des mines',
+      purpose: 'Salon des mines',
+      canManage: true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConversationDetailsScreen(
+          repository: repository,
+          conversationId: 'conv-1',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Salon des mines'), findsOneWidget);
+    expect(find.text('Aucune invitation en attente'), findsNothing);
+    expect(find.text('Aucun collectif invité'), findsNothing);
+    expect(find.byKey(const Key('conversation-invite-identifier')), findsNothing);
+    await tester.tap(find.text('Paramètres'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gérer les demandes d’entrée'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

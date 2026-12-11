@@ -96,7 +96,9 @@ def conversation_members_for_profile(profile, conversation):
     Nonmanagers cannot enumerate other viewers. Only canonical owner data.
     """
     from .core_models import ConversationInvitation, ConversationInvitationStatus
-    from .participant_services import conversation_collectives_for_manager
+    from .participant_services import (
+        conversation_collectives_for_manager, invitation_capabilities,
+    )
     kind = conversation.context.kind
     if not can_manage_conversation(profile, conversation):
         if kind == ConversationContextKind.DIRECT:
@@ -139,6 +141,7 @@ def conversation_members_for_profile(profile, conversation):
     ).select_related("invitee").order_by("created_at", "pk")[:80])
     result = {
         "scope": "explicit", "can_manage": True,
+        **invitation_capabilities(profile, conversation),
         "people": [_explicit_member(row, profile) for row in explicit],
         "invitations": [
             {"id": str(row.pk), "identifier": row.invitee.username,

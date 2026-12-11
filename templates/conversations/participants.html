@@ -8,9 +8,9 @@
     <h1 class="mk-page-title mt-3">Participants et invitations</h1>
   </header>
 
-  {% if can_manage %}
-    <section class="mk-panel space-y-4 p-5" aria-label="Inviter un participant">
-      <h2 class="text-lg font-bold">Inviter par identifiant Makolo</h2>
+  {% if members.can_invite %}
+    <details class="mk-panel space-y-4 p-5" aria-label="Inviter un participant">
+      <summary class="mk-disclosure-trigger font-semibold">Inviter</summary>
       <form method="post" data-participant-invite-form
             data-search-url="{% url 'conversations-api:identity-search' conversation.pk %}"
             class="space-y-3">
@@ -19,8 +19,10 @@
           <label class="text-sm sm:col-span-1">Type
             <select name="kind" class="mk-input mt-1 w-full" data-identity-kind required>
               <option value="profile">Profil</option>
+              {% if members.can_invite_collectives %}
               <option value="space">Espace</option>
               <option value="group">Groupe</option>
+              {% endif %}
             </select>
           </label>
           <label class="text-sm sm:col-span-2">Identifiant exact
@@ -39,12 +41,12 @@
         <button class="mk-action-button" data-variant="primary" type="submit"
                 name="action" value="invite">Envoyer une invitation</button>
       </form>
-    </section>
+    </details>
   {% endif %}
 
   <section class="mk-panel p-5" aria-labelledby="participants-heading">
-    <h2 id="participants-heading" class="text-lg font-bold">Participants ajoutés</h2>
-    {% if members.scope == 'restricted' %}
+    <h2 id="participants-heading" class="text-lg font-bold">Participants</h2>
+    {% if members.scope == 'restricted' and not members.people %}
       <p class="mt-4 text-sm" style="color:var(--mk-muted)">
         La liste des autres participants est réservée aux responsables.
       </p>
@@ -106,6 +108,7 @@
   </section>
 
   {% if can_manage %}
+    {% if members.invitations %}
     <section class="mk-panel p-5" aria-labelledby="invites-heading">
       <h2 id="invites-heading" class="text-lg font-bold">Invitations individuelles</h2>
       <div class="mt-3 space-y-3">
@@ -121,12 +124,12 @@
               </form>
             {% endif %}
           </div>
-        {% empty %}
-          <p class="text-sm" style="color:var(--mk-muted)">Aucune invitation individuelle en attente.</p>
         {% endfor %}
       </div>
     </section>
+    {% endif %}
 
+    {% if members.collectives %}
     <section class="mk-panel p-5" aria-labelledby="collectives-heading">
       <h2 id="collectives-heading" class="text-lg font-bold">Espaces et Groupes invités</h2>
       <div class="mt-3 space-y-3">
@@ -142,9 +145,10 @@
               </form>
             {% endif %}
           </div>
-        {% empty %}<p class="text-sm" style="color:var(--mk-muted)">Aucun collectif invité.</p>{% endfor %}
+        {% endfor %}
       </div>
     </section>
+    {% endif %}
 
     {% if join_requests %}
       <section class="mk-panel p-5" aria-labelledby="join-requests-heading">
@@ -166,7 +170,7 @@
     {% endif %}
   {% endif %}
 </main>
-{% if can_manage %}
+{% if members.can_invite %}
 <script defer src="{% static 'js/conversations-identity-picker.js' %}"></script>
 {% endif %}
 {% endblock %}

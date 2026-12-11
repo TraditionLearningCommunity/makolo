@@ -244,6 +244,21 @@ def search_invitation_candidates(*, actor, conversation, query, limit=18):
 
 
 @transaction.atomic
+def invitation_capabilities(actor, conversation):
+    """Project entry commands without implying eligibility of any target."""
+    allowed = (
+        can_manage_conversation(actor, conversation)
+        and conversation.lifecycle == ConversationLifecycle.OPEN
+        and conversation.context.kind != "direct"
+    )
+    return {
+        "can_invite": allowed,
+        "can_invite_collectives": allowed and conversation.context.kind not in {
+            "journey", "action_proposal", "dossier",
+        },
+    }
+
+
 def invite_identifier(*, actor, conversation, kind, identifier, client_reference=None):
     """Always resolve a canonical identifier, NEVER an ambiguous display name."""
     if not can_manage_conversation(actor, conversation):

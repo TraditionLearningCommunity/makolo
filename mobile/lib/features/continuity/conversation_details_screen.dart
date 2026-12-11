@@ -174,7 +174,9 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
     final title = data['title']?.toString() ?? 'Conversation';
     final subjectLabel =
         subject['label']?.toString() ?? contextData['label']?.toString() ?? '';
-    final purpose = data['purpose']?.toString() ?? '';
+    final purpose = data['purpose']?.toString().trim() ?? '';
+    final heading = subjectLabel.trim().isEmpty ? title.trim() : subjectLabel.trim();
+    final secondaryTitle = title.trim();
     final kind =
         subject['kind']?.toString() ?? contextData['kind']?.toString() ?? '';
     final type = switch (kind) {
@@ -206,7 +208,7 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Text(
-            subjectLabel.isNotEmpty ? subjectLabel : title,
+            heading,
             maxLines: 3,
             textAlign: TextAlign.center,
             style: theme.textTheme.headlineSmall?.copyWith(
@@ -221,12 +223,12 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        if (title.isNotEmpty && title != subjectLabel) ...[
+        if (secondaryTitle.isNotEmpty && secondaryTitle != heading) ...[
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Text(
-              title,
+              secondaryTitle,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
@@ -234,7 +236,7 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
             ),
           ),
         ],
-        if (purpose.isNotEmpty) ...[
+        if (purpose.isNotEmpty && purpose != heading && purpose != secondaryTitle) ...[
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -320,7 +322,7 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
     );
   }
 
-  Future<void> _inviteByIdentifier() async {
+  Future<void> _inviteByIdentifier({required bool allowCollectives}) async {
     final input = TextEditingController();
     var kind = 'profile';
     var candidates = <Map<String, dynamic>>[];
@@ -394,13 +396,15 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
                         labelText: 'Type',
                         border: OutlineInputBorder(),
                       ),
-                      items: const [
-                        DropdownMenuItem(
+                      items: [
+                        const DropdownMenuItem(
                           value: 'profile',
                           child: Text('Profil'),
                         ),
-                        DropdownMenuItem(value: 'space', child: Text('Espace')),
-                        DropdownMenuItem(value: 'group', child: Text('Groupe')),
+                        if (allowCollectives) ...[
+                          const DropdownMenuItem(value: 'space', child: Text('Espace')),
+                          const DropdownMenuItem(value: 'group', child: Text('Groupe')),
+                        ],
                       ],
                       onChanged: sending
                           ? null
@@ -655,7 +659,7 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
                             ),
                       child: const Text('Refuser'),
                     ),
-                    if (row['can_approve'] != false)
+                    if (row['can_approve'] == true)
                       FilledButton(
                         onPressed: pendingDecisionId != null
                             ? null
@@ -704,21 +708,25 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
     final invitations = _maps(members['invitations']);
     final collectives = _maps(members['collectives']);
     final derived = _map(members['derived']);
-    final manage = members['can_manage'] == true || data['can_manage'] == true;
+    final manage = members['can_manage'] == true;
+    final canInvite = manage && members['can_invite'] == true;
     final restricted = members['scope'] == 'restricted';
     final colors = Theme.of(context).colorScheme;
     return ListView(
       key: const Key('conversation-details-members-list'),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
       children: [
-        if (manage) ...[
+        if (canInvite) ...[
           FilledButton.icon(
             key: const Key('conversation-invite-identifier'),
-            onPressed: _busy != null ? null : _inviteByIdentifier,
+            onPressed: _busy != null
+                ? null
+                : () => _inviteByIdentifier(
+                    allowCollectives: members['can_invite_collectives'] == true,
+                  ),
             icon: const Icon(Icons.person_add_alt_rounded),
             label: const Text('Inviter'),
           ),
-          const SizedBox(height: 10),
           const SizedBox(height: 12),
         ],
         if (data['can_join'] == true ||
@@ -744,8 +752,6 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
           ),
           const SizedBox(height: 14),
         ],
-        Text('Participants', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
         if (restricted && people.isEmpty)
           ListTile(
             leading: const Icon(Icons.lock_outline_rounded),
@@ -756,7 +762,7 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
             ),
           )
         else ...[
-          if (people.isEmpty && members['scope'] != null)
+          if (people.isEmpty && members['people'] is List && members['scope'] != null)
             const ListTile(title: Text('Aucun participant ajouté')),
           for (final member in people)
             ListTile(
@@ -790,16 +796,14 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
             subtitle: Text('Via le groupe · ${derived['identifier'] ?? ''}'),
           ),
         ],
-        if (manage) ...[
+        if (manage && invitations.isNotEmpty) ...[
           const Divider(height: 26),
           Text(
-            'Invitations individuelles',
+            'Invitations envoyées',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 6),
-          if (invitations.isEmpty)
-            const ListTile(title: Text('Aucune invitation en attente')),
-          for (final item in invitations)
+           for (final item in invitations)
             ListTile(
               leading: const Icon(Icons.mark_email_unread_outlined),
               title: Text('@${item['identifier'] ?? ''}'),
@@ -816,15 +820,15 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
                     )
                   : null,
             ),
+        ],
+        if (manage && collectives.isNotEmpty) ...[
           const Divider(height: 26),
           Text(
             'Espaces et Groupes',
             style: Theme.of(context).textTheme.titleMedium,
           ),
 
-          if (collectives.isEmpty)
-            const ListTile(title: Text('Aucun collectif invité')),
-          for (final item in collectives)
+           for (final item in collectives)
             ListTile(
               leading: Icon(
                 item['kind'] == 'space'
@@ -849,12 +853,6 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
                     )
                   : null,
             ),
-          const SizedBox(height: 14),
-          OutlinedButton.icon(
-            onPressed: _busy != null ? null : _openJoinRequests,
-            icon: const Icon(Icons.person_search_outlined),
-            label: const Text('Gérer les demandes d’entrée'),
-          ),
         ],
         if (people.any(
           (item) => item['is_me'] == true && item['participation_id'] != null,
@@ -1082,6 +1080,13 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
+        if (_map(data['members'])['can_manage'] == true)
+          ListTile(
+            leading: const Icon(Icons.person_search_outlined),
+            title: const Text('Gérer les demandes d’entrée'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _busy != null ? null : _openJoinRequests,
+          ),
         if (configuration.isNotEmpty) ...[
           const Divider(height: 32),
           Padding(
@@ -1185,12 +1190,7 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
         }
         final hasResources = _maps(data['resources']).isNotEmpty;
         final sections = <(String, IconData)>[
-          (
-            data['subject'] is Map && _map(data['subject'])['kind'] == 'group'
-                ? 'Participants'
-                : 'Participants',
-            Icons.people_outline_rounded,
-          ),
+          ('Participants', Icons.people_outline_rounded),
           ('Médias', Icons.perm_media_outlined),
           if (hasResources) ('Ressources', Icons.folder_outlined),
           ('Paramètres', Icons.tune_rounded),

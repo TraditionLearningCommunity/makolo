@@ -843,7 +843,7 @@ class _ConversationInvitationInboxState
     } on Object {
       if (mounted) {
         setState(
-          () => _refreshError = 'Invitations non actualisées. Vos informations conservées restent disponibles.',
+          () => _refreshError = 'Impossible de vérifier les invitations maintenant.',
         );
       }
     } finally {
@@ -882,7 +882,27 @@ class _ConversationInvitationInboxState
             snapshot.data,
             'my_join_requests',
           );
-          return ListView(
+          return StreamBuilder<OwnerSourceState>(
+            stream: widget.repository.watchInvitationsSource(),
+            initialData: OwnerSourceState.unknown,
+            builder: (context, sourceSnapshot) {
+              final projection = snapshot.data;
+              final source = sourceSnapshot.data ?? OwnerSourceState.unknown;
+              final complete = projection != null &&
+                  ['results', 'collective_results', 'sent_results',
+                    'join_requests_to_decide', 'my_join_requests']
+                      .every((key) => projection.payload[key] is List) &&
+                  ['more_received', 'more_collective', 'more_sent',
+                    'more_join_requests', 'more_my_requests']
+                      .every((key) => projection.payload[key] == false);
+              final verified = projection != null && complete &&
+                  source.reachability == ReachabilityState.reachable &&
+                  ConversationRepository.invitationsFreshness.evaluate(
+                    projection,
+                    now: DateTime.now(),
+                    invalidated: source.invalidated,
+                  ) == FreshnessState.fresh;
+              return ListView(
             padding: const EdgeInsets.all(MakoloSpacing.inner),
             children: [
               if (_refreshing) const LinearProgressIndicator(minHeight: 2),
@@ -896,15 +916,16 @@ class _ConversationInvitationInboxState
                     ),
                   ),
                 ),
-              if (snapshot.data == null)
-                const Text(
-                  'Invitations non encore disponibles sur cet appareil.',
-                )
-              else if (invitations.isEmpty &&
+              if (invitations.isEmpty &&
                   toDecide.isEmpty &&
                   sent.isEmpty &&
-                  mine.isEmpty)
-                const Text('Aucune invitation ou demande en attente.'),
+                  mine.isEmpty &&
+                  !_refreshing)
+                Text(
+                  verified
+                      ? 'Aucune invitation ou demande en attente.'
+                      : 'Les invitations et demandes restent à vérifier.',
+                ),
               if (invitations.isNotEmpty) ...[
                 Text(
                   'Invitations reçues',
@@ -986,6 +1007,8 @@ class _ConversationInvitationInboxState
                   ),
                 ),
             ],
+          );
+            },
           );
         },
       ),
