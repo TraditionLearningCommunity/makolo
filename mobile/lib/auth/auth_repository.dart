@@ -1,3 +1,4 @@
+import '../network/api_error.dart';
 import '../network/makolo_api_client.dart';
 import 'token_store.dart';
 
@@ -14,7 +15,7 @@ class AuthRepository {
   }) async {
     var session = await api.login(identifier: identifier, password: password);
     try {
-      final me = await api.get('api/v1/accounts/auth/me/');
+      final me = await _readConfirmedProfile();
       final payload = me.jsonObject();
       final profileId = payload['id']?.toString();
       if (profileId == null || profileId.isEmpty) {
@@ -58,6 +59,20 @@ class AuthRepository {
     } on Object {
       await tokens.clearSession();
       rethrow;
+    }
+  }
+
+  // The credential POST must never be replayed automatically: its outcome
+  // may be unknown after a transport interruption. Only the confirmed,
+  // read-only Profile lookup can be safely retried once.
+  Future<ApiResponse> _readConfirmedProfile() async {
+    try {
+      return await api.get('api/v1/accounts/auth/me/');
+    } on Object catch (error) {
+      if (classifyMakoloFailure(error) != MakoloFailureKind.unreachable) {
+        rethrow;
+      }
+      return api.get('api/v1/accounts/auth/me/');
     }
   }
 
