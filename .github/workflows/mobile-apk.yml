@@ -47,8 +47,8 @@ on:
       - ".github/workflows/mobile-apk.yml"
 
 concurrency:
-  group: mobile-apk-${{ github.ref }}
-  cancel-in-progress: true
+  group: mobile-apk-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:
   contents: read
@@ -57,7 +57,7 @@ jobs:
   package-dev-debug-apk:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: mobile
@@ -133,14 +133,14 @@ jobs:
             ' "$config" > /dev/null
           done
           echo "Both DEV configurations validated (no provider values printed)."
-      - name: Prepare stable DEV signing for Firebase distribution
-        if: github.event_name == 'workflow_dispatch' && inputs.distribute_firebase
+      - name: Prepare stable DEV signing for all trusted DEV APKs
+        if: github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014' || (github.event_name == 'workflow_dispatch' && inputs.distribute_firebase)
         env:
           DEV_KEYSTORE_B64: ${{ secrets.MAKOLO_ANDROID_DEV_DEBUG_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
           if [[ -z "$DEV_KEYSTORE_B64" ]]; then
-            echo "::error::Configure MAKOLO_ANDROID_DEV_DEBUG_KEYSTORE_BASE64 before Firebase distribution."
+            echo "::error::Configure MAKOLO_ANDROID_DEV_DEBUG_KEYSTORE_BASE64 before packaging a trusted DEV APK."
             exit 1
           fi
           install -d -m 700 "$HOME/.android"
