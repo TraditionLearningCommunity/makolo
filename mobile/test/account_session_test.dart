@@ -20,55 +20,58 @@ import 'dio_testing.dart';
 import 'fakes.dart';
 
 void main() {
-  test('login retries only the read-only profile lookup after a transient failure', () async {
-    final tokens = MemoryTokenStore();
-    var loginCalls = 0;
-    var profileCalls = 0;
-    final client = MockClient((request) async {
-      if (request.url.path.endsWith('/auth/login/')) {
-        loginCalls += 1;
-        return MockResponse(
-          jsonEncode({'access': 'access-a', 'refresh': 'refresh-a'}),
-          200,
-        );
-      }
-      if (request.url.path.endsWith('/auth/me/')) {
-        profileCalls += 1;
-        expect(request.headers['Authorization'], 'Bearer access-a');
-        if (profileCalls == 1) {
-          throw DioException(
-            requestOptions: RequestOptions(path: request.url.path),
-            type: DioExceptionType.connectionError,
+  test(
+    'login retries only the read-only profile lookup after a transient failure',
+    () async {
+      final tokens = MemoryTokenStore();
+      var loginCalls = 0;
+      var profileCalls = 0;
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('/auth/login/')) {
+          loginCalls += 1;
+          return MockResponse(
+            jsonEncode({'access': 'access-a', 'refresh': 'refresh-a'}),
+            200,
           );
         }
-        return MockResponse(
-          jsonEncode({
-            'id': 'profile-a',
-            'username': 'amina',
-            'full_name': 'Amina',
-          }),
-          200,
-        );
-      }
-      throw StateError('Unexpected auth request');
-    });
-    final api = MakoloApiClient(
-      baseUri: Uri.parse('https://makolo.invalid/'),
-      tokenStore: tokens,
-      dio: client.dio,
-    );
+        if (request.url.path.endsWith('/auth/me/')) {
+          profileCalls += 1;
+          expect(request.headers['Authorization'], 'Bearer access-a');
+          if (profileCalls == 1) {
+            throw DioException(
+              requestOptions: RequestOptions(path: request.url.path),
+              type: DioExceptionType.connectionError,
+            );
+          }
+          return MockResponse(
+            jsonEncode({
+              'id': 'profile-a',
+              'username': 'amina',
+              'full_name': 'Amina',
+            }),
+            200,
+          );
+        }
+        throw StateError('Unexpected auth request');
+      });
+      final api = MakoloApiClient(
+        baseUri: Uri.parse('https://makolo.invalid/'),
+        tokenStore: tokens,
+        dio: client.dio,
+      );
 
-    final session = await AuthRepository(
-      api,
-      tokens,
-    ).login(identifier: 'amina', password: 'secret', rememberOnDevice: true);
+      final session = await AuthRepository(
+        api,
+        tokens,
+      ).login(identifier: 'amina', password: 'secret', rememberOnDevice: true);
 
-    expect(loginCalls, 1);
-    expect(profileCalls, 2);
-    expect(session.profileId, 'profile-a');
-    expect((await tokens.readSession())?.profileId, 'profile-a');
-    expect((await tokens.listAccounts()).single.hasQuickAccess, isTrue);
-  });
+      expect(loginCalls, 1);
+      expect(profileCalls, 2);
+      expect(session.profileId, 'profile-a');
+      expect((await tokens.readSession())?.profileId, 'profile-a');
+      expect((await tokens.listAccounts()).single.hasQuickAccess, isTrue);
+    },
+  );
 
   test('failed profile confirmation never leaves a partial session', () async {
     final tokens = MemoryTokenStore();
@@ -98,10 +101,10 @@ void main() {
     );
 
     await expectLater(
-      AuthRepository(api, tokens).login(
-        identifier: 'amina',
-        password: 'secret',
-      ),
+      AuthRepository(
+        api,
+        tokens,
+      ).login(identifier: 'amina', password: 'secret'),
       throwsA(isA<MakoloTransportError>()),
     );
     expect(loginCalls, 1);
@@ -127,10 +130,10 @@ void main() {
     );
 
     await expectLater(
-      AuthRepository(api, tokens).login(
-        identifier: 'amina',
-        password: 'secret',
-      ),
+      AuthRepository(
+        api,
+        tokens,
+      ).login(identifier: 'amina', password: 'secret'),
       throwsA(isA<MakoloTransportError>()),
     );
     expect(loginCalls, 1);
