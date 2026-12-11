@@ -527,6 +527,20 @@ void main() {
       find.byKey(const Key('signup-password-confirm')),
       'password-one',
     );
+    final optional = find.byKey(const Key('signup-optional-toggle'));
+    final firstName = find.byKey(const Key('signup-first-name'));
+    expect(firstName, findsNothing);
+    await _tapVisible(tester, optional);
+    await tester.pumpAndSettle();
+    await tester.enterText(firstName, 'Amina');
+    await _tapVisible(tester, optional);
+    await tester.pumpAndSettle();
+    expect(firstName, findsNothing);
+    await _tapVisible(tester, optional);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(firstName).controller!.text, 'Amina');
+    await _tapVisible(tester, optional);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('signup-submit')));
     await tester.tap(find.byKey(const Key('signup-submit')));
     await tester.pumpAndSettle();
@@ -538,6 +552,7 @@ void main() {
     );
     expect(payload?['email'], 'amina@example.com');
     expect(payload?['username'], 'amina');
+    expect(payload?['first_name'], 'Amina');
     expect(payload?['password_confirm'], 'password-one');
     expect(payload?.containsKey('birth_date'), isFalse);
     expect(payload?.containsKey('country'), isFalse);
@@ -844,9 +859,20 @@ void main() {
     await _pumpLogin(tester, runtime, textScale: 2);
     expect(tester.takeException(), isNull);
     expect(find.text('Connexion'), findsOneWidget);
+    expect(find.byKey(const Key('auth-editorial-header')), findsOneWidget);
     expect(find.text('Makolo marche pour vous.'), findsOneWidget);
     expect(find.text('Makolo marche avec vous.'), findsNothing);
-    expect(find.text('Identifiant ou e-mail'), findsOneWidget);
+    expect(
+      tester
+          .widget<MakoloAuthField>(
+            find.ancestor(
+              of: find.byKey(const Key('login-email')),
+              matching: find.byType(MakoloAuthField),
+            ),
+          )
+          .label,
+      'Identifiant ou e-mail',
+    );
     expect(find.text('Mot de passe'), findsOneWidget);
     expect(find.byKey(const Key('login-submit')), findsOneWidget);
 
@@ -975,15 +1001,16 @@ void main() {
         tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed,
         isNull,
       );
-      // Keyboard submission and button presses cannot duplicate the mutation.
+      // The last visible input submits from the keyboard when the optional
+      // group is collapsed. Neither path may duplicate the mutation.
       tester
           .widget<EditableText>(
             find.descendant(
-              of: find.byKey(const Key('signup-password-confirm')),
+              of: find.byKey(const Key('signup-email')),
               matching: find.byType(EditableText),
             ),
           )
-          .onSubmitted!('secret-pass');
+          .onSubmitted!('');
       await tester.tap(find.byKey(const Key('signup-submit')));
       await tester.pump();
       expect(calls, 1);
