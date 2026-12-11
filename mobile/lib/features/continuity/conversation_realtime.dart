@@ -295,14 +295,12 @@ class ConversationRealtime {
     final seconds = min(60, pow(2, min(_attempt++, 6)).toInt());
     final backoff = (seconds * 1000 * (.75 + Random().nextDouble() / 2))
         .round();
-    final remaining = _retryNotBefore?.difference(DateTime.now()).inMilliseconds ?? 0;
-    _retry = Timer(
-      Duration(milliseconds: max(backoff, remaining)),
-      () {
-        _retry = null;
-        unawaited(_connect());
-      },
-    );
+    final remaining =
+        _retryNotBefore?.difference(DateTime.now()).inMilliseconds ?? 0;
+    _retry = Timer(Duration(milliseconds: max(backoff, remaining)), () {
+      _retry = null;
+      unawaited(_connect());
+    });
   }
 
   void _stop() {
