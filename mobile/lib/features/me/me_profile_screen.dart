@@ -381,7 +381,9 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       final editor = await widget.personal.store.readProjection(
         _accountEditorProjection,
       );
-      final email = await widget.personal.store.readProjection(_emailProjection);
+      final email = await widget.personal.store.readProjection(
+        _emailProjection,
+      );
       final draft = await widget.drafts?.read(
         owner: _draftOwner,
         resourceKind: _draftKind,
@@ -1104,9 +1106,11 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
                     alignment: Alignment.centerLeft,
                     child: TextButton(
                       onPressed: _saving ? null : _manageEmail,
-                      child: Text(_accountEmail == null
-                          ? 'Ajouter une adresse'
-                          : 'Vérifier mon adresse'),
+                      child: Text(
+                        _accountEmail == null
+                            ? 'Ajouter une adresse'
+                            : 'Vérifier mon adresse',
+                      ),
                     ),
                   ),
                 ],

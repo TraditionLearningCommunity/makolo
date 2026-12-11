@@ -46,27 +46,28 @@ class _EmailApi extends MakoloApiClient {
 }
 
 void main() {
-  testWidgets('email status remains unverified until the owner read confirms it', (
-    tester,
-  ) async {
-    final api = _EmailApi();
-    await tester.pumpWidget(
-      MaterialApp(home: EmailVerificationScreen(api: api)),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Adresse non vérifiée'), findsOneWidget);
-    await tester.tap(find.text('Envoyer le lien de confirmation'));
-    await tester.pumpAndSettle();
-    expect(api.sentBody, {'email': 'amina@example.com'});
-    expect(find.text('Adresse non vérifiée'), findsOneWidget);
-    expect(find.text('Adresse vérifiée'), findsNothing);
-    api.state['email_verified'] = true;
-    api.state['pending_email'] = null;
-    await tester.tap(find.text('J’ai confirmé mon adresse'));
-    await tester.pumpAndSettle();
-    expect(find.text('Adresse vérifiée'), findsOneWidget);
-    expect(find.text('Renvoyer le lien'), findsNothing);
-  });
+  testWidgets(
+    'email status remains unverified until the owner read confirms it',
+    (tester) async {
+      final api = _EmailApi();
+      await tester.pumpWidget(
+        MaterialApp(home: EmailVerificationScreen(api: api)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Adresse non vérifiée'), findsOneWidget);
+      await tester.tap(find.text('Envoyer le lien de confirmation'));
+      await tester.pumpAndSettle();
+      expect(api.sentBody, {'email': 'amina@example.com'});
+      expect(find.text('Adresse non vérifiée'), findsOneWidget);
+      expect(find.text('Adresse vérifiée'), findsNothing);
+      api.state['email_verified'] = true;
+      api.state['pending_email'] = null;
+      await tester.tap(find.text('J’ai confirmé mon adresse'));
+      await tester.pumpAndSettle();
+      expect(find.text('Adresse vérifiée'), findsOneWidget);
+      expect(find.text('Renvoyer le lien'), findsNothing);
+    },
+  );
 
   testWidgets('local test delivery never claims an external email was sent', (
     tester,

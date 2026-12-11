@@ -60,7 +60,6 @@ class AccountScreen extends StatelessWidget {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.person_outline),
                 title: Text(account.publicIdentifier),
-
               );
             },
           ),

@@ -70,11 +70,14 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
         }
       });
       if (initial) {
-        _email.text = (value['pending_email'] ?? value['email'] ?? '').toString();
+        _email.text = (value['pending_email'] ?? value['email'] ?? '')
+            .toString();
       }
     } on Object {
       if (mounted && (_state == null || explicit)) {
-        setState(() => _error = 'Impossible de consulter votre adresse. Réessayez.');
+        setState(
+          () => _error = 'Impossible de consulter votre adresse. Réessayez.',
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -85,7 +88,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
     if (error is MakoloApiError) {
       final field = error.fields['email'];
       if (field is List && field.isNotEmpty) return field.first.toString();
-      if (error.statusCode == 429) return 'Patientez avant de demander un nouveau lien.';
+      if (error.statusCode == 429)
+        return 'Patientez avant de demander un nouveau lien.';
     }
     return 'Le lien n’a pas pu être envoyé. Réessayez.';
   }
@@ -143,22 +147,33 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
             if (_busy) const LinearProgressIndicator(),
             if (_error != null) ...[
               Text(_error!),
-              TextButton(onPressed: _busy ? null : () => _read(explicit: true), child: const Text('Réessayer')),
+              TextButton(
+                onPressed: _busy ? null : () => _read(explicit: true),
+                child: const Text('Réessayer'),
+              ),
             ],
           ] else ...[
             if (current != null)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(current),
-                subtitle: Text(verified ? 'Adresse vérifiée' : 'Adresse non vérifiée'),
-                leading: Icon(verified ? Icons.verified_outlined : Icons.email_outlined),
+                subtitle: Text(
+                  verified ? 'Adresse vérifiée' : 'Adresse non vérifiée',
+                ),
+                leading: Icon(
+                  verified ? Icons.verified_outlined : Icons.email_outlined,
+                ),
               ),
             if (!verified)
-              const Text('Une adresse vérifiée vous permet de récupérer votre compte si vous oubliez votre mot de passe.'),
+              const Text(
+                'Une adresse vérifiée vous permet de récupérer votre compte si vous oubliez votre mot de passe.',
+              ),
             if (pending != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text('Confirmation en attente pour $pending. Votre adresse actuelle reste inchangée.'),
+                child: Text(
+                  'Confirmation en attente pour $pending. Votre adresse actuelle reste inchangée.',
+                ),
               ),
             const SizedBox(height: 20),
             TextField(
@@ -188,12 +203,22 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
             if (changing && !hasPassword)
               const Padding(
                 padding: EdgeInsets.only(top: 12),
-                child: Text('Pour changer d’adresse, définissez d’abord un mot de passe depuis la récupération du compte.'),
+                child: Text(
+                  'Pour changer d’adresse, définissez d’abord un mot de passe depuis la récupération du compte.',
+                ),
               ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Semantics(liveRegion: true, child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
               ),
             if (_notice != null)
               Padding(
@@ -204,7 +229,11 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
             if (changing || !verified)
               FilledButton(
                 onPressed: _busy || (changing && !hasPassword) ? null : _send,
-                child: Text(pending == null ? 'Envoyer le lien de confirmation' : 'Renvoyer le lien'),
+                child: Text(
+                  pending == null
+                      ? 'Envoyer le lien de confirmation'
+                      : 'Renvoyer le lien',
+                ),
               ),
             if (pending != null)
               TextButton(
