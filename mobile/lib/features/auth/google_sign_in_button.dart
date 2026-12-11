@@ -3,10 +3,7 @@ import 'package:flutter/material.dart';
 /// Presentation only. The caller supplies the real Accounts action.
 /// Do not mount this button when Google authentication is unavailable.
 class MakoloGoogleSignInButton extends StatelessWidget {
-  const MakoloGoogleSignInButton({
-    super.key,
-    required this.onPressed,
-  });
+  const MakoloGoogleSignInButton({super.key, required this.onPressed});
 
   final VoidCallback? onPressed;
 

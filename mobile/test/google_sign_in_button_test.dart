@@ -22,7 +22,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final button = find.widgetWithText(OutlinedButton, 'Continuer avec Google');
+      final button = find.widgetWithText(
+        OutlinedButton,
+        'Continuer avec Google',
+      );
       expect(button, findsOneWidget);
       expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
       expect(tester.getSize(button).width, 300);
