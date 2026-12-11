@@ -68,7 +68,7 @@
       "problemMatcher": []
     },
     {
-      "label": "Makolo — Préparer émulateur PythonAnywhere",
+      "label": "Makolo — Préparer émulateur distant",
       "dependsOrder": "sequence",
       "dependsOn": [
         "Makolo — Activer clavier émulateur"

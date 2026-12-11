@@ -107,7 +107,7 @@ Do not optimize for artificial watch time, infinite scroll, likes or generic pop
 ## Operational and security discipline
 
 - Never invent production URLs, providers, accounts, environment variables, secrets or deployment targets.
-- PythonAnywhere remains a temporary beta/test environment until official docs/configs say otherwise.
+- The primary remote DEV target is https://makolo-seve.vercel.app/ (Vercel); PythonAnywhere remains an explicit temporary beta/test fallback, never an automatic failover. This does not certify a production release.
 - Never expose passwords, tokens, private keys, sensitive env vars, full credentials/QRs or unnecessary PII.
 - New APIs, caches, logs, media and analytics must respect privacy and minimum disclosure.
 

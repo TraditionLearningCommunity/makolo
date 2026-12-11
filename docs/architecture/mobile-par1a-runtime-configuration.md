@@ -32,7 +32,7 @@ Les features ne lisent jamais directement une URL, un fournisseur ou une variabl
 
 Le `namespace` Kotlin reste `com.makolo`. Changer l'`applicationId` n'exige donc pas de déplacer `MainActivity`.
 
-`config/dev.json` porte désormais les valeurs client réelles de l'environnement DEV approuvé : backend de test PythonAnywhere, style MapLibre DEV, géocodage sélectionné par configuration, Firebase/FCM, Sentry Flutter et capability de localisation background. App Links reste désactivé. `beta.json` et `prod.json` restent volontairement incomplets tant que leurs valeurs canoniques n'existent pas ; le runtime refuse PROD sans `MAKOLO_API_BASE_URL`.
+`config/dev.json` porte désormais les valeurs client réelles de l'environnement DEV approuvé : backend principal Vercel (`https://makolo-seve.vercel.app/`), PythonAnywhere restant un choix de secours explicite sans basculement automatique, style MapLibre DEV, géocodage sélectionné par configuration, Firebase/FCM, Sentry Flutter et capability de localisation background. App Links reste désactivé. `beta.json` et `prod.json` restent volontairement incomplets tant que leurs valeurs canoniques n'existent pas ; le runtime refuse PROD sans `MAKOLO_API_BASE_URL`.
 
 Pour une surcharge locale ou CI non canonique, copier le fichier de base vers `config/<env>.local.json`. Ces fichiers sont ignorés par Git. Une valeur DEV versionnée doit rester une configuration client distribuable dans l'application ; aucun secret serveur ne doit y entrer.
 

@@ -63,6 +63,7 @@ jobs:
           set -euo pipefail
           jq -e '
             .MAKOLO_ENVIRONMENT == "dev"
+            and .MAKOLO_API_BASE_URL == "https://makolo-seve.vercel.app/"
             and (.MAKOLO_API_BASE_URL | type == "string"
                  and test("^https://[^/]+/?$"))
             and (.MAKOLO_API_BASE_URL | test(

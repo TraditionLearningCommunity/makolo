@@ -58,7 +58,15 @@ La frontière runtime est `MakoloRuntimeConfig`, alimentée par `--dart-define-f
 flutter run --flavor dev --dart-define-from-file=config/dev.json
 ```
 
-Le DEV courant utilise le backend de test PythonAnywhere, MapLibre avec un style configuré par `MAKOLO_MAP_STYLE`, un géocodeur sélectionné par `MAKOLO_GEOCODING_PROVIDER`, Firebase/FCM pour `com.makolo.dev`, Sentry Flutter et la capability de localisation background. Le géocodage accepte actuellement `maptiler` ou `google_maps`; son endpoint HTTPS est explicitement renseigné par `MAKOLO_GEOCODING_ENDPOINT`. Les features consomment uniquement `GeoSearchGateway`. App Links reste désactivé. Les identifiants client nécessaires au runtime DEV peuvent être versionnés ; les secrets serveur restent interdits.
+Secours PythonAnywhere explicite (pas de failover automatique) :
+
+```bash
+flutter run --flavor dev --dart-define-from-file=config/dev.json --dart-define=MAKOLO_API_BASE_URL=https://makolo.pythonanywhere.com/
+```
+
+Les profils VS Code Vercel Samsung et Émulateur sont en tête ; les profils Local USB, Émulateur Local et Tailscale conservent leurs surcharges. Préparer Android séparément avant F5. **Ne pas alterner les backends sur une même installation DEV contenant des sessions ou données locales** : les variantes partagent `com.makolo.dev` et les stores ne sont pas isolés par origine. Utiliser un appareil/profil Android séparé pour chaque backend, y compris lors du passage depuis l'ancien DEV PythonAnywhere. Ne pas effacer les données, brouillons ou outbox pour effectuer ce changement. Une migration de stockage par origine est un chantier distinct.
+
+Le DEV courant utilise le backend principal Vercel (`https://makolo-seve.vercel.app/`), MapLibre avec un style configuré par `MAKOLO_MAP_STYLE`, un géocodeur sélectionné par `MAKOLO_GEOCODING_PROVIDER`, Firebase/FCM pour `com.makolo.dev`, Sentry Flutter et la capability de localisation background. Le géocodage accepte actuellement `maptiler` ou `google_maps`; son endpoint HTTPS est explicitement renseigné par `MAKOLO_GEOCODING_ENDPOINT`. Les features consomment uniquement `GeoSearchGateway`. App Links reste désactivé. Les identifiants client nécessaires au runtime DEV peuvent être versionnés ; les secrets serveur restent interdits.
 
 DEV/BETA/PROD, Firebase, Maps, Sentry, App Links et la capability de localisation background sont documentés dans `docs/architecture/mobile-par1a-runtime-configuration.md`.
 
@@ -84,7 +92,7 @@ Validation native :
 flutter build apk --debug --flavor dev --dart-define-from-file=config/dev.json
 ```
 
-`Mobile APK` publie automatiquement après un changement runtime pertinent sur `main` une APK debug du flavor `dev`, construite avec `config/dev.json`. Ce packaging automatique reste volontairement rapide : il ne rejoue pas la suite déjà couverte avant merge par `Mobile CI` et `Mobile Android Build`. Un lancement manuel propose `quick` ou `full`; `full` ajoute format, analyse et suite Flutter complète avant de produire la même APK DEV. Une URL API peut être surchargée manuellement sans modifier la configuration canonique.
+`Mobile APK` publie automatiquement après un changement runtime pertinent sur la branche #522 une APK debug du flavor `dev` ciblant Vercel, construite avec `config/dev.json`. Le lancement manuel cible Vercel par défaut et permet également `pythonanywhere` ou `both`. Ce packaging automatique reste volontairement rapide : il ne rejoue pas la suite déjà couverte avant merge par `Mobile CI` et `Mobile Android Build`. Un lancement manuel propose `quick` ou `full`; `full` ajoute format, analyse et suite Flutter complète avant de produire la même APK DEV. Une URL API peut être surchargée manuellement sans modifier la configuration canonique.
 
 Aucun host iOS n'est présent. Aucun bundle identifier, signing team, provisioning, App Group ou entitlement iOS n'est inventé.
 
@@ -94,7 +102,7 @@ Aucun host iOS n'est présent. Aucun bundle identifier, signing team, provisioni
 - `Mobile Format` : fallback manuel de formatage pour une branche de feature lorsqu'aucun SDK Flutter/Dart n'est disponible localement ; ne cible jamais `main`.
 - `Mobile Android Build` : debug build seulement pour dependency/native impact.
 - `Mobile Visual Golden Regression` : design/surfaces visuelles uniquement.
-- `Mobile APK` : artefact DEV rapide sur `main`, avec checkpoint manuel `full` disponible.
+- `Mobile APK` : artefact DEV rapide sur la branche #522, avec checkpoint manuel `full` disponible.
 
 Un changement backend-only ne lance pas Flutter. Un changement mobile inconnu tombe sur la suite Flutter complète.
 
