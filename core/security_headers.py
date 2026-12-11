@@ -16,7 +16,7 @@ class FrontendSecurityHeadersMiddleware:
         # Chromium also checks form-action after a form's HTTP redirect.
         # The Google OAuth POST remains same-origin and CSRF protected.
         # Only the public auth entry and Google start may redirect to Google.
-        if request.path_info in ("/login/", "/account/register/", "/auth/google/login/"):
+        if request.path_info in ("/login/", "/account/register/", "/account/", "/auth/google/login/"):
             policy = response["Content-Security-Policy"]
             directives = policy.split(";")
             for index, directive in enumerate(directives):

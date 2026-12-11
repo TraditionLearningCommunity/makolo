@@ -349,6 +349,7 @@ class AccountHomeView(LoginRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["deletion_blockers"] = get_account_deletion_blockers(self.request.user)
+        context["google_connected"] = self.request.user.socialaccount_set.filter(provider="google").exists()
         context["remembered_accounts"] = [
             row.user for row in remembered_accounts_for_request(self.request)
         ]

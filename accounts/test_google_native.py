@@ -20,9 +20,9 @@ class NativeGoogleTests(TestCase):
     def challenge(self):
         return self.client.post(BASE + "challenge/").json()["nonce"]
 
-    def exchange(self, nonce):
+    def exchange(self, nonce, **extra):
         with patch("accounts.api.google_native.verify_google_token", return_value=self.claims):
-            return self.client.post(BASE + "exchange/", {"nonce": nonce, "id_token": "test-token"})
+            return self.client.post(BASE + "exchange/", {"nonce": nonce, "id_token": "test-token", **extra})
 
     def test_new_account_requires_identifier_and_reuses_identity(self):
         nonce = self.challenge()
@@ -48,8 +48,47 @@ class NativeGoogleTests(TestCase):
         response = self.exchange(self.challenge())
         self.assertEqual(response.json()["user"]["id"], str(user.pk))
 
-    def test_email_does_not_link_existing_account(self):
-        User.objects.create_user(username="classic-amina", email=self.claims["email"])
+    def test_unverified_email_needs_existing_password(self):
+        self.claims["email"] = "amina@gmail.com"
+        user = User.objects.create_user(username="classic-amina", email=self.claims["email"], password="Existing-password-2026!")
+        nonce = self.challenge()
+        response = self.exchange(nonce)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["link_required"])
+        self.assertNotIn("access", response.json())
+        self.assertFalse(SocialAccount.objects.exists())
+        self.assertEqual(self.exchange(nonce, password="wrong").status_code, 400)
+        self.assertFalse(SocialAccount.objects.exists())
+        response = self.exchange(nonce, password="Existing-password-2026!")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["user"]["id"], str(user.pk))
+        self.assertEqual(User.objects.count(), 1)
+        self.assertEqual(self.exchange(nonce).status_code, 401)
+
+    def test_verified_gmail_links_without_duplicate_or_identifier_setup(self):
+        self.claims["email"] = "amina@gmail.com"
+        user = User.objects.create_user(username="classic-amina", email=self.claims["email"], email_verified=True)
+        response = self.exchange(self.challenge())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["user"]["id"], str(user.pk))
+        self.assertEqual(SocialAccount.objects.get().user_id, user.pk)
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_verified_external_email_is_not_automatic_authority(self):
+        User.objects.create_user(username="classic-amina", email=self.claims["email"], email_verified=True)
+        self.assertTrue(self.exchange(self.challenge()).json()["link_required"])
+        self.assertFalse(SocialAccount.objects.exists())
+
+    def test_different_google_subject_does_not_replace_link(self):
+        self.claims["email"] = "amina@gmail.com"
+        user = User.objects.create_user(username="classic-amina", email=self.claims["email"], email_verified=True)
+        SocialAccount.objects.create(user=user, provider="google", uid="another-subject")
+        self.assertEqual(self.exchange(self.challenge()).status_code, 400)
+        self.assertEqual(SocialAccount.objects.count(), 1)
+
+    def test_inactive_account_cannot_be_linked(self):
+        self.claims["email"] = "amina@gmail.com"
+        User.objects.create_user(username="classic-amina", email=self.claims["email"], email_verified=True, is_active=False)
         self.assertEqual(self.exchange(self.challenge()).status_code, 400)
         self.assertFalse(SocialAccount.objects.exists())
 

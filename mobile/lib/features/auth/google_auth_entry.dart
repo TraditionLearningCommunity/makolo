@@ -74,6 +74,20 @@ class _GoogleAuthEntryState extends State<GoogleAuthEntry> {
         body: {'nonce': nonce, 'id_token': token},
       )).jsonObject();
       if (!mounted) return;
+      if (result['link_required'] == true) {
+        final linked = await showDialog<Map<String, dynamic>>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => _GoogleLinkDialog(
+            exchange: (password) async => (await api.publicPost(
+              'api/v1/accounts/auth/google/exchange/',
+              body: {'nonce': nonce, 'id_token': token, 'password': password},
+            )).jsonObject(),
+          ),
+        );
+        if (!mounted || linked == null) return;
+        result = linked;
+      }
       if (result['identifier_required'] == true) {
         final ticket = result['setup_ticket'] as String;
         final completed = await showDialog<Map<String, dynamic>>(
@@ -95,13 +109,10 @@ class _GoogleAuthEntryState extends State<GoogleAuthEntry> {
       ).acceptGoogleSession(result);
       authenticated = true;
     } on Object catch (error) {
-      final message =
-          error is MakoloApiError && error.fields.containsKey('email')
-          ? 'Cette adresse est déjà associée à un compte Makolo. Connectez-vous à ce compte.'
-          : await resolvedAuthErrorMessage(
-              error,
-              fallback: 'Connexion Google impossible. Réessayez.',
-            );
+      final message = await resolvedAuthErrorMessage(
+        error,
+        fallback: 'Connexion Google impossible. Réessayez.',
+      );
       if (mounted) setState(() => _error = message);
     } finally {
       if (mounted) {
@@ -262,6 +273,97 @@ class _IdentifierDialogState extends State<_IdentifierDialog> {
           FilledButton(
             onPressed: _busy ? null : _complete,
             child: const Text('Continuer'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+class _GoogleLinkDialog extends StatefulWidget {
+  const _GoogleLinkDialog({required this.exchange});
+
+  final Future<Map<String, dynamic>> Function(String password) exchange;
+
+  @override
+  State<_GoogleLinkDialog> createState() => _GoogleLinkDialogState();
+}
+
+class _GoogleLinkDialogState extends State<_GoogleLinkDialog> {
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirm() async {
+    if (_busy || _password.text.isEmpty) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await widget.exchange(_password.text);
+      if (result['link_required'] == true) {
+        if (mounted) setState(() => _error = 'Confirmez votre mot de passe Makolo.');
+        return;
+      }
+      if (mounted) Navigator.of(context).pop(result);
+    } on Object catch (error) {
+      final fields = error is MakoloApiError ? error.fields['password'] : null;
+      final message = fields is List && fields.isNotEmpty
+          ? fields.first.toString()
+          : await resolvedAuthErrorMessage(
+              error,
+              fallback: 'Association impossible. Réessayez.',
+            );
+      if (mounted) setState(() => _error = message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+        title: const Text('Retrouvez votre compte Makolo'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Confirmez une seule fois votre mot de passe Makolo pour associer Google à votre compte existant.'),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _password,
+                enabled: !_busy,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: 'Mot de passe Makolo',
+                  errorText: _error,
+                  errorMaxLines: 4,
+                ),
+                onSubmitted: (_) => _confirm(),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: _busy ? null : _confirm,
+            child: const Text('Associer et continuer'),
           ),
         ],
       ),

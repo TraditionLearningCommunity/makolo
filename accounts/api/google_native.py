@@ -8,17 +8,22 @@ import jwt
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount, SocialApp
 from django.db import IntegrityError, transaction
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils.decorators import method_decorator
+from django.views.decorators.debug import sensitive_post_parameters
 from django.utils import timezone
 from rest_framework import permissions, serializers
-from rest_framework.exceptions import APIException, AuthenticationFailed
+from rest_framework.exceptions import APIException, AuthenticationFailed, Throttled
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from accounts.google_identity import GoogleLinkRequired, link_existing_google, verified_google_email
 from accounts.identifier_setup import suggested_identifier
 from accounts.models import GoogleNativeChallenge, NotificationPreference, User, UserProfile
 from accounts.social_adapter import _provisional_username
 from core.api.privacy import PrivateNoStoreMixin
+from core.web_throttling import allow_web_request, value_rate_identity
 from .serializers import MakoloIdentifierChangeSerializer, UserDetailSerializer
 from .throttles import LoginThrottle
 
@@ -82,19 +87,14 @@ def verify_google_token(token, audience, nonce):
     return claims
 
 
-def resolve_google_user(claims):
-    # The unique provider/uid constraint also protects simultaneous Web signup.
+def resolve_google_user(claims, *, password=None):
     uid = claims["sub"]
-    existing = SocialAccount.objects.filter(provider="google", uid=uid).first()
+    existing = link_existing_google(uid=uid, claims=claims, password=password)
     if existing:
         return User.objects.select_for_update().get(pk=existing.user_id)
-    email = claims.get("email")
-    email = email.strip().lower() if isinstance(email, str) else ""
-    if claims.get("email_verified") is not True or len(email) > 254:
-        email = ""
-    if email and User.objects.filter(email__iexact=email).exists():
-        # Never link or grant access based on equal email.
-        raise serializers.ValidationError({"email": "Cette adresse est déjà associée à un compte Makolo. Connectez-vous à ce compte."})
+    email = verified_google_email(claims)
+    if email and EmailAddress.objects.filter(email__iexact=email).exists():
+        raise serializers.ValidationError("Cette association Google ne peut pas être effectuée.")
     def name(key):
         value = claims.get(key)
         return value.strip()[:150] if isinstance(value, str) else ""
@@ -154,8 +154,10 @@ class GoogleChallengeView(GoogleNativeView):
 class ExchangeInput(serializers.Serializer):
     nonce = serializers.CharField(max_length=128)
     id_token = serializers.CharField(max_length=16384, trim_whitespace=False)
+    password = serializers.CharField(required=False, allow_blank=False, max_length=4096, trim_whitespace=False, write_only=True)
 
 
+@method_decorator(sensitive_post_parameters("password", "id_token", "nonce"), name="dispatch")
 class GoogleExchangeView(GoogleNativeView):
     def post(self, request):
         data = ExchangeInput(data=request.data)
@@ -165,7 +167,18 @@ class GoogleExchangeView(GoogleNativeView):
         claims = verify_google_token(data.validated_data["id_token"], challenge.audience, nonce)
         with transaction.atomic():
             challenge = valid_challenge(nonce, lock=True)
-            user = resolve_google_user(claims)
+            password = data.validated_data.get("password")
+            if password is not None and not allow_web_request(
+                request, scope="google-link-password", limit=5, window_seconds=900,
+                identities=[value_rate_identity("google-sub", claims["sub"]), value_rate_identity("email", verified_google_email(claims))],
+            ):
+                raise Throttled(detail="Trop de tentatives. Réessayez plus tard.")
+            try:
+                user = resolve_google_user(claims, password=password)
+            except GoogleLinkRequired:
+                return Response({"link_required": True})
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError(getattr(exc, "message_dict", None) or exc.messages) from exc
             if not user.is_active:
                 raise AuthenticationFailed("Connexion Makolo non disponible.")
             challenge.consumed = True
