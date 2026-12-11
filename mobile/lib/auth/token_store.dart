@@ -26,6 +26,12 @@ class AuthSession {
     );
   }
 
+  bool sameCredentials(AuthSession? other) =>
+      other != null &&
+      profileId == other.profileId &&
+      accessToken == other.accessToken &&
+      refreshToken == other.refreshToken;
+
   Map<String, dynamic> toJson() => {
     'access': accessToken,
     'refresh': refreshToken,
@@ -84,6 +90,10 @@ abstract interface class TokenStore {
   Future<AuthSession?> readSession();
   Future<void> writeSession(AuthSession session);
   Future<void> clearSession();
+  Future<bool> replaceSessionIfCurrent(
+    AuthSession expected,
+    AuthSession? replacement,
+  );
   Future<String> deviceInstanceId();
 
   Future<List<DeviceAccount>> listAccounts();
@@ -148,6 +158,23 @@ class FlutterSecureTokenStore implements TokenStore {
   @override
   Future<void> clearSession() =>
       _serialAccounts(() => _storage.delete(key: _sessionKey));
+
+  @override
+  Future<bool> replaceSessionIfCurrent(
+    AuthSession expected,
+    AuthSession? replacement,
+  ) => _serialAccounts(() async {
+    if (!expected.sameCredentials(await readSession())) return false;
+    if (replacement == null) {
+      await _storage.delete(key: _sessionKey);
+    } else {
+      if (replacement.profileId != expected.profileId) {
+        throw ArgumentError('Replacement belongs to a different Profile');
+      }
+      await _writeSessionDirect(replacement);
+    }
+    return true;
+  });
 
   @override
   Future<String> deviceInstanceId() async {

@@ -14,6 +14,23 @@ class MemoryTokenStore implements TokenStore {
   }
 
   @override
+  Future<bool> replaceSessionIfCurrent(
+    AuthSession expected,
+    AuthSession? replacement,
+  ) async {
+    if (!expected.sameCredentials(session)) return false;
+    if (replacement == null) {
+      session = null;
+    } else {
+      if (replacement.profileId != expected.profileId) {
+        throw ArgumentError('Replacement belongs to a different Profile');
+      }
+      await writeSession(replacement);
+    }
+    return true;
+  }
+
+  @override
   Future<String> deviceInstanceId() async => deviceId;
 
   @override

@@ -310,7 +310,7 @@ class MakoloApiClient {
     );
     if (response.statusCode == 401) {
       await _deleteIfExists('$destinationPath.part');
-      session = await _refreshAfterUnauthorized(session.accessToken);
+      session = await _refreshAfterUnauthorized(session);
       response = await _downloadOnce(
         path,
         destinationPath: destinationPath,
@@ -370,7 +370,7 @@ class MakoloApiClient {
     var session = await _requireSession();
     var response = await request(session.accessToken);
     if (response.statusCode == 401) {
-      session = await _refreshAfterUnauthorized(session.accessToken);
+      session = await _refreshAfterUnauthorized(session);
       response = await request(session.accessToken);
     }
     final status = response.statusCode ?? 0;
@@ -469,7 +469,7 @@ class MakoloApiClient {
       return _ensureSuccess(response);
     }
 
-    session = await _refreshAfterUnauthorized(session.accessToken);
+    session = await _refreshAfterUnauthorized(session);
     response = await _send(
       method,
       path,
@@ -503,35 +503,43 @@ class MakoloApiClient {
   // A concurrent request may have rotated the credentials while this
   // request was in flight. Reuse the persisted session instead of rotating
   // the refresh token again for a late 401.
-  Future<AuthSession> _refreshAfterUnauthorized(
-    String rejectedAccessToken,
-  ) async {
-    final current = await _requireSession();
-    if (current.accessToken != rejectedAccessToken) return current;
-    return _refreshSingleFlight();
+  Future<AuthSession> _refreshAfterUnauthorized(AuthSession rejected) async {
+    final current = await _tokens.readSession();
+    if (current == null || current.profileId != rejected.profileId) {
+      throw const MakoloRequestCancelled();
+    }
+    if (!rejected.sameCredentials(current)) {
+      if (current.profileId == null) throw const MakoloRequestCancelled();
+      return current;
+    }
+    return _refreshSingleFlight(current);
   }
 
   Completer<AuthSession>? _refreshCompleter;
+  AuthSession? _refreshingSession;
 
-  Future<AuthSession> _refreshSingleFlight() {
+  Future<AuthSession> _refreshSingleFlight(AuthSession current) {
     final existing = _refreshCompleter;
-    if (existing != null) return existing.future;
+    if (existing != null && current.sameCredentials(_refreshingSession)) {
+      return existing.future;
+    }
 
     final completer = Completer<AuthSession>();
     _refreshCompleter = completer;
-    _performRefresh()
+    _refreshingSession = current;
+    _performRefresh(current)
         .then(completer.complete, onError: completer.completeError)
         .whenComplete(() {
           if (identical(_refreshCompleter, completer)) {
             _refreshCompleter = null;
+            _refreshingSession = null;
           }
         });
     return completer.future;
   }
 
-  Future<AuthSession> _performRefresh() async {
+  Future<AuthSession> _performRefresh(AuthSession current) async {
     try {
-      final current = await _requireSession();
       final response = _ensureSuccess(
         await _send(
           'POST',
@@ -545,12 +553,16 @@ class MakoloApiClient {
         refreshToken: (json['refresh'] as String?) ?? current.refreshToken,
         profileId: current.profileId,
       );
-      await _tokens.writeSession(rotated);
+      if (!await _tokens.replaceSessionIfCurrent(current, rotated)) {
+        throw const MakoloRequestCancelled();
+      }
       return rotated;
     } on Object catch (error) {
       if (error is MakoloApiError &&
           (error.statusCode == 400 || error.statusCode == 401)) {
-        await _tokens.clearSession();
+        if (!await _tokens.replaceSessionIfCurrent(current, null)) {
+          throw const MakoloRequestCancelled();
+        }
       }
       rethrow;
     }
