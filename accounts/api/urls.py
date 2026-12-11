@@ -4,7 +4,7 @@ from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from .public_profile_views import PublicProfileAPIView
-from .email_api import EmailVerificationAPIView
+from accounts.email_api import EmailVerificationAPIView
 from .google_native import GoogleChallengeView, GoogleExchangeView, GoogleCompleteView
 from .views import (
     AccountDeleteAPIView,
