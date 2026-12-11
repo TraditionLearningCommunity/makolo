@@ -363,6 +363,8 @@ class _SignupScreenState extends State<SignupScreen> {
       legalBaseUri:
           widget.runtime.api?.baseUri ?? widget.runtime.config?.api.baseUri,
       title: 'Créer un compte',
+      compactForm: true,
+      headerMessage: 'Avance, tout est déjà prêt.',
       onBack: (_busy || _googleBusy)
           ? null
           : () => widget.onBackToLogin(_loginHint()),
@@ -415,7 +417,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: MakoloSpacing.md),
+              const SizedBox(height: MakoloSpacing.sm),
               MakoloAuthField(
                 fieldKey: const Key('signup-password'),
                 label: 'Mot de passe',
@@ -442,7 +444,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: MakoloSpacing.md),
+              const SizedBox(height: MakoloSpacing.sm),
               MakoloAuthField(
                 fieldKey: const Key('signup-password-confirm'),
                 label: 'Confirmer le mot de passe',
@@ -473,7 +475,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: MakoloSpacing.md),
+              const SizedBox(height: MakoloSpacing.sm),
               MakoloAuthField(
                 fieldKey: const Key('signup-email'),
                 label: 'Adresse e-mail (facultatif)',
@@ -493,7 +495,7 @@ class _SignupScreenState extends State<SignupScreen> {
                     : null,
                 onFieldSubmitted: _showOptional ? null : (_) => _submit(),
               ),
-              const SizedBox(height: MakoloSpacing.md),
+              const SizedBox(height: MakoloSpacing.sm),
               OutlinedButton(
                 key: const Key('signup-optional-toggle'),
                 onPressed: (_busy || _googleBusy)
@@ -504,7 +506,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: MakoloColors.deep,
-                  minimumSize: const Size(48, 52),
+                  minimumSize: const Size(48, 48),
                   side: const BorderSide(color: Color(0xFF8C859D)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(MakoloRadii.control),
@@ -519,7 +521,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: MakoloSpacing.md),
+              const SizedBox(height: MakoloSpacing.sm),
               if (_showOptional) ...[
                 MakoloAuthField(
                   fieldKey: const Key('signup-first-name'),
@@ -533,7 +535,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   prefixIcon: Icons.badge_outlined,
                   onEditingComplete: () => _lastNameFocus.requestFocus(),
                 ),
-                const SizedBox(height: MakoloSpacing.md),
+                const SizedBox(height: MakoloSpacing.sm),
                 MakoloAuthField(
                   fieldKey: const Key('signup-last-name'),
                   label: 'Nom (facultatif)',
@@ -546,7 +548,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   prefixIcon: Icons.badge_outlined,
                   onEditingComplete: () => _phoneFocus.requestFocus(),
                 ),
-                const SizedBox(height: MakoloSpacing.md),
+                const SizedBox(height: MakoloSpacing.sm),
                 MakoloAuthField(
                   fieldKey: const Key('signup-phone'),
                   label: 'Téléphone (facultatif)',
@@ -560,7 +562,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   prefixIcon: Icons.phone_outlined,
                   onFieldSubmitted: (_) => _submit(),
                 ),
-                const SizedBox(height: MakoloSpacing.md),
+                const SizedBox(height: MakoloSpacing.sm),
               ],
               MakoloQuickAccessChoice(
                 value: _rememberOnDevice,
@@ -572,7 +574,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       },
               ),
               if (_error != null) ...[
-                const SizedBox(height: MakoloSpacing.md),
+                const SizedBox(height: MakoloSpacing.sm),
                 Semantics(
                   liveRegion: true,
                   child: Text(
@@ -584,21 +586,27 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: MakoloSpacing.lg),
+              const SizedBox(height: MakoloSpacing.compact),
               MakoloAuthPrimaryButton(
                 buttonKey: const Key('signup-submit'),
                 label: 'Créer mon compte',
                 busy: _busy,
                 onPressed: _googleBusy ? null : _submit,
               ),
-              const SizedBox(height: MakoloSpacing.md),
-              const Text('Déjà un compte ?', textAlign: TextAlign.center),
-              MakoloAuthTextAction(
+              const SizedBox(height: MakoloSpacing.sm),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('Déjà un compte ?'),
+                  MakoloAuthTextAction(
                 label: 'Se connecter',
                 underline: true,
                 onPressed: (_busy || _googleBusy)
                     ? null
                     : () => widget.onBackToLogin(_loginHint()),
+                  ),
+                ],
               ),
             ],
           ),

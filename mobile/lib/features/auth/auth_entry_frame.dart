@@ -17,6 +17,8 @@ class AuthEntryFrame extends StatelessWidget {
     this.footer = '',
     this.legalBaseUri,
     this.compactIdentity = false,
+    this.compactForm = false,
+    this.headerMessage = 'Makolo marche pour vous.',
   });
 
   final String title;
@@ -27,6 +29,8 @@ class AuthEntryFrame extends StatelessWidget {
   final String footer;
   final Uri? legalBaseUri;
   final bool compactIdentity;
+  final bool compactForm;
+  final String headerMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -247,7 +251,8 @@ class _EditorialAuthFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final top = MediaQuery.paddingOf(context).top;
-    final compact = keyboardOpen || MediaQuery.sizeOf(context).height < 700;
+    final compact =
+        entry.compactForm || keyboardOpen || MediaQuery.sizeOf(context).height < 700;
     final theme = Theme.of(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -356,7 +361,7 @@ class _EditorialAuthFrame extends StatelessWidget {
                                             height: MakoloSpacing.sm,
                                           ),
                                           Text(
-                                            'Makolo marche pour vous.',
+                                            entry.headerMessage,
                                             textAlign: TextAlign.center,
                                             style: theme.textTheme.bodyMedium
                                                 ?.copyWith(
@@ -375,7 +380,7 @@ class _EditorialAuthFrame extends StatelessWidget {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
-                                      const SizedBox(height: MakoloSpacing.md),
+                                      const SizedBox(height: MakoloSpacing.sm),
                                       Semantics(
                                         header: true,
                                         child: Text(
@@ -398,7 +403,7 @@ class _EditorialAuthFrame extends StatelessWidget {
                                         ),
                                         Text(entry.subtitle!),
                                       ],
-                                      const SizedBox(height: MakoloSpacing.lg),
+                                      SizedBox(height: entry.compactForm ? MakoloSpacing.compact : MakoloSpacing.lg),
                                       entry.child,
                                     ],
                                   ),
@@ -411,7 +416,7 @@ class _EditorialAuthFrame extends StatelessWidget {
                               readable(
                                 Padding(
                                   padding: const EdgeInsets.only(
-                                    top: MakoloSpacing.lg,
+                                    top: MakoloSpacing.sm,
                                     bottom: MakoloSpacing.sm,
                                   ),
                                   child: Column(

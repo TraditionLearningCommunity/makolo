@@ -860,7 +860,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Connexion'), findsOneWidget);
     expect(find.byKey(const Key('auth-editorial-header')), findsOneWidget);
-    expect(find.text('Makolo marche pour vous.'), findsOneWidget);
+    expect(find.text('Avance, tout est déjà prêt.'), findsOneWidget);
     expect(find.text('Makolo marche avec vous.'), findsNothing);
     expect(
       tester

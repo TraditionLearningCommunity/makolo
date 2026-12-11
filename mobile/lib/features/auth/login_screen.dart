@@ -220,7 +220,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       legalBaseUri:
           widget.runtime.api?.baseUri ?? widget.runtime.config?.api.baseUri,
       title: 'Connexion',
-      subtitle: 'Makolo marche pour vous.',
+      headerMessage: 'Avance, tout est déjà prêt.',
       child: AutofillGroup(
         child: Form(
           key: _formKey,
