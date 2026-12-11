@@ -825,6 +825,7 @@ class ConversationRepository {
     }
     final response = await engine.api.post(
       'api/v1/conversations/$conversationId/compose/',
+      headers: {'X-Makolo-Profile': profileId},
       body: {
         'mode': mode,
         'client_reference': clientReference,
@@ -863,6 +864,7 @@ class ConversationRepository {
     }
     final response = await engine.api.post(
       'api/v1/conversations/$conversationId/forms/',
+      headers: {'X-Makolo-Profile': profileId},
       body: {
         'title': title,
         'client_reference': clientReference,
@@ -922,6 +924,7 @@ class ConversationRepository {
     }
     final response = await engine.api.upload(
       'api/v1/conversations/$conversationId/media/',
+      headers: {'X-Makolo-Profile': profileId},
       fields: {
         'client_reference': clientReference,
         'kind': kind,
@@ -992,6 +995,7 @@ class ConversationRepository {
     }
     final response = await engine.api.upload(
       'api/v1/conversations/$conversationId/semantic-media/',
+      headers: {'X-Makolo-Profile': profileId},
       fields: {
         'client_reference': clientReference,
         'kind': kind,
@@ -1029,6 +1033,7 @@ class ConversationRepository {
     }
     final response = await engine.api.upload(
       'api/v1/conversations/points/$pointId/reply-media/',
+      headers: {'X-Makolo-Profile': profileId},
       fields: {
         'client_reference': clientReference,
         'kind': kind,

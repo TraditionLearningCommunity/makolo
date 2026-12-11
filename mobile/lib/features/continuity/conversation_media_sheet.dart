@@ -258,6 +258,7 @@ class _ConversationMediaSheetState extends State<ConversationMediaSheet> {
         _path = path;
         _filename = name;
         _kind = kind;
+        _reference = null;
         _captureState = 'ready';
       });
       // Selection is not consent to send. Let the person preview and
@@ -335,14 +336,33 @@ class _ConversationMediaSheetState extends State<ConversationMediaSheet> {
       widget.onPublished(id);
     } on Object {
       if (mounted) {
-        setState(() => _error = 'Fichier non conservé.');
+        setState(() => _error =
+            'Envoi non confirmé. Vous pouvez réessayer avec ce fichier.');
       }
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) {
+        setState(() => _sending = false);
+      } else {
+        // A route can be destroyed while copying or uploading. Do not delete
+        // the source recording until that in-flight operation has settled.
+        await _deleteOwnedRecording();
+      }
+    }
+  }
+
+  Future<void> _deleteOwnedRecording() async {
+    final path = _ownedRecordPath;
+    if (path == null) return;
+    try {
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+    } on Object {
+      // Local recording cleanup is best effort.
     }
   }
 
   Future<void> _cancel() async {
+    if (_sending) return;
     if (_captureState == 'recording' || _captureState == 'paused') {
       _ticker?.cancel();
       try {
@@ -373,10 +393,7 @@ class _ConversationMediaSheetState extends State<ConversationMediaSheet> {
     }
     unawaited(_recorder.dispose());
     unawaited(_player.dispose());
-    final path = _ownedRecordPath;
-    if (path != null) {
-      unawaited(File(path).delete().catchError((Object _) => File(path)));
-    }
+    if (!_sending) unawaited(_deleteOwnedRecording());
     super.dispose();
   }
 
@@ -447,6 +464,22 @@ class _ConversationMediaSheetState extends State<ConversationMediaSheet> {
                 const Center(child: CircularProgressIndicator()),
               if (ready) ...[
                 Text(_filename ?? 'Fichier'),
+                if (_kind == 'image' && _path != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.file(
+                        File(_path!),
+                        height: 180,
+                        width: double.infinity,
+                        fit: BoxFit.contain,
+                        cacheWidth: 720,
+                        errorBuilder: (context, error, trace) =>
+                            const Text('Aperçu indisponible'),
+                      ),
+                    ),
+                  ),
                 if (isVoice)
                   StreamBuilder<bool>(
                     stream: _player.playingStream,
@@ -483,8 +516,10 @@ class _ConversationMediaSheetState extends State<ConversationMediaSheet> {
                     },
                   ),
                 const SizedBox(height: 12),
+                if (widget.responsePointId == null)
                 TextField(
                   controller: _caption,
+                  readOnly: _sending,
                   maxLength: 5000,
                   decoration: const InputDecoration(
                     labelText: 'Légende (facultative)',

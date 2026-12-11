@@ -6,6 +6,7 @@ import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/continuity/conversation_repository.dart';
+import 'package:makolo_mobile/features/continuity/conversation_composer.dart';
 import 'package:makolo_mobile/features/continuity/conversation_screens.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
 import 'package:makolo_mobile/sync/sync_engine.dart';
@@ -23,6 +24,33 @@ void main() {
     store = ProfileStore(database, 'profile-a');
   });
   tearDown(() async => database.close());
+
+  testWidgets('composer enables and disables send as text changes', (tester) async {
+    final repository = ConversationRepository(
+      database: database,
+      store: store,
+      profileId: 'profile-a',
+    );
+    await PresentationHarness.pump(
+      tester,
+      child: ConversationComposer(
+        repository: repository,
+        conversationId: 'conversation-1',
+        capabilities: const {'text_mode': 'information'},
+        onPublished: (_) {},
+      ),
+    );
+    final send = find.byKey(const Key('conversation-compose-send'));
+    final text = find.byKey(const Key('conversation-compose-text'));
+    expect(tester.widget<IconButton>(send).onPressed, isNull);
+    await tester.enterText(text, 'Bonjour');
+    await tester.pump();
+    expect(tester.widget<IconButton>(send).onPressed, isNotNull);
+    await tester.enterText(text, ' ');
+    await tester.pump();
+    expect(tester.widget<IconButton>(send).onPressed, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('a confirmed long reply wraps on a narrow screen', (
     tester,

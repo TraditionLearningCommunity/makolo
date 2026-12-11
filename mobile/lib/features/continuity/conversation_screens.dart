@@ -2809,7 +2809,11 @@ class _ConversationDetailScreenState extends State<ConversationDetailScreen> {
                         constraints: BoxConstraints(maxHeight: composerLimit),
                         child: SingleChildScrollView(
                           child: ConversationComposer(
-                            key: ValueKey<String>('composer-${widget.id}'),
+                            key: ValueKey((
+                              widget.repository,
+                              widget.id,
+                              widget.representedSpaceId,
+                            )),
                             repository: widget.repository,
                             conversationId: widget.id,
                             capabilities: capabilities,

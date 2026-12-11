@@ -92,6 +92,8 @@ class _ConversationComposerState extends State<ConversationComposer> {
   Timer? _draftTimer;
   Future<void> _draftWrites = Future<void>.value();
   bool _editingProgrammatically = false;
+  String _lastEditedText = '';
+  int _draftRevision = 0;
   bool _sending = false;
   bool _queuedLocally = false;
   bool _sentByOwner = false;
@@ -123,6 +125,7 @@ class _ConversationComposerState extends State<ConversationComposer> {
     if (delivery == null) return;
     final repository = widget.repository;
     final conversationId = widget.conversationId;
+    final revision = _draftRevision;
     try {
       final draft = await delivery.readDraft(
         conversationId: conversationId,
@@ -131,22 +134,26 @@ class _ConversationComposerState extends State<ConversationComposer> {
       if (!mounted ||
           repository != widget.repository ||
           conversationId != widget.conversationId ||
+          revision != _draftRevision ||
           _text.text.isNotEmpty ||
           draft == null) {
         return;
       }
-      _editingProgrammatically = true;
-      _text.text = draft['body']?.toString() ?? '';
-      _editingProgrammatically = false;
+      setState(() {
+        _editingProgrammatically = true;
+        _text.text = draft['body']?.toString() ?? '';
+        _editingProgrammatically = false;
+      });
     } on Object {
       // A missing local draft must not block composing.
     }
   }
 
-  void _persistDraft(String content) {
-    final delivery = widget.repository.delivery;
+  void _persistDraft(String content, {ConversationComposer? owner}) {
+    final scope = owner ?? widget;
+    final delivery = scope.repository.delivery;
     if (delivery == null) return;
-    final conversationId = widget.conversationId;
+    final conversationId = scope.conversationId;
     _draftWrites = _draftWrites.catchError((Object _) {}).then((_) async {
       await delivery.saveDraft(
         conversationId: conversationId,
@@ -157,13 +164,17 @@ class _ConversationComposerState extends State<ConversationComposer> {
   }
 
   void _edited() {
+    final text = _text.text;
+    if (_lastEditedText == text) return;
+    _lastEditedText = text;
     if (_editingProgrammatically) return;
+    _draftRevision++;
     _reference = null;
     _draftTimer?.cancel();
     _draftTimer = Timer(const Duration(milliseconds: 350), () {
       _persistDraft(_text.text);
     });
-    if (mounted && (_error != null || _queuedLocally || _sentByOwner)) {
+    if (mounted) {
       setState(() {
         _error = null;
         _queuedLocally = false;
@@ -178,6 +189,8 @@ class _ConversationComposerState extends State<ConversationComposer> {
     if (oldWidget.repository != widget.repository ||
         oldWidget.conversationId != widget.conversationId) {
       _draftTimer?.cancel();
+      if (_text.text.isNotEmpty) _persistDraft(_text.text, owner: oldWidget);
+      _draftRevision++;
       _editingProgrammatically = true;
       _text.clear();
       _editingProgrammatically = false;
@@ -286,7 +299,8 @@ class _ConversationComposerState extends State<ConversationComposer> {
       _focus.unfocus();
     } on Object {
       if (mounted) {
-        setState(() => _error = 'Envoi non conservé.');
+        _persistDraft(_text.text);
+        setState(() => _error = 'Envoi non confirmé. Réessayez.');
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -370,7 +384,9 @@ class _ConversationComposerState extends State<ConversationComposer> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
+      isDismissible: false,
+      enableDrag: false,
+      showDragHandle: false,
       builder: (sheetContext) => ConversationMediaSheet(
         mode: mode,
         repository: widget.repository,
@@ -580,6 +596,7 @@ class _ConversationComposerState extends State<ConversationComposer> {
             ],
             Row(
               children: [
+                if (kinds.isNotEmpty || canForm)
                 TextButton.icon(
                   key: const Key('conversation-compose-type'),
                   onPressed: _sending ? null : _selectType,
@@ -595,6 +612,8 @@ class _ConversationComposerState extends State<ConversationComposer> {
                         ? 'Demande'
                         : _selectedType == 'confirmation'
                         ? 'Confirmation'
+                        : _selectedType == 'exchange'
+                        ? 'Discussion'
                         : 'Question'),
                   ),
                 ),
@@ -610,6 +629,7 @@ class _ConversationComposerState extends State<ConversationComposer> {
                   PopupMenuButton<String>(
                     key: const Key('conversation-compose-attachment'),
                     tooltip: 'Joindre',
+                    enabled: !_sending,
                     icon: const Icon(Icons.attach_file_rounded),
                     onSelected: (value) => _openMedia(value),
                     itemBuilder: (context) => [
