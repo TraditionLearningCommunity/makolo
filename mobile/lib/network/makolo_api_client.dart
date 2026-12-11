@@ -677,6 +677,12 @@ class MakoloApiClient {
       case DioExceptionType.transformTimeout:
         return TimeoutException('Makolo network request timed out.');
       case DioExceptionType.connectionError:
+        if (error.error is TlsException) {
+          return const MakoloTransportError(
+            'secure_connection_failed',
+            'La connexion sécurisée à Makolo n’a pas pu être établie.',
+          );
+        }
         return const MakoloTransportError(
           'makolo_unreachable',
           'Les serveurs Makolo sont momentanément inaccessibles.',
@@ -686,8 +692,24 @@ class MakoloApiClient {
           'secure_connection_failed',
           'La connexion sécurisée à Makolo n’a pas pu être établie.',
         );
-      case DioExceptionType.badResponse:
       case DioExceptionType.unknown:
+        if (error.error is TlsException) {
+          return const MakoloTransportError(
+            'secure_connection_failed',
+            'La connexion sécurisée à Makolo n’a pas pu être établie.',
+          );
+        }
+        if (error.error is SocketException) {
+          return const MakoloTransportError(
+            'makolo_unreachable',
+            'Les serveurs Makolo sont momentanément inaccessibles.',
+          );
+        }
+        return const MakoloTransportError(
+          'transport_error',
+          'La requête réseau a échoué.',
+        );
+      case DioExceptionType.badResponse:
         return const MakoloTransportError(
           'transport_error',
           'La requête réseau a échoué.',
