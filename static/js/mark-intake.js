@@ -29,7 +29,8 @@
     const draftKey = 'mk:mark:tab-draft:' + scope;
     const draftScope = scope + ':' + (root.dataset.mkMarkResponsibility || 'all');
     let activeDraftId = null;
-    let resumeDraftId = null;
+    const activeId = 'active:' + draftScope;
+    let draftWrites = Promise.resolve();
     let draftBusy = false;
     const intakeUrl = root.dataset.mkMarkIntakeUrl;
     let requestKey = null;
@@ -88,13 +89,39 @@
         updatedAt: Date.now(),
       };
     }
+    function queueDraftWrite(operation) {
+      const write = draftWrites.catch(() => {}).then(operation);
+      draftWrites = write;
+      return write;
+    }
+    function saveActiveDraft() {
+      const snapshot = draftSnapshot(activeId);
+      snapshot.active = true;
+      const populated = Boolean(snapshot.text.trim() || snapshot.links.length || snapshot.files.length);
+      return queueDraftWrite(() => draftStore('readwrite', store =>
+        populated ? store.put(snapshot) : store.delete(activeId)));
+    }
     async function saveCurrentDraft() {
       if (!input.value.trim() && !hasLocalReferences()) return null;
-      const id = activeDraftId || newRequestKey();
+      const id = activeDraftId && activeDraftId !== activeId ? activeDraftId : newRequestKey();
       const snapshot = draftSnapshot(id);
-      await draftStore('readwrite', store => store.put(snapshot));
-      activeDraftId = id;
+      await queueDraftWrite(() => draftStore('readwrite', store => {
+        store.delete(activeId);
+        return store.put(snapshot);
+      }));
       return id;
+    }
+    async function takeDraft(draft) {
+      const current = input.value.trim() || hasLocalReferences()
+        ? draftSnapshot(newRequestKey()) : null;
+      // Atomically move the chosen record into the working slot and preserve
+      // a different unfinished composition, if present.
+      await queueDraftWrite(() => draftStore('readwrite', store => {
+        if (current) store.put(current);
+        store.delete(draft.id);
+        return store.put({ ...draft, id: activeId, active: true });
+      }));
+      applyDraft({ ...draft, id: activeId, active: true });
     }
     function resetDraftEditor() {
       closePreview();
@@ -135,7 +162,7 @@
     }
     function applyDraft(draft) {
       resetDraftEditor();
-      activeDraftId = draft.id;
+      activeDraftId = activeId;
       input.value = draft.text || '';
       links = (draft.links || []).filter(isSafeUrl);
       attachments = (draft.files || []).filter(file => file instanceof File);
@@ -156,7 +183,9 @@
       if (!dialog?.showModal || !list) return;
       draftBusy = true;
       try {
-        const records = await draftStore('readonly', store => store.index('scope').getAll(draftScope));
+        await draftWrites.catch(() => {});
+        const records = (await draftStore('readonly', store => store.index('scope').getAll(draftScope)))
+          .filter(draft => !draft.active && draft.id !== activeId);
         list.replaceChildren();
         if (!records.length) {
           const empty = document.createElement('p');
@@ -178,10 +207,7 @@
             if (draftBusy || sending) return;
             draftBusy = true;
             try {
-              if (activeDraftId !== draft.id) {
-                await saveCurrentDraft();
-                applyDraft(draft);
-              }
+              await takeDraft(draft);
               dialog.close(); input.focus();
             } catch (_) { announce('Impossible de reprendre ce brouillon.'); dialog.close(); }
             finally { draftBusy = false; }
@@ -195,7 +221,6 @@
             draftBusy = true;
             try {
               await draftStore('readwrite', store => store.delete(draft.id));
-              if (activeDraftId === draft.id) resetDraftEditor();
               row.remove();
               if (!list.children.length) {
                 const empty = document.createElement('p');
@@ -213,7 +238,7 @@
 
     function persist() {
       try {
-        const snapshot = { text: input.value, links, draftId: activeDraftId, draftScope };
+        const snapshot = { text: input.value, links, draftId: activeId, draftScope };
         window.sessionStorage.setItem(draftKey, JSON.stringify(snapshot));
         setSaved(Boolean(input.value.trim() || links.length));
         return true;
@@ -229,7 +254,6 @@
         const raw = window.sessionStorage.getItem(draftKey);
         if (!raw) return;
         const saved = JSON.parse(raw);
-        if (saved.draftScope === draftScope && typeof saved.draftId === 'string') resumeDraftId = saved.draftId;
         if (!input.value && typeof saved.text === 'string') input.value = saved.text;
         setSaved(Boolean(input.value.trim() || saved.links?.length));
         if (Array.isArray(saved.links)) {
@@ -258,6 +282,12 @@
       const panel = $('[data-mk-mark-text-consent]');
       if (panel) panel.hidden = true;
       updateComposer();
+    }
+
+    function preserveActiveDraft() {
+      if (draftBusy) return;
+      activeDraftId = activeId;
+      void saveActiveDraft().catch(() => announce('Impossible de conserver la composition sur cet appareil.'));
     }
 
     function closePreview() {
@@ -439,6 +469,7 @@
           closeAssetForm();
           resetConsent();
           renderReferences();
+          preserveActiveDraft();
         });
         item.appendChild(remove);
         if (canSaveAsPersonalAsset(file) && $('[data-mk-mark-owner-panel]')) {
@@ -479,6 +510,7 @@
       closeAssetForm();
       resetConsent();
       renderReferences();
+      preserveActiveDraft();
       announce('');
     }
 
@@ -582,6 +614,7 @@
       persist();
       renderReferences();
       updateComposer();
+      preserveActiveDraft();
       announce(input.value.length > ((hasLocalReferences() || typedLinks().length) ? 20000 : MAX_TEXT)
         ? 'Raccourcissez votre demande avant de continuer.'
         : '');
@@ -865,9 +898,8 @@
         updateComposer();
         return;
       }
-      const submittedDraftId = activeDraftId;
       activeDraftId = null;
-      if (submittedDraftId) void draftStore('readwrite', store => store.delete(submittedDraftId)).catch(() => announce('Demande reçue. Le brouillon local reste disponible.', 'receipt'));
+      void queueDraftWrite(() => draftStore('readwrite', store => store.delete(activeId))).catch(() => announce('Demande reçue. La composition locale reste disponible.', 'receipt'));
       // Clear only the submitted browser composer, not the user's source
       // media or Sharing's private staged files. The receipt is retained by
       // Sharing and can be read again with ?recent=1.
@@ -927,7 +959,7 @@
       announce('');
       updateComposer();
       try {
-        if (activeDraftId) await saveCurrentDraft();
+        await saveActiveDraft();
         const response = await fetch(intakeUrl, {
           method: 'POST', credentials: 'same-origin',
           headers: { Accept: 'application/json', ...(token ? { 'X-CSRFToken': token } : {}) },
@@ -1043,6 +1075,7 @@
     $('[data-mk-mark-clear]')?.addEventListener('click', () => {
       if (sending || draftBusy || !window.confirm('Effacer la composition actuelle ? Les brouillons enregistrés restent disponibles.')) return;
       activeDraftId = null;
+      void queueDraftWrite(() => draftStore('readwrite', store => store.delete(activeId))).catch(() => announce('Suppression locale impossible.'));
       closePreview();
       closeAssetForm();
       if (speechPanel && !speechPanel.hidden) closeDictation(false);
@@ -1106,22 +1139,13 @@
     document.addEventListener('htmx:beforeSwap', beforeSwap);
     window.addEventListener('pagehide', teardown);
     updateComposer();
-    // Restore saved media on reload without replacing a newer edit.
-    if (resumeDraftId) {
-      const revision = editRevision;
-      const text = input.value;
-      const currentLinks = [...links];
-      void draftStore('readonly', store => store.get(resumeDraftId)).then(draft => {
-        if (!draft || draft.scope !== draftScope || !root.isConnected ||
-            revision !== editRevision || sending || draftBusy) return;
-        applyDraft(draft);
-        input.value = text;
-        links = currentLinks;
-        renderReferences();
-        persist();
-        updateComposer();
-      }).catch(() => announce('Impossible de restaurer les pièces du brouillon.'));
-    }
+    // Restore the private working slot, including media, after reopening Mark.
+    const revisionAtRestore = editRevision;
+    void draftStore('readonly', store => store.get(activeId)).then(draft => {
+      if (!draft || draft.scope !== draftScope || !root.isConnected ||
+          revisionAtRestore !== editRevision || sending || draftBusy) return;
+      applyDraft(draft);
+    }).catch(() => {});
     // Named drafts are durable only after an explicit local save.
   }
 

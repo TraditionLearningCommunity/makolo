@@ -251,6 +251,13 @@ test('Web Mark stores multiple local drafts and resumes attachments after reload
   await list.locator('.mk-mark-draft-open').filter({ hasText: 'Atelier test' }).click();
   await expect(input).toHaveValue('Atelier test');
   await expect(tiles).toHaveCount(3);
+  await page.locator('[data-mk-mark-drafts-open]').click();
+  await expect(list.locator('.mk-mark-draft-row')).toHaveCount(1);
+  await expect(list.locator('.mk-mark-draft-open')).toHaveText(/Deuxième brouillon/);
+  await list.locator('[data-mk-mark-drafts-close]').click();
+  await page.reload();
+  await expect(input).toHaveValue('Atelier test');
+  await expect(tiles).toHaveCount(3);
   await input.fill('Atelier modifié');
   await save.click();
   await expect(input).toBeEmpty();
