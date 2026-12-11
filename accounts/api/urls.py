@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from .public_profile_views import PublicProfileAPIView
+from .google_native import GoogleChallengeView, GoogleExchangeView, GoogleCompleteView
 from .views import (
     AccountDeleteAPIView,
     IdentifierAvailabilityAPIView,
@@ -43,6 +44,9 @@ urlpatterns = [
         SocialProviderStatusAPIView.as_view(),
         name="social-provider-status",
     ),
+    path("auth/google/challenge/", GoogleChallengeView.as_view(), name="google-challenge"),
+    path("auth/google/exchange/", GoogleExchangeView.as_view(), name="google-exchange"),
+    path("auth/google/complete/", GoogleCompleteView.as_view(), name="google-complete"),
     path("auth/login/", LoginAPIView.as_view(), name="login"),
     path("auth/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("auth/logout/", LogoutAPIView.as_view(), name="logout"),

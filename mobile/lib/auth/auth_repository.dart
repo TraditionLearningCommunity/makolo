@@ -61,6 +61,39 @@ class AuthRepository {
     }
   }
 
+  Future<AuthSession> acceptGoogleSession(Map<String, dynamic> result) async {
+    final user = result['user'] as Map<String, dynamic>;
+    final profileId = user['id'] as String;
+    final username = user['username'] as String;
+    if (profileId.isEmpty || username.isEmpty || user['username_configured'] != true) {
+      throw const FormatException('Incomplete Makolo identity');
+    }
+    final session = AuthSession(
+      accessToken: result['access'] as String,
+      refreshToken: result['refresh'] as String,
+      profileId: profileId,
+    );
+    final fullName = (user['full_name'] as String?)?.trim() ?? '';
+    final email = user['email'] as String?;
+    try {
+      await tokens.saveAccount(
+        DeviceAccount(
+          profileId: profileId,
+          username: username,
+          email: email,
+          displayName: fullName.isEmpty ? '@$username' : fullName,
+          hasQuickAccess: false,
+          lastUsedAt: DateTime.now().toUtc(),
+        ),
+      );
+      await tokens.writeSession(session);
+      return session;
+    } on Object {
+      await tokens.clearSession();
+      rethrow;
+    }
+  }
+
   Future<void> register({
     String? email,
     required String username,

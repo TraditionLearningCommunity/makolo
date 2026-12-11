@@ -510,6 +510,19 @@ class ProfileVisibilityAudience(UUIDModel):
         return super().save(*args, **kwargs)
 
 
+class GoogleNativeChallenge(models.Model):
+    """Short-lived single-use native identity proof; never a session."""
+
+    digest = models.CharField(max_length=64, primary_key=True)
+    audience = models.CharField(max_length=255)
+    expires_at = models.DateTimeField(db_index=True)
+    consumed = models.BooleanField(default=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.CASCADE,
+    )
+
+
 class PrivacyRequestTopic(models.TextChoices):
     ACCESS = "access", "Accès à mes données"
     RECTIFICATION = "rectification", "Rectification de mes données"

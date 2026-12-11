@@ -9,6 +9,7 @@ import '../../app/session_recovery.dart';
 import '../../auth/auth_repository.dart';
 import '../../design/makolo_theme.dart';
 import 'auth_error_messages.dart';
+import 'google_auth_entry.dart';
 import 'account_chooser_screen.dart';
 import 'auth_components.dart';
 import 'auth_entry_frame.dart';
@@ -42,6 +43,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   late _EntryMode _mode;
   late Future<bool> _hasStoredAccounts;
   bool _busy = false;
+  bool _googleBusy = false;
   bool _showPassword = false;
   bool _rememberOnDevice = false;
   String? _error;
@@ -146,7 +148,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _login() async {
-    if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
+    if (_busy || _googleBusy || !(_formKey.currentState?.validate() ?? false)) return;
     final api = widget.runtime.api;
     if (api == null) {
       setState(() {
@@ -248,12 +250,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 const SizedBox(height: MakoloSpacing.lg),
               ],
+              GoogleAuthEntry(
+                runtime: widget.runtime,
+                enabled: !_busy,
+                onBusyChanged: (busy) => setState(() => _googleBusy = busy),
+                onAuthenticated: () => ref.invalidate(appRuntimeProvider),
+              ),
               MakoloAuthField(
                 fieldKey: const Key('login-email'),
                 label: 'Identifiant Makolo ou adresse e-mail',
                 hint: 'Identifiant ou e-mail',
                 controller: _identifier,
-                enabled: !_busy,
+                enabled: !_busy && !_googleBusy,
                 keyboardType: TextInputType.text,
                 autofillHints: const [
                   AutofillHints.username,
@@ -274,7 +282,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 hint: 'Votre mot de passe',
                 controller: _password,
                 focusNode: _passwordFocus,
-                enabled: !_busy,
+                enabled: !_busy && !_googleBusy,
                 obscureText: !_showPassword,
                 autofillHints: const [AutofillHints.password],
                 textInputAction: TextInputAction.done,
@@ -289,7 +297,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   tooltip: _showPassword
                       ? 'Masquer le mot de passe'
                       : 'Afficher le mot de passe',
-                  onPressed: _busy
+                  onPressed: (_busy || _googleBusy)
                       ? null
                       : () => setState(() => _showPassword = !_showPassword),
                   icon: Icon(
@@ -305,13 +313,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: MakoloAuthTextAction(
                   label: 'Mot de passe oublié ?',
                   buttonKey: const Key('forgot-password-link'),
-                  onPressed: _busy ? null : () => unawaited(_forgotPassword()),
+                  onPressed: (_busy || _googleBusy) ? null : () => unawaited(_forgotPassword()),
                   underline: true,
                 ),
               ),
               MakoloQuickAccessChoice(
                 value: _rememberOnDevice,
-                onChanged: _busy
+                onChanged: (_busy || _googleBusy)
                     ? null
                     : (value) => setState(() => _rememberOnDevice = value),
               ),
@@ -341,7 +349,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               MakoloAuthSecondaryButton(
                 buttonKey: const Key('create-account-link'),
                 label: 'Créer un compte',
-                onPressed: _busy
+                onPressed: (_busy || _googleBusy)
                     ? null
                     : () {
                         FocusManager.instance.primaryFocus?.unfocus();
@@ -360,7 +368,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     padding: const EdgeInsets.only(top: MakoloSpacing.sm),
                     child: MakoloAuthTextAction(
                       label: 'Utiliser un autre compte de cet appareil',
-                      onPressed: _busy
+                      onPressed: (_busy || _googleBusy)
                           ? null
                           : () {
                               FocusManager.instance.primaryFocus?.unfocus();

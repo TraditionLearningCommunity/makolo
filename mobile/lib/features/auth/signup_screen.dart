@@ -9,6 +9,7 @@ import '../../design/makolo_theme.dart';
 import 'auth_components.dart';
 import 'auth_entry_frame.dart';
 import 'auth_error_messages.dart';
+import 'google_auth_entry.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({
@@ -48,6 +49,7 @@ class _SignupScreenState extends State<SignupScreen> {
   final _passwordFocus = FocusNode();
   final _passwordConfirmFocus = FocusNode();
   bool _busy = false;
+  bool _googleBusy = false;
   bool _showPassword = false;
   bool _showPasswordConfirm = false;
   bool _rememberOnDevice = false;
@@ -304,7 +306,7 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _submit() async {
-    if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
+    if (_busy || _googleBusy || !(_formKey.currentState?.validate() ?? false)) return;
     final api = widget.runtime.api;
     if (api == null) {
       setState(() {
@@ -360,12 +362,18 @@ class _SignupScreenState extends State<SignupScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              GoogleAuthEntry(
+                runtime: widget.runtime,
+                enabled: !_busy,
+                onBusyChanged: (busy) => setState(() => _googleBusy = busy),
+                onAuthenticated: widget.onAuthenticated,
+              ),
               MakoloAuthField(
                 fieldKey: const Key('signup-email'),
                 label: 'Adresse e-mail (facultatif)',
                 hint: 'E-mail (si souhaité)',
                 controller: _email,
-                enabled: !_busy,
+                enabled: !_busy && !_googleBusy,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
                 textInputAction: TextInputAction.next,
@@ -380,7 +388,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 hint: 'Votre identifiant',
                 controller: _username,
                 focusNode: _usernameFocus,
-                enabled: !_busy,
+                enabled: !_busy && !_googleBusy,
                 autofillHints: const [AutofillHints.username],
                 textInputAction: TextInputAction.next,
                 prefixIcon: Icons.person_outline,
@@ -418,7 +426,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 hint: 'Prénom',
                 controller: _firstName,
                 focusNode: _firstNameFocus,
-                enabled: !_busy,
+                enabled: !_busy && !_googleBusy,
                 autofillHints: const [AutofillHints.givenName],
                 textInputAction: TextInputAction.next,
                 prefixIcon: Icons.badge_outlined,
@@ -431,7 +439,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 hint: 'Nom',
                 controller: _lastName,
                 focusNode: _lastNameFocus,
-                enabled: !_busy,
+                enabled: !_busy && !_googleBusy,
                 autofillHints: const [AutofillHints.familyName],
                 textInputAction: TextInputAction.next,
                 prefixIcon: Icons.badge_outlined,
@@ -444,7 +452,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 hint: 'Numéro de téléphone',
                 controller: _phone,
                 focusNode: _phoneFocus,
-                enabled: !_busy,
+                enabled: !_busy && !_googleBusy,
                 keyboardType: TextInputType.phone,
                 autofillHints: const [AutofillHints.telephoneNumber],
                 textInputAction: TextInputAction.next,
@@ -458,7 +466,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 hint: '8 caractères minimum',
                 controller: _password,
                 focusNode: _passwordFocus,
-                enabled: !_busy,
+                enabled: !_busy && !_googleBusy,
                 obscureText: !_showPassword,
                 autofillHints: const [AutofillHints.newPassword],
                 textInputAction: TextInputAction.next,
@@ -469,7 +477,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   tooltip: _showPassword
                       ? 'Masquer le mot de passe'
                       : 'Afficher le mot de passe',
-                  onPressed: _busy
+                  onPressed: (_busy || _googleBusy)
                       ? null
                       : () => setState(() => _showPassword = !_showPassword),
                   icon: Icon(
@@ -485,7 +493,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 hint: 'Répétez le mot de passe',
                 controller: _passwordConfirm,
                 focusNode: _passwordConfirmFocus,
-                enabled: !_busy,
+                enabled: !_busy && !_googleBusy,
                 obscureText: !_showPasswordConfirm,
                 autofillHints: const [AutofillHints.newPassword],
                 textInputAction: TextInputAction.done,
@@ -496,7 +504,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   tooltip: _showPasswordConfirm
                       ? 'Masquer la confirmation'
                       : 'Afficher la confirmation',
-                  onPressed: _busy
+                  onPressed: (_busy || _googleBusy)
                       ? null
                       : () => setState(
                           () => _showPasswordConfirm = !_showPasswordConfirm,
@@ -512,7 +520,7 @@ class _SignupScreenState extends State<SignupScreen> {
               const SizedBox(height: MakoloSpacing.md),
               MakoloQuickAccessChoice(
                 value: _rememberOnDevice,
-                onChanged: _busy
+                onChanged: (_busy || _googleBusy)
                     ? null
                     : (value) {
                         setState(() => _rememberOnDevice = value);
@@ -542,7 +550,7 @@ class _SignupScreenState extends State<SignupScreen> {
               const SizedBox(height: MakoloSpacing.sm),
               MakoloAuthSecondaryButton(
                 label: 'J’ai déjà un compte',
-                onPressed: _busy
+                onPressed: (_busy || _googleBusy)
                     ? null
                     : () => widget.onBackToLogin(_loginHint()),
               ),
