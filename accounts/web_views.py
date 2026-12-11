@@ -37,6 +37,9 @@ from .forms import (
     PasswordForgotForm,
     PasswordResetWebForm,
 )
+from .identifier_setup import suggested_identifier
+from rest_framework.exceptions import ValidationError as APIValidationError
+
 from .models import NotificationPreference, UserProfile
 from .services import (
     delete_account,
@@ -117,14 +120,21 @@ class MakoloIdentifierSetupView(LoginRequiredMixin, FormView):
             return redirect("core:participant-home")
         return super().dispatch(request, *args, **kwargs)
 
+    def get_initial(self):
+        return {**super().get_initial(), "username": suggested_identifier(self.request.user)}
+
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
         kwargs["user"] = self.request.user
         return kwargs
 
     def form_valid(self, form):
-        form.save()
-        messages.success(self.request, "Votre Identifiant Makolo est prêt.")
+        try:
+            form.save()
+        except APIValidationError as exc:
+            for error in exc.detail.get("username", []):
+                form.add_error("username", str(error))
+            return self.form_invalid(form)
         next_url = _safe_next_url(self.request, self.request.POST.get("next"))
         return redirect(next_url or "core:participant-home")
 

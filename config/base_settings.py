@@ -129,6 +129,7 @@ MIDDLEWARE = [
     "allauth.account.middleware.AccountMiddleware",
     "growth.middleware.MarketingSessionUserMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "accounts.identifier_setup.IdentifierSetupMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
