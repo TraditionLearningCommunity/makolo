@@ -1211,11 +1211,16 @@ void main() {
               .toList();
           expect(fields.length, signup ? 4 : 2);
           if (signup) {
-            await _tapVisible(tester, find.byKey(const Key('signup-optional-toggle')));
+            await _tapVisible(
+              tester,
+              find.byKey(const Key('signup-optional-toggle')),
+            );
             await tester.pumpAndSettle();
             expect(find.byType(TextFormField), findsNWidgets(7));
           }
-          final visibleFields = tester.widgetList<TextFormField>(find.byType(TextFormField)).toList();
+          final visibleFields = tester
+              .widgetList<TextFormField>(find.byType(TextFormField))
+              .toList();
           for (final field in visibleFields) {
             final finder = find.byKey(field.key!);
             await tester.ensureVisible(finder);

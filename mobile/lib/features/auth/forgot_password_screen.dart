@@ -15,7 +15,8 @@ Future<String?> showForgotPasswordDialog(
   return Navigator.of(context).push<String>(
     MaterialPageRoute<String>(
       fullscreenDialog: true,
-      builder: (_) => _ForgotPasswordDialog(runtime: runtime, initialEmail: initialEmail),
+      builder: (_) =>
+          _ForgotPasswordDialog(runtime: runtime, initialEmail: initialEmail),
     ),
   );
 }
@@ -120,19 +121,24 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
       child: AuthEntryFrame(
         title: dialogTitle,
         onBack: _busy ? null : () => Navigator.of(context).pop(),
-        legalBaseUri: widget.runtime.api?.baseUri ?? widget.runtime.config?.api.baseUri,
+        legalBaseUri:
+            widget.runtime.api?.baseUri ?? widget.runtime.config?.api.baseUri,
         child: _sent
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Semantics(
                     liveRegion: true,
-                    child: Text(confirmationMessage, style: const TextStyle(height: 1.45)),
+                    child: Text(
+                      confirmationMessage,
+                      style: const TextStyle(height: 1.45),
+                    ),
                   ),
                   const SizedBox(height: MakoloSpacing.lg),
                   MakoloAuthPrimaryButton(
                     label: 'Fermer',
-                    onPressed: () => Navigator.of(context).pop(_email.text.trim()),
+                    onPressed: () =>
+                        Navigator.of(context).pop(_email.text.trim()),
                   ),
                 ],
               )
@@ -164,7 +170,10 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
                         liveRegion: true,
                         child: Text(
                           _error!,
-                          style: const TextStyle(color: MakoloColors.danger, fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                            color: MakoloColors.danger,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
@@ -177,7 +186,9 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
                     ),
                     MakoloAuthTextAction(
                       label: 'Annuler',
-                      onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                      onPressed: _busy
+                          ? null
+                          : () => Navigator.of(context).pop(),
                     ),
                   ],
                 ),

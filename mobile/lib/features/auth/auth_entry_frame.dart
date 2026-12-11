@@ -276,7 +276,9 @@ class _EditorialAuthFrame extends StatelessWidget {
                         : MakoloSpacing.lg;
                     Widget readable(Widget child) => Center(
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: 440 + horizontal * 2),
+                        constraints: BoxConstraints(
+                          maxWidth: 440 + horizontal * 2,
+                        ),
                         child: Padding(
                           padding: EdgeInsets.symmetric(horizontal: horizontal),
                           child: child,
@@ -288,7 +290,9 @@ class _EditorialAuthFrame extends StatelessWidget {
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -304,22 +308,30 @@ class _EditorialAuthFrame extends StatelessWidget {
                                       gradient: LinearGradient(
                                         begin: Alignment.topLeft,
                                         end: Alignment.bottomRight,
-                                        colors: [MakoloColors.indigo, MakoloColors.deep],
+                                        colors: [
+                                          MakoloColors.indigo,
+                                          MakoloColors.deep,
+                                        ],
                                       ),
                                     ),
                                     child: readable(
                                       Column(
                                         children: [
-                                          if (entry.onBack != null || entry.onClose != null)
+                                          if (entry.onBack != null ||
+                                              entry.onClose != null)
                                             Row(
-                                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment
+                                                      .spaceBetween,
                                               children: [
                                                 if (entry.onBack != null)
                                                   IconButton(
                                                     tooltip: 'Retour',
                                                     onPressed: entry.onBack,
                                                     color: Colors.white,
-                                                    icon: const Icon(Icons.arrow_back_rounded),
+                                                    icon: const Icon(
+                                                      Icons.arrow_back_rounded,
+                                                    ),
                                                   )
                                                 else
                                                   const SizedBox(width: 48),
@@ -328,21 +340,29 @@ class _EditorialAuthFrame extends StatelessWidget {
                                                     tooltip: 'Fermer',
                                                     onPressed: entry.onClose,
                                                     color: Colors.white,
-                                                    icon: const Icon(Icons.close_rounded),
+                                                    icon: const Icon(
+                                                      Icons.close_rounded,
+                                                    ),
                                                   ),
                                               ],
                                             )
                                           else
                                             SizedBox(height: compact ? 12 : 32),
-                                          MakoloMark(size: compact ? 44 : 64, white: true),
-                                          const SizedBox(height: MakoloSpacing.sm),
+                                          MakoloMark(
+                                            size: compact ? 44 : 64,
+                                            white: true,
+                                          ),
+                                          const SizedBox(
+                                            height: MakoloSpacing.sm,
+                                          ),
                                           Text(
                                             'Makolo marche pour vous.',
                                             textAlign: TextAlign.center,
-                                            style: theme.textTheme.bodyMedium?.copyWith(
-                                              color: Colors.white,
-                                              height: 1.4,
-                                            ),
+                                            style: theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color: Colors.white,
+                                                  height: 1.4,
+                                                ),
                                           ),
                                           SizedBox(height: compact ? 30 : 48),
                                         ],
@@ -352,25 +372,30 @@ class _EditorialAuthFrame extends StatelessWidget {
                                 ),
                                 readable(
                                   Column(
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
                                     children: [
                                       const SizedBox(height: MakoloSpacing.md),
                                       Semantics(
                                         header: true,
                                         child: Text(
                                           entry.title,
-                                          style: theme.textTheme.headlineSmall?.copyWith(
-                                            fontSize: 28,
-                                            fontWeight: FontWeight.w600,
-                                            color: MakoloColors.ink,
-                                            height: 1.2,
-                                          ),
+                                          style: theme.textTheme.headlineSmall
+                                              ?.copyWith(
+                                                fontSize: 28,
+                                                fontWeight: FontWeight.w600,
+                                                color: MakoloColors.ink,
+                                                height: 1.2,
+                                              ),
                                         ),
                                       ),
                                       if (entry.subtitle != null &&
                                           entry.subtitle!.trim().isNotEmpty &&
-                                          entry.subtitle != 'Makolo marche pour vous.') ...[
-                                        const SizedBox(height: MakoloSpacing.sm),
+                                          entry.subtitle !=
+                                              'Makolo marche pour vous.') ...[
+                                        const SizedBox(
+                                          height: MakoloSpacing.sm,
+                                        ),
                                         Text(entry.subtitle!),
                                       ],
                                       const SizedBox(height: MakoloSpacing.lg),
@@ -380,28 +405,57 @@ class _EditorialAuthFrame extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            if (!keyboardOpen && (entry.footer.isNotEmpty || entry.legalBaseUri != null))
+                            if (!keyboardOpen &&
+                                (entry.footer.isNotEmpty ||
+                                    entry.legalBaseUri != null))
                               readable(
                                 Padding(
-                                  padding: const EdgeInsets.only(top: MakoloSpacing.lg, bottom: MakoloSpacing.sm),
+                                  padding: const EdgeInsets.only(
+                                    top: MakoloSpacing.lg,
+                                    bottom: MakoloSpacing.sm,
+                                  ),
                                   child: Column(
                                     children: [
                                       if (entry.footer.isNotEmpty)
-                                        Text(entry.footer, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+                                        Text(
+                                          entry.footer,
+                                          textAlign: TextAlign.center,
+                                          style: theme.textTheme.bodySmall,
+                                        ),
                                       if (entry.legalBaseUri != null)
                                         Wrap(
                                           alignment: WrapAlignment.center,
                                           children: [
-                                            for (final page in MakoloLegalPage.values)
+                                            for (final page
+                                                in MakoloLegalPage.values)
                                               TextButton(
                                                 style: TextButton.styleFrom(
-                                                  foregroundColor: MakoloColors.deep,
-                                                  minimumSize: const Size(48, 48),
-                                                  padding: const EdgeInsets.symmetric(horizontal: MakoloSpacing.sm),
-                                                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                                                  foregroundColor:
+                                                      MakoloColors.deep,
+                                                  minimumSize: const Size(
+                                                    48,
+                                                    48,
+                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal:
+                                                            MakoloSpacing.sm,
+                                                      ),
+                                                  textStyle: const TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
                                                 ),
-                                                onPressed: () => openMakoloLegalPage(context, entry.legalBaseUri!, page),
-                                                child: Text(page.label, textAlign: TextAlign.center),
+                                                onPressed: () =>
+                                                    openMakoloLegalPage(
+                                                      context,
+                                                      entry.legalBaseUri!,
+                                                      page,
+                                                    ),
+                                                child: Text(
+                                                  page.label,
+                                                  textAlign: TextAlign.center,
+                                                ),
                                               ),
                                           ],
                                         ),
@@ -434,9 +488,12 @@ class _EditorialCurve extends CustomClipper<Path> {
     ..lineTo(size.width, 0)
     ..lineTo(size.width, size.height - 14)
     ..cubicTo(
-      size.width * .62, size.height + 22,
-      size.width * .30, size.height - 40,
-      0, size.height - 12,
+      size.width * .62,
+      size.height + 22,
+      size.width * .30,
+      size.height - 40,
+      0,
+      size.height - 12,
     )
     ..close();
 

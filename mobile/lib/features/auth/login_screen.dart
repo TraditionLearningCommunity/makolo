@@ -236,9 +236,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     decoration: BoxDecoration(
                       color: const Color(0xFFF0ECFF),
                       borderRadius: BorderRadius.circular(MakoloRadii.card),
-                      border: Border.all(
-                        color: const Color(0xFFC6B9F3),
-                      ),
+                      border: Border.all(color: const Color(0xFFC6B9F3)),
                     ),
                     child: Text(
                       _notice!,

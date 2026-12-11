@@ -143,7 +143,10 @@ class _GoogleAuthEntryState extends State<GoogleAuthEntry> {
                   Expanded(child: Divider(color: Color(0xFF8C859D))),
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: 12),
-                    child: Text('ou', style: TextStyle(color: MakoloColors.lightMuted)),
+                    child: Text(
+                      'ou',
+                      style: TextStyle(color: MakoloColors.lightMuted),
+                    ),
                   ),
                   Expanded(child: Divider(color: Color(0xFF8C859D))),
                 ],
