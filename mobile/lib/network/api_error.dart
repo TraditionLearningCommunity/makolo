@@ -90,9 +90,11 @@ MakoloFailureKind classifyMakoloFailure(Object error) {
   if (error is MakoloRequestCancelled) return MakoloFailureKind.cancelled;
   if (error is TimeoutException) return MakoloFailureKind.unreachable;
   if (error is MakoloTransportError) {
-    return error.code == 'secure_connection_failed'
-        ? MakoloFailureKind.secureConnection
-        : MakoloFailureKind.unreachable;
+    return switch (error.code) {
+      'secure_connection_failed' => MakoloFailureKind.secureConnection,
+      'makolo_unreachable' => MakoloFailureKind.unreachable,
+      _ => MakoloFailureKind.other,
+    };
   }
   if (error is MakoloApiError) {
     if (error.statusCode >= 500) return MakoloFailureKind.server;
