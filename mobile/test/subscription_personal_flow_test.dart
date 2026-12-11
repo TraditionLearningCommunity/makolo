@@ -114,9 +114,11 @@ void main() {
       await tester.tap(find.text('Conditions du changement'));
       await tester.pumpAndSettle();
       expect(find.text('Justificatif attendu'), findsOneWidget);
-      await tester.ensureVisible(find.text('Historique'));
-      await tester.ensureVisible(find.text('Historique'));
-      await tester.tap(find.text('Historique'));
+      final history = find.text('Historique');
+      await tester.ensureVisible(history);
+      await tester.pumpAndSettle();
+      expect(history.hitTestable(), findsOneWidget);
+      await tester.tap(history.hitTestable());
       await tester.pumpAndSettle();
       expect(find.text('Ancienne formule'), findsOneWidget);
       expect(find.text('Mes changements'), findsNothing);

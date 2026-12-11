@@ -112,11 +112,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(attempted, 0);
     await tester.tap(find.text('Confirmer'));
-    await tester.pump();
-    await tester.runAsync(
-      () async => Future<void>.delayed(const Duration(milliseconds: 30)),
-    );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(attempted, 1);
     expect(find.text('Vérifier la situation'), findsOneWidget);
 

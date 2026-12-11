@@ -153,7 +153,8 @@ class _NowActionGroupState extends State<NowActionGroup> {
         _confirmedByOwner) {
       return;
     }
-    final path = NowOwnerAction.authorizedPath(widget.situation, action);
+    final situation = widget.situation;
+    final path = NowOwnerAction.authorizedPath(situation, action);
     if (path == null) return;
 
     setState(() => _confirming = true);
@@ -179,7 +180,17 @@ class _NowActionGroupState extends State<NowActionGroup> {
     );
     if (!mounted) return;
     setState(() => _confirming = false);
-    if (approved != true) return;
+    if (approved != true ||
+        widget.api != api ||
+        widget.situation.identity != situation.identity ||
+        NowOwnerAction.authorizedPath(widget.situation, action) != path ||
+        !widget.situation.businessActions.any(
+          (current) =>
+              current.capability == action.capability &&
+              NowOwnerAction.authorizedPath(widget.situation, current) == path,
+        )) {
+      return;
+    }
 
     setState(() {
       _sending = true;
@@ -187,7 +198,7 @@ class _NowActionGroupState extends State<NowActionGroup> {
     });
     try {
       await NowOwnerAction.commit(
-        situation: widget.situation,
+        situation: situation,
         action: action,
         api: api,
       );

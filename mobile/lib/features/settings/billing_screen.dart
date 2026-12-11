@@ -609,6 +609,7 @@ class _BillingScreenState extends State<BillingScreen> {
             : RefreshIndicator(
                 onRefresh: _load,
                 child: ListView(
+                  key: PageStorageKey<String>('billing-$_section'),
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(
                     MakoloSpacing.inner,
