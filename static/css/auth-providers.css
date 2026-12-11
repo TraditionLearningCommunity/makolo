@@ -1,0 +1,81 @@
+/* The provider mark retains its own colors; do not recolor it as a Makolo icon. */
+.mk-auth-providers {
+    display: grid;
+    gap: 12px;
+    width: 100%;
+}
+
+.mk-auth-provider-form {
+    margin: 0;
+    width: 100%;
+}
+
+.mk-google-signin {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 12px;
+    border: 1px solid #747775;
+    border-radius: 8px;
+    background: #fff;
+    color: #1f1f1f;
+    font-family: "Google Sans", Roboto, Arial, sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    cursor: pointer;
+    text-align: center;
+}
+
+.mk-google-signin-mark {
+    flex: 0 0 20px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    background: #fff;
+    border-radius: 50%;
+}
+
+.mk-google-signin-mark img {
+    display: block;
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+}
+
+.mk-google-signin-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-inline-end: 30px;
+}
+
+.mk-google-signin:hover {
+    background: #f2f2f2;
+}
+
+.mk-google-signin:active {
+    background: #e8e8e8;
+}
+
+.mk-google-signin:focus-visible {
+    outline: 3px solid #4285f4;
+    outline-offset: 3px;
+}
+
+.dark .mk-google-signin {
+    background: #131314;
+    border-color: #8e918f;
+    color: #e3e3e3;
+}
+
+.dark .mk-google-signin:hover {
+    background: #242425;
+}
+
+.dark .mk-google-signin:active {
+    background: #303031;
+}

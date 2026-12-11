@@ -64,6 +64,7 @@ flutter:
     - assets/brand/makolo-mark-white.svg
     - assets/brand/makolo-logo-violet.svg
     - assets/brand/makolo-logo-white.svg
+    - assets/brand/google-g.png
 
 hooks:
   user_defines:

@@ -13,6 +13,16 @@ class FrontendSecurityHeadersMiddleware:
             "Content-Security-Policy",
             settings.MAKOLO_CONTENT_SECURITY_POLICY,
         )
+        # Chromium also checks form-action after a form's HTTP redirect.
+        # The Google OAuth POST remains same-origin and CSRF protected.
+        # Only the public auth entry and Google start may redirect to Google.
+        if request.path_info in ("/login/", "/account/register/", "/auth/google/login/"):
+            policy = response["Content-Security-Policy"]
+            directives = policy.split(";")
+            for index, directive in enumerate(directives):
+                if directive.strip().split() == ["form-action", "'self'"]:
+                    directives[index] = directive.rstrip() + " https://accounts.google.com"
+            response["Content-Security-Policy"] = ";".join(directives)
         if getattr(settings, "CONVERSATIONS_REALTIME_ENABLED", False) and getattr(getattr(request, "user", None), "is_authenticated", False):
             # 'self' does not cover WSS in every browser. Use the validated
             # current host; never enable a blanket wss: CSP source.
