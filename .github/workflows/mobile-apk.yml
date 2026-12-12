@@ -137,6 +137,26 @@ jobs:
             ' "$config" > /dev/null
           done
           echo "Both DEV configurations validated (no provider values printed)."
+      - name: Probe public Vercel API before packaging
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both'))
+        run: |
+          set -euo pipefail
+          api_base="https://makolo-seven.vercel.app"
+          probe() {
+            local path="$1"
+            local target="$2"
+            curl --fail --silent --show-error --location \\
+              --connect-timeout 5 --max-time 15 \\
+              -H 'Accept: application/json' \\
+              -o "$target" "$api_base$path"
+          }
+          probe "/api/v1/health/" "$RUNNER_TEMP/makolo-health.json"
+          probe "/api/v1/readiness/" "$RUNNER_TEMP/makolo-readiness.json"
+          probe "/api/v1/accounts/auth/google/challenge/" "$RUNNER_TEMP/makolo-google-availability.json"
+          jq -e '.available == true' "$RUNNER_TEMP/makolo-google-availability.json" > /dev/null
+          probe "/api/v1/discovery/items/?page=1&page_size=12" "$RUNNER_TEMP/makolo-public-discovery.json"
+          jq -e '.meta.projection == "discovery.items" and .meta.scope == "public"' "$RUNNER_TEMP/makolo-public-discovery.json" > /dev/null
+          echo "Vercel DEV API health, readiness, Google challenge and public Discovery: OK"
       - name: Prepare stable DEV signing for all trusted DEV APKs
         if: github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014' || (github.event_name == 'workflow_dispatch' && inputs.distribute_firebase)
         env:
