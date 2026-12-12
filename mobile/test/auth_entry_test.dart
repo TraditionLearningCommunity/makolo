@@ -287,6 +287,9 @@ void main() {
       ),
     );
     expect(password.obscureText, isFalse);
+    // Google availability's asynchronous Dio completion may schedule a
+    // zero-duration timer after the first rendered frame.
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('signup validation prevents an invalid request', (tester) async {
@@ -844,6 +847,8 @@ void main() {
     );
     expect(recovery.entryReason, EntryReason.protectedIntent);
     expect(recovery.lastUsefulLocation, '/journeys/123');
+    // Drain the one-shot Google provider availability request.
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('expired session explains reconnect and preserves route once', (
@@ -925,11 +930,17 @@ void main() {
   testWidgets('empty login validates both fields without calling the API', (
     tester,
   ) async {
-    var calls = 0;
+    var credentialPosts = 0;
+    var providerChecks = 0;
     final runtime = _runtime(
       tokens: MemoryTokenStore(),
       client: MockClient((request) async {
-        calls++;
+        if (request.url.path.endsWith('/auth/login/')) {
+          credentialPosts++;
+        }
+        if (request.url.path.endsWith('/auth/google/challenge/')) {
+          providerChecks++;
+        }
         return MockResponse(jsonEncode({}), 500);
       }),
     );
@@ -941,7 +952,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Saisissez votre mot de passe.'), findsOneWidget);
-    expect(calls, 0);
+    expect(credentialPosts, 0);
+    expect(providerChecks, 1);
     expect(await runtime.tokens.readSession(), isNull);
   });
 
