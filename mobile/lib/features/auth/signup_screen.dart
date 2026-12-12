@@ -9,6 +9,7 @@ import '../../design/makolo_theme.dart';
 import 'auth_components.dart';
 import 'auth_entry_frame.dart';
 import 'auth_error_messages.dart';
+import 'google_auth_entry.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({
@@ -41,6 +42,7 @@ class _SignupScreenState extends State<SignupScreen> {
   final _phone = TextEditingController();
   final _password = TextEditingController();
   final _passwordConfirm = TextEditingController();
+  final _emailFocus = FocusNode();
   final _usernameFocus = FocusNode();
   final _firstNameFocus = FocusNode();
   final _lastNameFocus = FocusNode();
@@ -48,6 +50,7 @@ class _SignupScreenState extends State<SignupScreen> {
   final _passwordFocus = FocusNode();
   final _passwordConfirmFocus = FocusNode();
   bool _busy = false;
+  bool _googleBusy = false;
   bool _showPassword = false;
   bool _showPasswordConfirm = false;
   bool _rememberOnDevice = false;
@@ -58,6 +61,7 @@ class _SignupScreenState extends State<SignupScreen> {
   _IdentifierAvailability _usernameAvailability = _IdentifierAvailability.idle;
   String? _usernameAvailabilityMessage;
   bool _restoringDraft = false;
+  bool _showOptional = false;
   @override
   void initState() {
     super.initState();
@@ -98,6 +102,10 @@ class _SignupScreenState extends State<SignupScreen> {
         : '';
     _phone.text = draft['phone'] is String ? draft['phone'] as String : '';
     _rememberOnDevice = draft['remember_on_device'] == true;
+    _showOptional =
+        _firstName.text.isNotEmpty ||
+        _lastName.text.isNotEmpty ||
+        _phone.text.isNotEmpty;
     _restoringDraft = false;
     if (mounted) setState(() {});
   }
@@ -141,6 +149,7 @@ class _SignupScreenState extends State<SignupScreen> {
       controller.dispose();
     }
     for (final focus in [
+      _emailFocus,
       _usernameFocus,
       _firstNameFocus,
       _lastNameFocus,
@@ -248,7 +257,7 @@ class _SignupScreenState extends State<SignupScreen> {
       if (!mounted || version != _usernameAvailabilityVersion) return;
       setState(() {
         _usernameAvailability = _IdentifierAvailability.unableToCheck;
-        _usernameAvailabilityMessage = 'Impossible de vérifier pour le moment.';
+        _usernameAvailabilityMessage = null;
       });
       return;
     }
@@ -271,11 +280,7 @@ class _SignupScreenState extends State<SignupScreen> {
             ? 'Identifiant Makolo disponible.'
             : 'Cet Identifiant Makolo n’est pas disponible.';
       });
-    } on Object catch (error) {
-      final message = await resolvedAuthErrorMessage(
-        error,
-        fallback: 'Impossible de vérifier pour le moment.',
-      );
+    } on Object {
       if (!mounted ||
           version != _usernameAvailabilityVersion ||
           _normalizedUsername(_username.text) != normalized) {
@@ -283,7 +288,7 @@ class _SignupScreenState extends State<SignupScreen> {
       }
       setState(() {
         _usernameAvailability = _IdentifierAvailability.unableToCheck;
-        _usernameAvailabilityMessage = message;
+        _usernameAvailabilityMessage = null;
       });
     }
   }
@@ -303,11 +308,13 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _submit() async {
-    if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
+    if (_busy || _googleBusy || !(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
     final api = widget.runtime.api;
     if (api == null) {
       setState(() {
-        _error = 'La création de compte est indisponible sur cette installation pour le moment.';
+        _error = 'Création de compte indisponible.';
       });
       return;
     }
@@ -340,7 +347,7 @@ class _SignupScreenState extends State<SignupScreen> {
     } on Object catch (error) {
       final message = await resolvedSignupErrorMessage(error);
       if (!mounted) return;
-      setState(() => _error = message);
+      setState(() => _error = message.isEmpty ? null : message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -349,42 +356,40 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   Widget build(BuildContext context) {
     return AuthEntryFrame(
+      legalBaseUri:
+          widget.runtime.api?.baseUri ?? widget.runtime.config?.api.baseUri,
       title: 'Créer un compte',
-      onBack: () => widget.onBackToLogin(_loginHint()),
+      compactForm: true,
+      headerMessage: 'Avance, tout est déjà prêt.',
+      onBack: (_busy || _googleBusy)
+          ? null
+          : () => widget.onBackToLogin(_loginHint()),
       child: AutofillGroup(
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              MakoloAuthField(
-                fieldKey: const Key('signup-email'),
-                label: 'Adresse e-mail (facultatif)',
-                hint: 'E-mail (si souhaité)',
-                controller: _email,
+              GoogleAuthEntry(
+                runtime: widget.runtime,
                 enabled: !_busy,
-                keyboardType: TextInputType.emailAddress,
-                autofillHints: const [AutofillHints.email],
-                textInputAction: TextInputAction.next,
-                prefixIcon: Icons.alternate_email,
-                validator: _optionalEmail,
-                onEditingComplete: () => _usernameFocus.requestFocus(),
+                onBusyChanged: (busy) => setState(() => _googleBusy = busy),
+                onAuthenticated: widget.onAuthenticated,
               ),
-              const SizedBox(height: MakoloSpacing.md),
               MakoloAuthField(
                 fieldKey: const Key('signup-username'),
                 label: 'Identifiant Makolo',
                 hint: 'Votre identifiant',
                 controller: _username,
                 focusNode: _usernameFocus,
-                enabled: !_busy,
+                enabled: !_busy && !_googleBusy,
                 autofillHints: const [AutofillHints.username],
                 textInputAction: TextInputAction.next,
                 prefixIcon: Icons.person_outline,
                 validator: _requiredUsername,
-                onEditingComplete: () => _firstNameFocus.requestFocus(),
+                onEditingComplete: () => _passwordFocus.requestFocus(),
               ),
-              if (_usernameAvailability != _IdentifierAvailability.idle) ...[
+              if (_usernameAvailabilityMessage != null) ...[
                 const SizedBox(height: MakoloSpacing.xs),
                 Semantics(
                   liveRegion: true,
@@ -393,69 +398,29 @@ class _SignupScreenState extends State<SignupScreen> {
                     key: const Key('signup-username-availability'),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: switch (_usernameAvailability) {
-                        _IdentifierAvailability.available => const Color(
-                          0xFFE2FFE9,
-                        ),
-                        _IdentifierAvailability.unavailable => const Color(
-                          0xFFFFE0DA,
-                        ),
-                        _IdentifierAvailability.unableToCheck => Colors.white,
-                        _IdentifierAvailability.checking => Colors.white,
-                        _IdentifierAvailability.idle => Colors.white,
+                        _IdentifierAvailability.available =>
+                          MakoloColors.success,
+                        _IdentifierAvailability.unavailable =>
+                          MakoloColors.danger,
+                        _IdentifierAvailability.unableToCheck =>
+                          MakoloColors.lightMuted,
+                        _IdentifierAvailability.checking =>
+                          MakoloColors.lightMuted,
+                        _IdentifierAvailability.idle => MakoloColors.lightMuted,
                       },
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
               ],
-              const SizedBox(height: MakoloSpacing.md),
-              MakoloAuthField(
-                fieldKey: const Key('signup-first-name'),
-                label: 'Prénom (facultatif)',
-                hint: 'Prénom',
-                controller: _firstName,
-                focusNode: _firstNameFocus,
-                enabled: !_busy,
-                autofillHints: const [AutofillHints.givenName],
-                textInputAction: TextInputAction.next,
-                prefixIcon: Icons.badge_outlined,
-                onEditingComplete: () => _lastNameFocus.requestFocus(),
-              ),
-              const SizedBox(height: MakoloSpacing.md),
-              MakoloAuthField(
-                fieldKey: const Key('signup-last-name'),
-                label: 'Nom (facultatif)',
-                hint: 'Nom',
-                controller: _lastName,
-                focusNode: _lastNameFocus,
-                enabled: !_busy,
-                autofillHints: const [AutofillHints.familyName],
-                textInputAction: TextInputAction.next,
-                prefixIcon: Icons.badge_outlined,
-                onEditingComplete: () => _phoneFocus.requestFocus(),
-              ),
-              const SizedBox(height: MakoloSpacing.md),
-              MakoloAuthField(
-                fieldKey: const Key('signup-phone'),
-                label: 'Téléphone (facultatif)',
-                hint: 'Numéro de téléphone',
-                controller: _phone,
-                focusNode: _phoneFocus,
-                enabled: !_busy,
-                keyboardType: TextInputType.phone,
-                autofillHints: const [AutofillHints.telephoneNumber],
-                textInputAction: TextInputAction.next,
-                prefixIcon: Icons.phone_outlined,
-                onEditingComplete: () => _passwordFocus.requestFocus(),
-              ),
-              const SizedBox(height: MakoloSpacing.md),
+              const SizedBox(height: MakoloSpacing.sm),
               MakoloAuthField(
                 fieldKey: const Key('signup-password'),
                 label: 'Mot de passe',
                 hint: '8 caractères minimum',
                 controller: _password,
                 focusNode: _passwordFocus,
-                enabled: !_busy,
+                enabled: !_busy && !_googleBusy,
                 obscureText: !_showPassword,
                 autofillHints: const [AutofillHints.newPassword],
                 textInputAction: TextInputAction.next,
@@ -466,7 +431,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   tooltip: _showPassword
                       ? 'Masquer le mot de passe'
                       : 'Afficher le mot de passe',
-                  onPressed: _busy
+                  onPressed: (_busy || _googleBusy)
                       ? null
                       : () => setState(() => _showPassword = !_showPassword),
                   icon: Icon(
@@ -475,25 +440,25 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: MakoloSpacing.md),
+              const SizedBox(height: MakoloSpacing.sm),
               MakoloAuthField(
                 fieldKey: const Key('signup-password-confirm'),
                 label: 'Confirmer le mot de passe',
                 hint: 'Répétez le mot de passe',
                 controller: _passwordConfirm,
                 focusNode: _passwordConfirmFocus,
-                enabled: !_busy,
+                enabled: !_busy && !_googleBusy,
                 obscureText: !_showPasswordConfirm,
                 autofillHints: const [AutofillHints.newPassword],
-                textInputAction: TextInputAction.done,
+                textInputAction: TextInputAction.next,
                 prefixIcon: Icons.lock_outline,
                 validator: _confirmPassword,
-                onFieldSubmitted: (_) => _submit(),
+                onEditingComplete: () => _emailFocus.requestFocus(),
                 suffixIcon: IconButton(
                   tooltip: _showPasswordConfirm
                       ? 'Masquer la confirmation'
                       : 'Afficher la confirmation',
-                  onPressed: _busy
+                  onPressed: (_busy || _googleBusy)
                       ? null
                       : () => setState(
                           () => _showPasswordConfirm = !_showPasswordConfirm,
@@ -506,10 +471,98 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: MakoloSpacing.md),
+              const SizedBox(height: MakoloSpacing.sm),
+              MakoloAuthField(
+                fieldKey: const Key('signup-email'),
+                label: 'Adresse e-mail (facultatif)',
+                hint: 'Votre e-mail',
+                controller: _email,
+                focusNode: _emailFocus,
+                enabled: !_busy && !_googleBusy,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                textInputAction: _showOptional
+                    ? TextInputAction.next
+                    : TextInputAction.done,
+                prefixIcon: Icons.alternate_email,
+                validator: _optionalEmail,
+                onEditingComplete: _showOptional
+                    ? () => _firstNameFocus.requestFocus()
+                    : null,
+                onFieldSubmitted: _showOptional ? null : (_) => _submit(),
+              ),
+              const SizedBox(height: MakoloSpacing.sm),
+              OutlinedButton(
+                key: const Key('signup-optional-toggle'),
+                onPressed: (_busy || _googleBusy)
+                    ? null
+                    : () {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        setState(() => _showOptional = !_showOptional);
+                      },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: MakoloColors.deep,
+                  minimumSize: const Size(48, 48),
+                  side: const BorderSide(color: Color(0xFF8C859D)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(MakoloRadii.control),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Autres informations facultatives'),
+                    ),
+                    Icon(_showOptional ? Icons.expand_less : Icons.expand_more),
+                  ],
+                ),
+              ),
+              const SizedBox(height: MakoloSpacing.sm),
+              if (_showOptional) ...[
+                MakoloAuthField(
+                  fieldKey: const Key('signup-first-name'),
+                  label: 'Prénom (facultatif)',
+                  hint: 'Prénom',
+                  controller: _firstName,
+                  focusNode: _firstNameFocus,
+                  enabled: !_busy && !_googleBusy,
+                  autofillHints: const [AutofillHints.givenName],
+                  textInputAction: TextInputAction.next,
+                  prefixIcon: Icons.badge_outlined,
+                  onEditingComplete: () => _lastNameFocus.requestFocus(),
+                ),
+                const SizedBox(height: MakoloSpacing.sm),
+                MakoloAuthField(
+                  fieldKey: const Key('signup-last-name'),
+                  label: 'Nom (facultatif)',
+                  hint: 'Nom',
+                  controller: _lastName,
+                  focusNode: _lastNameFocus,
+                  enabled: !_busy && !_googleBusy,
+                  autofillHints: const [AutofillHints.familyName],
+                  textInputAction: TextInputAction.next,
+                  prefixIcon: Icons.badge_outlined,
+                  onEditingComplete: () => _phoneFocus.requestFocus(),
+                ),
+                const SizedBox(height: MakoloSpacing.sm),
+                MakoloAuthField(
+                  fieldKey: const Key('signup-phone'),
+                  label: 'Téléphone (facultatif)',
+                  hint: 'Numéro de téléphone',
+                  controller: _phone,
+                  focusNode: _phoneFocus,
+                  enabled: !_busy && !_googleBusy,
+                  keyboardType: TextInputType.phone,
+                  autofillHints: const [AutofillHints.telephoneNumber],
+                  textInputAction: TextInputAction.done,
+                  prefixIcon: Icons.phone_outlined,
+                  onFieldSubmitted: (_) => _submit(),
+                ),
+                const SizedBox(height: MakoloSpacing.sm),
+              ],
               MakoloQuickAccessChoice(
                 value: _rememberOnDevice,
-                onChanged: _busy
+                onChanged: (_busy || _googleBusy)
                     ? null
                     : (value) {
                         setState(() => _rememberOnDevice = value);
@@ -517,31 +570,39 @@ class _SignupScreenState extends State<SignupScreen> {
                       },
               ),
               if (_error != null) ...[
-                const SizedBox(height: MakoloSpacing.md),
+                const SizedBox(height: MakoloSpacing.sm),
                 Semantics(
                   liveRegion: true,
                   child: Text(
                     _error!,
                     style: const TextStyle(
-                      color: Color(0xFFFFDAD6),
+                      color: MakoloColors.danger,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
               ],
-              const SizedBox(height: MakoloSpacing.lg),
+              const SizedBox(height: MakoloSpacing.compact),
               MakoloAuthPrimaryButton(
                 buttonKey: const Key('signup-submit'),
                 label: 'Créer mon compte',
                 busy: _busy,
-                onPressed: _submit,
+                onPressed: _googleBusy ? null : _submit,
               ),
               const SizedBox(height: MakoloSpacing.sm),
-              MakoloAuthSecondaryButton(
-                label: 'J’ai déjà un compte',
-                onPressed: _busy
-                    ? null
-                    : () => widget.onBackToLogin(_loginHint()),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('Déjà un compte ?'),
+                  MakoloAuthTextAction(
+                    label: 'Se connecter',
+                    underline: true,
+                    onPressed: (_busy || _googleBusy)
+                        ? null
+                        : () => widget.onBackToLogin(_loginHint()),
+                  ),
+                ],
               ),
             ],
           ),

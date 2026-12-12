@@ -287,6 +287,9 @@ void main() {
       ),
     );
     expect(password.obscureText, isFalse);
+    // Google availability's asynchronous Dio completion may schedule a
+    // zero-duration timer after the first rendered frame.
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('signup validation prevents an invalid request', (tester) async {
@@ -472,9 +475,50 @@ void main() {
         offlineProbe: () async => false,
       );
 
-      expect(message, makoloServerUnavailableMessage);
+      expect(message, makoloUnreachableMessage);
     },
   );
+
+  test('HTTP failure is not an offline or transport failure', () async {
+    final message = await resolvedAuthErrorMessage(
+      const MakoloApiError(
+        statusCode: 500,
+        code: 'api_error',
+        message: 'internal',
+      ),
+      fallback: 'fallback',
+      offlineProbe: () async => throw StateError('must not probe'),
+    );
+    expect(message, makoloServerUnavailableMessage);
+  });
+
+  test('Google-specific unavailability differs from Makolo failure', () async {
+    final message = await resolvedGoogleErrorMessage(
+      const MakoloApiError(
+        statusCode: 503,
+        code: 'google_unavailable',
+        message: 'provider',
+      ),
+    );
+    expect(message, googleUnavailableMessage);
+  });
+
+  testWidgets('failed automatic identifier check remains silent', (
+    tester,
+  ) async {
+    final runtime = _runtime(
+      tokens: MemoryTokenStore(),
+      client: MockClient((request) async => MockResponse('{}', 503)),
+    );
+    await _pumpLogin(tester, runtime);
+    await _tapVisible(tester, find.byKey(const Key('create-account-link')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('signup-username')), 'amina');
+    await tester.pump(const Duration(milliseconds: 401));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('signup-username-availability')), findsNothing);
+    expect(find.text(makoloServerUnavailableMessage), findsNothing);
+  });
 
   test('established device offline state is allowed to name offline', () async {
     final message = await resolvedAuthErrorMessage(
@@ -527,6 +571,20 @@ void main() {
       find.byKey(const Key('signup-password-confirm')),
       'password-one',
     );
+    final optional = find.byKey(const Key('signup-optional-toggle'));
+    final firstName = find.byKey(const Key('signup-first-name'));
+    expect(firstName, findsNothing);
+    await _tapVisible(tester, optional);
+    await tester.pumpAndSettle();
+    await tester.enterText(firstName, 'Amina');
+    await _tapVisible(tester, optional);
+    await tester.pumpAndSettle();
+    expect(firstName, findsNothing);
+    await _tapVisible(tester, optional);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(firstName).controller!.text, 'Amina');
+    await _tapVisible(tester, optional);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('signup-submit')));
     await tester.tap(find.byKey(const Key('signup-submit')));
     await tester.pumpAndSettle();
@@ -538,6 +596,7 @@ void main() {
     );
     expect(payload?['email'], 'amina@example.com');
     expect(payload?['username'], 'amina');
+    expect(payload?['first_name'], 'Amina');
     expect(payload?['password_confirm'], 'password-one');
     expect(payload?.containsKey('birth_date'), isFalse);
     expect(payload?.containsKey('country'), isFalse);
@@ -615,7 +674,7 @@ void main() {
     expect((await tokens.readSession())?.profileId, 'profile-no-email');
   });
 
-  testWidgets('forgot password uses a neutral modal confirmation', (
+  testWidgets('forgot password uses a neutral full-screen confirmation', (
     tester,
   ) async {
     var forgotCalls = 0;
@@ -788,6 +847,8 @@ void main() {
     );
     expect(recovery.entryReason, EntryReason.protectedIntent);
     expect(recovery.lastUsefulLocation, '/journeys/123');
+    // Drain the one-shot Google provider availability request.
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('expired session explains reconnect and preserves route once', (
@@ -843,10 +904,21 @@ void main() {
 
     await _pumpLogin(tester, runtime, textScale: 2);
     expect(tester.takeException(), isNull);
-    expect(find.text('Connectez-vous à Makolo'), findsOneWidget);
-    expect(find.text('Makolo marche pour vous.'), findsOneWidget);
+    expect(find.text('Connexion'), findsOneWidget);
+    expect(find.byKey(const Key('auth-editorial-header')), findsOneWidget);
+    expect(find.text('Avance, tout est déjà prêt.'), findsOneWidget);
     expect(find.text('Makolo marche avec vous.'), findsNothing);
-    expect(find.text('Identifiant Makolo ou adresse e-mail'), findsOneWidget);
+    expect(
+      tester
+          .widget<MakoloAuthField>(
+            find.ancestor(
+              of: find.byKey(const Key('login-email')),
+              matching: find.byType(MakoloAuthField),
+            ),
+          )
+          .label,
+      'Identifiant ou e-mail',
+    );
     expect(find.text('Mot de passe'), findsOneWidget);
     expect(find.byKey(const Key('login-submit')), findsOneWidget);
 
@@ -858,11 +930,17 @@ void main() {
   testWidgets('empty login validates both fields without calling the API', (
     tester,
   ) async {
-    var calls = 0;
+    var credentialPosts = 0;
+    var providerChecks = 0;
     final runtime = _runtime(
       tokens: MemoryTokenStore(),
       client: MockClient((request) async {
-        calls++;
+        if (request.url.path.endsWith('/auth/login/')) {
+          credentialPosts++;
+        }
+        if (request.url.path.endsWith('/auth/google/challenge/')) {
+          providerChecks++;
+        }
         return MockResponse(jsonEncode({}), 500);
       }),
     );
@@ -874,7 +952,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Saisissez votre mot de passe.'), findsOneWidget);
-    expect(calls, 0);
+    expect(credentialPosts, 0);
+    expect(providerChecks, 1);
     expect(await runtime.tokens.readSession(), isNull);
   });
 
@@ -975,15 +1054,16 @@ void main() {
         tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed,
         isNull,
       );
-      // Keyboard submission and button presses cannot duplicate the mutation.
+      // The last visible input submits from the keyboard when the optional
+      // group is collapsed. Neither path may duplicate the mutation.
       tester
           .widget<EditableText>(
             find.descendant(
-              of: find.byKey(const Key('signup-password-confirm')),
+              of: find.byKey(const Key('signup-email')),
               matching: find.byType(EditableText),
             ),
           )
-          .onSubmitted!('secret-pass');
+          .onSubmitted!('');
       await tester.tap(find.byKey(const Key('signup-submit')));
       await tester.pump();
       expect(calls, 1);
@@ -1014,7 +1094,7 @@ void main() {
         isNotNull,
       );
       expect(find.text(makoloServerUnavailableMessage), findsOneWidget);
-      await _tapVisible(tester, find.text('J’ai déjà un compte'));
+      await _tapVisible(tester, find.text('Se connecter'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('login-submit')), findsOneWidget);
     },
@@ -1032,14 +1112,17 @@ void main() {
     await _pumpLogin(tester, runtime);
     await _tapVisible(tester, find.byKey(const Key('create-account-link')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('signup-first-name')), findsNothing);
+    await _tapVisible(tester, find.byKey(const Key('signup-optional-toggle')));
+    await tester.pumpAndSettle();
     const fields = [
-      'signup-email',
       'signup-username',
+      'signup-password',
+      'signup-password-confirm',
+      'signup-email',
       'signup-first-name',
       'signup-last-name',
       'signup-phone',
-      'signup-password',
-      'signup-password-confirm',
     ];
     for (var i = 0; i < fields.length - 1; i++) {
       await tester.showKeyboard(find.byKey(Key(fields[i])));
@@ -1153,7 +1236,7 @@ void main() {
       expect(saved.containsKey('password'), isFalse);
       expect(saved.containsKey('password_confirm'), isFalse);
       expect(saved.values, isNot(contains('signup-secret')));
-      await _tapVisible(tester, find.text('J’ai déjà un compte'));
+      await _tapVisible(tester, find.text('Se connecter'));
       await tester.pumpAndSettle();
       expect(
         tester
@@ -1206,8 +1289,19 @@ void main() {
           final fields = tester
               .widgetList<TextFormField>(find.byType(TextFormField))
               .toList();
-          expect(fields.length, signup ? 7 : 2);
-          for (final field in fields) {
+          expect(fields.length, signup ? 4 : 2);
+          if (signup) {
+            await _tapVisible(
+              tester,
+              find.byKey(const Key('signup-optional-toggle')),
+            );
+            await tester.pumpAndSettle();
+            expect(find.byType(TextFormField), findsNWidgets(7));
+          }
+          final visibleFields = tester
+              .widgetList<TextFormField>(find.byType(TextFormField))
+              .toList();
+          for (final field in visibleFields) {
             final finder = find.byKey(field.key!);
             await tester.ensureVisible(finder);
             await tester.pumpAndSettle();

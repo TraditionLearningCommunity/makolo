@@ -1,3 +1,4 @@
+import '../network/api_error.dart';
 import '../network/makolo_api_client.dart';
 import 'token_store.dart';
 
@@ -14,7 +15,7 @@ class AuthRepository {
   }) async {
     var session = await api.login(identifier: identifier, password: password);
     try {
-      final me = await api.get('api/v1/accounts/auth/me/');
+      final me = await _readConfirmedProfile();
       final payload = me.jsonObject();
       final profileId = payload['id']?.toString();
       if (profileId == null || profileId.isEmpty) {
@@ -54,6 +55,55 @@ class AuthRepository {
         ),
         quickAccessSession: rememberOnDevice ? session : null,
       );
+      return session;
+    } on Object {
+      await tokens.clearSession();
+      rethrow;
+    }
+  }
+
+  // The credential POST must never be replayed automatically: its outcome
+  // may be unknown after a transport interruption. Only the confirmed,
+  // read-only Profile lookup can be safely retried once.
+  Future<ApiResponse> _readConfirmedProfile() async {
+    try {
+      return await api.get('api/v1/accounts/auth/me/');
+    } on Object catch (error) {
+      if (classifyMakoloFailure(error) != MakoloFailureKind.unreachable) {
+        rethrow;
+      }
+      return api.get('api/v1/accounts/auth/me/');
+    }
+  }
+
+  Future<AuthSession> acceptGoogleSession(Map<String, dynamic> result) async {
+    final user = result['user'] as Map<String, dynamic>;
+    final profileId = user['id'] as String;
+    final username = user['username'] as String;
+    if (profileId.isEmpty ||
+        username.isEmpty ||
+        user['username_configured'] != true) {
+      throw const FormatException('Incomplete Makolo identity');
+    }
+    final session = AuthSession(
+      accessToken: result['access'] as String,
+      refreshToken: result['refresh'] as String,
+      profileId: profileId,
+    );
+    final fullName = (user['full_name'] as String?)?.trim() ?? '';
+    final email = user['email'] as String?;
+    try {
+      await tokens.saveAccount(
+        DeviceAccount(
+          profileId: profileId,
+          username: username,
+          email: email,
+          displayName: fullName.isEmpty ? '@$username' : fullName,
+          hasQuickAccess: false,
+          lastUsedAt: DateTime.now().toUtc(),
+        ),
+      );
+      await tokens.writeSession(session);
       return session;
     } on Object {
       await tokens.clearSession();

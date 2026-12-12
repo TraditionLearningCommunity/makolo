@@ -1,0 +1,9 @@
+Confirmez votre adresse e-mail Makolo.
+
+Une adresse vérifiée vous permet de récupérer votre compte si vous oubliez votre mot de passe.
+
+{{ confirmation_url }}
+
+Ce lien est personnel et valable une heure. Si vous n’avez pas demandé cette confirmation, ignorez ce message.
+
+Makolo marche pour vous.

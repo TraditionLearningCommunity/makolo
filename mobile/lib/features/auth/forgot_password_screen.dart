@@ -4,16 +4,20 @@ import '../../app/providers.dart';
 import '../../auth/auth_repository.dart';
 import '../../design/makolo_theme.dart';
 import 'auth_error_messages.dart';
+import 'auth_components.dart';
+import 'auth_entry_frame.dart';
 
 Future<String?> showForgotPasswordDialog(
   BuildContext context, {
   required AppRuntime runtime,
   String initialEmail = '',
 }) {
-  return showDialog<String>(
-    context: context,
-    builder: (_) =>
-        _ForgotPasswordDialog(runtime: runtime, initialEmail: initialEmail),
+  return Navigator.of(context).push<String>(
+    MaterialPageRoute<String>(
+      fullscreenDialog: true,
+      builder: (_) =>
+          _ForgotPasswordDialog(runtime: runtime, initialEmail: initialEmail),
+    ),
   );
 }
 
@@ -104,7 +108,7 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
         ? 'Consultez votre boîte de réception'
         : 'Demande prise en compte';
     final confirmationMessage = _externalDelivery
-        ? 'Si un compte correspond à ${_email.text.trim()}, Makolo a traité '
+        ? 'Si un compte possède l’adresse vérifiée ${_email.text.trim()}, Makolo a traité '
               'la demande de réinitialisation. Consultez votre boîte de '
               'réception et le dossier spam. Ouvrez le lien reçu pour choisir '
               'un nouveau mot de passe, puis revenez vous connecter.'
@@ -112,35 +116,45 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
               'délivre pas encore les e-mails vers une boîte réelle. Aucun '
               'message ne peut donc arriver ici pour le moment.';
 
-    return AlertDialog(
-      backgroundColor: MakoloColors.warm,
-      surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(MakoloRadii.large),
-      ),
-      title: Text(dialogTitle),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+    return PopScope(
+      canPop: !_busy,
+      child: AuthEntryFrame(
+        title: dialogTitle,
+        onBack: _busy ? null : () => Navigator.of(context).pop(),
+        legalBaseUri:
+            widget.runtime.api?.baseUri ?? widget.runtime.config?.api.baseUri,
         child: _sent
-            ? Semantics(
-                liveRegion: true,
-                child: Text(
-                  confirmationMessage,
-                  style: const TextStyle(height: 1.45),
-                ),
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      confirmationMessage,
+                      style: const TextStyle(height: 1.45),
+                    ),
+                  ),
+                  const SizedBox(height: MakoloSpacing.lg),
+                  MakoloAuthPrimaryButton(
+                    label: 'Fermer',
+                    onPressed: () =>
+                        Navigator.of(context).pop(_email.text.trim()),
+                  ),
+                ],
               )
             : Form(
                 key: _formKey,
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'Indiquez l’adresse e-mail de votre compte. Par sécurité, Makolo ne confirme pas ici si un compte y est associé.',
+                      'Indiquez l’adresse e-mail vérifiée de votre compte. Par sécurité, Makolo ne confirme pas ici si un compte y est associé.',
                     ),
                     const SizedBox(height: MakoloSpacing.lg),
-                    TextFormField(
-                      key: const Key('forgot-email'),
+                    MakoloAuthField(
+                      fieldKey: const Key('forgot-email'),
+                      label: 'Adresse e-mail',
+                      hint: 'Votre e-mail',
                       controller: _email,
                       enabled: !_busy,
                       keyboardType: TextInputType.emailAddress,
@@ -148,15 +162,7 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
                       textInputAction: TextInputAction.done,
                       validator: _validateEmail,
                       onFieldSubmitted: (_) => _submit(),
-                      decoration: InputDecoration(
-                        labelText: 'Adresse e-mail',
-                        prefixIcon: const Icon(Icons.alternate_email),
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
+                      prefixIcon: Icons.alternate_email,
                     ),
                     if (_error != null) ...[
                       const SizedBox(height: MakoloSpacing.md),
@@ -164,31 +170,30 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
                         liveRegion: true,
                         child: Text(
                           _error!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
+                          style: const TextStyle(
+                            color: MakoloColors.danger,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ],
+                    const SizedBox(height: MakoloSpacing.lg),
+                    MakoloAuthPrimaryButton(
+                      buttonKey: const Key('forgot-submit'),
+                      label: 'Envoyer',
+                      busy: _busy,
+                      onPressed: _submit,
+                    ),
+                    MakoloAuthTextAction(
+                      label: 'Annuler',
+                      onPressed: _busy
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                    ),
                   ],
                 ),
               ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _busy
-              ? null
-              : () => Navigator.of(context).pop(_email.text.trim()),
-          child: Text(_sent ? 'Fermer' : 'Annuler'),
-        ),
-        if (!_sent)
-          FilledButton(
-            key: const Key('forgot-submit'),
-            onPressed: _busy ? null : _submit,
-            child: Text(_busy ? 'Envoi…' : 'Envoyer'),
-          ),
-      ],
     );
   }
 }

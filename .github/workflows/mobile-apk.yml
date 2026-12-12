@@ -2,7 +2,7 @@ name: Mobile APK
 
 # Package an installable Android DEV artifact.
 # PR quality remains owned by Mobile CI / Mobile Android Build.
-# Automatic main packaging stays fast; a manual full mode is available for checkpoints.
+# Package automatically on PR #522 branch pushes; main packaging is manual only.
 
 on:
   workflow_dispatch:
@@ -15,15 +15,30 @@ on:
         options:
           - quick
           - full
+      backend_target:
+        description: "Backend targeted by the DEV APK: Vercel (default), PythonAnywhere (fallback), or both"
+        required: true
+        default: "vercel"
+        type: choice
+        options:
+          - vercel
+          - pythonanywhere
+          - both
+      distribute_firebase:
+        description: "Also send the Vercel DEV APK to Firebase App Distribution (requires configured credentials)"
+        required: false
+        default: false
+        type: boolean
       api_base_url:
-        description: "Optional Makolo API override; empty keeps config/dev.json"
+        description: "Optional Makolo API override; empty keeps the selected backend default"
         required: false
         default: ""
         type: string
   push:
-    branches: [main]
+    branches: [fix/discover-a-continuation-context-20261014]
     paths:
       - "mobile/lib/**"
+      - "mobile/test/**"
       - "mobile/android/**"
       - "mobile/assets/**"
       - "mobile/pubspec.yaml"
@@ -33,16 +48,17 @@ on:
       - ".github/workflows/mobile-apk.yml"
 
 concurrency:
-  group: mobile-apk-${{ github.ref }}
-  cancel-in-progress: true
+  group: mobile-apk-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:
   contents: read
 
 jobs:
   package-dev-debug-apk:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: mobile
@@ -71,25 +87,171 @@ jobs:
       - name: Full checkpoint validation
         if: github.event_name == 'workflow_dispatch' && inputs.validation_mode == 'full'
         run: |
-          dart format --output=none --set-exit-if-changed lib test
+          bash tool/dart_format.sh check
           flutter analyze
           flutter test --exclude-tags golden
-      - name: Prepare DEV runtime configuration
+      - name: Verify authentication and public Discovery before packaging
+        run: |
+          bash tool/dart_format.sh check
+          flutter test --timeout 3m test/api_client_test.dart test/account_session_test.dart test/auth_entry_test.dart test/guest_router_test.dart
+      - name: Validate configured DEV mapping
+        run: |
+          set -euo pipefail
+          jq -e '
+            .MAKOLO_ENVIRONMENT == "dev"
+            and .MAKOLO_MAPS_ENABLED == "true"
+            and ((.MAKOLO_MAP_STYLE // "") | startswith("https://"))
+            and .MAKOLO_GEOCODING_ENABLED == "true"
+            and ((.MAKOLO_GEOCODING_API_KEY // "") | length > 0)
+          ' config/dev.json > /dev/null
+          echo "DEV maps and geographic suggestions configured."
+      - name: Prepare backend-specific DEV runtime configurations
         env:
+          MAKOLO_APK_BACKEND_TARGET: ${{ inputs.backend_target || 'vercel' }}
           MAKOLO_APK_API_BASE_URL: ${{ inputs.api_base_url || '' }}
         run: |
           set -euo pipefail
-          cp config/dev.json /tmp/makolo-dev-runtime.json
-          if [[ -n "$MAKOLO_APK_API_BASE_URL" ]]; then
-            jq --arg api "$MAKOLO_APK_API_BASE_URL"               '.MAKOLO_API_BASE_URL = $api'               /tmp/makolo-dev-runtime.json > /tmp/makolo-dev-runtime.override.json
-            mv /tmp/makolo-dev-runtime.override.json /tmp/makolo-dev-runtime.json
+          if [[ "$MAKOLO_APK_BACKEND_TARGET" == "both" && -n "$MAKOLO_APK_API_BASE_URL" ]]; then
+            echo "api_base_url override is only supported when building one backend." >&2
+            exit 1
           fi
-      - name: Build Android DEV debug APK
-        run: flutter build apk --debug --flavor dev --dart-define-from-file=/tmp/makolo-dev-runtime.json
-      - name: Publish Android DEV debug APK
+          jq -e '.MAKOLO_API_BASE_URL == "https://makolo-seven.vercel.app/"' config/dev.json > /dev/null
+          cp config/dev.json /tmp/makolo-dev-vercel.json
+          jq --arg api "https://makolo.pythonanywhere.com/" \
+            '.MAKOLO_API_BASE_URL = $api' config/dev.json > /tmp/makolo-dev-pythonanywhere.json
+          if [[ -n "$MAKOLO_APK_API_BASE_URL" ]]; then
+            jq --arg api "$MAKOLO_APK_API_BASE_URL" '.MAKOLO_API_BASE_URL = $api' \
+              "/tmp/makolo-dev-${MAKOLO_APK_BACKEND_TARGET}.json" > /tmp/makolo-dev-custom.json
+            mv /tmp/makolo-dev-custom.json "/tmp/makolo-dev-${MAKOLO_APK_BACKEND_TARGET}.json"
+          fi
+      - name: Verify effective DEV runtime configurations
+        run: |
+          set -euo pipefail
+          for config in /tmp/makolo-dev-pythonanywhere.json /tmp/makolo-dev-vercel.json; do
+            jq -e '
+              .MAKOLO_ENVIRONMENT == "dev"
+              and (.MAKOLO_API_BASE_URL | type == "string" and test("^https://[^/]+/?$"))
+              and .MAKOLO_MAPS_ENABLED == "true"
+              and ((.MAKOLO_MAP_STYLE // "") | startswith("https://"))
+              and .MAKOLO_GEOCODING_ENABLED == "true"
+              and ((.MAKOLO_GEOCODING_API_KEY // "") | length > 0)
+            ' "$config" > /dev/null
+          done
+          echo "Both DEV configurations validated (no provider values printed)."
+      - name: Probe public Vercel API before packaging
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both'))
+        run: |
+          set -euo pipefail
+          api_base="https://makolo-seven.vercel.app"
+          probe() {
+            local path="$1"
+            local target="$2"
+            curl --fail --silent --show-error --location --connect-timeout 5 --max-time 15 -H 'Accept: application/json' -o "$target" "$api_base$path"
+          }
+          probe "/api/v1/health/" "$RUNNER_TEMP/makolo-health.json"
+          probe "/api/v1/readiness/" "$RUNNER_TEMP/makolo-readiness.json"
+          probe "/api/v1/accounts/auth/google/challenge/" "$RUNNER_TEMP/makolo-google-availability.json"
+          jq -e '.available == true' "$RUNNER_TEMP/makolo-google-availability.json" > /dev/null
+          probe "/api/v1/discovery/items/?page=1&page_size=12" "$RUNNER_TEMP/makolo-public-discovery.json"
+          jq -e '.meta.projection == "discovery.items" and .meta.scope == "public"' "$RUNNER_TEMP/makolo-public-discovery.json" > /dev/null
+          echo "Vercel DEV API health, readiness, Google challenge and public Discovery: OK"
+      - name: Prepare stable DEV signing for all trusted DEV APKs
+        if: github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014' || (github.event_name == 'workflow_dispatch' && inputs.distribute_firebase)
+        env:
+          DEV_KEYSTORE_B64: ${{ secrets.MAKOLO_ANDROID_DEV_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DEV_KEYSTORE_B64" ]]; then
+            echo "::error::Configure MAKOLO_ANDROID_DEV_DEBUG_KEYSTORE_BASE64 before packaging a trusted DEV APK."
+            exit 1
+          fi
+          install -d -m 700 "$HOME/.android"
+          printf '%s' "$DEV_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey > /dev/null
+      - name: Verify DEV Android identity and report Google OAuth SHA-1
+        if: github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014' || (github.event_name == 'workflow_dispatch' && inputs.distribute_firebase)
+        run: |
+          set -euo pipefail
+          firebase_config="android/app/src/dev/google-services.json"
+          jq -e '.client | any(.client_info.android_client_info.package_name == "com.makolo.dev")' "$firebase_config" > /dev/null
+          sha1="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk -F 'SHA1:' '/SHA1:/{gsub(/[[:space:]]/, "", $2);print toupper($2);exit}')"
+          if [[ ! "$sha1" =~ ^([A-F0-9]{2}:){19}[A-F0-9]{2}$ ]]; then
+            echo "::error::Cannot compute the trusted DEV signing certificate SHA-1."
+            exit 1
+          fi
+          {
+            echo "### Android Google OAuth signing identity (DEV)"
+            echo "Package: \`com.makolo.dev\`"
+            echo "Signing certificate SHA-1: \`$sha1\`"
+            echo "Register this package + SHA-1 as an Android OAuth client in the same Google Cloud project as the Web client returned by Django."
+            echo "No signing key, OAuth secret or Google ID token is included in this report."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::Makolo Android DEV Google OAuth signing SHA-1: $sha1"
+          if ! jq -e '[.client[].oauth_client[]? | select(.client_type == 1)] | length > 0' "$firebase_config" > /dev/null; then
+            echo "::notice::The Firebase Android configuration contains no Android OAuth client. Verify registration in Google Cloud and then refresh google-services.json."
+          fi
+      - name: Compute shared DEV version code
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Same commit produces the same version across distribution channels.
+          version_code=$(( $(git show -s --format=%ct HEAD) - 1577836800 ))
+          test "$version_code" -gt 0
+          test "$version_code" -le 2100000000
+          echo "MAKOLO_DEV_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+      - name: Build Android DEV debug APK (PythonAnywhere)
+        if: github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'pythonanywhere' || inputs.backend_target == 'both')
+        run: flutter build apk --debug --flavor dev --build-number=$MAKOLO_DEV_VERSION_CODE --dart-define-from-file=/tmp/makolo-dev-pythonanywhere.json
+      - name: Publish Android DEV debug APK (PythonAnywhere)
+        if: github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'pythonanywhere' || inputs.backend_target == 'both')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: makolo-android-dev-debug-apk-${{ github.sha }}
+          name: makolo-android-dev-pythonanywhere-${{ github.sha }}
           path: mobile/build/app/outputs/flutter-apk/app-dev-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Build Android DEV debug APK (Vercel PR 522)
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both'))
+        run: flutter build apk --debug --flavor dev --build-number=$MAKOLO_DEV_VERSION_CODE --dart-define-from-file=/tmp/makolo-dev-vercel.json
+      - name: Publish Android DEV debug APK (Vercel PR 522)
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both'))
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: makolo-android-dev-vercel-pr522-${{ github.sha }}
+          path: mobile/build/app/outputs/flutter-apk/app-dev-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      # Optional second channel, preserving the GitHub Actions artifacts above.
+      - name: Require full validation before Firebase distribution
+        if: github.event_name == 'workflow_dispatch' && inputs.distribute_firebase && inputs.validation_mode != 'full'
+        run: |
+          echo "::error::Firebase DEV distribution requires validation_mode=full."
+          exit 1
+      - name: Publish Vercel DEV APK to Firebase App Distribution
+        if: github.event_name == 'workflow_dispatch' && inputs.distribute_firebase && inputs.validation_mode == 'full' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both')
+        env:
+          FIREBASE_APP_ID: ${{ vars.MAKOLO_FIREBASE_DEV_APP_ID }}
+          FIREBASE_TESTER_GROUP: ${{ vars.MAKOLO_FIREBASE_TESTER_GROUP }}
+          FIREBASE_CREDENTIALS_JSON: ${{ secrets.MAKOLO_FIREBASE_DISTRIBUTION_SERVICE_ACCOUNT_JSON }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$FIREBASE_APP_ID" || -z "$FIREBASE_TESTER_GROUP" || -z "$FIREBASE_CREDENTIALS_JSON" ]]; then
+            echo "::error::Firebase DEV app ID, tester group and credentials must be configured."
+            exit 1
+          fi
+          if ! jq -e --arg app "$FIREBASE_APP_ID" '.client | any(.client_info.mobilesdk_app_id == $app)' android/app/src/dev/google-services.json > /dev/null; then
+            echo "::error::Configured Firebase App ID does not belong to the DEV Android app in google-services.json."
+            exit 1
+          fi
+          credential_file="$(mktemp)"
+          trap 'rm -f "$credential_file"' EXIT
+          chmod 600 "$credential_file"
+          printf '%s' "$FIREBASE_CREDENTIALS_JSON" > "$credential_file"
+          export GOOGLE_APPLICATION_CREDENTIALS="$credential_file"
+          npx --yes firebase-tools@14.22.0 appdistribution:distribute \
+            build/app/outputs/flutter-apk/app-dev-debug.apk \
+            --app "$FIREBASE_APP_ID" \
+            --groups "$FIREBASE_TESTER_GROUP" \
+            --release-notes "Makolo DEV Vercel PR #522 - commit ${GIT_SHA:0:12}"

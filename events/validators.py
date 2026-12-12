@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from django.core.exceptions import ValidationError
+from django.db.models.fields.files import FieldFile
 from PIL import Image, UnidentifiedImageError
 
 
@@ -14,10 +15,19 @@ EVENT_COVER_CONTENT_TYPES = {
 
 
 def validate_event_cover(uploaded_file) -> None:
-    if uploaded_file.size > EVENT_COVER_MAX_SIZE:
+    try:
+        size = uploaded_file.size
+    except (OSError, ValueError) as exc:
+        raise ValidationError("L’image de couverture est indisponible.") from exc
+    if size > EVENT_COVER_MAX_SIZE:
         raise ValidationError("L’image de couverture ne peut pas dépasser 8 Mo.")
 
     filename = str(uploaded_file.name or "")
+    if isinstance(uploaded_file, FieldFile) and uploaded_file._committed:
+        # Django stores a generated relative path after upload. Revalidating
+        # an existing cover on Event.save must still check the actual bytes,
+        # but the original upload-name restriction applies to new uploads.
+        filename = Path(filename).name
     if "/" in filename or "\\" in filename:
         raise ValidationError("Nom de fichier invalide.")
     extension = Path(filename).suffix.lower()

@@ -1,4 +1,6 @@
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as DjangoValidationError
+from rest_framework.exceptions import ValidationError as APIValidationError
 
 from rest_framework import permissions, status, viewsets
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -223,7 +225,7 @@ class PasswordForgotAPIView(APIView):
         return Response(
             {
                 "message": (
-                    "Si un compte actif correspond à cette adresse, "
+                    "Si un compte actif possède cette adresse vérifiée, "
                     "la demande de réinitialisation a été traitée."
                 ),
                 "email_delivery": email_delivery_mode(),
@@ -239,11 +241,14 @@ class PasswordResetAPIView(APIView):
     def post(self, request):
         serializer = PasswordResetSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        reset_password(
-            uid=serializer.validated_data["uid"],
-            token=serializer.validated_data["token"],
-            new_password=serializer.validated_data["new_password"],
-        )
+        try:
+            reset_password(
+                uid=serializer.validated_data["uid"],
+                token=serializer.validated_data["token"],
+                new_password=serializer.validated_data["new_password"],
+            )
+        except DjangoValidationError as exc:
+            raise APIValidationError(getattr(exc, "message_dict", None) or exc.messages) from exc
         return Response({"message": "Mot de passe réinitialisé. Connectez-vous à nouveau."})
 
 

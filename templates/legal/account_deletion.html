@@ -1,0 +1,30 @@
+{% extends 'legal/base.html' %}
+{% block legal_title %}Suppression du compte{% endblock %}
+{% block legal_heading %}Suppression du compte{% endblock %}
+{% block legal_body %}
+<p>Votre compte vous appartient. Vous pouvez demander sa suppression, depuis Makolo ou depuis cette page, même si vous n’avez plus accès à votre compte.</p>
+<section>
+    <h2 class="text-lg font-extrabold">Supprimer votre compte</h2>
+    <p>La suppression requiert votre confirmation et la vérification de votre identité.</p>
+    <div class="mt-4 flex flex-wrap gap-3">
+        <a class="mk-btn mk-btn-primary" href="{% url 'account:delete' %}">Supprimer mon compte</a>
+        <a class="mk-btn mk-btn-secondary" href="{% url 'account:privacy-request' %}?topic=deletion">Adresser une demande</a>
+    </div>
+    <p class="mt-3">Confirmez la suppression avec votre mot de passe Makolo ou, pour un compte Google sans mot de passe, avec un code envoyé à votre adresse e-mail vérifiée lorsque celle-ci est accessible. Si vous ne pouvez plus confirmer votre identité par ces moyens, adressez votre demande sans vous connecter.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Votre compte et vos données</h2>
+    <p>La fermeture de votre compte met fin à votre accès à Makolo. Vos moyens de connexion, y compris l’association de votre compte Google, sont retirés. Les informations d’identité et de contact du compte sont effacées ou remplacées, la visibilité publique de votre Profil est désactivée et les appareils et préférences de notification associés au compte sont retirés.</p>
+    <p>La fermeture du compte ne supprime pas les informations nécessaires aux engagements pris avec d’autres personnes. Des données liées à vos activités, transactions, conversations, documents et partages peuvent rester conservées. Les enregistrements nécessaires à la comptabilité, à la preuve, à la sécurité ou au règlement d’un différend sont conservés selon leur finalité et les obligations applicables. Certains historiques commerciaux sont dissociés de votre identité.</p>
+    <p>Pour exercer votre droit à l’effacement de données particulières, <a style="text-decoration:underline" href="{% url 'account:privacy-request' %}?topic=deletion">adressez une demande</a>. Elle est examinée au regard des données concernées, de vos droits et des obligations applicables.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Vos responsabilités et vos engagements</h2>
+    <p>La fermeture du compte ne vaut pas annulation de vos réservations, transactions ou engagements. Si vous êtes le dernier propriétaire d’un Espace ou d’un groupe personnel actif, vous devez en assurer la continuité avant la suppression.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Vos appareils et votre compte Google</h2>
+    <p>La suppression du compte Makolo est distincte de la déconnexion et de la désinstallation. Les brouillons et fichiers conservés sur vos appareils peuvent subsister. Avant de retirer les données locales de Makolo, conservez les documents dont vous avez besoin et protégez les autres comptes présents sur un appareil partagé.</p>
+    <p>Votre compte Google n’est pas supprimé. Vous pouvez retirer l’autorisation Makolo depuis votre <a style="text-decoration:underline" href="https://myaccount.google.com/connections">compte Google</a>.</p>
+</section>
+{% endblock %}

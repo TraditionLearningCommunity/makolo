@@ -1,6 +1,31 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
-    "deploymentEnabled": false
-  }
+    "deploymentEnabled": {
+      "**": false,
+      "main": true
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/makolo-apk",
+      "destination": "https://u5ran9kqcgnef26w.public.blob.vercel-storage.com/makolo-app-debug.apk"
+    },
+    {
+      "source": "/makolo-app",
+      "destination": "https://u5ran9kqcgnef26w.public.blob.vercel-storage.com/makolo-app-debug.apk"
+    },
+    {
+      "source": "/makolo-app/",
+      "destination": "https://u5ran9kqcgnef26w.public.blob.vercel-storage.com/makolo-app-debug.apk"
+    },
+    {
+      "source": "/makolo-app/:apk",
+      "destination": "https://u5ran9kqcgnef26w.public.blob.vercel-storage.com/:apk"
+    },
+    {
+      "source": "/makolo-app/:apk/",
+      "destination": "https://u5ran9kqcgnef26w.public.blob.vercel-storage.com/:apk"
+    }
+  ]
 }

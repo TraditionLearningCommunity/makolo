@@ -255,6 +255,12 @@ class MakoloIdentifierChangeSerializer(MakoloIdentifierSerializer):
             raise serializers.ValidationError(
                 {"username": "Cet identifiant Makolo n’est plus disponible."}
             )
+        if user.username_configured and user.username_changed_at:
+            next_change_at = user.username_changed_at + timedelta(days=90)
+            if timezone.now() < next_change_at:
+                raise serializers.ValidationError(
+                    {"username": f"Vous pourrez modifier votre identifiant Makolo à partir du {next_change_at.date().isoformat()}."}
+                )
         user.username = username
         user.username_configured = True
         user.username_changed_at = timezone.now()

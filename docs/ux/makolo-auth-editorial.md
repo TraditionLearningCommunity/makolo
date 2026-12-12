@@ -1,0 +1,11 @@
+# Makolo Auth — Éditorial
+Décision du 11 décembre 2026. Référence : maquette B validée, entre Signature et Minimal.
+Périmètre : Flutter connexion, inscription et demande de récupération ; le sélecteur de comptes mémorisés conserve son traitement compact. La réinitialisation par lien reçu reste le parcours Web existant ; aucun écran natif fictif.
+Base de travail : #522, 1d9627d06d13a3f1052169c98495e77de6b19a55. Aucun changement Django, API, modèle, migration, stockage, droit, session ou politique de récupération.
+- En-tête violet signature/profond, Makolo Mark SVG officiel blanc, slogan « Makolo marche pour vous. », séparation courbe douce. Fond ivoire, texte encre, titres alignés à gauche, contrôles rayon 12, largeur bornée et scroll clavier. Cette identité claire est locale au parcours, pas au thème général.
+- Connexion : « Connexion », « Identifiant ou e-mail », mot de passe, récupération, choix explicite de mémorisation, actions connexion/inscription et liens juridiques existants.
+- Inscription : identifiant, mot de passe et confirmation, e-mail facultatif ; prénom, nom et téléphone regroupés et repliables sans perdre les valeurs du formulaire ni le brouillon. Réouverture si le brouillon contient ces informations. Disponibilité de l'identifiant et validation existantes. Mémorisation opt-in. « Créer mon compte », « Déjà un compte ? », « Se connecter ».
+- Google reste conditionné à la disponibilité serveur ; pas de changement de challenge, exchange, ticket ou session. Le dialogue propriétaire de choix d'identifiant Google reste intact.
+- Récupération : présentation plein écran, réponse neutre, distinction de livraison effective préservée ; aucun succès fictif. Pas de nouveau parcours de reset.
+- Liens publics et libellés complets conservés pour confidentialité, conditions et suppression ; pas de credentials transmis.
+Recette : mobile/test/auth_entry_test.dart (validation, disponibilité, confirmation, brouillons sans secrets, erreurs, double soumission, clavier, texte agrandi, récupération neutre). Vérifier aussi Google disponible/indisponible, sélecteur de comptes, liens légaux, mode avion, petite hauteur et Samsung. Canonical dart format, analyze, tests, APK et recette réelle exigés avant clôture. Aucun résultat de test revendiqué par le commit seul.

@@ -1,0 +1,40 @@
+{% extends 'legal/base.html' %}
+{% block legal_title %}Conditions d’utilisation{% endblock %}
+{% block legal_heading %}Conditions d’utilisation{% endblock %}
+{% block legal_body %}
+<p>Makolo est un réseau d’action au service des personnes et des organisations. Il réunit les possibilités, les ressources et les démarches nécessaires pour vivre, faire et obtenir, depuis la découverte jusqu’à la réalisation. Les présentes conditions régissent l’utilisation de Makolo, sur le Web et dans l’application.</p>
+<section>
+    <h2 class="text-lg font-extrabold">Votre compte et vos responsabilités</h2>
+    <p>Votre Profil représente votre identité personnelle. Vous êtes responsable des informations que vous fournissez, de l’usage de vos moyens de connexion et des actions que vous confirmez. Utilisez une identité qui vous appartient et signalez toute utilisation non autorisée de votre compte.</p>
+    <p>Un Espace représente une organisation ou un collectif. Vous ne pouvez agir en son nom que dans les limites des responsabilités et autorisations qui vous ont été confiées. L’appartenance à une équipe ou à un groupe ne vous permet pas d’engager les autres sans leur accord ou sans autorité.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Découvrir, préparer et s’engager</h2>
+    <p>Une possibilité découverte, une intention enregistrée ou une démarche préparée ne constitue pas une inscription, une réservation ni un droit acquis. Les conditions de participation, les disponibilités, les pièces exigées et les confirmations dépendent de l’action concernée. Vérifiez les informations déterminantes avant de confirmer votre engagement ou de vous déplacer.</p>
+    <p>Lorsque vous participez à une activité, achetez un accès ou sollicitez une prestation, les conditions propres à cette offre s’appliquent en complément des présentes conditions. Les organisateurs, prestataires et autres opérateurs restent responsables de ce qu’ils proposent et réalisent. Makolo reste responsable de son propre service et des engagements qu’il prend directement.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Transactions et accès</h2>
+    <p>Certaines actions sont gratuites, d’autres impliquent un paiement. Les montants, devises et conditions de paiement doivent être consultés avant confirmation. Un paiement initié ne constitue pas un paiement confirmé ; une demande déposée n’est pas nécessairement acceptée.</p>
+    <p>Les annulations, modifications et remboursements suivent les conditions applicables à la transaction et les droits prévus par la loi. Un accès, billet, pass ou justificatif ne doit être transmis ou utilisé par une autre personne que lorsque ses conditions le permettent. N’utilisez pas de justificatif falsifié, révoqué ou appartenant à un tiers sans autorisation.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Relations et contenus</h2>
+    <p>Respectez les personnes, la confidentialité de leurs informations et les droits des tiers. Vous devez disposer des droits nécessaires sur les documents, images, messages ou autres contenus que vous fournissez. Vous conservez vos droits sur ces contenus et autorisez Makolo à les traiter et à les présenter dans la mesure nécessaire aux fonctions que vous utilisez et aux partages que vous choisissez.</p>
+    <p>L’usurpation d’identité, la fraude, le harcèlement, les sollicitations abusives, la diffusion illicite de données personnelles et le contournement des contrôles d’accès sont interdits. Ne perturbez pas le service ni les opérations des autres utilisateurs.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Continuité et sécurité du service</h2>
+    <p>Makolo peut permettre de consulter ou préparer certaines actions sans connexion. Les décisions qui dépendent d’une disponibilité, d’un paiement, d’une autorisation ou d’une validation distante ne sont définitives qu’après confirmation. Des interruptions, mises à jour ou événements extérieurs peuvent affecter le service.</p>
+    <p>Pour protéger les personnes, les organisations et les opérations, Makolo peut restreindre un accès en cas de risque de sécurité, de fraude, de violation de ces conditions ou d’obligation légale, de manière proportionnée à la situation.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Fin de votre utilisation</h2>
+    <p>Vous pouvez cesser d’utiliser Makolo ou engager la <a style="text-decoration:underline" href="{% url 'account:deletion-info' %}">suppression de votre compte</a>. Cette suppression ne met pas automatiquement fin aux engagements, dettes, transactions ou responsabilités envers d’autres personnes. La continuité des Espaces et groupes dont vous êtes responsable doit être assurée avant leur abandon.</p>
+    <p>Le traitement des informations personnelles est décrit dans la <a style="text-decoration:underline" href="{% url 'core:privacy' %}">politique de confidentialité</a>.</p>
+</section>
+<section>
+    <h2 class="text-lg font-extrabold">Vos droits</h2>
+    <p>Les conditions propres à une offre et les présentes conditions s’appliquent sans priver quiconque des protections impératives de la loi applicable. Toute contestation concernant le service Makolo peut nous être adressée par le formulaire de contact ci-dessous.</p>
+</section>
+{% endblock %}

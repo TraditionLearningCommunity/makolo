@@ -1,0 +1,14 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<nav aria-label="État des demandes">
+    <a class="link secondary" href="{% url 'platform_web:privacy-requests' %}" {% if not closed %}aria-current="page"{% endif %}>À traiter</a>
+    <a class="link secondary" href="{% url 'platform_web:privacy-requests' %}?status=closed" {% if closed %}aria-current="page"{% endif %}>Closes</a>
+</nav>
+<section class="section">
+{% for case in page_obj %}
+<div class="module"><div><strong>{{ case.get_topic_display }}</strong><p class="muted">{{ case.created_at|date:'d/m/Y H:i' }} · {{ case.pk }}</p></div><a class="link secondary" href="{% url 'platform_web:privacy-request' case.pk %}">Ouvrir</a></div>
+{% empty %}<p>Aucune demande dans cette file.</p>{% endfor %}
+{% if page_obj.has_previous %}<a class="link" href="?status={% if closed %}closed{% else %}open{% endif %}&amp;page={{ page_obj.previous_page_number }}">Précédent</a>{% endif %}
+{% if page_obj.has_next %}<a class="link" href="?status={% if closed %}closed{% else %}open{% endif %}&amp;page={{ page_obj.next_page_number }}">Suivant</a>{% endif %}
+</section>
+{% endblock %}

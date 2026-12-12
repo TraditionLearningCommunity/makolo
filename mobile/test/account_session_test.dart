@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,12 +13,170 @@ import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/auth/account_actions.dart';
+import 'package:makolo_mobile/network/api_error.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
 
 import 'dio_testing.dart';
 import 'fakes.dart';
 
 void main() {
+  test(
+    'login retries only the read-only profile lookup after a transient failure',
+    () async {
+      final tokens = MemoryTokenStore();
+      var loginCalls = 0;
+      var profileCalls = 0;
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('/auth/login/')) {
+          loginCalls += 1;
+          return MockResponse(
+            jsonEncode({'access': 'access-a', 'refresh': 'refresh-a'}),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/auth/me/')) {
+          profileCalls += 1;
+          expect(request.headers['Authorization'], 'Bearer access-a');
+          if (profileCalls == 1) {
+            throw DioException(
+              requestOptions: RequestOptions(path: request.url.path),
+              type: DioExceptionType.connectionError,
+            );
+          }
+          return MockResponse(
+            jsonEncode({
+              'id': 'profile-a',
+              'username': 'amina',
+              'full_name': 'Amina',
+            }),
+            200,
+          );
+        }
+        throw StateError('Unexpected auth request');
+      });
+      final api = MakoloApiClient(
+        baseUri: Uri.parse('https://makolo.invalid/'),
+        tokenStore: tokens,
+        dio: client.dio,
+      );
+
+      final session = await AuthRepository(
+        api,
+        tokens,
+      ).login(identifier: 'amina', password: 'secret', rememberOnDevice: true);
+
+      expect(loginCalls, 1);
+      expect(profileCalls, 2);
+      expect(session.profileId, 'profile-a');
+      expect((await tokens.readSession())?.profileId, 'profile-a');
+      expect((await tokens.listAccounts()).single.hasQuickAccess, isTrue);
+    },
+  );
+
+  test('failed profile confirmation never leaves a partial session', () async {
+    final tokens = MemoryTokenStore();
+    var loginCalls = 0;
+    var profileCalls = 0;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/auth/login/')) {
+        loginCalls += 1;
+        return MockResponse(
+          jsonEncode({'access': 'access-a', 'refresh': 'refresh-a'}),
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/auth/me/')) {
+        profileCalls += 1;
+        throw DioException(
+          requestOptions: RequestOptions(path: request.url.path),
+          type: DioExceptionType.connectionError,
+        );
+      }
+      throw StateError('Unexpected auth request');
+    });
+    final api = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: tokens,
+      dio: client.dio,
+    );
+
+    await expectLater(
+      AuthRepository(
+        api,
+        tokens,
+      ).login(identifier: 'amina', password: 'secret'),
+      throwsA(isA<MakoloTransportError>()),
+    );
+    expect(loginCalls, 1);
+    expect(profileCalls, 2);
+    expect(await tokens.readSession(), isNull);
+    expect(await tokens.listAccounts(), isEmpty);
+  });
+
+  test('a failed credential POST is never automatically replayed', () async {
+    final tokens = MemoryTokenStore();
+    var loginCalls = 0;
+    final client = MockClient((request) async {
+      loginCalls += 1;
+      throw DioException(
+        requestOptions: RequestOptions(path: request.url.path),
+        type: DioExceptionType.connectionError,
+      );
+    });
+    final api = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: tokens,
+      dio: client.dio,
+    );
+
+    await expectLater(
+      AuthRepository(
+        api,
+        tokens,
+      ).login(identifier: 'amina', password: 'secret'),
+      throwsA(isA<MakoloTransportError>()),
+    );
+    expect(loginCalls, 1);
+    expect(await tokens.readSession(), isNull);
+  });
+
+  test('TLS errors are not presented as an unreachable server', () async {
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) => handler.reject(
+          DioException(
+            requestOptions: options,
+            type: DioExceptionType.connectionError,
+            error: HandshakeException('test-only'),
+          ),
+        ),
+      ),
+    );
+    final api = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: MemoryTokenStore(),
+      dio: dio,
+    );
+
+    await expectLater(
+      api.publicGet('api/v1/accounts/auth/google/challenge/'),
+      throwsA(
+        isA<MakoloTransportError>().having(
+          (error) => error.code,
+          'category',
+          'secure_connection_failed',
+        ),
+      ),
+    );
+    expect(
+      classifyMakoloFailure(
+        const MakoloTransportError('transport_error', 'test-only'),
+      ),
+      MakoloFailureKind.other,
+    );
+  });
+
   test(
     'logout removes credentials even when the server is unavailable',
     () async {

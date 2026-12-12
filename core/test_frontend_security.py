@@ -1,3 +1,6 @@
+from urllib.parse import parse_qs, urlsplit
+
+from allauth.socialaccount.models import SocialApp
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -46,3 +49,41 @@ class FrontendSecurityHeaderTests(TestCase):
         self.assertIn("camera=(self)", response.headers["Permissions-Policy"])
         self.assertIn("geolocation=(self)", response.headers["Permissions-Policy"])
         self.assertEqual(response.headers["Referrer-Policy"], "strict-origin-when-cross-origin")
+
+    def test_google_form_redirect_is_allowed_only_on_auth_entry(self):
+        SocialApp.objects.create(
+            provider="google",
+            name="Google",
+            client_id="test-google-client",
+            secret="test-google-secret",
+        )
+        for name in ("core:login", "account:register"):
+            with self.subTest(name=name):
+                response = self.client.get(reverse(name))
+                self.assertContains(response, "Continuer avec Google")
+                self.assertContains(response, "mk-google-signin")
+                self.assertContains(response, "google-g.")
+                policy = response.headers["Content-Security-Policy"]
+                self.assertIn("form-action 'self' https://accounts.google.com", policy)
+                self.assertIn("script-src 'self'", policy)
+                self.assertIn("frame-src 'none'", policy)
+        response = self.client.post(reverse("google_login") + "?process=login")
+        self.assertEqual(response.status_code, 302)
+        destination = urlsplit(response.headers["Location"])
+        self.assertEqual(destination.scheme, "https")
+        self.assertEqual(destination.hostname, "accounts.google.com")
+        query = parse_qs(destination.query)
+        self.assertEqual(query["code_challenge_method"], ["S256"])
+        self.assertTrue(query.get("state"))
+        self.assertIn(
+            "form-action 'self' https://accounts.google.com",
+            response.headers["Content-Security-Policy"],
+        )
+
+    def test_google_origin_is_not_added_to_other_pages(self):
+        for name in ("core:home", "core:privacy", "account:password-forgot"):
+            with self.subTest(name=name):
+                response = self.client.get(reverse(name))
+                policy = response.headers["Content-Security-Policy"]
+                self.assertNotIn("https://accounts.google.com", policy)
+                self.assertIn("form-action 'self'", policy)

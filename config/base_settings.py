@@ -3,7 +3,7 @@
 import os
 from datetime import timedelta
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -47,7 +47,7 @@ else:
 
 MAKOLO_PUBLIC_BASE_URL = os.environ.get(
     "MAKOLO_PUBLIC_BASE_URL",
-    "http://127.0.0.1:8000" if not IS_PRODUCTION else "",
+    "http://127.0.0.1:9999" if not IS_PRODUCTION else "",
 ).rstrip("/")
 if IS_PRODUCTION:
     if not MAKOLO_PUBLIC_BASE_URL:
@@ -129,12 +129,30 @@ MIDDLEWARE = [
     "allauth.account.middleware.AccountMiddleware",
     "growth.middleware.MarketingSessionUserMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "accounts.identifier_setup.IdentifierSetupMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
+
+# HTTP remains available without the explicitly configured realtime deployment.
+CONVERSATIONS_REALTIME_ENABLED = env_bool("CONVERSATIONS_REALTIME_ENABLED")
+CONVERSATIONS_REDIS_URL = os.environ.get("CONVERSATIONS_REDIS_URL", "").strip()
+CONVERSATIONS_REDIS_PREFIX = os.environ.get("CONVERSATIONS_REDIS_PREFIX", f"makolo:{DJANGO_ENV}:conversations")
+CONVERSATIONS_REALTIME_EDIT_SECONDS = 900
+CONVERSATIONS_REALTIME_FRAME_BYTES = 4096
+CONVERSATIONS_REALTIME_MAX_SUBSCRIPTIONS = 20
+CHANNEL_LAYERS = {}
+if CONVERSATIONS_REALTIME_ENABLED:
+    if not CONVERSATIONS_REDIS_URL or urlparse(CONVERSATIONS_REDIS_URL).scheme not in {"redis", "rediss"}:
+        raise ImproperlyConfigured("CONVERSATIONS_REDIS_URL est obligatoire pour le temps réel.")
+    CHANNEL_LAYERS = {"default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {"hosts": [CONVERSATIONS_REDIS_URL], "prefix": CONVERSATIONS_REDIS_PREFIX,
+                   "expiry": 30, "group_expiry": 120, "capacity": 100},
+    }}
 
 TEMPLATES = [
     {
@@ -152,7 +170,12 @@ TEMPLATES = [
     },
 ]
 
-DATABASE_ENGINE = os.environ.get("DJANGO_DATABASE_ENGINE", "sqlite").strip().lower()
+# A hosted PostgreSQL URL is optional; local development still defaults to SQLite.
+# Explicit DJANGO_DATABASE_* values take precedence over the URL.
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+DATABASE_ENGINE = os.environ.get(
+    "DJANGO_DATABASE_ENGINE", "postgresql" if DATABASE_URL else "sqlite"
+).strip().lower()
 if DATABASE_ENGINE == "sqlite":
     DATABASES = {
         "default": {
@@ -164,6 +187,14 @@ if DATABASE_ENGINE == "sqlite":
         }
     }
 elif DATABASE_ENGINE in {"postgresql", "postgres"}:
+    database_url = urlparse(DATABASE_URL) if DATABASE_URL else None
+    if database_url and database_url.scheme not in {"postgres", "postgresql"}:
+        raise ImproperlyConfigured("DATABASE_URL doit utiliser postgres:// ou postgresql://.")
+    database_url_name = unquote(database_url.path.lstrip("/")) if database_url else ""
+    database_url_user = unquote(database_url.username or "") if database_url else ""
+    database_url_password = unquote(database_url.password or "") if database_url else ""
+    database_url_host = (database_url.hostname or "") if database_url else ""
+    database_url_port = str(database_url.port or 5432) if database_url else "5432"
     database_options = {
         "connect_timeout": int(
             os.environ.get("DJANGO_DATABASE_CONNECT_TIMEOUT_SECONDS", "5")
@@ -179,11 +210,11 @@ elif DATABASE_ENGINE in {"postgresql", "postgres"}:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.environ.get("DJANGO_DATABASE_NAME", "").strip(),
-            "USER": os.environ.get("DJANGO_DATABASE_USER", "").strip(),
-            "PASSWORD": os.environ.get("DJANGO_DATABASE_PASSWORD", ""),
-            "HOST": os.environ.get("DJANGO_DATABASE_HOST", "").strip(),
-            "PORT": os.environ.get("DJANGO_DATABASE_PORT", "5432").strip(),
+            "NAME": os.environ.get("DJANGO_DATABASE_NAME", database_url_name).strip(),
+            "USER": os.environ.get("DJANGO_DATABASE_USER", database_url_user).strip(),
+            "PASSWORD": os.environ.get("DJANGO_DATABASE_PASSWORD", database_url_password),
+            "HOST": os.environ.get("DJANGO_DATABASE_HOST", database_url_host).strip(),
+            "PORT": os.environ.get("DJANGO_DATABASE_PORT", database_url_port).strip(),
             "CONN_MAX_AGE": int(os.environ.get("DJANGO_DATABASE_CONN_MAX_AGE", "60")),
             "CONN_HEALTH_CHECKS": env_bool("DJANGO_DATABASE_CONN_HEALTH_CHECKS", True),
             "OPTIONS": database_options,
@@ -394,8 +425,8 @@ if IS_E2E:
         os.environ.get("DJANGO_EMAIL_FILE_PATH", BASE_DIR / ".e2e-emails")
     )
     EMAIL_FILE_PATH.mkdir(parents=True, exist_ok=True)
-elif IS_DEVELOPMENT or IS_TEST:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+elif IS_TEST:
+    EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 else:
     EMAIL_BACKEND = os.environ.get(
         "DJANGO_EMAIL_BACKEND",
@@ -407,6 +438,7 @@ else:
     EMAIL_USE_SSL = env_bool("DJANGO_EMAIL_USE_SSL", False)
     EMAIL_HOST_USER = os.environ.get("DJANGO_EMAIL_HOST_USER", "").strip()
     EMAIL_HOST_PASSWORD = os.environ.get("DJANGO_EMAIL_HOST_PASSWORD", "")
+    EMAIL_TIMEOUT = int(os.environ.get("DJANGO_EMAIL_TIMEOUT_SECONDS", "10"))
     if EMAIL_USE_TLS and EMAIL_USE_SSL:
         raise ImproperlyConfigured(
             "DJANGO_EMAIL_USE_TLS et DJANGO_EMAIL_USE_SSL ne peuvent pas être activés ensemble."
@@ -416,6 +448,10 @@ else:
             "DJANGO_EMAIL_HOST doit être défini quand le backend SMTP est activé."
         )
 DEFAULT_FROM_EMAIL = os.environ.get("DJANGO_DEFAULT_FROM_EMAIL", "Makolo <noreply@localhost>")
+
+# Public legal identity and monitored contact; never infer them from SMTP credentials.
+MAKOLO_LEGAL_OPERATOR = os.environ.get("MAKOLO_LEGAL_OPERATOR", "").strip()
+MAKOLO_PRIVACY_CONTACT_EMAIL = os.environ.get("MAKOLO_PRIVACY_CONTACT_EMAIL", "").strip()
 
 PAYMENTS_SANDBOX_ENABLED = env_bool(
     "PAYMENTS_SANDBOX_ENABLED",
