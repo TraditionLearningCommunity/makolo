@@ -38,6 +38,7 @@ on:
     branches: [fix/discover-a-continuation-context-20261014]
     paths:
       - "mobile/lib/**"
+      - "mobile/test/**"
       - "mobile/android/**"
       - "mobile/assets/**"
       - "mobile/pubspec.yaml"
