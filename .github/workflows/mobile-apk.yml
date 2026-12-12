@@ -165,7 +165,7 @@ jobs:
             echo "Register this package + SHA-1 as an Android OAuth client in the same Google Cloud project as the Web client returned by Django."
             echo "No signing key, OAuth secret or Google ID token is included in this report."
           } >> "$GITHUB_STEP_SUMMARY"
-          if ! jq -e '.client | any(.oauth_client[]?; .client_type == 1)' "$firebase_config" > /dev/null; then
+          if ! jq -e '[.client[].oauth_client[]? | select(.client_type == 1)] | length > 0' "$firebase_config" > /dev/null; then
             echo "::notice::The Firebase Android configuration contains no Android OAuth client. Verify registration in Google Cloud and then refresh google-services.json."
           fi
       - name: Compute shared DEV version code
