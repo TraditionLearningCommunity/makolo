@@ -89,6 +89,10 @@ jobs:
           bash tool/dart_format.sh check
           flutter analyze
           flutter test --exclude-tags golden
+      - name: Verify authentication and public Discovery before packaging
+        run: |
+          bash tool/dart_format.sh check
+          flutter test --timeout 3m test/api_client_test.dart test/account_session_test.dart test/auth_entry_test.dart test/guest_router_test.dart
       - name: Validate configured DEV mapping
         run: |
           set -euo pipefail
@@ -165,6 +169,7 @@ jobs:
             echo "Register this package + SHA-1 as an Android OAuth client in the same Google Cloud project as the Web client returned by Django."
             echo "No signing key, OAuth secret or Google ID token is included in this report."
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::Makolo Android DEV Google OAuth signing SHA-1: $sha1"
           if ! jq -e '[.client[].oauth_client[]? | select(.client_type == 1)] | length > 0' "$firebase_config" > /dev/null; then
             echo "::notice::The Firebase Android configuration contains no Android OAuth client. Verify registration in Google Cloud and then refresh google-services.json."
           fi
