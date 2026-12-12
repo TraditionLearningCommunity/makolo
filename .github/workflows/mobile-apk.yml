@@ -145,10 +145,7 @@ jobs:
           probe() {
             local path="$1"
             local target="$2"
-            curl --fail --silent --show-error --location \\
-              --connect-timeout 5 --max-time 15 \\
-              -H 'Accept: application/json' \\
-              -o "$target" "$api_base$path"
+            curl --fail --silent --show-error --location --connect-timeout 5 --max-time 15 -H 'Accept: application/json' -o "$target" "$api_base$path"
           }
           probe "/api/v1/health/" "$RUNNER_TEMP/makolo-health.json"
           probe "/api/v1/readiness/" "$RUNNER_TEMP/makolo-readiness.json"
