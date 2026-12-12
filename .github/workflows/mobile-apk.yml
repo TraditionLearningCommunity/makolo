@@ -147,6 +147,27 @@ jobs:
           printf '%s' "$DEV_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey > /dev/null
+      - name: Verify DEV Android identity and report Google OAuth SHA-1
+        if: github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014' || (github.event_name == 'workflow_dispatch' && inputs.distribute_firebase)
+        run: |
+          set -euo pipefail
+          firebase_config="android/app/src/dev/google-services.json"
+          jq -e '.client | any(.client_info.android_client_info.package_name == "com.makolo.dev")' "$firebase_config" > /dev/null
+          sha1="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk -F 'SHA1:' '/SHA1:/{gsub(/[[:space:]]/, "", $2);print toupper($2);exit}')"
+          if [[ ! "$sha1" =~ ^([A-F0-9]{2}:){19}[A-F0-9]{2}$ ]]; then
+            echo "::error::Cannot compute the trusted DEV signing certificate SHA-1."
+            exit 1
+          fi
+          {
+            echo "### Android Google OAuth signing identity (DEV)"
+            echo "Package: \`com.makolo.dev\`"
+            echo "Signing certificate SHA-1: \`$sha1\`"
+            echo "Register this package + SHA-1 as an Android OAuth client in the same Google Cloud project as the Web client returned by Django."
+            echo "No signing key, OAuth secret or Google ID token is included in this report."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if ! jq -e '.client | any(.oauth_client[]?; .client_type == 1)' "$firebase_config" > /dev/null; then
+            echo "::notice::The Firebase Android configuration contains no Android OAuth client. Verify registration in Google Cloud and then refresh google-services.json."
+          fi
       - name: Compute shared DEV version code
         shell: bash
         run: |
@@ -179,8 +200,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       # Optional second channel, preserving the GitHub Actions artifacts above.
+      - name: Require full validation before Firebase distribution
+        if: github.event_name == 'workflow_dispatch' && inputs.distribute_firebase && inputs.validation_mode != 'full'
+        run: |
+          echo "::error::Firebase DEV distribution requires validation_mode=full."
+          exit 1
       - name: Publish Vercel DEV APK to Firebase App Distribution
-        if: github.event_name == 'workflow_dispatch' && inputs.distribute_firebase && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both')
+        if: github.event_name == 'workflow_dispatch' && inputs.distribute_firebase && inputs.validation_mode == 'full' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both')
         env:
           FIREBASE_APP_ID: ${{ vars.MAKOLO_FIREBASE_DEV_APP_ID }}
           FIREBASE_TESTER_GROUP: ${{ vars.MAKOLO_FIREBASE_TESTER_GROUP }}
@@ -190,6 +216,10 @@ jobs:
           set -euo pipefail
           if [[ -z "$FIREBASE_APP_ID" || -z "$FIREBASE_TESTER_GROUP" || -z "$FIREBASE_CREDENTIALS_JSON" ]]; then
             echo "::error::Firebase DEV app ID, tester group and credentials must be configured."
+            exit 1
+          fi
+          if ! jq -e --arg app "$FIREBASE_APP_ID" '.client | any(.client_info.mobilesdk_app_id == $app)' android/app/src/dev/google-services.json > /dev/null; then
+            echo "::error::Configured Firebase App ID does not belong to the DEV Android app in google-services.json."
             exit 1
           fi
           credential_file="$(mktemp)"
