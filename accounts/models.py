@@ -566,3 +566,62 @@ class PrivacyRequest(models.Model):
     class Meta:
         ordering = ["created_at", "id"]
         indexes = [models.Index(fields=["closed_at", "created_at"], name="acct_privacy_queue_idx")]
+
+class AccountMergeStatus(models.TextChoices):
+    OPEN = "open", "En préparation"
+    CANCELLED = "cancelled", "Annulée"
+    DECLINED = "declined", "Refusée"
+
+
+class AccountMergeRequest(UUIDModel, TimeStampedModel):
+    """Consent workflow only; never an authorization to move business data."""
+
+    target = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="account_merges_targeted",
+    )
+    status = models.CharField(
+        max_length=16, choices=AccountMergeStatus.choices,
+        default=AccountMergeStatus.OPEN,
+    )
+    expires_at = models.DateTimeField(db_index=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(status="open", closed_at__isnull=True)
+                    | Q(status__in=["cancelled", "declined"], closed_at__isnull=False)
+                ),
+                name="acct_merge_req_closed_shape",
+            ),
+        ]
+
+
+class AccountMergeParticipant(UUIDModel):
+    """Explicit consent of one account to the fixed set of participants."""
+
+    request = models.ForeignKey(
+        AccountMergeRequest, on_delete=models.CASCADE, related_name="participants",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="merge_participations",
+    )
+    consented_at = models.DateTimeField(null=True, blank=True)
+    consent_fingerprint = models.CharField(max_length=64, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["request", "user"], name="acct_merge_participant_unique",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(consented_at__isnull=True, consent_fingerprint="")
+                    | (Q(consented_at__isnull=False) & ~Q(consent_fingerprint=""))
+                ),
+                name="acct_merge_consent_shape",
+            ),
+        ]
