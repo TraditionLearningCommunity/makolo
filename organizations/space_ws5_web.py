@@ -94,11 +94,12 @@ class SpaceOccurrenceDayOfView(_SpaceOccurrenceWebMixin):
         context["projection"] = projection
         context["can_configure_live"] = (
             can(self.request.user, PermissionCode.ACTIVITY_MANAGE,
-                activity=occurrence.activity, include_platform=False)
+                activity=occurrence.activity, include_platform=False,
+                include_superuser=False)
             or bool(
                 occurrence.activity.space_id == self.space.pk
                 and can(self.request.user, PermissionCode.SPACE_ACTIVITIES_MANAGE,
-                        self.space, include_platform=False)
+                        self.space, include_platform=False, include_superuser=False)
             )
         )
         return context
