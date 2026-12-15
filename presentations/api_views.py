@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from django.http import Http404
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -16,7 +16,9 @@ from core.api.me_views import PersonalProjectionAPIView
 from core.api.projections import projection_envelope
 from core.participant_selectors import participant_accesses_visible_to_buyer
 from presentations.product_language import vocabulary_for
+from organizations.models import Organization
 
+from .asset_models import PresentationAsset
 from .contexts import build_access_context, build_activity_context
 from .enums import PresentationPurpose
 from .mobile_projection import (
@@ -93,6 +95,39 @@ def _definition_response(*, projection, data, observed_at):
     )
     response["Cache-Control"] = "private, max-age=31536000, immutable"
     return response
+
+
+class SpacePresentationAssetFileAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, slug, asset_id):
+        space = Organization.objects.filter(slug=slug).first()
+        if space is None or not can(
+            request.user, PermissionCode.SPACE_MANAGE, space=space
+        ):
+            raise Http404
+        asset = PresentationAsset.objects.filter(
+            pk=asset_id,
+            owner_space=space,
+            mime_type__in=("image/jpeg", "image/png"),
+        ).first()
+        if asset is None:
+            raise Http404
+        stored = asset.private_file if asset.private_file else asset.file
+        if not stored:
+            raise Http404
+        try:
+            if not stored.storage.exists(stored.name):
+                raise Http404
+            stream = stored.open("rb")
+        except (OSError, ValueError):
+            raise Http404 from None
+        response = FileResponse(stream, content_type=asset.mime_type)
+        response["Content-Disposition"] = "inline"
+        response["Cache-Control"] = "private, no-store, max-age=0"
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cross-Origin-Resource-Policy"] = "same-site"
+        return response
 
 
 class PersonalAccessPresentationAPIView(PersonalProjectionAPIView):

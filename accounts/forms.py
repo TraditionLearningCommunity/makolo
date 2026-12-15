@@ -23,7 +23,7 @@ class AccountRegistrationForm(forms.Form):
     email = forms.EmailField(
         required=False,
         label="Adresse e-mail (facultatif)",
-        help_text="Utile pour récupérer votre compte, mais non obligatoire pour créer un Profil Makolo.",
+        help_text="Facultative. Vous pourrez la vérifier plus tard pour récupérer votre compte.",
     )
     username = forms.CharField(
         max_length=30,
@@ -77,8 +77,8 @@ class AccountRegistrationForm(forms.Form):
 class MakoloIdentifierWebForm(forms.Form):
     username = forms.CharField(
         max_length=30,
-        label="Choisissez votre Identifiant Makolo",
-        help_text="Il sera visible sous la forme @identifiant. Vous pourrez ensuite le modifier au plus une fois tous les 90 jours.",
+        label="Identifiant Makolo",
+        help_text="C’est sous cet identifiant que les autres pourront vous retrouver.",
     )
 
     def __init__(self, *args, user, **kwargs):
@@ -87,7 +87,9 @@ class MakoloIdentifierWebForm(forms.Form):
         _style_form_fields(self)
         self.fields["username"].widget.attrs.update(
             {
-                "autocomplete": "username",
+                "autocomplete": "off",
+                "autocapitalize": "none",
+                "spellcheck": "false",
                 "data-identifier-check": "true",
                 "data-availability-url": "/api/v1/accounts/auth/identifier/availability/",
             }
@@ -146,6 +148,19 @@ class PasswordResetWebForm(forms.Form):
 
 class AccountDeleteForm(forms.Form):
     password = forms.CharField(label="Mot de passe actuel", widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}))
+    confirm = forms.BooleanField(label="Je comprends que mon compte sera désactivé et anonymisé.")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _style_form_fields(self)
+
+
+class AccountDeleteByEmailForm(forms.Form):
+    confirmation_code = forms.CharField(
+        label="Code de confirmation",
+        max_length=200,
+        widget=forms.TextInput(attrs={"autocomplete": "one-time-code"}),
+    )
     confirm = forms.BooleanField(label="Je comprends que mon compte sera désactivé et anonymisé.")
 
     def __init__(self, *args, **kwargs):

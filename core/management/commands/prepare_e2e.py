@@ -63,7 +63,7 @@ class Command(BaseCommand):
                 ("empty", "empty.participant@e2e.makolo.test", "e2e-empty", {}),
                 ("visual", "visual.participant@e2e.makolo.test", "e2e-visual", {}),
                 ("profile", "profile.user@e2e.makolo.test", "e2e-profile", {}),
-                ("reset", "reset.user@e2e.makolo.test", "e2e-reset", {}),
+                ("reset", "reset.user@e2e.makolo.test", "e2e-reset", {"email_verified": True}),
                 ("password", "password.user@e2e.makolo.test", "e2e-password", {}),
                 ("delete", "delete.me@e2e.makolo.test", "e2e-delete", {}),
                 ("sole_owner", "sole.owner@e2e.makolo.test", "e2e-sole-owner", {}),

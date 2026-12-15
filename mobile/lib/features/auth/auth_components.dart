@@ -44,13 +44,14 @@ class MakoloAuthField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const fieldColor = MakoloColors.warm;
+    const fieldColor = MakoloColors.lightSurface;
     const contentColor = MakoloColors.ink;
     const iconColor = MakoloColors.deep;
     const placeholderColor = MakoloColors.lightMuted;
+    const fieldBorder = Color(0xFF8C859D);
 
     OutlineInputBorder outline(Color color, double width) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(MakoloRadii.card),
+      borderRadius: BorderRadius.circular(MakoloRadii.control),
       borderSide: BorderSide(color: color, width: width),
     );
 
@@ -60,13 +61,13 @@ class MakoloAuthField extends StatelessWidget {
         Text(
           label,
           style: const TextStyle(
-            color: Colors.white,
+            color: MakoloColors.ink,
             fontSize: 14,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             height: 1.4,
           ),
         ),
-        const SizedBox(height: MakoloSpacing.sm),
+        const SizedBox(height: MakoloSpacing.xs),
         Semantics(
           label: label,
           child: TextFormField(
@@ -108,24 +109,24 @@ class MakoloAuthField extends StatelessWidget {
                     ),
               prefixIcon: prefixIcon == null
                   ? null
-                  : Icon(prefixIcon, size: 22, color: iconColor),
+                  : Icon(prefixIcon, size: 20, color: iconColor),
               suffixIcon: suffixIcon,
               filled: true,
               fillColor: fieldColor,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: MakoloSpacing.md,
-                vertical: MakoloSpacing.md,
+                vertical: MakoloSpacing.compact,
               ),
-              border: outline(Colors.white.withValues(alpha: 0.38), 1),
-              enabledBorder: outline(Colors.white.withValues(alpha: 0.38), 1),
-              disabledBorder: outline(Colors.white.withValues(alpha: 0.18), 1),
+              border: outline(fieldBorder, 1),
+              enabledBorder: outline(fieldBorder, 1),
+              disabledBorder: outline(MakoloColors.lightBorder, 1),
               focusedBorder: outline(MakoloColors.deep, 2),
-              errorBorder: outline(const Color(0xFFFFDAD6), 2),
-              focusedErrorBorder: outline(const Color(0xFFFFDAD6), 2),
+              errorBorder: outline(MakoloColors.danger, 2),
+              focusedErrorBorder: outline(MakoloColors.danger, 2),
               errorStyle: const TextStyle(
-                color: Colors.white,
+                color: MakoloColors.danger,
                 fontSize: 12,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
@@ -155,15 +156,15 @@ class MakoloAuthPrimaryButton extends StatelessWidget {
       key: buttonKey,
       onPressed: busy ? null : onPressed,
       style: FilledButton.styleFrom(
-        backgroundColor: Colors.white,
-        foregroundColor: MakoloColors.deep,
-        disabledBackgroundColor: Colors.white.withValues(alpha: 0.65),
+        backgroundColor: MakoloColors.indigo,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: const Color(0xFFE4DFF6),
         disabledForegroundColor: MakoloColors.deep,
         minimumSize: const Size.fromHeight(56),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MakoloRadii.card),
+          borderRadius: BorderRadius.circular(MakoloRadii.control),
         ),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
       ),
       child: busy
           ? Semantics(
@@ -202,11 +203,12 @@ class MakoloAuthTextAction extends StatelessWidget {
       key: buttonKey,
       onPressed: onPressed,
       style: TextButton.styleFrom(
-        foregroundColor: Colors.white,
+        foregroundColor: MakoloColors.indigo,
+        minimumSize: const Size(48, 48),
         textStyle: TextStyle(
           fontWeight: FontWeight.w700,
           decoration: underline ? TextDecoration.underline : null,
-          decorationColor: Colors.white,
+          decorationColor: MakoloColors.indigo,
         ),
       ),
       child: Text(label),
@@ -232,13 +234,13 @@ class MakoloAuthSecondaryButton extends StatelessWidget {
       key: buttonKey,
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.white,
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.78)),
+        foregroundColor: MakoloColors.deep,
+        side: const BorderSide(color: MakoloColors.indigo),
         minimumSize: const Size.fromHeight(54),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MakoloRadii.card),
+          borderRadius: BorderRadius.circular(MakoloRadii.control),
         ),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
       ),
       child: Text(label),
     );
@@ -262,18 +264,18 @@ class MakoloQuickAccessChoice extends StatelessWidget {
       onChanged: onChanged == null
           ? null
           : (checked) => onChanged!(checked ?? false),
-      activeColor: Colors.white,
-      checkColor: MakoloColors.deep,
-      side: const BorderSide(color: Colors.white, width: 1.5),
+      activeColor: MakoloColors.indigo,
+      checkColor: Colors.white,
+      side: const BorderSide(color: MakoloColors.deep, width: 1.5),
       controlAffinity: ListTileControlAffinity.leading,
       contentPadding: EdgeInsets.zero,
-      visualDensity: VisualDensity.compact,
+      visualDensity: VisualDensity.standard,
       title: const Text(
         'Se souvenir de moi',
         style: TextStyle(
-          color: Colors.white,
+          color: MakoloColors.ink,
           fontSize: 14,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w500,
         ),
       ),
     );

@@ -1,0 +1,14 @@
+<div class="mt-4 space-y-2">
+  <p class="text-sm font-bold">Adresse e-mail</p>
+  {% if request.user.email %}
+    <p class="break-all">{{ request.user.email }}</p>
+    {% if request.user.email_verified %}
+      <span class="mk-badge mk-badge-success">Adresse vérifiée</span>
+    {% else %}
+      <p class="text-sm" style="color:var(--mk-muted)">Non vérifiée. Vérifiez votre adresse pour pouvoir récupérer votre compte.</p>
+    {% endif %}
+  {% else %}
+    <p class="text-sm" style="color:var(--mk-muted)">Une adresse vérifiée vous permet de récupérer votre compte si vous oubliez votre mot de passe.</p>
+  {% endif %}
+  <a href="{% url 'account:email-settings' %}" class="mk-action-button" data-variant="secondary">{% if not request.user.email %}Ajouter une adresse{% elif not request.user.email_verified %}Vérifier mon adresse{% else %}Gérer mon adresse{% endif %}</a>
+</div>

@@ -7,11 +7,17 @@ from .api_views import (
     PersonalAccessPresentationAPIView,
     PersonalAccessTemplateAPIView,
     PersonalAccessThemeAPIView,
+    SpacePresentationAssetFileAPIView,
 )
 
 app_name = "presentations-api"
 
 urlpatterns = [
+    path(
+        "spaces/<slug:slug>/assets/<uuid:asset_id>/file/",
+        SpacePresentationAssetFileAPIView.as_view(),
+        name="space-asset-file",
+    ),
     path(
         "accesses/<uuid:pk>/",
         PersonalAccessPresentationAPIView.as_view(),

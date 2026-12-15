@@ -47,7 +47,7 @@ def email_delivery_mode() -> str:
 
 def request_password_reset(*, email: str) -> None:
     normalized_email = (email or "").strip().lower()
-    user = User.objects.filter(email__iexact=normalized_email, is_active=True).first()
+    user = User.objects.filter(email__iexact=normalized_email, is_active=True, email_verified=True).first()
     if not user:
         return
 
@@ -76,7 +76,7 @@ def request_password_reset(*, email: str) -> None:
 def _resolve_password_reset_user(*, uid: str, token: str):
     try:
         user_id = force_str(urlsafe_base64_decode(uid))
-        user = User.objects.get(pk=user_id, is_active=True)
+        user = User.objects.select_for_update().get(pk=user_id, is_active=True, email_verified=True)
     except (TypeError, ValueError, OverflowError, User.DoesNotExist) as exc:
         raise ValidationError({"token": "Le lien de réinitialisation est invalide ou expiré."}) from exc
     if not default_token_generator.check_token(user, token):
@@ -169,7 +169,26 @@ def _schedule_file_deletions(names):
 
 @transaction.atomic
 def delete_account(*, user, current_password: str):
-    """Deactivate/anonymize an account while preserving canonical audit history."""
+    """Deactivate/anonymize an account after password confirmation."""
+    locked = User.objects.select_for_update().get(pk=user.pk)
+    if not locked.check_password(current_password):
+        raise ValidationError({"password": "Le mot de passe est incorrect."})
+    return _delete_locked_account(locked)
+
+
+@transaction.atomic
+def delete_account_with_email_confirmation(*, user, confirmation_code: str):
+    from .deletion_confirmation import verify_deletion_confirmation
+
+    locked = User.objects.select_for_update().get(pk=user.pk)
+    verify_deletion_confirmation(locked, confirmation_code)
+    return _delete_locked_account(locked)
+
+
+def _delete_locked_account(locked):
+    """Private shared mutation; callers must hold the account lock and reauthenticate."""
+    from allauth.account.models import EmailAddress
+    from allauth.socialaccount.models import SocialAccount
     from authorization.models import Mandate, MandateStatus
     from crm.models import CRMContact, MarketingConsent
     from notifications.models import Notification
@@ -184,9 +203,6 @@ def delete_account(*, user, current_password: str):
     from promotions.models import PromotionRedemption
     from tickets.models import Ticket, TicketOrder, TicketTransfer, TicketWaitlistEntry
 
-    locked = User.objects.select_for_update().get(pk=user.pk)
-    if not locked.check_password(current_password):
-        raise ValidationError({"password": "Le mot de passe est incorrect."})
     if not locked.is_active:
         return {"status": "deleted"}
 
@@ -283,6 +299,12 @@ def delete_account(*, user, current_password: str):
     )
 
     blacklist_user_refresh_tokens(locked)
+    SocialAccount.objects.filter(user=locked).delete()
+    EmailAddress.objects.filter(user=locked).delete()
+    from .models import EmailVerificationRequest
+    EmailVerificationRequest.objects.filter(user=locked).delete()
+    locked.email_verified = False
+    locked.phone_verified = False
     locked.set_unusable_password()
     locked.email = anonymized_email
     locked.username = anonymized_username

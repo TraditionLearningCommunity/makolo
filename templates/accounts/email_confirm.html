@@ -1,0 +1,21 @@
+{% extends "base/auth.html" %}
+{% load static %}
+{% block title %}Confirmation e-mail | Makolo{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  {% if confirmed %}
+    <h1 class="text-3xl font-bold">Adresse e-mail vérifiée.</h1>
+    <p>Vous pourrez récupérer votre compte avec cette adresse.</p>
+    <a class="mk-btn mk-btn-primary w-full justify-center" href="{% url 'core:login' %}">Continuer vers Makolo</a>
+  {% elif valid %}
+    <h1 class="text-3xl font-bold">Confirmez votre adresse e-mail.</h1>
+    <p>Cette adresse pourra vous servir à récupérer votre compte.</p>
+    <form method="post" id="email-confirm-form">{% csrf_token %}<input type="hidden" name="token" id="email-confirm-token"><button id="email-confirm-button" class="mk-btn mk-btn-primary w-full justify-center" type="submit" disabled>Confirmer mon adresse</button><p id="email-confirm-missing" hidden role="alert">Ouvrez de nouveau le lien reçu dans votre e-mail.</p><noscript><p>Activez JavaScript pour confirmer votre adresse.</p></noscript></form>
+    <script src="{% static 'js/email-confirm.js' %}" defer></script>
+  {% else %}
+    <h1 class="text-3xl font-bold">Confirmation indisponible</h1>
+    <p role="alert">{{ error }}</p>
+    <a class="mk-btn mk-btn-primary w-full justify-center" href="{% url 'account:email-settings' %}">Gérer mon adresse</a>
+  {% endif %}
+</div>
+{% endblock %}

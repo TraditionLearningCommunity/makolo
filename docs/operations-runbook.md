@@ -1,5 +1,10 @@
 # Makolo — Operations Runbook
 
+## Cible distante DEV — décision du 11 décembre 2026
+
+Vercel (`https://makolo-seve.vercel.app/`) est la cible principale Web/API de la recette DEV et des APK DEV de #522. PythonAnywhere (`https://makolo.pythonanywhere.com/`) reste un environnement de secours explicite ; les procédures PythonAnywhere ci-dessous lui restent propres. Aucun failover automatique, aucune présomption de partage de base, de sessions, de stockage ou de workers entre hébergements. Les variantes Android DEV partagent actuellement `com.makolo.dev` : utiliser des profils/appareils Android distincts pour éviter le mélange des sessions, caches et outbox ; préserver les données existantes. La disponibilité réelle de l'API, le SHA déployé, les migrations et la publication APK restent à vérifier indépendamment.
+
+
 Ce document est la procédure de référence pour exploiter Makolo pendant la bêta et préparer un futur hébergement plus robuste. Il remplace les anciennes habitudes de déploiement implicites.
 
 ## 1. Architecture opérationnelle actuelle
@@ -136,7 +141,7 @@ python -m pip install -r requirements-agents.txt
 python -m playwright install chromium
 ~~~
 
-L'option `--with-deps` n'est appropriée que lorsque l'environnement autorise l'installation des dépendances système correspondantes. **Ne pas supposer que PythonAnywhere autorise ou supporte un worker Chromium persistant.** PythonAnywhere reste l'environnement bêta actuel ; vérifier capacités, quotas et politique de process avant toute activation Browser réelle.
+L'option `--with-deps` n'est appropriée que lorsque l'environnement autorise l'installation des dépendances système correspondantes. **Ne pas supposer que PythonAnywhere autorise ou supporte un worker Chromium persistant.** PythonAnywhere reste un environnement bêta de secours ; vérifier capacités, quotas et politique de process avant toute activation Browser réelle.
 
 La CI Observer installe explicitement Chromium et exécute un rendu JavaScript avec des réponses en mémoire. Les tests n'ont pas besoin d'accéder à Internet.
 
@@ -217,7 +222,7 @@ Le heartbeat attendu utilise `worker_name="observer"`. Le mode adaptive expose `
 
 ### 1.5 Dépendances spécifiques à PythonAnywhere
 
-Le cœur métier ne dépend pas de PythonAnywhere. Les éléments spécifiques à l'hébergement courant sont :
+Le cœur métier ne dépend pas de PythonAnywhere. Les éléments spécifiques à cet hébergement de secours sont :
 
 - le WSGI configuré dans l'onglet **Web** ;
 - le virtualenv `/home/makolo/.virtualenvs/makolo` ;
@@ -1355,3 +1360,21 @@ des données privées et les étapes de rollback sont décrits dans
 Django Admin reste réservé à l'inspection et la maintenance technique. Les
 mutations métier ordinaires doivent utiliser les services owner et les écrans
 autorisés, et non l'édition brute d'une ligne de modèle.
+
+
+## Conversations — transport et migrations Exchange (12 novembre 2026)
+
+Le transport Channels est opt-in et ne remplace pas REST. Son activation exige
+un Redis réel explicitement configuré et un serveur ASGI capable de servir WSS ;
+le flag ne prouve pas la disponibilité opérationnelle. Ne pas considérer un
+hébergement WSGI seul comme compatible avec les WebSockets.
+
+Les migrations Conversations 0009–0011 nécessitent une fenêtre sans écritures
+Exchange pour le backfill historique ; PostgreSQL conserve les verrous jusqu’au
+commit. Le rôle de migration doit disposer de `pg_trgm` ou pouvoir l’installer.
+La désactivation du temps réel conserve les lectures/mutations REST et le
+rattrapage périodique des clients ouverts.
+
+Les paramètres, gates manuels et limites non livrées sont détaillés dans
+[le relevé Conversations](implementation/conversations-realtime-2026-11-12.md).
+Aucun déploiement ni validation Redis/PostgreSQL n’est revendiqué par ce relevé.

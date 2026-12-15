@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../auth/token_store.dart';
 import '../../design/makolo_theme.dart';
+import '../../platform/links/legal_page_links.dart';
+import 'email_verification_screen.dart';
 
 class AccountScreen extends StatelessWidget {
   const AccountScreen({
@@ -10,15 +12,11 @@ class AccountScreen extends StatelessWidget {
     required this.runtime,
     required this.onChangePassword,
     required this.onRememberedAccounts,
-    required this.onConnections,
-    required this.onBilling,
   });
 
   final AppRuntime runtime;
   final VoidCallback onChangePassword;
   final VoidCallback onRememberedAccounts;
-  final VoidCallback onConnections;
-  final VoidCallback onBilling;
 
   Future<DeviceAccount?> _currentAccount() async {
     final profileId = runtime.session?.profileId;
@@ -32,8 +30,9 @@ class AccountScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final baseUri = runtime.api?.baseUri ?? runtime.config?.api.baseUri;
     return Scaffold(
-      appBar: AppBar(title: const Text('Compte')),
+      appBar: AppBar(title: const Text('Sécurité et appareils')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           MakoloSpacing.inner,
@@ -61,10 +60,22 @@ class AccountScreen extends StatelessWidget {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.person_outline),
                 title: Text(account.publicIdentifier),
-                subtitle: account.email == null ? null : Text(account.email!),
               );
             },
           ),
+          if (runtime.api != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.email_outlined),
+              title: const Text('Adresse e-mail'),
+              subtitle: const Text('Récupération du compte'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => EmailVerificationScreen(api: runtime.api!),
+                ),
+              ),
+            ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.key_outlined),
@@ -82,25 +93,20 @@ class AccountScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: onRememberedAccounts,
           ),
-          const Divider(),
-          Text(
-            'Compte personnel',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.link_outlined),
-            title: const Text('Connexions'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: onConnections,
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.credit_card_outlined),
-            title: const Text('Abonnement & facturation'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: onBilling,
-          ),
+          if (baseUri != null) ...[
+            const Divider(),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.person_remove_outlined),
+              title: Text(MakoloLegalPage.deletion.label),
+              trailing: const Icon(Icons.open_in_new),
+              onTap: () => openMakoloLegalPage(
+                context,
+                baseUri,
+                MakoloLegalPage.deletion,
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -1,0 +1,69 @@
+name: Publish Makolo installable APK
+
+# Publish the latest verified Android artifact as a real .apk release asset.
+# This is NOT a rebuild, nor does it publish the source branch to main.
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_run_id:
+        description: "Successful GitHub Actions run containing the APK (optional override)"
+        required: false
+        default: "41455456475"
+        type: string
+  push:
+    branches:
+      - fix/discover-a-continuation-context-20261014
+    paths:
+      - ".github/workflows/publish-installable-apk.yml"
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: makolo-installable-apk-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish direct APK download
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download verified Android artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.artifact_run_id || '41455456475' }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "Invalid source run id" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/makolo-apk"
+          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name makolo-dev-debug-apk --dir "$RUNNER_TEMP/makolo-apk"
+          apk="$RUNNER_TEMP/makolo-apk/app-dev-debug.apk"
+          test -f "$apk"
+          test "$(stat -c %s "$apk")" -gt 10000000
+          unzip -tq "$apk" > /dev/null
+          mv "$apk" "$RUNNER_TEMP/makolo-apk/makolo.apk"
+          sha256sum "$RUNNER_TEMP/makolo-apk/makolo.apk"
+      - name: Create or update public GitHub release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.artifact_run_id || '41455456475' }}
+        run: |
+          set -euo pipefail
+          tag=makolo-apk-latest
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Makolo APK DEV (PythonAnywhere)" \
+              --notes "Android DEV debug APK from verified GitHub Actions run $SOURCE_RUN_ID. Test build, not a production-store release." \
+              --prerelease --latest=false
+          fi
+          gh release upload "$tag" "$RUNNER_TEMP/makolo-apk/makolo.apk#makolo.apk" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | select(.name == "makolo.apk") | {name, size, url}'
