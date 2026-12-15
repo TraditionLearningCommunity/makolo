@@ -70,6 +70,31 @@ class ExperienceDepthsL5Tests(TestCase):
         self.client.force_login(user)
         return self.client.get(f"{self.base}/day-of/")
 
+    def test_superuser_platform_authority_is_not_a_fictitious_owner_mandate(self):
+        staff = User.objects.create_superuser(
+            username="depth-platform", email="depth-platform@example.test",
+            password="M@koloTestStrong2026!",
+        )
+        response = self._day(staff)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()["data"]
+        self.assertTrue(data["relations"]["platform"])
+        self.assertNotIn("organizer", data["sections"])
+        self.assertNotIn("finance", {item["kind"] for item in data["depths"]})
+        self.assertEqual(
+            self.client.get(f"{self.base}/insights/finance/").status_code,
+            404,
+        )
+        # A second, explicit Activity Mandate can coexist with platform duty.
+        grant_activity_role(
+            profile=staff, activity=self.activity,
+            role=SystemRoleCode.ACTIVITY_OPERATIONS_MANAGER,
+            granted_by=self.owner,
+        )
+        response = self._day(staff)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("organizer", response.json()["data"]["sections"])
+
     def test_finance_is_visible_without_operations_permission(self):
         response = self._day(self.finance)
         self.assertEqual(response.status_code, 200)
