@@ -58,10 +58,12 @@ class _PersonalOccurrenceExperienceView(LoginRequiredMixin, TemplateView):
             ),
             "can_configure_live": (
                 can(self.request.user, PermissionCode.ACTIVITY_MANAGE,
-                    activity=occurrence.activity, include_platform=False)
+                    activity=occurrence.activity, include_platform=False,
+                    include_superuser=False)
                 or bool(occurrence.activity.space_id and can(
                     self.request.user, PermissionCode.SPACE_ACTIVITIES_MANAGE,
-                    occurrence.activity.space, include_platform=False,
+                    occurrence.activity.space,
+                    include_platform=False, include_superuser=False,
                 ))
             ),
             "space_work_url": None,
