@@ -1,6 +1,6 @@
 # Jour J & Makolo Live Mature — plan d'implémentation par lots
 
-**Statut :** L1–L6 développés sur la branche #522, sans exécution de CI ni certification technique ; L7 reste à réaliser.  
+**Statut :** L1–L6 développés ; L7 en recette et corrections sur #522. **Certification et intégration bloquées** jusqu'aux gates vertes sur un même HEAD et aux essais Android/Web nécessaires. Voir `docs/implementation/jour-j-live-l7-certification-2026-12-15.md`.  
 **Date :** 9 novembre 2026.  
 **Branche de rattachement :** PR #522, `fix/discover-a-continuation-context-20261014`.  
 **Contrat cible :** `docs/ux/Makolo_Jour_J_et_Live_Contrat_Cible_Mature_Unifie_2026-11-09.md`.  
@@ -319,4 +319,4 @@ L7 Scénarios finaux / validation / intégration
 - Aucun lot ne doit imposer une nouvelle migration, nouvelle API ou nouveau domaine sans démonstration de nécessité après L0.
 - Chaque changement de code devra être annoncé avant commit/push ; préserver la branche et la CI, ne pas modifier `main` directement.
 
-**État de ce document : L1–L6 sont développés sur #522, non certifiés faute d'exécution des validations ; L7 reste ouvert.**
+**État de ce document : L1–L6 développés, L7 en cours de certification (NO GO à la dernière revue). Les corrections et tests L7 sont dans #522, mais la clôture nécessite des résultats CI et runtime vérifiés sur le HEAD candidat unique.**
