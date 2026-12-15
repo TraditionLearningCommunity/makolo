@@ -93,6 +93,30 @@ class LiveOptInOccurrenceTests(TestCase):
         self.occurrence.refresh_from_db()
         self.assertFalse(self.occurrence.live_enabled)
 
+    def test_platform_superuser_does_not_publish_live_without_owner_mandate(self):
+        staff = User.objects.create_superuser(
+            username="l7-platform", email="l7-platform@example.test",
+            password="A!secureTestPass2026",
+        )
+        self.client.force_authenticate(user=staff)
+        response = self.client.post(
+            self.toggle_url, {"enabled": True}, format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        self.occurrence.refresh_from_db()
+        self.assertFalse(self.occurrence.live_enabled)
+        grant_activity_role(
+            profile=staff, activity=self.activity,
+            role=SystemRoleCode.ACTIVITY_LOCAL_MANAGER,
+            granted_by=self.owner,
+        )
+        allowed = self.client.post(
+            self.toggle_url, {"enabled": True}, format="json",
+        )
+        self.assertEqual(allowed.status_code, 200)
+        self.occurrence.refresh_from_db()
+        self.assertTrue(self.occurrence.live_enabled)
+
     def test_configuration_rejects_non_boolean(self):
         self.client.force_authenticate(user=self.owner)
         response = self.client.post(
