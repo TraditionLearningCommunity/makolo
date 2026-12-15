@@ -213,12 +213,12 @@ class _SpaceOccurrenceScreenState extends State<SpaceOccurrenceScreen>
             liveEnded: widget.live && liveEnded,
           );
           final readOnlyReason = liveEnded
-              ? 'La fenêtre Live est terminée : dernière situation connue, pas du direct.'
+              ? 'Le suivi en direct est terminé.'
               : actionsAllowed
               ? null
               : state.reachability != ReachabilityState.reachable || offline
-              ? 'Réseau ou propriétaire indisponible : dernière situation connue.'
-              : 'Situation ancienne : actualisez pour agir.';
+              ? 'Pour agir, rétablissez la connexion.'
+              : 'Vérifiez les informations avant d'agir.';
           final surface = const ProjectionSurfaceAdapter().adapt(
             projection: ProjectionPresentationModel(
               available: available,
