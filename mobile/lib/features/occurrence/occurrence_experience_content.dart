@@ -113,6 +113,11 @@ class OccurrenceExperienceContent extends StatelessWidget {
         _text(occurrence['label']) ?? _text(activity['title']) ?? 'Occurrence';
     final previouslyLive = _map(payload['live'])['available'] == true;
     final livePhaseExpired = previouslyLive && liveWindowEnded;
+    final hasRemoteWork = live ||
+        _rows(payload['depths']).isNotEmpty ||
+        _rows(payload['actions']).any((item) => item['kind'] == 'owner_handoff') ||
+        _map(_map(payload['sections'])['participant'])['access'] != null ||
+        _map(payload['live'])['available'] == true;
     return ListView(
       key: PageStorageKey<String>(
         'occurrence:${_text(_map(payload['identity'])['id']) ?? 'unknown'}:'
@@ -138,37 +143,36 @@ class OccurrenceExperienceContent extends StatelessWidget {
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: MakoloSpacing.lg),
-        if (readOnlyReason != null) ...[
+        // Local-first: background refresh failures stay quiet while content is
+        // useful. Explain only the unavailable action or sensitive Live read.
+        if (readOnlyReason != null && hasRemoteWork) ...[
           Semantics(
-            liveRegion: true,
-            label: 'État de synchronisation de cette Occurrence',
-            child: MakoloCard(
-              child: Column(
+            liveRegion: live,
+            label: live ? 'Fraîcheur de la situation' : 'Disponibilité des actions',
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: MakoloSpacing.xs,
+              ),
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    readOnlyReason!,
-                    style: Theme.of(context).textTheme.titleSmall,
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-                  if (lastKnownAt != null) ...[
-                    const SizedBox(height: MakoloSpacing.xs),
-                    Text(
-                      'Dernière lecture du propriétaire : '
-                      '${MaterialLocalizations.of(context).formatMediumDate(lastKnownAt!.toLocal())} '
-                      'à ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(lastKnownAt!.toLocal()))}.',
+                  const SizedBox(width: MakoloSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      readOnlyReason!,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                  ],
-                  const SizedBox(height: MakoloSpacing.xs),
-                  const Text(
-                    'Les informations conservées ne confirment ni les droits actuels '
-                    'ni une action serveur. Actualisez pour agir.',
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: MakoloSpacing.lg),
+          const SizedBox(height: MakoloSpacing.sm),
         ],
         if (live) ..._liveSections(context) else ..._dayOfSections(context),
       ],
