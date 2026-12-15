@@ -321,8 +321,9 @@ class _GoogleLinkDialogState extends State<_GoogleLinkDialog> {
     try {
       final result = await widget.exchange(_password.text);
       if (result['link_required'] == true) {
-        if (mounted)
+        if (mounted) {
           setState(() => _error = 'Confirmez votre mot de passe Makolo.');
+        }
         return;
       }
       if (mounted) Navigator.of(context).pop(result);

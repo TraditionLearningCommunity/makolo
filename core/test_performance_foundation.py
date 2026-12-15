@@ -182,6 +182,23 @@ class WebReadPathRegressionTests(TestCase):
         )
         self.client.force_login(self.user)
 
+    def test_discussions_has_one_floating_entry_not_header_duplicate(self):
+        from django.template.loader import render_to_string
+
+        request = RequestFactory().get("/me/")
+        request.user = self.user
+        request.resolver_match = resolve("/me/")
+        with patch(
+            "conversations.templatetags.conversation_tags.has_conversation_attention",
+            return_value=True,
+        ):
+            host = render_to_string("conversations/_messaging_host.html", request=request)
+            header = render_to_string("partials/navbar.html", request=request)
+        self.assertEqual(host.count('class="mk-messaging-launch"'), 1)
+        self.assertIn("mk-messaging-attention", host)
+        self.assertIn("quelque chose demande votre attention", host)
+        self.assertNotIn("message-square-heart", header)
+
     def _journeys(self, count):
         for _ in range(count):
             Journey.objects.create(
