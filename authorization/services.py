@@ -74,10 +74,10 @@ def _mandates_with_permissions(profile, *, space=None, group=None, activity=None
     return queryset
 
 
-def effective_permission_codes(profile, *, space=None, group=None, activity=None, dossier=None, project=None, at=None, include_platform=True) -> set[str]:
+def effective_permission_codes(profile, *, space=None, group=None, activity=None, dossier=None, project=None, at=None, include_platform=True, include_superuser=True) -> set[str]:
     if not _authenticated(profile):
         return set()
-    if getattr(profile, "is_superuser", False):
+    if include_superuser and getattr(profile, "is_superuser", False):
         return set(Permission.objects.filter(is_active=True).values_list("code", flat=True))
     mandates = _mandates_with_permissions(
         profile, space=space, group=group, activity=activity, dossier=dossier, project=project, at=at
@@ -100,21 +100,21 @@ def effective_permission_codes(profile, *, space=None, group=None, activity=None
     return codes
 
 
-def can(profile, permission_code: str, space=None, *, group=None, activity=None, dossier=None, project=None, at=None, include_platform=True) -> bool:
+def can(profile, permission_code: str, space=None, *, group=None, activity=None, dossier=None, project=None, at=None, include_platform=True, include_superuser=True) -> bool:
     if not _authenticated(profile):
         return False
-    if getattr(profile, "is_superuser", False):
+    if include_superuser and getattr(profile, "is_superuser", False):
         return True
     # A Project permission is meaningful only for a specific Project.
     # Never widen a mandate on Project A into authority over Project B.
     if permission_code in PROJECT_PERMISSION_CODES and project is None:
         return False
-    if permission_code in effective_permission_codes(profile, space=space, group=group, activity=activity, dossier=dossier, project=project, at=at, include_platform=include_platform):
+    if permission_code in effective_permission_codes(profile, space=space, group=group, activity=activity, dossier=dossier, project=project, at=at, include_platform=include_platform, include_superuser=include_superuser):
         return True
     if activity is not None and getattr(activity, "space_id", None):
         inherited = ACTIVITY_PERMISSION_INHERITANCE.get(permission_code)
         if inherited:
-            return inherited in effective_permission_codes(profile, space=activity.space, at=at, include_platform=include_platform)
+            return inherited in effective_permission_codes(profile, space=activity.space, at=at, include_platform=include_platform, include_superuser=include_superuser)
     return False
 
 
