@@ -316,7 +316,7 @@ class ConversationPointHistoryView(ConversationInlineMediaPolicyMixin, Conversat
         try:
             page = page_points_for_profile(
                 self.request.user, conversation, query=query,
-                section=section, limit=40 if section == "all" else 25,
+                section=section, limit=25,
                 cursor=self.request.GET.get("cursor") or None,
             )
         except ValidationError:
