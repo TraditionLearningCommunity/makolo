@@ -31,9 +31,11 @@ class OccurrenceExperienceInsightAPIView(APIView):
                 raise NotFound()
             if not (
                 effective_permission_codes(
-                    request.user, space=selected, include_platform=False,
+                    request.user, space=selected,
+                    include_platform=False, include_superuser=False,
                 ) or effective_permission_codes(
-                    request.user, activity=occurrence.activity, include_platform=False,
+                    request.user, activity=occurrence.activity,
+                    include_platform=False, include_superuser=False,
                 )
             ):
                 raise NotFound()
