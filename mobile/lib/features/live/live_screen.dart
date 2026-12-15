@@ -176,12 +176,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           liveEnded: liveEnded,
         );
         final readOnlyReason = liveEnded
-            ? 'La fenêtre Live est terminée. Ces informations ne sont pas du direct.'
+            ? 'Le suivi en direct est terminé.'
             : actionsAllowed
             ? null
             : source.reachability != ReachabilityState.reachable || offline
-            ? 'Dernière situation connue. Source actuellement inaccessible.'
-            : 'Situation ancienne, réconciliation requise.';
+            ? 'Dernières observations connues, non actualisées.'
+            : 'Observations à vérifier.';
         final unavailable =
             !available &&
             !refreshing &&
