@@ -555,11 +555,11 @@ def set_occurrence_live_enabled(*, occurrence, actor, enabled):
     activity = occurrence.activity
     authorized = can(
         actor, PermissionCode.ACTIVITY_MANAGE,
-        activity=activity, include_platform=False,
+        activity=activity, include_platform=False, include_superuser=False,
     ) or bool(
         activity.space_id and can(
             actor, PermissionCode.SPACE_ACTIVITIES_MANAGE,
-            activity.space, include_platform=False,
+            activity.space, include_platform=False, include_superuser=False,
         )
     )
     if not authorized:
