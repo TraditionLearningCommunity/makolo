@@ -67,7 +67,7 @@ def _owner_permission(viewer, occurrence, permission, space_permission=None):
     """Do not promote platform-wide authority to an owner-scoped role."""
     if can(
         viewer, permission, activity=occurrence.activity,
-        include_platform=False,
+        include_platform=False, include_superuser=False,
     ):
         return True
     return bool(
@@ -75,7 +75,7 @@ def _owner_permission(viewer, occurrence, permission, space_permission=None):
         and occurrence.activity.space_id
         and can(
             viewer, space_permission, occurrence.activity.space,
-            include_platform=False,
+            include_platform=False, include_superuser=False,
         )
     )
 
@@ -102,13 +102,15 @@ def resolve_occurrence_experience(*, occurrence, viewer, surface, observed_at, a
         if selected_space is None:
             return None
         space_authority = effective_permission_codes(
-            viewer, space=selected_space, include_platform=False,
+            viewer, space=selected_space,
+            include_platform=False, include_superuser=False,
         )
         # An Activity-scoped operator can act for the owning Space without
         # holding a global Space mandate (e.g. scanner, local operations).
         activity_authority = (
             effective_permission_codes(
-                viewer, activity=occurrence.activity, include_platform=False,
+                viewer, activity=occurrence.activity,
+                include_platform=False, include_superuser=False,
             )
             if occurrence.activity.space_id == selected_space.pk else set()
         )
@@ -237,7 +239,7 @@ def resolve_occurrence_experience(*, occurrence, viewer, surface, observed_at, a
         ):
             if can(
                 viewer, permission, occurrence.activity.space,
-                include_platform=False,
+                include_platform=False, include_superuser=False,
             ):
                 capabilities[name] = {
                     "source": "authorization.services",
