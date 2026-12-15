@@ -16,14 +16,14 @@ from operations.permissions import user_can_view_activity_operations
 def _authorized(actor, occurrence, activity_permission, space_permission=None):
     if can(
         actor, activity_permission, activity=occurrence.activity,
-        include_platform=False,
+        include_platform=False, include_superuser=False,
     ):
         return True
     return bool(
         space_permission and occurrence.activity.space_id
         and can(
             actor, space_permission, occurrence.activity.space,
-            include_platform=False,
+            include_platform=False, include_superuser=False,
         )
     )
 
