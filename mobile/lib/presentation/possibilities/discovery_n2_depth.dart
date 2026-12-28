@@ -12,11 +12,13 @@ class DiscoveryN2DepthSection extends StatelessWidget {
     required this.item,
     this.onOpenOccurrence,
     this.onStartAssistance,
+    this.onOpenCondition,
   });
 
   final DiscoveryItemPresentation item;
   final ValueChanged<String>? onOpenOccurrence;
   final ValueChanged<String>? onStartAssistance;
+  final ValueChanged<String>? onOpenCondition;
 
   static String? _assistancePath(Map service, DiscoveryItemPresentation item) {
     final identity = item.wire['identity'];
@@ -38,6 +40,70 @@ class DiscoveryN2DepthSection extends StatelessWidget {
       return null;
     }
     return uri.toString();
+  }
+
+  static final _uuid = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
+  static String? _conditionPath(
+    Map condition,
+    Map opportunity,
+    DiscoveryItemPresentation item,
+  ) {
+    // A personal continuation is only valid for the admitted revision and
+    // the same active Journey. A public Requirement id is not an Assessment.
+    final continuation = condition['condition_continuation'];
+    final identity = item.wire['identity'];
+    final resource = identity is Map ? identity['resource'] : null;
+    final revision = identity is Map ? identity['revision'] : null;
+    final journey = item.wire['journey_continuation'];
+    final journeyResource = journey is Map ? journey['resource'] : null;
+    if (item.family != 'opportunity' ||
+        resource is! Map ||
+        resource['kind'] != 'opportunity' ||
+        resource['id'] != item.id ||
+        revision is! Map ||
+        revision['kind'] != 'opportunity_revision' ||
+        revision['id'] != opportunity['revision_id'] ||
+        journey is! Map ||
+        journey['state'] != 'active' ||
+        journeyResource is! Map ||
+        journeyResource['kind'] != 'journey' ||
+        continuation is! Map ||
+        !const {
+          'unassessed',
+          'pending',
+          'unsatisfied',
+        }.contains(condition['state'])) {
+      return null;
+    }
+    final journeyId = continuation['journey_id'];
+    final assessmentId = continuation['assessment_id'];
+    final requirementId = continuation['requirement_id'];
+    final revisionId = continuation['revision_id'];
+    final links = continuation['links'];
+    if (journeyId is! String ||
+        assessmentId is! String ||
+        requirementId is! String ||
+        revisionId is! String ||
+        ![
+          journeyId,
+          assessmentId,
+          requirementId,
+          revisionId,
+        ].every(_uuid.hasMatch) ||
+        journeyId != journeyResource['id'] ||
+        requirementId != condition['id'] ||
+        revisionId != revision['id'] ||
+        links is! Map) {
+      return null;
+    }
+    final path = '/journeys/$journeyId/requirements/$assessmentId';
+    if (links['native'] != path || links['detail'] != '/api/v1/me$path/') {
+      return null;
+    }
+    return path;
   }
 
   @override
@@ -84,6 +150,18 @@ class DiscoveryN2DepthSection extends StatelessWidget {
                       if ((condition['description']?.toString() ?? '')
                           .isNotEmpty)
                         Text(condition['description'].toString()),
+                      if (onOpenCondition != null)
+                        if (_conditionPath(condition, opportunity, item)
+                            case final path?)
+                          OutlinedButton(
+                            key: ValueKey(
+                              'discover-condition-${condition['id']}',
+                            ),
+                            onPressed: () => onOpenCondition!(path),
+                            child: const Text(
+                              'Voir cette condition dans ma démarche',
+                            ),
+                          ),
                     ],
                   ),
                 )

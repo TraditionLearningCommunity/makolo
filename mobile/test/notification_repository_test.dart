@@ -68,6 +68,7 @@ void main() {
               'title': 'Document accepté',
               'message': 'Votre document a été accepté.',
               'is_read': true,
+              'read_at': '2026-10-09T09:00:00Z',
             }),
             200,
           );
@@ -167,7 +168,10 @@ void main() {
         requests.add(request.url.toString());
         if (request.url.path == '/api/v1/notifications/notification-0/read/') {
           marked = true;
-          return MockResponse('{"is_read":true}', 200);
+          return MockResponse(
+            '{"id":"notification-0","is_read":true,"read_at":"2026-11-04T08:00:00Z"}',
+            200,
+          );
         }
         if (request.url.path != '/api/v1/notifications/') {
           throw StateError('Unexpected ${request.url}');
@@ -215,7 +219,10 @@ void main() {
       final repository = repositoryFor((request) async {
         requests.add(request.url);
         if (request.url.path.endsWith('/unread-0/read/')) {
-          return const MockResponse('{"is_read":true}', 200);
+          return const MockResponse(
+            '{"id":"unread-0","is_read":true,"read_at":"2026-11-04T08:00:00Z"}',
+            200,
+          );
         }
         if (request.url.path.endsWith('/read-all/')) {
           return const MockResponse('{"updated":29}', 200);

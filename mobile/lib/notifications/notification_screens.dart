@@ -257,10 +257,19 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
   }
 
   Future<void> _open(_NotificationRow row) async {
-    // Reading must never delay opening the destination on a slow connection.
-    if (!row.isRead) unawaited(_confirmRead(row.id));
+    final epoch = _epoch;
+    // Persist the exact local intent before leaving the screen; transport
+    // remains asynchronous. A non-outbox reader must never delay navigation
+    // waiting for a slow connection.
+    if (!row.isRead) {
+      if (widget.repository.readDelivery != null) {
+        await _confirmRead(row.id);
+      } else {
+        unawaited(_confirmRead(row.id));
+      }
+    }
     final path = row.destinationPath;
-    if (!mounted || path == null) return;
+    if (!mounted || epoch != _epoch || path == null) return;
     await widget.onOpenDestination(path);
   }
 

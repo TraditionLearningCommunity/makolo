@@ -9,6 +9,8 @@ class MarkReceiptPanel extends StatefulWidget {
     required this.onOpenJourney,
     this.onSaveSpaceDocument,
     this.onOpenSpaceDocument,
+    this.onOpenOwnerReference,
+    this.onLinkDossier,
     required this.onOpenDiscovery,
     required this.onOpenFile,
     this.onDownloadFile,
@@ -21,6 +23,9 @@ class MarkReceiptPanel extends StatefulWidget {
   final ValueChanged<String> onOpenJourney;
   final Future<void> Function(String capture)? onSaveSpaceDocument;
   final ValueChanged<String>? onOpenSpaceDocument;
+  final void Function(String kind, String id)? onOpenOwnerReference;
+  final Future<void> Function(String capture, String journey, String dossier)?
+  onLinkDossier;
   final void Function(String family, String id) onOpenDiscovery;
   final Future<void> Function(Map<String, dynamic> item) onOpenFile;
   final Future<void> Function(Map<String, dynamic> item)? onDownloadFile;
@@ -34,6 +39,7 @@ class MarkReceiptPanel extends StatefulWidget {
 class _MarkReceiptPanelState extends State<MarkReceiptPanel> {
   Map<String, dynamic>? _inspection;
   final _selected = <String, String>{};
+  final _selectedDossier = <String, String>{};
   bool _busy = false;
   String? _error;
 
@@ -101,6 +107,26 @@ class _MarkReceiptPanelState extends State<MarkReceiptPanel> {
     final discovery = item['discovery'];
     final journey = item['journey_id'];
     final spaceDocument = item['space_document_id'];
+    final reference = item['owner_reference'];
+    final dossierContinuations = item['dossier_continuations'];
+    final linkedDossiers = dossierContinuations is Map
+        ? dossierContinuations['linked'] as List? ?? const []
+        : const [];
+    final dossierOptions = dossierContinuations is Map
+        ? dossierContinuations['choices'] as List? ?? const []
+        : const [];
+    final dossierChoices = [
+      for (final raw in dossierOptions)
+        if (raw is Map && raw['id'] is String && raw['label'] is String)
+          DropdownMenuItem<String>(
+            value: raw['id'] as String,
+            child: Text(
+              raw['label'] as String,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+    ];
+
     final choices = [
       for (final raw in journeys)
         if (raw is Map && raw['id'] is String && raw['label'] is String)
@@ -162,6 +188,76 @@ class _MarkReceiptPanelState extends State<MarkReceiptPanel> {
                     ),
               child: const Text('Voir cette possibilité'),
             ),
+          if (reference is Map &&
+              reference['kind'] is String &&
+              reference['id'] is String &&
+              reference['label'] is String &&
+              widget.onOpenOwnerReference != null)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => widget.onOpenOwnerReference!(
+                      reference['kind'] as String,
+                      reference['id'] as String,
+                    ),
+              child: Text(reference['label'] as String),
+            ),
+          for (final dossier in linkedDossiers)
+            if (dossier is Map &&
+                dossier['id'] is String &&
+                dossier['label'] is String &&
+                widget.onOpenOwnerReference != null)
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => widget.onOpenOwnerReference!(
+                        'dossier',
+                        dossier['id'] as String,
+                      ),
+                child: Text('Dossier lié : ${dossier['label']}'),
+              ),
+          if (reference is Map &&
+              reference['kind'] == 'journey' &&
+              reference['id'] is String &&
+              widget.onLinkDossier != null &&
+              dossierChoices.isNotEmpty) ...[
+            DropdownButton<String>(
+              isExpanded: true,
+              hint: const Text('Choisir un dossier'),
+              value:
+                  dossierChoices.any(
+                    (choice) => choice.value == _selectedDossier[id],
+                  )
+                  ? _selectedDossier[id]
+                  : null,
+              items: dossierChoices,
+              onChanged: _busy
+                  ? null
+                  : (value) {
+                      if (value != null) {
+                        setState(() => _selectedDossier[id] = value);
+                      }
+                    },
+            ),
+            const Text('La démarche reste autonome, avec ses autorisations.'),
+            TextButton(
+              onPressed:
+                  _busy ||
+                      !dossierChoices.any(
+                        (choice) => choice.value == _selectedDossier[id],
+                      )
+                  ? null
+                  : () => _run(() async {
+                      await widget.onLinkDossier!(
+                        id,
+                        reference['id'] as String,
+                        _selectedDossier[id]!,
+                      );
+                      await _load();
+                    }),
+              child: const Text('Relier cette démarche au dossier'),
+            ),
+          ],
           if (journey is String)
             TextButton(
               onPressed: _busy ? null : () => widget.onOpenJourney(journey),

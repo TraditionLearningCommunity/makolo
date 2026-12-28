@@ -1815,6 +1815,12 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
                   widget.allowOwnerActions && !widget.collectiveReadOnly
                   ? widget.onNativeAction
                   : null,
+              onOpenCondition:
+                  widget.allowOwnerActions &&
+                      widget.shareAuthenticated &&
+                      !widget.collectiveReadOnly
+                  ? widget.onNativeAction
+                  : null,
               onOpenOccurrence: widget.onOwnerDepth == null
                   ? null
                   : (id) => widget.onOwnerDepth!(

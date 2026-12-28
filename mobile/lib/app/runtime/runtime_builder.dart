@@ -176,6 +176,21 @@ Future<AppRuntime> buildAppRuntime({
           mediaMime: ConversationRepository.mediaMime,
         );
   continuity.conversations.delivery = conversationDelivery;
+  final notifications = NotificationRepository(
+    database: database,
+    store: store,
+    profileId: profileId,
+    sync: sync,
+  );
+  final notificationReadDelivery = api == null
+      ? null
+      : NotificationReadDelivery(
+          repository: notifications,
+          outbox: outbox,
+          tokens: tokens,
+          api: api,
+        );
+  notifications.readDelivery = notificationReadDelivery;
   final outboxProcessor = api == null
       ? null
       : OutboxProcessor(
@@ -187,6 +202,9 @@ Future<AppRuntime> buildAppRuntime({
             if (conversationDelivery != null)
               ConversationLocalDelivery.operationKind:
                   conversationDelivery.handle,
+            if (notificationReadDelivery != null)
+              NotificationReadDelivery.operationKind:
+                  notificationReadDelivery.handle,
           },
           reconcilers: {
             if (questionnaires.submit != null)
@@ -200,6 +218,9 @@ Future<AppRuntime> buildAppRuntime({
             if (conversationDelivery != null)
               ConversationLocalDelivery.operationKind:
                   ConversationLocalDelivery.owner,
+            if (notificationReadDelivery != null)
+              NotificationReadDelivery.operationKind:
+                  NotificationReadDelivery.owner,
           },
           expectedReplayPolicies: {
             if (questionnaires.submit != null)
@@ -207,11 +228,14 @@ Future<AppRuntime> buildAppRuntime({
                   ReplayPolicy.refetchBeforeRetry,
             if (conversationDelivery != null)
               ConversationLocalDelivery.operationKind: ReplayPolicy.idempotent,
+            if (notificationReadDelivery != null)
+              NotificationReadDelivery.operationKind: ReplayPolicy.safe,
           },
           canDispatch: (operation) async =>
               (await tokens.readSession())?.profileId == operation.profileId,
         );
   conversationDelivery?.requestDispatch = outboxProcessor?.run;
+  notificationReadDelivery?.requestDispatch = outboxProcessor?.run;
 
   final discovery = buildDiscoveryRepository(
     database: database,
@@ -246,13 +270,6 @@ Future<AppRuntime> buildAppRuntime({
     store: store,
     profileId: profileId,
     actorContext: actorContext,
-    sync: sync,
-  );
-
-  final notifications = NotificationRepository(
-    database: database,
-    store: store,
-    profileId: profileId,
     sync: sync,
   );
 

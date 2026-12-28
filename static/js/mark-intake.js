@@ -980,6 +980,53 @@
             const link = receiptLink('Voir cette possibilité', item.discovery.web);
             if (link) row.append(link);
           }
+          const ownerRef = item.owner_reference;
+          if (ownerRef) {
+            const link = receiptLink(ownerRef.label || 'Ouvrir cet élément', ownerRef.web);
+            if (link) row.append(link);
+          }
+          const dossierContinuations = item.dossier_continuations;
+          if (dossierContinuations) {
+            for (const dossier of dossierContinuations.linked || []) {
+              const link = receiptLink('Dossier lié : ' + dossier.label, dossier.web);
+              if (link) row.append(link);
+            }
+            if (dossierContinuations.choices?.length) {
+              const selectDossier = document.createElement('select');
+              selectDossier.className = 'mk-interaction-field';
+              selectDossier.setAttribute('aria-label', 'Dossier de destination');
+              selectDossier.append(new Option('Choisir un dossier', ''));
+              for (const dossier of dossierContinuations.choices)
+                selectDossier.append(new Option(dossier.label, dossier.id));
+              const actionDossier = receiptButton('Relier cette démarche au dossier', async () => {
+                if (!selectDossier.value || actionDossier.disabled || id !== currentReceiptId) return;
+                const dossierId = selectDossier.value;
+                actionDossier.disabled = true;
+                const token = form.elements.namedItem('csrfmiddlewaretoken')?.value;
+                try {
+                  const reply = await fetch(url, {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: {'Content-Type': 'application/json', Accept: 'application/json',
+                      ...(token ? {'X-CSRFToken': token} : {})},
+                    body: JSON.stringify({action: 'link_journey_to_dossier',
+                      capture_id: item.capture_id, dossier_id: dossierId}),
+                  });
+                  const outcome = reply.ok && (await reply.json()).data;
+                  if (!outcome || outcome.action_confirmed !== true ||
+                      outcome.capture_id !== item.capture_id || outcome.dossier_id !== dossierId ||
+                      outcome.journey_id !== ownerRef.id || !outcome.link_id) {
+                    throw new Error('Not confirmed');
+                  }
+                  await inspectCurrentReceipt(id);
+                } catch (_) {
+                  announce('Lien non confirmé. Vérifiez le dossier ou réessayez.');
+                } finally { actionDossier.disabled = false; }
+              });
+              const consequence = document.createElement('small');
+              consequence.textContent = 'La démarche reste autonome, avec ses autorisations.';
+              row.append(selectDossier, consequence, actionDossier);
+            }
+          }
           if (item.journey_web) {
             const link = receiptLink('Voir la démarche', item.journey_web);
             if (link) row.append(link);

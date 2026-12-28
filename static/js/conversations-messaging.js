@@ -28,9 +28,11 @@
     return response.json();
   }
   class Realtime {
-    constructor() { this.socket = null; this.attempt = 0; this.timer = null; this.closed = false; this.connecting=false; this.authenticated=false; this.retryNotBefore=0; }
+    constructor() { this.enabled=host.dataset.realtimeEnabled === 'true'; this.socket = null; this.attempt = 0; this.timer = null; this.closed = false; this.connecting=false; this.authenticated=false; this.retryNotBefore=0; }
     async connect() {
-      if (this.closed || this.connecting || this.socket) return;
+      // The owner declares whether this deployment provides the optional
+      // transport. REST/list/delta sync remains active in either case.
+      if (!this.enabled || this.closed || this.connecting || this.socket) return;
       if (Date.now()<this.retryNotBefore) { if(!this.timer)this.retry(); return; }
       if(this.timer)return;
       this.connecting=true;
@@ -56,7 +58,7 @@
         socket.onclose = () => { if (this.socket === socket) this.socket = null; this.authenticated=false; this.retry(); };
       } catch(error) { if(error.status===503||error.status===429)this.retryNotBefore=Date.now()+error.retryAfter*1000; this.retry(); } finally {this.connecting=false;}
     }
-    retry() { clearTimeout(this.timer); this.timer=null; if (!this.closed) this.timer = setTimeout(() => {this.timer=null;this.connect();}, Math.max(this.retryNotBefore-Date.now(),Math.min(60000, 1000 * 2 ** Math.min(this.attempt++, 6)) * (.75 + Math.random() / 2))); }
+    retry() { clearTimeout(this.timer); this.timer=null; if (this.enabled && !this.closed) this.timer = setTimeout(() => {this.timer=null;this.connect();}, Math.max(this.retryNotBefore-Date.now(),Math.min(60000, 1000 * 2 ** Math.min(this.attempt++, 6)) * (.75 + Math.random() / 2))); }
     sendConversation(type,conversation_id){if(this.authenticated&&this.socket?.readyState===WebSocket.OPEN)this.socket.send(JSON.stringify({type,conversation_id}));}
     send(type, point_id) { if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type, ...(point_id ? { point_id } : {}) })); }
   }

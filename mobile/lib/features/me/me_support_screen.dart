@@ -34,6 +34,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
   bool _loading = true;
   bool _busy = false;
   bool _denied = false;
+  String? _partnerCreationPath;
   StreamSubscription<OwnerSourceState>? _personalSource;
 
   String get _scope => _actor is SpaceActorContext
@@ -72,6 +73,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     _errors.clear();
     _knownFamilies.clear();
     _pendingKeys.clear();
+    _partnerCreationPath = null;
     _denied = false;
     _busy = false;
     setState(() => _loading = true);
@@ -122,6 +124,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       _errors.clear();
       _knownFamilies.clear();
       _pendingKeys.clear();
+      _partnerCreationPath = null;
       _denied = false;
       _busy = false;
       _loading = true;
@@ -225,7 +228,10 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         !_current(generation, actor)) {
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _partnerCreationPath = null;
+    });
     try {
       for (final family in families) {
         if (!_current(generation, actor)) break;
@@ -242,8 +248,15 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
           final payload = body is List
               ? <String, dynamic>{'relationships': body}
               : Map<String, dynamic>.from(body as Map);
+          String? partnerCreationPath;
           if (family == 'partners') {
             await _includePartnerActivity(payload, actor, generation);
+            if (actor is SpaceActorContext) {
+              partnerCreationPath = await _readPartnerCreationPath(
+                actor,
+                generation,
+              );
+            }
           }
           if (!mounted || !_current(generation, actor)) return;
           await store.putProjection(
@@ -259,6 +272,9 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
             _snapshots[family] = payload;
             _knownFamilies.add(family);
             _errors.remove(family);
+            if (family == 'partners') {
+              _partnerCreationPath = partnerCreationPath;
+            }
           });
         } on MakoloApiError catch (error) {
           if (!mounted || !_current(generation, actor)) return;
@@ -288,6 +304,189 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       }
     } finally {
       if (_current(generation, actor)) setState(() => _busy = false);
+    }
+  }
+
+  /// The workspace owner establishes collective management separately from
+  /// a finance-only read, a personal partnership or a cached projection.
+  Future<String?> _readPartnerCreationPath(
+    SpaceActorContext actor,
+    int generation,
+  ) async {
+    final api = widget.runtime.api;
+    if (api == null || !_current(generation, actor)) return null;
+    try {
+      final response = await api.get(
+        'api/v1/organizations/workspaces/${Uri.encodeComponent(actor.space.slug)}/',
+      );
+      if (!_current(generation, actor)) return null;
+      final payload = response.jsonObject();
+      final space = _map(payload['space']);
+      if (space['id'] != actor.space.id ||
+          space['slug'] != actor.space.slug ||
+          _map(payload['authority'])['scope'] != 'space') {
+        return null;
+      }
+      for (final module in _rows(payload['modules'])) {
+        if (module['key'] != 'partners' ||
+            module['scope'] != 'space' ||
+            module['contract_status'] != 'active' ||
+            module['capabilities'] is! List ||
+            !(module['capabilities'] as List).contains('manage_partners')) {
+          continue;
+        }
+        final raw = _map(module['links'])['partners'];
+        if (raw is! String) continue;
+        final uri = Uri.tryParse(raw);
+        if (uri == null ||
+            uri.hasScheme ||
+            uri.hasAuthority ||
+            uri.hasFragment ||
+            uri.path != '/api/v1/partners/partners/' ||
+            uri.queryParametersAll.length != 2 ||
+            uri.queryParametersAll['organization']?.length != 1 ||
+            uri.queryParametersAll['scope']?.length != 1 ||
+            uri.queryParameters['organization'] != actor.space.id ||
+            uri.queryParameters['scope'] != 'space') {
+          continue;
+        }
+        return raw.substring(1);
+      }
+    } on Object {
+      // Do not advertise a mutation from an old or failed authorization read.
+    }
+    return null;
+  }
+
+  Future<bool> _partnerProfileCurrent(
+    String profileId,
+    int generation,
+    ActorContext actor,
+  ) async {
+    if (!_current(generation, actor) ||
+        widget.runtime.session?.profileId != profileId) {
+      return false;
+    }
+    final active = await widget.runtime.tokens.readSession();
+    return _current(generation, actor) &&
+        widget.runtime.session?.profileId == profileId &&
+        active?.profileId == profileId;
+  }
+
+  Future<void> _createPartner() async {
+    final actor = _actor;
+    final generation = _generation;
+    final api = widget.runtime.api;
+    final profileId = widget.runtime.session?.profileId;
+    if (actor is! SpaceActorContext ||
+        api == null ||
+        profileId == null ||
+        profileId.isEmpty ||
+        _denied ||
+        _busy ||
+        _partnerCreationPath == null ||
+        SyncStatusScope.maybeOf(context)?.state == SyncVisualState.offline) {
+      return;
+    }
+    final input = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (_) => const _CreatePartnerDialog(),
+    );
+    if (input == null || !_current(generation, actor) || _busy || _denied) {
+      return;
+    }
+    setState(() => _busy = true);
+    var confirmed = false;
+    try {
+      if (!await _partnerProfileCurrent(profileId, generation, actor)) {
+        if (_current(generation, actor)) {
+          setState(() => _partnerCreationPath = null);
+        }
+        return;
+      }
+      final path = await _readPartnerCreationPath(actor, generation);
+      if (!mounted || !_current(generation, actor)) return;
+      if (path == null || path != _partnerCreationPath) {
+        setState(() => _partnerCreationPath = null);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Création non disponible. Actualisez cet Espace.'),
+          ),
+        );
+        return;
+      }
+      final response = await api.postForProfile(
+        path,
+        expectedProfileId: profileId,
+        body: {'organization_id': actor.space.id, ...input},
+      );
+      if (!await _partnerProfileCurrent(profileId, generation, actor)) {
+        if (_current(generation, actor)) {
+          setState(() => _partnerCreationPath = null);
+        }
+        return;
+      }
+      if (!mounted) return;
+      final row = response.jsonObject();
+      if (response.statusCode != 201 ||
+          row['organization'] != actor.space.id ||
+          row['id'] is! String ||
+          (row['id'] as String).isEmpty ||
+          row['status'] != 'active' ||
+          row['name'] != input['name']) {
+        throw const FormatException(
+          'Création non confirmée par le propriétaire',
+        );
+      }
+      // A confirmed owner response is a real fact. Keep it visible if the
+      // subsequent owner collection refresh fails; never fabricate a record.
+      setState(() {
+        final current = _snapshots['partners'] ?? <String, dynamic>{};
+        final rows = _rows(current['relationships'])
+            .where((item) => item['id'] != row['id'])
+            .toList();
+        _snapshots['partners'] = {
+          ...current,
+          'relationships': [...rows, row],
+        };
+        _knownFamilies.add('partners');
+      });
+      confirmed = true;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Partenaire ajouté.')));
+    } on MakoloRequestCancelled {
+      if (_current(generation, actor)) {
+        setState(() => _partnerCreationPath = null);
+      }
+    } on MakoloApiError catch (error) {
+      if (!mounted || !_current(generation, actor)) return;
+      // A refused write is not a success; an unknown result is never retried
+      // silently. Reacquire the collection before another attempted creation.
+      setState(() => _partnerCreationPath = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            const {400, 401, 403, 404, 409}.contains(error.statusCode)
+                ? error.message
+                : 'Création non confirmée. Actualisez la liste avant de réessayer.',
+          ),
+        ),
+      );
+    } on Object {
+      if (!mounted || !_current(generation, actor)) return;
+      setState(() => _partnerCreationPath = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Création non confirmée. Actualisez la liste avant de réessayer.',
+          ),
+        ),
+      );
+    } finally {
+      if (_current(generation, actor)) {
+        setState(() => _busy = false);
+        if (confirmed) unawaited(_refresh());
+      }
     }
   }
 
@@ -712,6 +911,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         SyncStatusScope.maybeOf(context)?.state == SyncVisualState.offline;
     final hasRows = AppuisViewData.available(_snapshots, _space).isNotEmpty;
     final currentScope = _scope;
+    final canCreatePartner = _space && _partnerCreationPath != null && !offline;
     return Scaffold(
       appBar: AppBar(
         title: Text(_space ? 'Nos appuis' : 'Mes appuis'),
@@ -750,6 +950,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
                         _scope == currentScope,
                     onRedeemRecognition: _redeemRecognition,
                     onReloadRecognition: _reloadRecognition,
+                    onCreatePartner: canCreatePartner ? _createPartner : null,
                     actorChanges: widget.runtime.actorContext,
                     actorIsCurrent: () => !_denied && _scope == currentScope,
                     allowed: (row, family, action) =>
@@ -765,7 +966,10 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
                         ),
                       ),
                     ),
-                  if (!hasRows && !_busy && _errors.isEmpty)
+                  if (!hasRows &&
+                      !canCreatePartner &&
+                      !_busy &&
+                      _errors.isEmpty)
                     Center(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 24),
@@ -781,4 +985,98 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
             ),
     );
   }
+}
+
+/// Form for the existing Partner owner; it neither invites a user nor grants
+/// rights in Makolo. Account linking and campaign management stay distinct.
+class _CreatePartnerDialog extends StatefulWidget {
+  const _CreatePartnerDialog();
+  @override
+  State<_CreatePartnerDialog> createState() => _CreatePartnerDialogState();
+}
+
+class _CreatePartnerDialogState extends State<_CreatePartnerDialog> {
+  final form = GlobalKey<FormState>();
+  String name = '';
+  String kind = 'ambassador';
+  String contact = '';
+  String phone = '';
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Ajouter un partenaire'),
+    scrollable: true,
+    content: Form(
+      key: form,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextFormField(
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Nom du partenaire'),
+            maxLength: 180,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (value) => name = value.trim(),
+            validator: (value) =>
+                (value?.trim().isEmpty ?? true) ? 'Indiquez un nom.' : null,
+          ),
+          DropdownButtonFormField<String>(
+            isExpanded: true,
+            initialValue: kind,
+            decoration: const InputDecoration(labelText: 'Type de partenaire'),
+            items: const [
+              DropdownMenuItem(value: 'ambassador', child: Text('Ambassadeur')),
+              DropdownMenuItem(
+                value: 'influencer',
+                child: Text('Influenceur / créateur'),
+              ),
+              DropdownMenuItem(value: 'agency', child: Text('Agence')),
+              DropdownMenuItem(value: 'media', child: Text('Média')),
+              DropdownMenuItem(value: 'community', child: Text('Communauté')),
+              DropdownMenuItem(
+                value: 'business',
+                child: Text('Entreprise / partenaire'),
+              ),
+              DropdownMenuItem(value: 'other', child: Text('Autre')),
+            ],
+            onChanged: (value) {
+              if (value != null) setState(() => kind = value);
+            },
+          ),
+          TextFormField(
+            decoration: const InputDecoration(
+              labelText: 'E-mail de contact (facultatif)',
+            ),
+            keyboardType: TextInputType.emailAddress,
+            onChanged: (value) => contact = value.trim(),
+          ),
+          TextFormField(
+            decoration: const InputDecoration(
+              labelText: 'Téléphone (facultatif)',
+            ),
+            keyboardType: TextInputType.phone,
+            maxLength: 40,
+            onChanged: (value) => phone = value.trim(),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Annuler'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (form.currentState?.validate() != true) return;
+          Navigator.of(context).pop({
+            'name': name,
+            'kind': kind,
+            if (contact.isNotEmpty) 'email': contact,
+            if (phone.isNotEmpty) 'phone': phone,
+          });
+        },
+        child: const Text('Ajouter'),
+      ),
+    ],
+  );
 }

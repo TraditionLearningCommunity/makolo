@@ -170,6 +170,148 @@ class OpportunityCompletionTests(TestCase):
         self.assertNotIn("journey_continuation", outsider)
         self.assertEqual(outsider["opportunity_context"]["requirements"][0]["state"], "unknown")
 
+    def _start_condition_case(self, opportunity=None, key="q04-condition-case"):
+        self.client.force_login(self.user)
+        created = self.client.post(
+            reverse("services-api:start", kwargs={"pk": self.service.pk}),
+            {"opportunity": str((opportunity or self.opp).pk)},
+            content_type="application/json", HTTP_IDEMPOTENCY_KEY=key,
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        journey = Journey.objects.get(pk=created.json()["journey"]["id"])
+        return journey, journey.service_context.requirement_assessments.get()
+
+    def test_unresolved_published_condition_opens_exact_owner_and_submits_real_evidence(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from journeys.collaboration_models import JourneyArtifactKind
+        from journeys.collaboration_services import create_artifact
+        from services.models import ServiceRequirementEvidence
+
+        journey, assessment = self._start_condition_case()
+        item = self._detail()
+        condition = item["opportunity_context"]["requirements"][0]
+        continuation = condition["condition_continuation"]
+        links = continuation["links"]
+        self.assertEqual(continuation["assessment_id"], str(assessment.pk))
+        self.assertEqual(continuation["requirement_id"], str(assessment.requirement_id))
+        self.assertEqual(continuation["revision_id"], str(self.revision.pk))
+        self.assertEqual(continuation["journey_id"], item["journey_continuation"]["resource"]["id"])
+        self.assertEqual(links["native"], f"/journeys/{journey.pk}/requirements/{assessment.pk}")
+
+        web = self.client.get(self._detail_url(web=True))
+        self.assertContains(web, "Voir cette condition dans ma démarche")
+        self.assertContains(web, f'href="{links["web"]}"')
+        web_path, element_id = links["web"].split("#", 1)
+        workspace = self.client.get(web_path)
+        self.assertContains(workspace, f'id="{element_id}"')
+        self.assertContains(workspace, reverse(
+            "services:participant-trusted-reuse",
+            kwargs={"pk": journey.pk, "assessment_pk": assessment.pk},
+        ))
+        owner_response = self.client.get(links["detail"])
+        self.assertEqual(owner_response.status_code, 200, owner_response.content)
+        owner = owner_response.json()["data"]
+        self.assertEqual(owner["identity"]["journey_id"], str(journey.pk))
+        self.assertEqual(owner["identity"]["id"], str(assessment.pk))
+        self.assertEqual(owner["identity"]["requirement_id"], str(assessment.requirement_id))
+        self.assertEqual(owner["assessment"]["state"], assessment.status)
+        self.assertFalse(ServiceRequirementEvidence.objects.filter(assessment=assessment).exists())
+
+        artifact = create_artifact(
+            journey=journey, uploaded_by=self.user, title="Diplôme",
+            kind=JourneyArtifactKind.OTHER,
+            uploaded_file=SimpleUploadedFile("diplome.pdf", b"%PDF-1.4\n%%EOF\n", content_type="application/pdf"),
+        )
+        evidence_url = reverse(
+            "personal-detail-projections:journey-requirement-evidence",
+            kwargs={"journey_id": journey.pk, "assessment_id": assessment.pk},
+        )
+        for _ in range(2):
+            sent = self.client.post(evidence_url, {"artifact_id": str(artifact.pk)}, content_type="application/json")
+            self.assertEqual(sent.status_code, 200, sent.content)
+            self.assertEqual(sent.json()["evidence"]["status"], "submitted")
+        self.assertEqual(ServiceRequirementEvidence.objects.filter(assessment=assessment, artifact=artifact).count(), 1)
+        prior_state = assessment.status
+        assessment.refresh_from_db()
+        self.assertEqual(assessment.status, prior_state)
+        self.assertEqual(self._detail()["opportunity_context"]["requirements"][0]["state"], prior_state)
+        self.assertEqual(Journey.objects.filter(beneficiary=self.user).count(), 1)
+
+    def test_condition_handoff_is_not_public_collective_or_cross_journey(self):
+        journey, assessment = self._start_condition_case()
+        links = self._detail()["opportunity_context"]["requirements"][0]["condition_continuation"]["links"]
+        second, other_assessment = self._start_condition_case(
+            self._opportunity("Q04 autre condition")[0], key="q04-condition-other"
+        )
+        crossed = reverse(
+            "personal-detail-projections:journey-requirement-detail",
+            kwargs={"journey_id": second.pk, "assessment_id": assessment.pk},
+        )
+        self.assertEqual(self.client.get(crossed).status_code, 404)
+        collective = self._detail(params={"context": "space", "space": self.space.slug})
+        self.assertNotIn("condition_continuation", collective["opportunity_context"]["requirements"][0])
+        self.assertNotIn("journey_continuation", collective)
+        self.assertNotContains(
+            self.client.get(self._detail_url(web=True), {"context": "space", "space": self.space.slug}),
+            links["web"],
+        )
+        self.client.force_login(self.other)
+        self.assertNotIn("condition_continuation", self._detail()["opportunity_context"]["requirements"][0])
+        self.assertEqual(self.client.get(links["detail"]).status_code, 404)
+        self.assertEqual(self.client.get(links["web"].split("#")[0]).status_code, 404)
+        self.client.logout()
+        self.assertNotIn("condition_continuation", self._detail()["opportunity_context"]["requirements"][0])
+        self.assertNotContains(self.client.get(self._detail_url(web=True)), links["web"])
+
+    def test_condition_continuation_is_never_inferred_for_old_revision_or_finished_journey(self):
+        from authorization.services import grant_activity_role
+        from journeys.collaboration_models import JourneyAssignmentResponsibility
+        from journeys.collaboration_services import assign_journey
+        from requirements.contracts import RequirementAssessmentState
+        from services.requirement_services import assess_requirement
+        from journeys.models import JourneyStatus
+
+        journey, assessment = self._start_condition_case()
+        grant_activity_role(
+            profile=self.owner, activity=self.service.activity,
+            role_code=SystemRoleCode.ACTIVITY_SERVICE_MANAGER,
+        )
+        assign_journey(
+            journey=journey, profile=self.owner, assigned_by=self.owner,
+            responsibility=JourneyAssignmentResponsibility.LEAD, is_primary=True,
+        )
+        assess_requirement(assessment=assessment, actor=self.owner, status=RequirementAssessmentState.SATISFIED)
+        completed = self._detail()["opportunity_context"]["requirements"][0]
+        self.assertEqual(completed["state"], "satisfied")
+        self.assertNotIn("condition_continuation", completed)
+        assess_requirement(assessment=assessment, actor=self.owner, status=RequirementAssessmentState.PENDING)
+        Journey.objects.filter(pk=journey.pk).update(status=JourneyStatus.CANCELLED)
+        terminal = self._detail()
+        self.assertEqual(terminal["journey_continuation"]["state"], "finished")
+        self.assertNotIn("condition_continuation", terminal["opportunity_context"]["requirements"][0])
+        Journey.objects.filter(pk=journey.pk).update(status=JourneyStatus.DRAFT)
+
+        revision2 = OpportunityRevision.objects.create(
+            opportunity=self.opp, version=2, title="Q04 révision nouvelle",
+            issuer_name="Fondation Q04", timezone="Africa/Lubumbashi",
+            opens_at=self.now - timedelta(days=1), deadline_at=self.now + timedelta(days=10),
+            created_by=self.owner,
+        )
+        OpportunityRequirement.objects.create(
+            revision=revision2, kind=OpportunityRequirementKind.DOCUMENT,
+            title="Diplôme mis à jour", is_mandatory=True,
+        )
+        OpportunityRevision.objects.filter(pk=revision2.pk).update(published_at=self.now)
+        Opportunity.objects.filter(pk=self.opp.pk).update(current_revision=revision2)
+        current = self._detail()
+        published = current["opportunity_context"]["requirements"][0]
+        self.assertEqual(current["opportunity_context"]["revision_id"], str(revision2.pk))
+        self.assertEqual(published["state"], "unknown")
+        self.assertNotIn("condition_continuation", published)
+        journey.service_context.refresh_from_db()
+        self.assertEqual(journey.service_context.opportunity_revision_id, self.revision.pk)
+        self.assertEqual(current["journey_continuation"]["resource"]["id"], str(journey.pk))
+
     def test_personal_service_intake_is_reachable_and_submitted_once(self):
         question = ServiceIntakeQuestion.objects.create(
             service=self.service, key="motivation", prompt="Pourquoi cette démarche ?",

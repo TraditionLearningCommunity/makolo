@@ -203,6 +203,19 @@ class MakoloApiClient {
     );
   }
 
+  /// Dispatch an exact Profile's deferred owner mutation, even if the
+  /// active session changes while the outbox is being drained.
+  Future<ApiResponse> postForProfile(
+    String path, {
+    required String expectedProfileId,
+    Map<String, dynamic>? body,
+  }) => _authorized(
+    'POST',
+    path,
+    bodyFactory: body == null ? null : () => body,
+    expectedProfileId: expectedProfileId,
+  );
+
   Future<ApiResponse> put(
     String path, {
     Map<String, dynamic>? body,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../design/action_controls.dart';
 import 'appuis_program_depth.dart';
 import 'appuis_credits_use_screen.dart';
 
@@ -152,6 +153,7 @@ class AppuisDashboard extends StatefulWidget {
     required this.onReloadRecognition,
     this.actorChanges,
     this.actorIsCurrent,
+    this.onCreatePartner,
     required this.allowed,
   });
 
@@ -169,6 +171,7 @@ class AppuisDashboard extends StatefulWidget {
   final Future<Map<String, dynamic>?> Function() onReloadRecognition;
   final Listenable? actorChanges;
   final bool Function()? actorIsCurrent;
+  final VoidCallback? onCreatePartner;
   final AppuisAllowed allowed;
 
   @override
@@ -887,7 +890,8 @@ class _AppuisDashboardState extends State<AppuisDashboard> {
   @override
   Widget build(BuildContext context) {
     final available = AppuisViewData.available(widget.snapshots, widget.space);
-    if (available.isEmpty) return const SizedBox.shrink();
+    final mayCreatePartner = widget.space && widget.onCreatePartner != null;
+    if (available.isEmpty && !mayCreatePartner) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -899,12 +903,19 @@ class _AppuisDashboardState extends State<AppuisDashboard> {
           _heading('loyalty'),
           _preview('loyalty'),
         ],
-        if (available.contains('partners')) ...[
+        if (available.contains('partners') || mayCreatePartner) ...[
           _heading(
             'partners',
             seeAll: AppuisViewData.activePartners(_data('partners')).length > 3,
           ),
-          _preview('partners'),
+          if (available.contains('partners')) _preview('partners'),
+          if (mayCreatePartner)
+            MakoloActionButton(
+              label: 'Ajouter un partenaire',
+              icon: Icons.person_add_alt_1_outlined,
+              appearance: MakoloActionAppearance.secondary,
+              onPressed: widget.canMutate ? widget.onCreatePartner : null,
+            ),
         ],
       ],
     );

@@ -57,6 +57,26 @@ class NotificationInboxFlowTests(TestCase):
         self.assertEqual(filtered["count"], 33)
         self.assertEqual(filtered["total_count"], 34)
 
+    def test_keyed_read_is_idempotent_and_does_not_reach_another_profile(self):
+        first = Notification.objects.filter(recipient=self.user).first()
+        foreign = Notification.objects.filter(recipient=self.other).first()
+        path = f"/api/v1/notifications/{first.pk}/read/"
+        first_receipt = self.api.post(path)
+        self.assertEqual(first_receipt.status_code, 200)
+        self.assertTrue(first_receipt.data["is_read"])
+        self.assertEqual(str(first_receipt.data["id"]), str(first.pk))
+        self.assertIsNotNone(first_receipt.data["read_at"])
+        later_receipt = self.api.post(path)
+        self.assertEqual(later_receipt.status_code, 200)
+        self.assertEqual(later_receipt.data["read_at"], first_receipt.data["read_at"])
+        self.assertEqual(
+            Notification.objects.filter(recipient=self.user, read_at__isnull=True).count(), 33
+        )
+        foreign_path = f"/api/v1/notifications/{foreign.pk}/read/"
+        self.assertEqual(self.api.post(foreign_path).status_code, 404)
+        foreign.refresh_from_db()
+        self.assertIsNone(foreign.read_at)
+
     def test_unread_continuation_uses_filtered_count_across_all_pages(self):
         first = self.api.get("/api/v1/notifications/").data["results"][0]["id"]
         self.assertEqual(

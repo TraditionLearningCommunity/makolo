@@ -1,0 +1,8 @@
+close_old_connections [(28, False), (29, False)]
+close_all [(31, True), (33, True)]
+Initial synthetic catalog restored; users=0, organizations=0, subscriptions=0; roles/permissions/role-permissions=20/84/179; plans: 2 features: 3
+Ran 9 tests in 38.038s
+OK
+Destroying test database for alias 'default' ('test_makolo_subscriptions_teardown')...
+System check identified no issues (0 silenced).
+Django exit status: 0

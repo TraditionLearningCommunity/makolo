@@ -1,0 +1,10 @@
+{
+  "viewport": [
+    390,
+    840
+  ],
+  "guest_no_action": true,
+  "owner_journey_anchor": "/me/journeys/1d67845f-9d17-4877-bf12-279308587884/#requirement-39ea667b-b4e8-4ff3-8739-98248e330bfd",
+  "opened_verified_condition_owner": "/services/journeys/1d67845f-9d17-4877-bf12-279308587884/requirements/39ea667b-b4e8-4ff3-8739-98248e330bfd/trusted-reuse/",
+  "public_entry": "/discover/possibilities/opportunity/12bdec5c-28af-4421-a655-978c5406004a/"
+}

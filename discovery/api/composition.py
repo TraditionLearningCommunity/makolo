@@ -1908,7 +1908,7 @@ def detail_candidate(family, item_id, *, profile=None):
     return None
 
 
-def _existing_personal_journey(projection, *, profile):
+def _existing_personal_journey(projection, *, profile, opportunity_journey=None):
     """Reference an actual beneficiary Journey, without creating one."""
     if not _authenticated(profile):
         return None
@@ -1921,8 +1921,7 @@ def _existing_personal_journey(projection, *, profile):
     from django.db.models import Q
 
     if resource.get("kind") == "opportunity":
-        from services.selectors import personal_opportunity_journey
-        journey = personal_opportunity_journey(profile, opportunity_id=resource["id"])
+        journey = opportunity_journey
         active = journey is not None and journey.status not in TERMINAL_JOURNEY_STATUSES
     elif resource.get("kind") == "activity":
         journeys = participant_journeys(profile).filter(activity_id=resource["id"])
@@ -1953,15 +1952,17 @@ def _existing_personal_journey(projection, *, profile):
     }
 
 
-def _opportunity_detail_context(item, *, profile, space=None):
+def _opportunity_detail_context(item, *, profile, space=None, journey=None):
     """Read published owner facts, not an inferred personal eligibility verdict.
 
     Services accepting an Opportunity are generic assistance options, not
     proof that an operator is related to its issuer or can satisfy a condition.
     The actual owner start endpoint revalidates authority and intake.
     """
+    from journeys.models import TERMINAL_JOURNEY_STATUSES
     from opportunities.selectors import published_opportunities
     from groups.selectors import filter_queryset_by_activity_group_eligibility
+    from requirements.contracts import RequirementAssessmentState
     from services.models import OpportunityPolicy
     from services.views import public_services
 
@@ -1975,29 +1976,60 @@ def _opportunity_detail_context(item, *, profile, space=None):
         return None
     revision = opportunity.current_revision
     assessments = {}
-    if space is None and _authenticated(profile):
-        from services.selectors import personal_opportunity_journey
-        journey = personal_opportunity_journey(profile, opportunity_id=opportunity.pk)
-        if journey is not None and journey.service_context.opportunity_revision_id == revision.pk:
-            assessments = {
-                row.requirement_id: row for row in journey.service_context.requirement_assessments.all()
-            }
-    requirements = [
-        {
+    if (
+        space is None and _authenticated(profile) and journey is not None
+        and journey.beneficiary_id == profile.pk
+        and journey.service_context.opportunity_revision_id == revision.pk
+    ):
+        assessments = {
+            row.requirement_id: row
+            for row in journey.service_context.requirement_assessments.filter(
+                requirement__revision=revision
+            )
+        }
+    requirements = []
+    for requirement in revision.requirements.all():
+        assessment = assessments.get(requirement.pk)
+        row = {
             "id": str(requirement.pk),
             "title": requirement.title,
             "description": requirement.description,
             "kind": requirement.kind,
             "mandatory": requirement.is_mandatory,
             # Publication does not establish satisfaction by this Profile.
-            "state": assessments[requirement.pk].status if requirement.pk in assessments else "unknown",
-            "assessment_label": (
-                assessments[requirement.pk].get_status_display()
-                if requirement.pk in assessments else None
-            ),
+            "state": assessment.status if assessment is not None else "unknown",
+            "assessment_label": assessment.get_status_display() if assessment is not None else None,
         }
-        for requirement in revision.requirements.all()
-    ]
+        if (
+            assessment is not None
+            and journey.status not in TERMINAL_JOURNEY_STATUSES
+            and assessment.status in {
+                RequirementAssessmentState.UNASSESSED,
+                RequirementAssessmentState.PENDING,
+                RequirementAssessmentState.UNSATISFIED,
+            }
+        ):
+            # A navigation reference to the exact unresolved personal
+            # Assessment. Neither Discovery nor the published Requirement
+            # confers mutation authority or constitutes proof.
+            journey_url = reverse(
+                "core:participant-journey-detail", kwargs={"pk": journey.pk}
+            )
+            row["condition_continuation"] = {
+                "journey_id": str(journey.pk),
+                "assessment_id": str(assessment.pk),
+                "requirement_id": str(requirement.pk),
+                "revision_id": str(revision.pk),
+                "links": {
+                    "web": f"{journey_url}#requirement-{assessment.pk}",
+                    "native": f"/journeys/{journey.pk}/requirements/{assessment.pk}",
+                    "detail": reverse(
+                        "personal-detail-projections:journey-requirement-detail",
+                        kwargs={"journey_id": journey.pk, "assessment_id": assessment.pk},
+                    ),
+                },
+            }
+        requirements.append(row)
     services = []
     services_has_more = False
     if space is None and _authenticated(profile) and revision.temporal_state() == "open":
@@ -2045,15 +2077,25 @@ def detail_projection(family, item_id, *, profile=None, space=None) -> dict | No
         ((family, item["candidate_key"] if isinstance(item, dict) else item.candidate_key, item),),
         profile=candidate_profile,
     )[0]
+    opportunity_journey = None
     if family == "opportunity":
-        context = _opportunity_detail_context(item, profile=profile, space=space)
+        if space is None and _authenticated(profile):
+            from services.selectors import personal_opportunity_journey
+            opportunity_journey = personal_opportunity_journey(
+                profile, opportunity_id=item["opportunity_id"]
+            )
+        context = _opportunity_detail_context(
+            item, profile=profile, space=space, journey=opportunity_journey
+        )
         if context is None:
             return None
         projection["opportunity_context"] = context
     if space is not None:
         _space_read_only_items([projection])
     else:
-        continuation = _existing_personal_journey(projection, profile=profile)
+        continuation = _existing_personal_journey(
+            projection, profile=profile, opportunity_journey=opportunity_journey
+        )
         if continuation is not None:
             projection["journey_continuation"] = continuation
     return projection

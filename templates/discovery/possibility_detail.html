@@ -84,6 +84,9 @@
         <span class="mk-badge">{% if requirement.mandatory %}Obligatoire{% else %}Facultative{% endif %}</span>
         {% if requirement.description %}<p class="mt-2 whitespace-pre-line text-sm">{{ requirement.description }}</p>{% endif %}
         <p class="mt-1 text-xs" style="color:var(--mk-muted)">{% if requirement.assessment_label %}Dans ma démarche : {{ requirement.assessment_label }}{% else %}À confirmer pour vous{% endif %}</p>
+        {% if requirement.condition_continuation %}
+        <a class="mk-action-button mt-2" data-variant="secondary" href="{{ requirement.condition_continuation.links.web }}">Voir cette condition dans ma démarche</a>
+        {% endif %}
       </div>
       {% empty %}<p>Aucune condition détaillée n’a été publiée.</p>{% endfor %}
     </section>

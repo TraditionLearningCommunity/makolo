@@ -67,3 +67,5 @@ Voir [Q07 / R13](functional-completion-2026-12-28/Q07/README.md). Le registre di
 Complément Q07 : [registres et décisions indirectes](functional-completion-2026-12-28/Q07/INDIRECT-REVIEW.md). Le contrôle séparé des classifications indirectes porte uniquement sur leur couverture candidate, y compris le type du champ. Les 97 champs sont orientés, mais jamais traités comme fermés ; le préflight interne v2 maintient les verrous d'exécution.
 
 Complément I3 : [diagnostic exact des quatre déclarations personnelles](functional-completion-2026-12-28/Q07/PERSONAL-COLLISION-REVIEW.md). Préflight v3, groupes de clés effectivement constatées et divergences de préférences explicites, aucun plan final ni opération de fusion.
+
+Complément I4 : [diagnostic de continuité de la propriété](functional-completion-2026-12-28/Q07/OWNERSHIP-CONTINUITY-REVIEW.md), préflight v4. L'effet hypothétique du retrait conjoint des sources sur les mandats propriétaires courants et les groupes personnels actifs est contrôlé sans aucune mutation. Aucun transfert de mandat n'est déduit.

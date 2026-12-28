@@ -29,3 +29,7 @@ Le [rapport complémentaire](INDIRECT-REVIEW.md) et le registre indirect actuali
 ## Complément de simulation I3 (base 3aa0e88)
 
 Le [diagnostic exact des déclarations personnelles](PERSONAL-COLLISION-REVIEW.md) ajoute au préflight interne v3 quatre relations de clés métier établies (favoris, opportunités sauvegardées, intérêts et préférences de sollicitation). Il distingue la présence de la cible, les mêmes clés entre sources, les conflits de visibilité/consentement et les doublons internes. Aucune donnée métier n'est déplacée ; les contacts, pouvoirs, droits, obligations, preuves et données privées ne sont jamais réaffectés par ce diagnostic. Les décisions individuelles restent nécessaires ; aucune étape d'exécution n'est disponible.
+
+## Complément de continuité des propriétaires (base f28a5e7)
+
+Le [diagnostic du retrait hypothétique des sources](OWNERSHIP-CONTINUITY-REVIEW.md) étend le préflight interne v4 avec deux exigences déjà contractuelles : préserver le dernier propriétaire d'un Espace et soumettre les groupes personnels actifs à une décision de transfert ou d'archivage avant désactivation. Le retrait conjoint de plusieurs co-propriétaires peut avoir un effet qu'aucun test individuel ne détecte. La sélection canonique des mandats courants est conservée ; aucune attribution, mutation ou fusion réelle n'est autorisée. Les autres décisions propriétaires restent ouvertes.

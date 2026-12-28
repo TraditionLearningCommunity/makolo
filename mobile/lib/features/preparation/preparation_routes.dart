@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/runtime/app_runtime.dart';
@@ -34,6 +35,9 @@ List<RouteBase> preparationRoutes(AppRuntime runtime) => [
           ? state.extra! as JourneyReference
           : null;
       return RequirementDetailScreen(
+        key: ValueKey(
+          'requirement:${repository.profileId}:${state.pathParameters['journeyId']}:${state.pathParameters['assessmentId']}',
+        ),
         journeyId: state.pathParameters['journeyId']!,
         assessmentId: state.pathParameters['assessmentId']!,
         detailPath: reference?.link,

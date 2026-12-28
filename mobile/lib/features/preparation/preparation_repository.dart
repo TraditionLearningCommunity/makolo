@@ -8,6 +8,7 @@ import '../../data/local/profile_store.dart';
 import '../../network/makolo_api_client.dart';
 import '../../sync/freshness.dart';
 import '../../sync/owner_source_state.dart';
+import '../../sync/projection_contract.dart';
 import '../../sync/sync_engine.dart';
 import '../../sync/sync_source.dart';
 
@@ -37,9 +38,12 @@ class RequirementRepository {
     String? detailPath,
   }) {
     final path =
-        detailPath ??
-        '/api/v1/me/journeys/$journeyId/requirements/$assessmentId/';
-    return SyncSourceDefinition.projectionEnvelope(
+        '/api/v1/me/journeys/${Uri.encodeComponent(journeyId)}/requirements/${Uri.encodeComponent(assessmentId)}/';
+    if (detailPath != null &&
+        _relativeApiPath(detailPath) != _relativeApiPath(path)) {
+      throw const FormatException('Unexpected Requirement owner path.');
+    }
+    return SyncSourceDefinition(
       sourceKey: 'requirement:$assessmentId',
       owner: 'Requirements',
       path: _relativeApiPath(path),
@@ -47,7 +51,38 @@ class RequirementRepository {
       resourceKey: assessmentId,
       category: SyncSourceCategory.keyedDetail,
       freshnessPolicy: freshnessPolicy,
+      parser: (response) {
+        final envelope = ProjectionEnvelope.parse(
+          response.jsonObject(),
+          expectedProjection: projectionKind,
+        );
+        if (!matchesIdentity(
+          envelope.data,
+          journeyId: journeyId,
+          assessmentId: assessmentId,
+        )) {
+          throw const FormatException('Mismatched Requirement owner identity.');
+        }
+        return AcquiredProjection(
+          schemaVersion: envelope.schemaVersion,
+          payload: envelope.data,
+          sourceGeneratedAt: envelope.generatedAt,
+        );
+      },
+      applier: applyProjectionSnapshot,
     );
+  }
+
+  static bool matchesIdentity(
+    Map<String, dynamic> payload, {
+    required String journeyId,
+    required String assessmentId,
+  }) {
+    final identity = payload['identity'];
+    return identity is Map &&
+        identity['kind'] == 'requirement_assessment' &&
+        identity['id'] == assessmentId &&
+        identity['journey_id'] == journeyId;
   }
 
   Stream<StoredProjection?> watchDetail(String assessmentId) =>

@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/makolo.mjs';
 import { login } from '../helpers/auth.mjs';
+import { expectNoSeriousAxeViolations } from '../helpers/accessibility.mjs';
 
 // UI contract fixtures are test-only. Django's Exchange tests exercise the real
 // owner/ACL/transaction services independently; nothing is mocked in runtime.
@@ -56,6 +57,33 @@ async function openDiscussion(page, index=0) {
   await expect(window.getByRole('textbox',{name:'Message',exact:true})).toBeVisible();
   return window;
 }
+
+test('disabled realtime keeps genuine HTTP discussions usable without ticket attempts', async ({page}) => {
+  const ticketRequests = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/v1/conversations/realtime-ticket/') {
+      ticketRequests.push(request.method());
+    }
+  });
+  await login(page, 'owner@e2e.makolo.test');
+  const host = page.locator('#mk-messaging-host');
+  await expect(host).toHaveAttribute('data-realtime-enabled', 'false');
+  const panel = page.locator('#mk-messaging-panel');
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/conversations/' && response.status() === 200),
+    page.locator('.mk-messaging-launch').click(),
+  ]);
+  await expect(panel).toBeVisible();
+  // A foreground transition and an HTMX swap must not start a disabled socket.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.evaluate(() => window.htmx.ajax('GET', '/conversations/', {
+    target: '#main-content', select: '#main-content', swap: 'outerHTML',
+  }));
+  await expect(page.locator('#mk-messaging-host')).toHaveCount(1);
+  await expect(page.locator('.mk-messaging-windows')).toHaveAttribute('role', 'group');
+  await expectNoSeriousAxeViolations(page);
+  expect(ticketRequests).toEqual([]);
+});
 
 test('global panel opens three independent windows and restores a minimized discussion',async({page})=>{
   await login(page,'owner@e2e.makolo.test');await messagingOwner(page);

@@ -35,7 +35,7 @@
     <h2 id="service-requirements-title" class="text-lg font-extrabold">Conditions de ma demande</h2>
     <div class="mt-3 grid gap-3">
       {% for row in requirements %}
-      <div class="rounded-xl border p-4" style="border-color:var(--mk-border)">
+      <div id="requirement-{{ row.assessment.pk }}" class="rounded-xl border p-4 scroll-mt-24" style="border-color:var(--mk-border)">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
             <p class="font-semibold">{{ row.requirement.title }}</p>

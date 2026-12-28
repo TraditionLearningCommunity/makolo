@@ -207,6 +207,94 @@ class MarkReceiptContinuationTests(TestCase):
         self.assertEqual(self.client.get(reverse("sharing:inbound-detail", kwargs={"capture_id": capture.pk})).status_code, 404)
         self.assertEqual(SpaceDocument.objects.filter(space=self.space).count(), 1)
 
+    def _reference_receipt(self, references, *, space=None):
+        import json
+        base = (f"/api/v1/organizations/workspaces/{space.slug}/mark/intake/"
+                if space else "/api/v1/me/mark/intake/")
+        response = self.client.post(base, {
+            "request_key": uuid4().hex, "links": json.dumps(references),
+        }, format="multipart")
+        self.assertEqual(response.status_code, 201, response.data)
+        result = response.data["data"]
+        path = base + result["receipt_id"] + "/"
+        inspected = self.client.get(path, {"inspect": 1})
+        self.assertEqual(inspected.status_code, 200, inspected.data)
+        return path, inspected.data["data"]["inspection"]["items"]
+
+    def test_exact_owner_references_and_explicit_journey_dossier_link(self):
+        from objectives.models import DossierJourneyLink, DossierLifecycle
+        from objectives.services import create_dossier, create_project, set_dossier_lifecycle
+        from sharing.inbound_models import InboundCapture, InboundCaptureStatus
+
+        dossier = create_dossier(actor=self.profile, owner_profile=self.profile, title="Dossier personnel")
+        closed = create_dossier(actor=self.profile, owner_profile=self.profile, title="Fermé")
+        set_dossier_lifecycle(actor=self.profile, dossier=closed, lifecycle=DossierLifecycle.CANCELLED)
+        project = create_project(actor=self.profile, owner_profile=self.profile, title="Projet personnel")
+        other = create_dossier(actor=self.other, owner_profile=self.other, title="Dossier étranger")
+        local = "https://makolo.example"
+        def url(name, pk, field="pk"):
+            return local + reverse(name, kwargs={field: pk})
+        journey_url = url("core:participant-journey-detail", self.journey.pk)
+        refs = [journey_url,
+                url("objectives:dossier-detail", dossier.pk, "dossier_id"),
+                url("objectives:project-detail", project.pk, "project_id"),
+                url("core:participant-journey-detail", self.foreign_journey.pk),
+                url("objectives:dossier-detail", other.pk, "dossier_id"),
+                journey_url.replace("makolo.example", "foreign.example")]
+        path, items = self._reference_receipt(refs)
+        indexed = {item["url"]: item for item in items}
+        self.assertEqual(indexed[refs[0]]["owner_reference"]["kind"], "journey")
+        self.assertEqual(indexed[refs[1]]["owner_reference"]["kind"], "dossier")
+        self.assertEqual(indexed[refs[2]]["owner_reference"]["kind"], "project")
+        for reference in refs[3:]:
+            self.assertNotIn("owner_reference", indexed[reference])
+        self.assertFalse(DossierJourneyLink.objects.filter(journey=self.journey).exists())
+        capture = indexed[refs[0]]
+        self.assertEqual([d["id"] for d in capture["dossier_continuations"]["choices"]], [str(dossier.pk)])
+        self.assertEqual(capture["dossier_continuations"]["linked"], [])
+        payload = {"action": "link_journey_to_dossier", "capture_id": capture["capture_id"], "dossier_id": str(dossier.pk)}
+        self.assertEqual(self.client.post(path, {**payload, "dossier_id": str(other.pk)}, format="json").status_code, 404)
+        self.assertEqual(self.client.post(path, {**payload, "dossier_id": str(closed.pk)}, format="json").status_code, 400)
+        self.assertEqual(self.client.post(path, {**payload, "capture_id": indexed[refs[3]]["capture_id"]}, format="json").status_code, 404)
+        self.assertEqual(self.client.post(path, {**payload, "journey_id": str(self.foreign_journey.pk)}, format="json").status_code, 400)
+        first = self.client.post(path, payload, format="json")
+        second = self.client.post(path, payload, format="json")
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(second.data["data"], first.data["data"])
+        link = DossierJourneyLink.objects.get(dossier=dossier, journey=self.journey, is_active=True)
+        self.assertEqual(first.data["data"]["link_id"], str(link.pk))
+        self.assertEqual(InboundCapture.objects.get(pk=capture["capture_id"]).status, InboundCaptureStatus.PENDING)
+        self.assertFalse(JourneyNote.objects.filter(journey=self.journey).exists())
+        again = self.client.get(path, {"inspect": 1}).data["data"]["inspection"]["items"]
+        updated = next(i for i in again if i["capture_id"] == capture["capture_id"])
+        self.assertEqual(updated["dossier_continuations"]["choices"], [])
+        self.assertEqual(updated["dossier_continuations"]["linked"][0]["id"], str(dossier.pk))
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.post(path, payload, format="json").status_code, 404)
+
+    def test_space_exact_objective_references_stay_in_selected_owner(self):
+        from objectives.services import create_dossier, create_project
+        dossier = create_dossier(actor=self.profile, owning_space=self.space, title="Dossier collectif")
+        project = create_project(actor=self.profile, owning_space=self.space, title="Projet collectif")
+        personal = create_dossier(actor=self.profile, owner_profile=self.profile, title="Dossier personnel")
+        local = "https://makolo.example"
+        refs = [
+            local + reverse("objectives:dossier-detail", kwargs={"dossier_id": dossier.pk}),
+            local + reverse("objectives:project-detail", kwargs={"project_id": project.pk}),
+            local + reverse("objectives:dossier-detail", kwargs={"dossier_id": personal.pk}),
+            local + reverse("core:participant-journey-detail", kwargs={"pk": self.journey.pk}),
+        ]
+        path, items = self._reference_receipt(refs, space=self.space)
+        indexed = {item["url"]: item for item in items}
+        for reference in refs[:2]:
+            self.assertIn("context=space&space=mark-space", indexed[reference]["owner_reference"]["web"])
+            self.assertNotIn("dossier_continuations", indexed[reference])
+        for reference in refs[2:]:
+            self.assertNotIn("owner_reference", indexed[reference])
+        self.assertEqual(self.client.post(path, {
+            "action": "link_journey_to_dossier", "capture_id": indexed[refs[3]]["capture_id"], "dossier_id": str(dossier.pk),
+        }, format="json").status_code, 400)
+
     def test_malformed_mark_api_input_does_not_raise_500(self):
         path = reverse("personal-mark:mark")
         response = self.client.post(path, {"input": {"kind": "text", "value": ""}}, format="json")

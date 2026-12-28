@@ -199,6 +199,41 @@ class WebReadPathRegressionTests(TestCase):
         self.assertIn("quelque chose demande votre attention", host)
         self.assertNotIn("message-square-heart", header)
 
+    def test_messaging_host_projects_optional_transport_and_named_group(self):
+        from django.template.loader import render_to_string
+        request = RequestFactory().get("/me/")
+        request.user = self.user
+        request.resolver_match = resolve("/me/")
+        for enabled in (False, True):
+            with override_settings(CONVERSATIONS_REALTIME_ENABLED=enabled):
+                host = render_to_string("conversations/_messaging_host.html", request=request)
+            self.assertIn(f'data-realtime-enabled="{str(enabled).lower()}"', host)
+            self.assertIn('class="mk-messaging-windows" role="group" aria-label="Discussions ouvertes"', host)
+            self.assertIn('id="mk-messaging-panel"', host)
+
+    @override_settings(CONVERSATIONS_REALTIME_ENABLED=False)
+    def test_disabled_transport_refusal_is_distinct_from_http_conversation_read(self):
+        from django.urls import reverse
+        from uuid import uuid4
+        # Existing owner-facing HTTP list remains usable without a provider.
+        response = self.client.get(reverse("conversations-api:list"))
+        self.assertEqual(response.status_code, 200)
+        ticket_url = reverse("conversations-api:realtime-ticket")
+        refused = self.client.post(ticket_url, content_type="application/json", data="{}")
+        self.assertEqual(refused.status_code, 503)
+        self.assertEqual(refused.json()["reason"], "disabled")
+        self.assertEqual(refused["Retry-After"], "300")
+        self.assertIn("no-store", refused["Cache-Control"])
+        self.assertNotIn("ticket", refused.json())
+        wrong_actor = self.client.post(
+            ticket_url, content_type="application/json", data="{}",
+            HTTP_X_MAKOLO_PROFILE=str(uuid4()),
+        )
+        self.assertEqual(wrong_actor.status_code, 403)
+        self.client.logout()
+        unauthenticated = self.client.post(ticket_url, content_type="application/json", data="{}")
+        self.assertIn(unauthenticated.status_code, (401, 403))
+
     def _journeys(self, count):
         for _ in range(count):
             Journey.objects.create(

@@ -5,7 +5,7 @@ from threading import Barrier
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db import close_old_connections, connection
+from django.db import close_old_connections, connection, connections
 from django.test import TransactionTestCase
 from django.utils import timezone
 
@@ -68,10 +68,14 @@ class FundedCoverageConcurrencyTests(TransactionTestCase):
                 try:
                     accept_coverage_allocation(actor=profile, allocation=allocation)
                 except ValidationError:
-                    return "denied"
-                return "ok"
+                    outcome = "denied"
+                else:
+                    outcome = "ok"
+                return outcome, connection.connection
             finally:
-                close_old_connections()
+                # A healthy connection can survive close_old_connections()
+                # when CONN_MAX_AGE is positive. Each worker owns its connection.
+                connections.close_all()
 
         with ThreadPoolExecutor(max_workers=2) as executor:
             futures = [
@@ -79,4 +83,12 @@ class FundedCoverageConcurrencyTests(TransactionTestCase):
                 executor.submit(attempt, self.right.pk, self.right_invite.pk),
             ]
             results = [future.result(timeout=25) for future in futures]
-        self.assertCountEqual(results, ["ok", "denied"])
+        self.assertCountEqual([outcome for outcome, _ in results], ["ok", "denied"])
+        worker_connections = [worker_connection for _, worker_connection in results]
+        self.assertEqual(
+            len({id(worker_connection) for worker_connection in worker_connections}),
+            2,
+        )
+        self.assertTrue(
+            all(worker_connection.closed for worker_connection in worker_connections)
+        )

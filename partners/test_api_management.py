@@ -161,6 +161,39 @@ class PartnerManagementAPITests(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertTrue(Partner.objects.filter(organization=self.organization, name=payload["name"]).exists())
 
+    def test_space_partner_handoff_and_creation_by_marketing_not_finance(self):
+        hub = reverse("organizations:console-partners", kwargs={"slug": self.organization.slug})
+        workspace_url = reverse("partners:organization", kwargs={"slug": self.organization.slug})
+        create_url = reverse("partners:partner-create", kwargs={"slug": self.organization.slug})
+        self.client.force_login(self.marketing)
+        page = self.client.get(hub)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, workspace_url)
+        owner_page = self.client.get(workspace_url)
+        self.assertContains(owner_page, create_url)
+        form = self.client.get(create_url)
+        self.assertEqual(form.status_code, 200)
+        result = self.client.post(create_url, {
+            "name": "Réseau jeunesse Web", "kind": "community",
+            "email": "partenaire-test@example.test",
+            "phone": "", "notes": "", "public_label": "", "account_email": "",
+        }, follow=True)
+        self.assertEqual(result.status_code, 200)
+        self.assertContains(result, "Réseau jeunesse Web")
+        partner = Partner.objects.get(organization=self.organization, name="Réseau jeunesse Web")
+        self.assertEqual(partner.created_by, self.marketing)
+        self.assertIsNone(partner.user_id)
+        self.client.force_login(self.finance)
+        self.assertEqual(self.client.get(hub).status_code, 200)
+        self.assertNotContains(self.client.get(workspace_url), create_url)
+        self.assertEqual(self.client.get(create_url).status_code, 403)
+        scoped = reverse("partners_api:partners") + f"?organization={self.organization.pk}&scope=space"
+        denied = self.client.post(scoped, {
+            "organization_id": str(self.organization.pk), "name": "Interdit",
+        }, content_type="application/json")
+        self.assertEqual(denied.status_code, 404)
+        self.assertFalse(Partner.objects.filter(name="Interdit").exists())
+
     def test_finance_cannot_create_marketing_campaign_via_api(self):
         self.client.force_login(self.finance)
         response = self.client.post(

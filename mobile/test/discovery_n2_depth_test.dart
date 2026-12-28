@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/features/discovery/discovery_selector.dart';
 import 'package:makolo_mobile/presentation/possibilities/discovery_n2_model.dart';
 import 'package:makolo_mobile/presentation/possibilities/discovery_n2_depth.dart';
+import 'package:makolo_mobile/presentation/possibilities/discovery_possibility_unit.dart';
 
 import 'support/presentation_harness.dart';
 
@@ -93,6 +94,103 @@ void main() {
       );
       expect(find.text('Diplôme publié'), findsOneWidget);
       expect(find.text('Préparer ma démarche'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'unresolved personal condition uses the exact Journey owner route',
+    (tester) async {
+      const journey = '11111111-1111-4111-8111-111111111111';
+      const assessment = '22222222-2222-4222-8222-222222222222';
+      const revision = '33333333-3333-4333-8333-333333333333';
+      const requirement = '44444444-4444-4444-8444-444444444444';
+      const target = '/journeys/$journey/requirements/$assessment';
+      DiscoveryItemPresentation item({
+        String path = target,
+        String boundRevision = revision,
+        String boundJourney = journey,
+        String state = 'pending',
+      }) => possibility(
+        family: 'opportunity',
+        wire: {
+          'identity': {
+            'family': 'opportunity',
+            'resource': {'kind': 'opportunity', 'id': 'parent'},
+            'revision': {'kind': 'opportunity_revision', 'id': revision},
+          },
+          'journey_continuation': {
+            'state': 'active',
+            'resource': {'kind': 'journey', 'id': journey},
+          },
+          'opportunity_context': {
+            'revision_id': revision,
+            'requirements': [
+              {
+                'id': requirement,
+                'title': 'Diplôme publié',
+                'mandatory': true,
+                'state': state,
+                'assessment_label': 'En cours',
+                'condition_continuation': {
+                  'journey_id': boundJourney,
+                  'requirement_id': requirement,
+                  'assessment_id': assessment,
+                  'revision_id': boundRevision,
+                  'links': {'native': path, 'detail': '/api/v1/me$target/'},
+                },
+              },
+            ],
+          },
+        },
+      );
+      String? opened;
+      Future<void> pump(
+        DiscoveryItemPresentation value, {
+        bool verified = true,
+        bool personal = true,
+        bool collective = false,
+      }) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DiscoveryPossibilityUnit(
+                item: value,
+                onOpen: () {},
+                detailMode: true,
+                allowOwnerActions: verified,
+                shareAuthenticated: personal,
+                collectiveReadOnly: collective,
+                onNativeAction: (path) => opened = path,
+              ),
+            ),
+          ),
+        ),
+      );
+      final action = find.byKey(
+        const ValueKey('discover-condition-$requirement'),
+      );
+      await pump(item());
+      expect(action, findsOneWidget);
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      expect(opened, target);
+      for (final forged in [
+        item(path: '$target?profile=other'),
+        item(path: 'https://example.test$target'),
+        item(boundRevision: journey),
+        item(boundJourney: revision),
+        item(state: 'satisfied'),
+      ]) {
+        await pump(forged);
+        expect(action, findsNothing);
+      }
+      await pump(item(), verified: false);
+      expect(action, findsNothing);
+      await pump(item(), personal: false);
+      expect(action, findsNothing);
+      await pump(item(), collective: true);
+      expect(action, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 

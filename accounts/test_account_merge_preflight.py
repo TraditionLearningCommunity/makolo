@@ -1,10 +1,11 @@
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import TestCase
+from django.utils import timezone
 
 from accounts.merge_consents import accept_merge_request, create_merge_request, withdraw_merge_request
 from accounts.merge_preflight import build_merge_preflight
@@ -14,6 +15,13 @@ from activities.models import Activity, ActivityVisibility
 from discovery.models import ActivityBookmark
 from opportunities.models import Opportunity, OpportunityKind, OpportunitySave
 from topics.models import Topic, ProfileInterest, ProfileOpenTo, OpenToKind
+from accounts.services import get_account_deletion_blockers
+from authorization.constants import SystemRoleCode
+from authorization.models import Mandate
+from authorization.services import grant_space_role
+from groups.models import Group as PersonalGroup
+from groups.services import create_group, archive_group
+from organizations.services import create_organization
 
 
 PASSWORD = "Local-preflight-test-password-2026!"
@@ -115,7 +123,7 @@ class AccountMergePreflightTests(TestCase):
     def test_indirect_schema_drift_changes_advisory_and_blocks(self):
         self.accept_all()
         report = self.preflight()
-        self.assertEqual(report["version"], 3)
+        self.assertEqual(report["version"], 4)
         self.assertEqual(report["unclassified_indirect"], [])
         self.assertEqual(report["stale_indirect_candidates"], [])
         self.assertIn("indirect_reference_closure", report["blockers"])
@@ -226,3 +234,105 @@ class AccountMergePreflightTests(TestCase):
         self.assertIn("personal_collision_review_incomplete", report["blockers"])
         self.assertFalse(report["execution_available"])
         self.assertEqual(ProfileInterest.objects.filter(profile=self.source).count(), 2)
+
+    def test_owner_continuity_collective_removal_is_not_individual_removal(self):
+        shared = create_organization(creator=self.source, name="Sensitive shared Space")
+        grant_space_role(profile=self.third, space=shared, role=SystemRoleCode.SPACE_OWNER)
+        self.assertNotIn(shared, get_account_deletion_blockers(self.source))
+        self.assertNotIn(shared, get_account_deletion_blockers(self.third))
+
+        target_owned = create_organization(creator=self.source, name="Shared target Space")
+        grant_space_role(profile=self.target, space=target_owned, role=SystemRoleCode.SPACE_OWNER)
+
+        outsider_owned = create_organization(creator=self.third, name="Other retained owner")
+        grant_space_role(profile=self.outsider, space=outsider_owned, role=SystemRoleCode.SPACE_OWNER)
+        unrelated = create_organization(creator=self.outsider, name="Unrelated private Space")
+
+        before = list(Mandate.objects.order_by("pk").values())
+        self.accept_all()
+        report = self.preflight()
+        review = report["ownership_continuity_review"]
+        rows = {row["space_id"]: row for row in review["space_ownership"]["entries"]}
+        self.assertEqual(set(rows), {str(shared.pk), str(target_owned.pk), str(outsider_owned.pk)})
+        self.assertEqual(rows[str(shared.pk)]["source_owner_profiles"], 2)
+        self.assertEqual(rows[str(shared.pk)]["remaining_owner_profiles"], 0)
+        self.assertTrue(rows[str(shared.pk)]["last_owner_risk"])
+        self.assertTrue(rows[str(target_owned.pk)]["target_is_current_owner"])
+        self.assertFalse(rows[str(target_owned.pk)]["last_owner_risk"])
+        self.assertFalse(rows[str(outsider_owned.pk)]["target_is_current_owner"])
+        self.assertEqual(rows[str(outsider_owned.pk)]["remaining_active_profiles"], 1)
+        self.assertNotIn(str(unrelated.pk), str(report))
+        self.assertNotIn(str(self.outsider.pk), str(review))
+        self.assertNotIn("Sensitive shared Space", str(review))
+        self.assertIn("source_cohort_last_space_owner", report["blockers"])
+        self.assertFalse(review["owner_transfer_authorized"])
+        self.assertFalse(report["execution_available"])
+        self.assertEqual(before, list(Mandate.objects.order_by("pk").values()))
+        for owner in (self.source, self.third, self.target):
+            owner.refresh_from_db()
+            self.assertTrue(owner.is_active)
+
+    def test_expired_future_or_inactive_other_owners_and_personal_groups(self):
+        expiration = create_organization(creator=self.source, name="Expired other owner")
+        now = timezone.now()
+        expired_mandate = grant_space_role(
+            profile=self.outsider, space=expiration, role=SystemRoleCode.SPACE_OWNER,
+        )
+        # Synthetic historical state. The grant service does not expose
+        # validity-date parameters for a Space role.
+        expired_mandate.valid_from = now - timedelta(days=2)
+        expired_mandate.valid_until = now - timedelta(days=1)
+        expired_mandate.full_clean()
+        expired_mandate.save(update_fields=["valid_from", "valid_until"])
+        future = create_organization(creator=self.source, name="Future other owner")
+        future_mandate = grant_space_role(
+            profile=self.outsider, space=future, role=SystemRoleCode.SPACE_OWNER,
+        )
+        future_mandate.valid_from = now + timedelta(days=1)
+        future_mandate.full_clean()
+        future_mandate.save(update_fields=["valid_from"])
+
+        inactive = get_user_model().objects.create_user(username="inactive-owner", password=PASSWORD)
+        inactive_space = create_organization(creator=self.third, name="Inactive other owner")
+        grant_space_role(profile=inactive, space=inactive_space, role=SystemRoleCode.SPACE_OWNER)
+        inactive.is_active = False
+        inactive.save(update_fields=["is_active"])
+
+        active_group = create_group(actor=self.source, name="Private active group")
+        archived_group = create_group(actor=self.source, name="Archived group")
+        archive_group(actor=self.source, group=archived_group)
+        target_group = create_group(actor=self.target, name="Target group not affected")
+        before_mandates = list(Mandate.objects.order_by("pk").values())
+        before_groups = list(PersonalGroup.objects.order_by("pk").values())
+        self.accept_all()
+        report = self.preflight()
+        review = report["ownership_continuity_review"]
+        rows = {row["space_id"]: row for row in review["space_ownership"]["entries"]}
+        self.assertTrue(rows[str(expiration.pk)]["last_owner_risk"])
+        self.assertTrue(rows[str(future.pk)]["last_owner_risk"])
+        self.assertFalse(rows[str(inactive_space.pk)]["last_owner_risk"])
+        self.assertEqual(rows[str(inactive_space.pk)]["remaining_active_profiles"], 0)
+        self.assertTrue(rows[str(inactive_space.pk)]["remaining_active_owner_unavailable"])
+        groups = review["personal_group_ownership"]["entries"]
+        self.assertEqual([row["group_id"] for row in groups], [str(active_group.pk)])
+        self.assertNotIn(str(archived_group.pk), str(review))
+        self.assertNotIn(str(target_group.pk), str(review))
+        self.assertIn("remaining_space_owner_inactive_review", report["blockers"])
+        self.assertIn("source_active_personal_group", report["blockers"])
+        self.assertEqual(before_mandates, list(Mandate.objects.order_by("pk").values()))
+        self.assertEqual(before_groups, list(PersonalGroup.objects.order_by("pk").values()))
+        self.assertFalse(report["execution_available"])
+
+    def test_ownership_review_cap_is_not_complete_or_executable(self):
+        for i in range(2):
+            create_organization(creator=self.source, name=f"Space cap {i}")
+            create_group(actor=self.source, name=f"Group cap {i}")
+        self.accept_all()
+        with patch("accounts.merge_ownership_review.MAX_SCOPES", 1):
+            report = self.preflight()
+        review = report["ownership_continuity_review"]
+        for result in (review["space_ownership"], review["personal_group_ownership"]):
+            self.assertEqual(result["status"], "scope_cap_exceeded")
+            self.assertEqual(result["entries"], [])
+        self.assertIn("ownership_continuity_review_incomplete", report["blockers"])
+        self.assertFalse(report["execution_available"])

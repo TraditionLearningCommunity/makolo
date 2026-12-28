@@ -51,18 +51,26 @@ class _RequirementDetailScreenState extends State<RequirementDetailScreen> {
     unawaited(_acquireOrRefresh());
   }
 
+  bool _matches(StoredProjection? detail) =>
+      detail != null &&
+      RequirementRepository.matchesIdentity(
+        detail.payload,
+        journeyId: widget.journeyId,
+        assessmentId: widget.assessmentId,
+      );
+
   Future<void> _acquireOrRefresh() async {
     if (_requestedInitialRefresh) return;
     _requestedInitialRefresh = true;
     final local = await widget.repository.readDetail(widget.assessmentId);
     final source = await widget.repository.readSource(widget.assessmentId);
     if (!mounted) return;
-    if (local == null) {
+    if (!_matches(local)) {
       await _refresh();
       return;
     }
     final freshness = RequirementRepository.freshnessPolicy.evaluate(
-      local,
+      local!,
       now: DateTime.now(),
       invalidated: source.invalidated,
     );
@@ -104,7 +112,9 @@ class _RequirementDetailScreenState extends State<RequirementDetailScreen> {
                   'permission_denied',
                   'not_found',
                 }.contains(source.lastErrorCode);
-            final projection = ownerDenied ? null : projectionSnapshot.data;
+            final projection = ownerDenied || !_matches(projectionSnapshot.data)
+                ? null
+                : projectionSnapshot.data;
             final freshness = projection == null
                 ? null
                 : RequirementRepository.freshnessPolicy.evaluate(

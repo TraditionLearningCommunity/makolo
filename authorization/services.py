@@ -403,8 +403,18 @@ def ensure_platform_admin_mandate(*, profile, granted_by=None, source="staff-bac
     mandate.full_clean(); mandate.save(); return mandate
 
 
+def current_space_owner_mandates(*, at=None):
+    """Canonical read-only selection used by Space ownership safeguards."""
+    return Mandate.objects.filter(
+        scope_type=AuthorityScope.SPACE,
+        role__code=SystemRoleCode.SPACE_OWNER,
+        role__is_system=True,
+        role__is_active=True,
+    ).filter(_current_mandate_q(at))
+
+
 def _current_owner_mandates(space, *, exclude_pk=None, at=None):
-    queryset = Mandate.objects.filter(space=space, scope_type=AuthorityScope.SPACE, role__code=SystemRoleCode.SPACE_OWNER, role__is_system=True, role__is_active=True).filter(_current_mandate_q(at))
+    queryset = current_space_owner_mandates(at=at).filter(space=space)
     if exclude_pk:
         queryset = queryset.exclude(pk=exclude_pk)
     return queryset

@@ -1,6 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 
+import '../auth/token_store.dart';
 import '../data/local/makolo_database.dart';
+import '../network/api_error.dart';
+import '../network/makolo_api_client.dart';
+import '../sync/outbox/outbox_processor.dart';
+import '../sync/outbox/outbox_repository.dart';
 import '../data/local/profile_store.dart';
 import '../sync/freshness.dart';
 import '../sync/owner_source_state.dart';
@@ -45,6 +51,7 @@ class NotificationRepository {
   final String profileId;
   final SyncEngine? sync;
   bool _loadingMore = false;
+  NotificationReadDelivery? readDelivery;
 
   SyncSourceDefinition listSource({bool onlyUnread = false}) =>
       SyncSourceDefinition(
@@ -195,9 +202,14 @@ class NotificationRepository {
     }
   }
 
-  Future<void> _reflectRead({String? id}) async {
-    final now = DateTime.now().toUtc().toIso8601String();
+  Future<void> _reflectRead({
+    String? id,
+    String? ownerReadAt,
+  }) => database.transaction(() async {
+    // For a keyed receipt use the exact owner date, not the device clock.
+    final now = ownerReadAt ?? DateTime.now().toUtc().toIso8601String();
     for (final onlyUnread in [false, true]) {
+      if ((await readListSource(onlyUnread: onlyUnread)).invalidated) continue;
       final kind = onlyUnread ? unreadProjectionKind : listProjectionKind;
       final current = await store.readProjection(kind);
       final rows = current?.payload['results'];
@@ -239,17 +251,54 @@ class NotificationRepository {
         freshnessPolicyId: listFreshness.id,
       );
     }
-  }
+  });
 
   Future<void> markRead(String id) async {
+    final delivery = readDelivery;
+    if (delivery != null) {
+      await delivery.enqueue(id);
+      return;
+    }
     final engine = sync;
     if (engine == null) {
       throw StateError(
         'Une connexion est nécessaire pour marquer cette notification comme lue.',
       );
     }
-    await engine.api.post('api/v1/notifications/$id/read/');
-    await _reflectRead(id: id);
+    final answer = await engine.api.postForProfile(
+      'api/v1/notifications/${Uri.encodeComponent(id)}/read/',
+      expectedProfileId: profileId,
+    );
+    await _reflectOwnerRead(id, answer);
+  }
+
+  Future<bool> _hasKnownUnread(String id) async {
+    for (final onlyUnread in [false, true]) {
+      if ((await readListSource(onlyUnread: onlyUnread)).invalidated) continue;
+      final rows = (await readList(onlyUnread: onlyUnread))?.payload['results'];
+      if (rows is! List) continue;
+      if (rows.any(
+        (row) =>
+            row is Map &&
+            row['id']?.toString() == id &&
+            row['is_read'] == false,
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> _reflectOwnerRead(String id, ApiResponse response) async {
+    final receipt = response.jsonObject();
+    final readAt = receipt['read_at'];
+    if (receipt['id']?.toString() != id ||
+        receipt['is_read'] != true ||
+        readAt is! String ||
+        DateTime.tryParse(readAt) == null) {
+      throw const FormatException('Invalid Notifications owner read receipt');
+    }
+    await _reflectRead(id: id, ownerReadAt: readAt);
   }
 
   Future<void> markAllRead() async {
@@ -259,7 +308,10 @@ class NotificationRepository {
         'Une connexion est nécessaire pour marquer les notifications comme lues.',
       );
     }
-    await engine.api.post('api/v1/notifications/read-all/');
+    await engine.api.postForProfile(
+      'api/v1/notifications/read-all/',
+      expectedProfileId: profileId,
+    );
     await _reflectRead();
   }
 
@@ -275,5 +327,103 @@ class NotificationRepository {
       body: changes,
     );
     await refreshPreferences();
+  }
+}
+
+/// A read intent targets exactly one owner-issued Notification identity.
+/// Unlike read-all, its meaning cannot expand to future unseen notifications.
+/// Pending intent never changes the cached unread fact before owner receipt.
+class NotificationReadDelivery {
+  NotificationReadDelivery({
+    required this.repository,
+    required this.outbox,
+    required this.tokens,
+    required this.api,
+  }) {
+    if (outbox.profileId != repository.profileId ||
+        !identical(outbox.database, repository.database)) {
+      throw ArgumentError(
+        'Notification read delivery must reuse the Profile outbox',
+      );
+    }
+  }
+
+  static const operationKind = 'notifications.mark_read';
+  static const owner = 'Notifications';
+  static const resourceKind = 'notification';
+  static final _idShape = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
+  final NotificationRepository repository;
+  final OutboxRepository outbox;
+  final TokenStore tokens;
+  final MakoloApiClient api;
+  Future<void> Function()? requestDispatch;
+
+  Future<bool> _hasSession() async =>
+      (await tokens.readSession())?.profileId == repository.profileId &&
+      repository.sync?.isActive != false;
+
+  Future<void> enqueue(String id) async {
+    if (!_idShape.hasMatch(id) ||
+        !await _hasSession() ||
+        !await repository._hasKnownUnread(id)) {
+      throw StateError('Notification read is not available in this Profile');
+    }
+    final device = await tokens.deviceInstanceId();
+    if (!await _hasSession()) throw const MakoloRequestCancelled();
+    // A specific notification can transition to read only once. Reopening
+    // it while offline must not multiply intents or retry a terminal refusal.
+    final intent = 'notification-read:$id';
+    await outbox.enqueue(
+      operationId: '$device:${repository.profileId}:$intent',
+      deviceInstanceId: device,
+      operationKind: operationKind,
+      owner: owner,
+      resourceKind: resourceKind,
+      resourceId: id,
+      payload: {'notification_id': id},
+      intentId: intent,
+      replayPolicy: ReplayPolicy.safe,
+    );
+    final dispatch = requestDispatch;
+    if (dispatch != null) {
+      unawaited(
+        dispatch().catchError((Object _) {
+          // Intent is durable, owner receipt is not yet established.
+        }),
+      );
+    }
+  }
+
+  Future<OutboxResolution> handle(OutboxOperation operation) async {
+    if (operation.profileId != repository.profileId ||
+        operation.owner != owner ||
+        operation.operationKind != operationKind ||
+        operation.resourceKind != resourceKind ||
+        operation.replayPolicy != ReplayPolicy.safe.wireValue) {
+      return OutboxResolution.conflict;
+    }
+    final id = operation.resourceId;
+    final payload = jsonDecode(operation.payloadJson);
+    if (id == null ||
+        !_idShape.hasMatch(id) ||
+        payload is! Map ||
+        payload.length != 1 ||
+        payload['notification_id'] != id) {
+      return OutboxResolution.conflict;
+    }
+    if (!await _hasSession()) return OutboxResolution.retryable;
+    // The recorded ID is an intent, not permission. The owner still
+    // evaluates membership of this Profile's inbox. Definitive refusal
+    // is classified and kept terminal by OutboxProcessor.
+    final response = await api.postForProfile(
+      'api/v1/notifications/${Uri.encodeComponent(id)}/read/',
+      expectedProfileId: repository.profileId,
+    );
+    if (!await _hasSession()) return OutboxResolution.retryable;
+    await repository._reflectOwnerRead(id, response);
+    return OutboxResolution.confirmed;
   }
 }

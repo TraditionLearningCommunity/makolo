@@ -2385,6 +2385,32 @@ class _MarkScreenState extends State<MarkScreen> {
                                         '/space/${Uri.encodeComponent(actor.space.slug)}/us/documents/${Uri.encodeComponent(id)}',
                                       )
                                     : null,
+                                onOpenOwnerReference: (kind, id) {
+                                  final route = switch (kind) {
+                                    'journey'
+                                        when actor is PersonalActorContext =>
+                                      '/journeys',
+                                    'dossier' => '/dossiers',
+                                    'project' => '/projects',
+                                    _ => null,
+                                  };
+                                  if (route != null) {
+                                    context.push(
+                                      '$route/${Uri.encodeComponent(id)}',
+                                    );
+                                  }
+                                },
+                                onLinkDossier: actor is PersonalActorContext
+                                    ? (capture, journey, dossier) =>
+                                          receiptRepository
+                                              .linkReceiptJourneyToDossier(
+                                                actor,
+                                                receiptId,
+                                                capture,
+                                                journey,
+                                                dossier,
+                                              )
+                                    : null,
                                 onOpenJourney: (id) {
                                   if (actor is PersonalActorContext) {
                                     context.push(

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from django import template
 
@@ -10,6 +11,12 @@ from core.web.request_context import get_request_context
 
 
 register = template.Library()
+
+
+@register.simple_tag
+def conversation_realtime_enabled():
+    """Deployment capability only, not socket availability or actor authority."""
+    return settings.CONVERSATIONS_REALTIME_ENABLED
 
 
 @register.simple_tag(takes_context=True)

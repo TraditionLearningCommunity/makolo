@@ -17,8 +17,9 @@ from django.utils.crypto import constant_time_compare
 from .merge_consents import _actor_id, _check_open, _eligible, _fingerprint, _locked_request
 from .merge_inventory import account_merge_inventory
 from .merge_personal_review import review_personal_declarations
+from .merge_ownership_review import review_ownership_continuity
 
-PREFLIGHT_VERSION = 3
+PREFLIGHT_VERSION = 4
 
 # These are independent gates. Direct candidates do not prove owner-approved
 # policies; an empty source database does not resolve indirect references.
@@ -97,6 +98,11 @@ def build_merge_preflight(*, actor, request_id):
     if any(entry["status"] != "complete_for_exact_keys" for entry in personal_review):
         blockers.add("personal_collision_review_incomplete")
 
+    ownership_review = review_ownership_continuity(
+        source_ids=source_ids, target_id=request.target_id, at=now,
+    )
+    blockers.update(ownership_review["blockers"])
+
     advisory = {
         "version": PREFLIGHT_VERSION,
         "request_id": str(request.pk),
@@ -104,6 +110,7 @@ def build_merge_preflight(*, actor, request_id):
         "source_count": len(source_ids),
         "direct": direct,
         "personal_collision_review": personal_review,
+        "ownership_continuity_review": ownership_review,
         "references_by_owner": dict(sorted(counts_by_owner.items())),
         "indirect_review": inventory["indirect_review"],
         "indirect_candidates_by_category": inventory["indirect_candidates_by_category"],

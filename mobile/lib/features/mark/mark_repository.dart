@@ -488,6 +488,42 @@ class MarkRepository {
     }
   }
 
+  Future<void> linkReceiptJourneyToDossier(
+    ActorContext actor,
+    String receiptId,
+    String captureId,
+    String journeyId,
+    String dossierId,
+  ) async {
+    final api = runtime.api;
+    final profileId = runtime.session?.profileId;
+    final currentActor = runtime.actorContext?.value;
+    if (api == null ||
+        profileId == null ||
+        profileId.isEmpty ||
+        actor is! PersonalActorContext ||
+        (currentActor != null && currentActor is! PersonalActorContext)) {
+      throw StateError('Action unavailable');
+    }
+    final reply = await api.postForProfile(
+      receiptPath(actor, receiptId),
+      expectedProfileId: profileId,
+      body: {
+        'action': 'link_journey_to_dossier',
+        'capture_id': captureId,
+        'dossier_id': dossierId,
+      },
+    );
+    final data = _map(reply.jsonObject()['data']);
+    if (data?['action_confirmed'] != true ||
+        data?['capture_id'] != captureId ||
+        data?['journey_id'] != journeyId ||
+        data?['dossier_id'] != dossierId ||
+        data?['link_id'] is! String) {
+      throw StateError('Action unconfirmed');
+    }
+  }
+
   Future<void> saveSpaceDocument(
     ActorContext actor,
     String receiptId,

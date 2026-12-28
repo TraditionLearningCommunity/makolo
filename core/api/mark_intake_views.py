@@ -30,7 +30,7 @@ from sharing.inbound_models import (
 )
 from sharing.document_services import absorb_capture_into_journey, absorb_capture_into_space_document
 from core.mark_receipt_continuations import (
-    can_attach_capture, eligible_journeys, inspect_receipt,
+    can_attach_capture, eligible_journeys, inspect_receipt, link_receipt_journey_to_dossier,
 )
 
 
@@ -206,6 +206,28 @@ class PersonalMarkReceiptAPIView(PersonalProjectionAPIView):
 
     def post(self, request, receipt_id):
         self._guard_personal_scope(request, include_body=True)
+        if isinstance(request.data, Mapping) and request.data.get("action") == "link_journey_to_dossier":
+            if set(request.data) != {"action", "capture_id", "dossier_id"}:
+                raise ValidationError("Action non autorisée.")
+            receipt = _owned_receipt(request, space=None, receipt_id=receipt_id)
+            capture = _receipt_item(receipt, request.data["capture_id"])
+            try:
+                dossier_id = UUID(str(request.data["dossier_id"]))
+            except (TypeError, ValueError, AttributeError):
+                raise NotFound()
+            try:
+                link = link_receipt_journey_to_dossier(
+                    actor=request.user, receipt=receipt, capture_id=capture.pk, dossier_id=dossier_id,
+                )
+            except DomainPermissionDenied as exc:
+                raise NotFound() from exc
+            except DomainValidationError as exc:
+                raise ValidationError({"request": exc.messages}) from exc
+            return self._response({
+                "state": "completed", "action_confirmed": True,
+                "capture_id": str(capture.pk), "dossier_id": str(link.dossier_id),
+                "journey_id": str(link.journey_id), "link_id": str(link.pk),
+            }, observed_at=timezone.now())
         if (not isinstance(request.data, Mapping)
                 or set(request.data) != {"action", "capture_id", "journey_id"}
                 or request.data["action"] != "add_to_journey"):
