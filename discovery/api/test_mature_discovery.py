@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -300,8 +300,8 @@ class MatureDiscoveryAPITests(TestCase):
         self.assertEqual(event["representation"]["kind"], "event")
         self.assertTrue(event["owner"]["display_name"])
         self.assertEqual(
-            event["timing"]["start_at"],
-            self.event_occurrence.start_at.isoformat(),
+            datetime.fromisoformat(event["timing"]["start_at"]),
+            self.event_occurrence.start_at,
         )
         owner_detail = self.client.get(event["links"]["detail"])
         self.assertEqual(owner_detail.status_code, 200)
@@ -816,9 +816,82 @@ class MatureDiscoveryAPITests(TestCase):
 
         web = self.client.get(reverse("discovery:home"), {"q": "Z3 concert"})
         self.assertEqual(web.status_code, 200)
-        self.assertContains(web, "Voir les 8 ressources")
-        self.assertContains(web, "Document 08")
+        self.assertContains(web, 'aria-label="Documents et ressources"')
+        self.assertContains(web, "Ressources (8)")
+        for index in range(1, 9):
+            self.assertContains(web, f"Document {index:02d}")
         self.assertNotContains(web, "Document privé")
+
+    def test_document_readers_work_without_weakening_frame_security(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from authorization.constants import SystemRoleCode
+        from authorization.services import grant_space_role
+        from preparation.services import create_resource, publish_resource
+
+        grant_space_role(
+            profile=self.owner, space=self.space,
+            role=SystemRoleCode.SPACE_OWNER, granted_by=self.owner,
+        )
+        long_body = "Guide public. " * 200 + "FIN DU GUIDE"
+        text = create_resource(
+            activity=self.event_activity, actor=self.owner,
+            key="guide-complet", title="Guide complet",
+            kind=ResourceKind.TEXT, visibility=ResourceVisibility.PUBLIC,
+            text_content=long_body,
+        )
+        publish_resource(resource=text, actor=self.owner)
+        contents = b"%PDF-1.4\n%%EOF\n"
+        pdf = create_resource(
+            activity=self.event_activity, actor=self.owner,
+            key="guide-pdf", title="Guide PDF",
+            kind=ResourceKind.FILE, visibility=ResourceVisibility.PUBLIC,
+            uploaded_file=SimpleUploadedFile(
+                "guide.pdf", contents, content_type="application/pdf"
+            ),
+        )
+        publish_resource(resource=pdf, actor=self.owner)
+        private = create_resource(
+            activity=self.event_activity, actor=self.owner,
+            key="guide-prive", title="Guide privé",
+            kind=ResourceKind.TEXT, visibility=ResourceVisibility.RESTRICTED,
+            text_content="Contenu privé à ne pas rendre public",
+        )
+        publish_resource(resource=private, actor=self.owner)
+
+        text_url = reverse("preparation:resource-text", kwargs={"resource_id": text.pk})
+        pdf_url = reverse("preparation:resource-download", kwargs={"resource_id": pdf.pk})
+        private_url = reverse("preparation:resource-text", kwargs={"resource_id": private.pk})
+        for url, params in (
+            (reverse("discovery:home"), {"q": "Z3 concert"}),
+            (reverse("discovery:possibility-detail", kwargs={
+                "family": "activity", "item_id": self.event_activity.pk,
+            }), {}),
+        ):
+            with self.subTest(url=url):
+                page = self.client.get(url, params)
+                self.assertEqual(page.status_code, 200)
+                self.assertContains(page, "Lire le texte intégral")
+                self.assertContains(page, f'href="{text_url}"')
+                self.assertContains(page, "Ouvrir le document")
+                self.assertContains(page, f'href="{pdf_url}"')
+                self.assertContains(page, 'target="_blank" rel="noopener"')
+                self.assertNotContains(page, "<iframe")
+                self.assertNotContains(page, "FIN DU GUIDE")
+                self.assertNotContains(page, "Guide privé")
+                self.assertNotContains(page, private_url)
+                self.assertIn("frame-src 'none'", page["Content-Security-Policy"])
+                self.assertEqual(page["X-Frame-Options"], "DENY")
+
+        full_text = self.client.get(text_url)
+        self.assertEqual(full_text.status_code, 200)
+        self.assertEqual(full_text.content.decode("utf-8"), long_body)
+        self.assertEqual(full_text["Cache-Control"], "private, no-store")
+        downloaded = self.client.get(pdf_url)
+        self.assertEqual(downloaded.status_code, 200)
+        self.assertEqual(downloaded["Content-Type"], "application/pdf")
+        self.assertEqual(b"".join(downloaded.streaming_content), contents)
+        self.assertEqual(downloaded["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(self.client.get(private_url).status_code, 404)
 
     def test_public_owner_object_comes_from_logical_activity_owner(self):
         data = self._items(q="Z3 concert")["data"]
@@ -915,18 +988,24 @@ class MatureDiscoveryAPITests(TestCase):
             if item["identity"]["family"] == "service_activity"
         )
         handoff = service["engagement"]
-        self.assertEqual(handoff["state"], "owner_contract")
-        self.assertEqual(handoff["capabilities"], [])
+        self.assertEqual(handoff["state"], "owner_api")
+        self.assertEqual(handoff["capabilities"], ["start_after_auth"])
+        self.assertNotIn("start", handoff["capabilities"])
         presentation = handoff["presentation"]
         self.assertEqual(presentation["capability"], "start")
+        self.assertTrue(presentation["requires_auth"])
         self.assertFalse(presentation["enabled"])
         self.assertTrue(presentation["web_enabled"])
         self.assertTrue(presentation["web"])
-        self.assertEqual(handoff["primary_action"]["code"], "detail")
+        self.assertEqual(handoff["primary_action"]["code"], "start")
         self.assertEqual(
-            handoff["primary_action"]["destination"]["path"],
-            service["links"]["detail"],
+            handoff["primary_action"]["destination"],
+            {"kind": "native", "path": f"/services/{self.service.pk}/start"},
         )
+        before = Journey.objects.count()
+        anonymous_attempt = self.client.post(handoff["links"]["start"], {})
+        self.assertIn(anonymous_attempt.status_code, (401, 403))
+        self.assertEqual(Journey.objects.count(), before)
 
     def test_authenticated_collection_exposes_discover_me_contract_and_cursor(self):
         self.client.force_login(self.participant)
@@ -1265,9 +1344,28 @@ class MatureDiscoveryAPITests(TestCase):
             handoff["links"]["orders"],
             reverse("ticket-orders-list"),
         )
-        self.assertEqual(handoff["primary_action"]["code"], "inspect_offers")
+        # A ticket route is a continuation only when a real public ticket
+        # exists. Do not route an unticketed event into an empty checkout.
+        self.assertEqual(handoff["primary_action"]["code"], "detail")
+        self.assertNotIn("native", handoff["links"])
+        from tickets.models import TicketType
+
+        TicketType.objects.create(
+            event=self.event, name="Invitation réservée",
+            price=Decimal("0.00"), quantity_total=5, is_public=False,
+        )
+        private_only = self._items(q="Z3 concert")["data"]["results"][0]["engagement"]
+        self.assertEqual(private_only["primary_action"]["code"], "detail")
+        self.assertNotIn("native", private_only["links"])
+
+        TicketType.objects.create(
+            event=self.event, name="Entrée publique",
+            price=Decimal("0.00"), quantity_total=5,
+        )
+        ticketed = self._items(q="Z3 concert")["data"]["results"][0]["engagement"]
+        self.assertEqual(ticketed["primary_action"]["code"], "inspect_offers")
         self.assertEqual(
-            handoff["primary_action"]["destination"],
+            ticketed["primary_action"]["destination"],
             {"kind": "native", "path": f"/events/{self.event.slug}/tickets"},
         )
         self.assertEqual(Journey.objects.count(), before)
@@ -1325,12 +1423,8 @@ class MatureDiscoveryAPITests(TestCase):
             row for row in data["results"]
             if row["identity"]["resource"]["id"] == str(self.event_activity.pk)
         )
-        self.assertEqual(selected["identity"], {
-            "family": expected["identity"]["family"],
-            "candidate_key": expected["identity"]["candidate_key"],
-            "resource": expected["identity"]["resource"],
-            "occurrence": expected["identity"]["occurrence"],
-        })
+        self.assertEqual(selected["identity"], expected["identity"])
+        self.assertIsNone(selected["identity"]["revision"])
         self.assertEqual(selected["place"]["latitude"], -11.6647)
         self.assertEqual(selected["place"]["longitude"], 27.4794)
         self.assertEqual(selected["spatial_facts"][0]["role"], "primary")

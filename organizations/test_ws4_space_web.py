@@ -1,3 +1,4 @@
+import re
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -86,10 +87,11 @@ class WS4SpaceWebTests(TestCase):
             "Qui sommes-nous, avec qui fonctionnons-nous et comment sommes-nous organisés ?",
         )
         self.assertContains(response, self.space.name)
-        self.assertContains(response, "Équipe")
+        self.assertContains(response, "Notre équipe")
+        self.assertContains(response, '<strong class="mk-ws4-count">2</strong>', html=True)
         self.assertContains(response, "Ma place dans cet Espace")
         self.assertContains(response, "Comprendre mes autorisations")
-        self.assertContains(response, "Gouvernance")
+        self.assertContains(response, "Notre gouvernance")
         self.assertContains(response, "Notre Passeport")
         self.assertNotContains(response, "Passeport de cet Espace")
         self.assertContains(response, 'class="mk-identity-passport-gateway"')
@@ -227,7 +229,17 @@ class WS4SpaceWebTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["projection"]["team"]["visibility"], "restricted")
         self.assertIsNone(response.context["projection"]["team"]["active_members"])
-        self.assertNotIn("mk-ws4-count", response.content.decode())
+        # Nous also shows independent, authorized resource counts. Check
+        # precisely the protected team section, not unrelated resource facts.
+        team_section = re.search(
+            r'<section\b[^>]*aria-labelledby="space-us-team"[^>]*>.*?</section>',
+            response.content.decode(),
+            re.S,
+        )
+        self.assertIsNotNone(team_section)
+        self.assertNotIn("mk-ws4-count", team_section.group(0))
+        self.assertIn("Les détails de l’équipe ne sont pas accessibles.", team_section.group(0))
+        self.assertNotIn(self.url("organizations:console-team"), team_section.group(0))
         self.assertNotContains(response, self.member.full_name or self.member.username)
         self.assertContains(response, "Cet Espace est suspendu.")
         self.assertEqual(response["Cache-Control"], "private, no-store")
@@ -290,17 +302,19 @@ class WS4SpaceWebTests(TestCase):
 
         relationships = self.client.get(self.url("organizations:space-relationships"))
         self.assertEqual(relationships.status_code, 200)
-        self.assertContains(
-            relationships,
-            "Relations globales indisponibles dans cette responsabilité",
-        )
+        self.assertEqual(relationships.context["projection"]["authority"]["scope"], "activity_limited")
+        self.assertEqual(relationships.context["projection"]["sections"], {})
+        self.assertEqual(relationships.context["relationship_owner_links"], {})
+        self.assertContains(relationships, "Accès limité aux relations de vos activités")
+        self.assertNotContains(relationships, self.member.full_name or self.member.username)
 
         pilot = self.client.get(self.url("organizations:space-pilot"))
         self.assertEqual(pilot.status_code, 200)
-        self.assertContains(
-            pilot,
-            "Pilotage global indisponible pour cette responsabilité",
-        )
+        self.assertEqual(pilot.context["projection"]["authority"]["scope"], "activity_limited")
+        self.assertNotIn("analytics", pilot.context["projection"]["sections"])
+        self.assertEqual(pilot.context["pilot_owner_links"], {})
+        self.assertContains(pilot, "Pilotage global non accessible avec ce rôle")
+        self.assertNotContains(pilot, self.url("organizations:console-analytics"))
 
         self.assertEqual(
             self.client.get(
@@ -407,7 +421,12 @@ class WS4SpaceWebTests(TestCase):
         mine = self.client.get(
             f'{self.url("organizations:space-interoperability")}?tab=mine'
         )
-        self.assertContains(mine, "Aucune connexion établie.")
+        self.assertEqual(mine.status_code, 200)
+        self.assertEqual(mine.context["connections_tab"], "mine")
+        self.assertEqual(mine.context["interoperability"]["context"], "space")
+        self.assertEqual(mine.context["interoperability"]["connections"], [])
+        self.assertEqual(mine["Cache-Control"], "private, no-store")
+        self.assertContains(mine, "Aucun service connecté.")
 
     def test_relationships_preserve_kinds_and_same_profile_is_not_merged(self):
         Group.objects.create(
@@ -459,10 +478,20 @@ class WS4SpaceWebTests(TestCase):
         response = self.client.get(self.url("organizations:space-relationships"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Aperçu limité à 12 relations.")
-        self.assertContains(response, "Contact borné 00")
+        crm = response.context["projection"]["sections"]["crm_contacts"]
+        self.assertEqual(len(crm["items"]), 12)
+        self.assertTrue(crm["has_more"])
+        self.assertContains(response, "D’autres relations sont disponibles.")
+        for index in range(12):
+            self.assertContains(response, f"Contact borné {index:02d}")
         self.assertNotContains(response, "Contact borné 12")
+        self.assertEqual(response.context["projection"]["sections"]["groups"]["items"], [])
         self.assertContains(response, "Aucun groupe visible dans ce contexte.")
+        self.assertContains(response, self.url("organizations:console-crm"))
+        # The bounded preview does not make the omitted record inaccessible.
+        searched = self.client.get(self.url("organizations:space-relationships", q="Contact borné 12"))
+        self.assertEqual(len(searched.context["projection"]["search"]["items"]), 1)
+        self.assertContains(searched, "Contact borné 12")
 
     def test_pilot_preserves_zero_and_insufficient_data_without_score(self):
         self.client.force_login(self.owner)
@@ -590,7 +619,9 @@ class WS4SpaceWebTests(TestCase):
         history = self.client.get(self.url("organizations:space-history"))
         self.assertEqual(history.status_code, 200)
         self.assertContains(history, "Session achevée")
-        self.assertContains(history, "Couverture partielle")
+        self.assertEqual(history.context["retrieval"]["coverage"]["state"], "partial")
+        self.assertContains(history, "Recherche parmi les séances terminées et les commandes annulées accessibles.")
+        self.assertNotContains(history, "Historique exhaustif")
         search = self.client.get(
             self.url("organizations:space-search", q="Atelier")
         )

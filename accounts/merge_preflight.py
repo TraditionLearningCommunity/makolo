@@ -17,7 +17,7 @@ from django.utils.crypto import constant_time_compare
 from .merge_consents import _actor_id, _check_open, _eligible, _fingerprint, _locked_request
 from .merge_inventory import account_merge_inventory
 
-PREFLIGHT_VERSION = 1
+PREFLIGHT_VERSION = 2
 
 # These are independent gates. Direct candidates do not prove owner-approved
 # policies; an empty source database does not resolve indirect references.
@@ -63,6 +63,8 @@ def build_merge_preflight(*, actor, request_id):
     blockers = set(EXECUTION_BLOCKERS)
     if inventory["unclassified"] or inventory["stale_candidates"]:
         blockers.add("unclassified_direct_references")
+    if inventory["unclassified_indirect"] or inventory["stale_indirect_candidates"]:
+        blockers.add("unclassified_indirect_references")
 
     for relation in inventory["relations"]:
         if relation["kind"] == "ManyToManyField":
@@ -98,6 +100,9 @@ def build_merge_preflight(*, actor, request_id):
         "direct": direct,
         "references_by_owner": dict(sorted(counts_by_owner.items())),
         "indirect_review": inventory["indirect_review"],
+        "indirect_candidates_by_category": inventory["indirect_candidates_by_category"],
+        "unclassified_indirect": inventory["unclassified_indirect"],
+        "stale_indirect_candidates": inventory["stale_indirect_candidates"],
         "unclassified": inventory["unclassified"],
         "stale_candidates": inventory["stale_candidates"],
         "blockers": sorted(blockers),

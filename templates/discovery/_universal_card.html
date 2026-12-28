@@ -111,7 +111,7 @@
   {% if card.resources %}
   <section class="px-5 py-4 sm:px-6" aria-label="Documents et ressources">
     <details class="group">
-      <summary class="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-semibold" style="color:var(--mk-primary)"><i data-lucide="files" class="h-4 w-4" aria-hidden="true"></i>Ressources<i data-lucide="chevron-down" class="ml-auto h-4 w-4 group-open:rotate-180" aria-hidden="true"></i></summary>
+      <summary class="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-semibold" style="color:var(--mk-primary)"><i data-lucide="files" class="h-4 w-4" aria-hidden="true"></i>Ressources ({{ card.resources|length }})<i data-lucide="chevron-down" class="ml-auto h-4 w-4 group-open:rotate-180" aria-hidden="true"></i></summary>
       <div class="grid gap-2 pt-2">
         {% for resource in card.resources %}
           {% include "discovery/_resource_item.html" %}

@@ -8,6 +8,8 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.db import models
 
+from .merge_indirect_inventory import classify_indirect
+
 
 # Explicit, reviewed-in-source candidates only. No guessing from field names.
 _CANDIDATES = {
@@ -295,5 +297,5 @@ def account_merge_inventory():
         "relations": relations,
         "unclassified": [entry["key"] for entry in relations if entry["candidate"] == "unclassified"],
         "stale_candidates": sorted(set(CANDIDATE_RULES) - found),
-        "indirect_review": indirect,
+        **classify_indirect(indirect),
     }

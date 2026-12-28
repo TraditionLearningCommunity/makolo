@@ -165,7 +165,7 @@ def _partner_item(partner, *, space, can_manage):
         "owner_identity": partner.display_name,
         "capabilities": {"manage": can_manage},
         "links": {
-            "owner_api": f"/api/v1/partners/partners/?organization={space.pk}",
+            "owner_api": f"/api/v1/partners/partners/?organization={space.pk}&scope=space",
             "owner_web": f"/spaces/{space.slug}/partners/",
         },
     }
@@ -386,7 +386,7 @@ def build_space_relationships_projection(
         sections["partners"] = _collection(
             partners,
             serializers["partners"],
-            links={"deep": f"/api/v1/partners/partners/?organization={space.pk}"},
+            links={"deep": f"/api/v1/partners/partners/?organization={space.pk}&scope=space"},
         )
 
     normalized_query = (query or "").strip()

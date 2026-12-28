@@ -1,4 +1,5 @@
 from datetime import date
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
@@ -7,6 +8,7 @@ from django.test import TestCase
 
 from accounts.merge_consents import accept_merge_request, create_merge_request, withdraw_merge_request
 from accounts.merge_preflight import build_merge_preflight
+from accounts.merge_indirect_inventory import INDIRECT_RULES
 from goals.models import PersonalGoal, PersonalGoalType
 
 
@@ -105,3 +107,35 @@ class AccountMergePreflightTests(TestCase):
         self.source.groups.add(Group.objects.create(name="technical-group"))
         with self.assertRaises(ValidationError):
             self.preflight()
+
+    def test_indirect_schema_drift_changes_advisory_and_blocks(self):
+        self.accept_all()
+        report = self.preflight()
+        self.assertEqual(report["version"], 2)
+        self.assertEqual(report["unclassified_indirect"], [])
+        self.assertEqual(report["stale_indirect_candidates"], [])
+        self.assertIn("indirect_reference_closure", report["blockers"])
+        self.assertNotIn("unclassified_indirect_references", report["blockers"])
+        self.assertTrue(all(row["closure"] == "OWNER_REVIEW_REQUIRED" for row in report["indirect_review"]))
+        updated = dict(INDIRECT_RULES)
+        updated.pop(("accounts.user.metadata", "JSONField"))
+        with patch.dict(INDIRECT_RULES, updated, clear=True):
+            changed = self.preflight()
+        self.assertNotEqual(changed["inventory_fingerprint"], report["inventory_fingerprint"])
+        self.assertIn("unclassified_indirect_references", changed["blockers"])
+        self.assertFalse(changed["execution_available"])
+
+    def test_preflight_preserves_opaque_private_metadata_instead_of_copying(self):
+        token_like_value = "synthetic-private-value-not-for-projection"
+        sample = {"nested": [str(self.source.pk), token_like_value]}
+        self.source.metadata = sample
+        self.source.save(update_fields=["metadata"])
+        self.accept_all()
+        report = self.preflight()
+        self.source.refresh_from_db()
+        self.target.refresh_from_db()
+        self.assertEqual(self.source.metadata, sample)
+        self.assertNotEqual(self.target.metadata, sample)
+        self.assertNotIn(token_like_value, str(report))
+        self.assertIn("indirect_reference_closure", report["blockers"])
+        self.assertFalse(report["execution_available"])

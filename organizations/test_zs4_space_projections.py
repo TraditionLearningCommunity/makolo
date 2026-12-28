@@ -346,8 +346,26 @@ class ZS4SpaceProjectionTests(TestCase):
         self.assertNotIn("phone", crm_row)
         self.assertNotIn("marketing_consent", crm_row)
 
+        # Owner handoff remains an explicit collective read, even when the
+        # same viewer also has a separate personal partner identity.
+        partner_section = response.data["sections"]["partners"]
+        deep_link = partner_section["links"]["deep"]
+        self.assertEqual(
+            deep_link,
+            f"/api/v1/partners/partners/?organization={self.space.pk}&scope=space",
+        )
+        self.assertEqual(partner_section["items"][0]["links"]["owner_api"], deep_link)
+        owner_rows = self.client.get(deep_link)
+        self.assertEqual(owner_rows.status_code, 200)
+        self.assertEqual([row["id"] for row in owner_rows.data], [str(partner.pk)])
+
         # Being Team + Group + CRM + Partner still does not create Space authority.
         self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.get(deep_link).status_code, 404)
+        personal_link = deep_link.replace("&scope=space", "")
+        personal_rows = self.client.get(personal_link)
+        self.assertEqual(personal_rows.status_code, 200)
+        self.assertEqual([row["id"] for row in personal_rows.data], [str(partner.pk)])
         denied = self.client.get(
             f"/api/v1/organizations/workspaces/{self.space.slug}/relationships/"
         )

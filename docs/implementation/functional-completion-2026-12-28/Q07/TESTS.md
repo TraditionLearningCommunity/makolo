@@ -36,3 +36,13 @@
 ## Commande
 
 python manage.py test accounts.test_account_merge_preparation accounts.test_account_merge_preflight accounts.test_account_merge_consents accounts.test_account_merge_inventory --keepdb --verbosity=2
+
+## Complément indirect, base 398cf5a
+
+- Audit installé exécuté avant et après : 370 modèles, 316 directes bit-à-bit identiques dans les exports JSON, 97 champs indirects JSON identiques en clé et type, 97 orientations candidates, aucun champ ou entrée obsolète non classifié. Comparaison CSV/JSON exacte. Le contrôle strict direct + indirect réussit sans lire de données métier.
+- Tests : 31/31 en 37,158 s avec SQLite isolé, dont 29 tests Accounts (inventaire, consentements, préflight, Web/API, cinq nouveaux contrôles) et deux tests propriétaires existants : snapshot historique Commerce immuable en cas de changement de politique ; cœur du passeport immuable. Les nouveaux contrôles vérifient les catégories sensibles, la dérive du type, les entrées absentes/obsolètes, l'empreinte du préflight et la non-divulgation/non-copie d'une métadonnée synthétique.
+- Le premier lancement avait nommé un module Web inexistant ; le lancement suivant, avec le bon module, échouait sur les cinq parcours Web faute de manifest WhiteNoise. Collectstatic exécuté (252 fichiers copiés, 1202 post-traités), puis reprise de l'ensemble avec les deux contrôles propriétaires : résultat ci-dessus. Aucun test ou politique de production affaibli.
+- La base isolée a été copiée d'une précédente base de tests synthétiques, après vérification : zéro compte. Aucun accès à une base réelle. Makemigrations --check --dry-run : aucune modification détectée. Aucune exécution PostgreSQL ou appareil Flutter supplémentaire.
+- Le registre enrichi peut être régénéré en lançant le script export_indirect.py depuis la racine, avec PYTHONPATH égal au dépôt et les réglages Django locaux. Il inspecte seulement les déclarations installées.
+
+Verdict : orientation/régression qualifiée, aucune fermeture sémantique automatique et aucune fusion réelle.

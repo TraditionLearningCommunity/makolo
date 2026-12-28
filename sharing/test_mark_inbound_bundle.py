@@ -408,6 +408,8 @@ class MarkInboundBundleTransactionTests(TransactionTestCase):
         self.assertTrue(all(storage.exists(name) for storage, name in writes))
 
     def test_transient_sqlite_writer_lock_retries_without_restaging(self):
+        if connection.vendor != "sqlite":
+            self.skipTest("SQLite-specific writer lock; PostgreSQL concurrency is tested independently.")
         save = InboundCaptureBundle.save
         attempts = 0
 
