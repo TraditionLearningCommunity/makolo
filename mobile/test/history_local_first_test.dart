@@ -2,6 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:makolo_mobile/auth/token_store.dart';
+import 'package:makolo_mobile/network/api_error.dart';
+
+import 'dio_testing.dart';
+import 'fakes.dart';
+
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/continuity/history_repository.dart';
@@ -81,6 +88,7 @@ class _OwnerApi implements MakoloApiClient {
 }
 
 void main() {
+  setUpAll(() => initializeDateFormatting('fr'));
   test(
     'server History search survives restart in its own Profile and scope',
     () async {
@@ -175,6 +183,64 @@ void main() {
     },
   );
 
+  test('old History cannot search using a new Profile session', () async {
+    final db = MakoloDatabase.memory();
+    addTearDown(db.close);
+    final store = ProfileStore(db, 'profile-a');
+    var calls = 0;
+    final api = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: MemoryTokenStore(
+        session: const AuthSession(
+          accessToken: 'access-b',
+          refreshToken: 'refresh-b',
+          profileId: 'profile-b',
+        ),
+      ),
+      dio: MockClient((_) async {
+        calls++;
+        throw StateError('Must not transmit the new Profile token');
+      }).dio,
+    );
+    addTearDown(api.close);
+    final sync = SyncEngine(
+      api: api,
+      store: store,
+      database: db,
+      profileId: 'profile-a',
+    );
+    final repo = HistoryRepository(
+      database: db,
+      store: store,
+      profileId: 'profile-a',
+      sync: sync,
+    );
+    await store.putProjection(
+      kind: HistoryRepository.searchProjectionKind,
+      resourceKey: HistoryRepository.searchResourceKey(
+        query: 'ancien',
+        type: 'all',
+        offset: 0,
+      ),
+      schemaVersion: 1,
+      payload: _page(query: 'ancien', type: 'all'),
+    );
+    await expectLater(
+      repo.searchPage(query: 'ancien'),
+      throwsA(isA<MakoloRequestCancelled>()),
+    );
+    expect(calls, 0);
+    expect(
+      await repo.readCachedSearchPages(query: 'ancien', type: 'all'),
+      hasLength(1),
+    );
+    expect(
+      () =>
+          HistoryRepository(database: db, store: store, profileId: 'profile-b'),
+      throwsArgumentError,
+    );
+  });
+
   testWidgets('known search result and event details remain readable offline', (
     tester,
   ) async {
@@ -202,9 +268,15 @@ void main() {
       schemaVersion: 1,
       payload: _page(query: 'trajet', type: 'all'),
     );
+    String? opened;
     await tester.pumpWidget(
       MaterialApp(
-        home: HistoryScreen(repository: repo, onOpenResource: (_, _) {}),
+        home: HistoryScreen(
+          repository: repo,
+          onOpenResource: (kind, id) {
+            opened = '$kind:$id';
+          },
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -212,16 +284,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Rechercher dans Makolo'), findsOneWidget);
     expect(find.text('Accès retrouvé du serveur'), findsOneWidget);
+    expect(find.text('Événement connu'), findsNothing);
+    expect(find.text('Utilisé'), findsOneWidget);
     expect(
       find.textContaining('La recherche porte sur les éléments enregistrés'),
-      findsOneWidget,
+      findsNothing,
     );
     await tester.tap(find.text('Accès retrouvé du serveur'));
     await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    expect(sheet, findsOneWidget);
     expect(
-      find.textContaining('Cet événement est conservé sur votre appareil'),
+      find.descendant(
+        of: sheet,
+        matching: find.text('Accès retrouvé du serveur'),
+      ),
       findsOneWidget,
     );
+    expect(
+      find.descendant(of: sheet, matching: find.text('Utilisé')),
+      findsOneWidget,
+    );
+    expect(find.text('Ouvrir le détail'), findsOneWidget);
+    expect(opened, isNull);
+    await tester.tap(find.text('Ouvrir le détail'));
+    await tester.pumpAndSettle();
+    expect(opened, 'access:access-0');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
   });

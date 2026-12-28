@@ -140,7 +140,7 @@ class DiscoveryStage07WatchSaveTests(TestCase):
         revision = OpportunityRevision.objects.create(
             opportunity=opportunity, version=1,
             title="Bourse Save 07", summary="Offre publiée",
-            issuer_name="Fondation", created_by=self.owner,
+            issuer_name="Fondation", timezone="Africa/Lubumbashi", created_by=self.owner,
         )
         now = timezone.now()
         OpportunityRevision.objects.filter(pk=revision.pk).update(published_at=now)

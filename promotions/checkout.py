@@ -48,7 +48,7 @@ def apply_code_to_pending_order(*, order, actor, promotion_code):
     from tickets.services import _confirm_locked_order, require_active_waitlist_order
 
     order = (
-        order.__class__.objects.select_for_update()
+        order.__class__.objects.select_for_update(of=("self",))
         .select_related("event__activity__space", "buyer", "commerce_order", "journey")
         .get(pk=order.pk)
     )

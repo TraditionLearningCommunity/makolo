@@ -16,6 +16,50 @@ import 'dio_testing.dart';
 import 'fakes.dart';
 
 void main() {
+  test('old sync cannot read owners with a new Profile session', () async {
+    final db = MakoloDatabase.memory();
+    addTearDown(db.close);
+    final store = ProfileStore(db, 'profile-a');
+    var calls = 0;
+    final api = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: MemoryTokenStore(
+        session: const AuthSession(
+          accessToken: 'access-b',
+          refreshToken: 'refresh-b',
+          profileId: 'profile-b',
+        ),
+      ),
+      dio: MockClient((_) async {
+        calls++;
+        return const MockResponse('{"meta":{},"data":{}}', 200);
+      }).dio,
+    );
+    addTearDown(api.close);
+    await store.putProjection(
+      kind: 'personal.me',
+      schemaVersion: 1,
+      payload: const {'name': 'Old owner snapshot'},
+    );
+    final sync = SyncEngine(
+      api: api,
+      store: store,
+      database: db,
+      profileId: 'profile-a',
+    );
+    expect(await sync.refreshPersonalMe(), isFalse);
+    expect(calls, 0);
+    expect(
+      (await store.readProjection('personal.me'))?.payload['name'],
+      'Old owner snapshot',
+    );
+    final source = await db.select(db.syncSources).get();
+    expect(
+      source.every((row) => !row.invalidated && row.lastErrorCode == null),
+      isTrue,
+    );
+  });
+
   test(
     'simultaneous owner reads share one request and preserve local facts',
     () async {

@@ -79,3 +79,13 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R08 | Q05-TRANSPORT-CAPACITE-AFFECTATION.md | Capacité vendable Transport et affectation concurrente owner ; qualification appareil |
 | R13 / R14 | Q06-Q08-MOB18-LIAISON-ORIGINE.md | Installation liée au backend, droits et outbox non déplacés ; nécessaire recette upgrade legacy Android, Q07 fusion distincte |
 | R14 | preuves/palier-11/ | 41 PG, 36 Flutter ; APK CI p09 construit, CI exacte finale et audit fournisseur à requalifier |
+
+## Actualisation palier 12
+
+| ID | Preuves | Reste |
+|---|---|---|
+| R06/R10 | Q06-R06-R10-PLATFORM-INTEROP.md | 26/26, Platform Web/API et connexions déterministes ; fournisseurs et appareil |
+| R11 | Q04-QUALIFICATION-FINALE-CIBLEE.md | 142/142, chaîne déterministe ; catalogue assistance natif limité, appareil |
+| R13 | Q07/ARBITRAGE-FINAL.md | 9/9, préparation et blocage conservatoire ; six familles d'arbitrages propriétaires avant exécuteur |
+| R03–R08/R12 | Q05-QUALIFICATION-ECONOMIQUE-FINALE.md | Promotion Activity préservée, tests Finance/Automation/Subscriptions ciblés, autres gestes spécialisés/appareils/fournisseurs restent limités |
+| R09/R10/R14 | Q06-Q08-CONTINUITE-HISTORY-SYNC.md | 65/65 Flutter, GET transport lié Profile, 403/404 et anti-résurrection ; appareil et toutes combinaisons non certifiées |

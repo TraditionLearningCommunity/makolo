@@ -12,7 +12,18 @@ class HistoryRepository {
     required this.store,
     required this.profileId,
     this.sync,
-  });
+  }) {
+    if (profileId.isEmpty ||
+        store.profileId != profileId ||
+        !identical(store.database, database) ||
+        (sync != null &&
+            (sync!.profileId != profileId ||
+                !identical(sync!.database, database)))) {
+      throw ArgumentError(
+        'HistoryRepository must use one matching ProfileStore',
+      );
+    }
+  }
 
   static const projectionKind = 'personal.history';
   static const searchProjectionKind = 'personal.history.search';
@@ -214,7 +225,7 @@ class HistoryRepository {
     ).toString();
     late final Map<String, dynamic> envelope;
     try {
-      final response = await api.get(path);
+      final response = await api.get(path, expectedProfileId: profileId);
       envelope = response.jsonObject();
     } on MakoloApiError catch (error) {
       if (error.statusCode == 403 || error.statusCode == 404) {

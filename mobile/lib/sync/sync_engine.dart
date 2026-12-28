@@ -741,7 +741,7 @@ class SyncEngine {
           await _spaceAuthorityWithdrawn(spaceId)) {
         throw const _SpaceAuthorityWithheld();
       }
-      final response = await api.get(source.path);
+      final response = await api.get(source.path, expectedProfileId: profileId);
       if (!isCurrent()) return;
       final acquired = source.parser(response);
       if (!isCurrent()) return;
@@ -821,6 +821,10 @@ class SyncEngine {
     } on _SpaceAuthorityWithheld {
       // A durable owner tombstone is not a transport failure. Keep its
       // authorization status intact until a canonical owner revalidation.
+      rethrow;
+    } on MakoloRequestCancelled {
+      // A different session is not evidence of lost owner authority or a
+      // failed network. Never mutate the old Profile snapshot on that refusal.
       rethrow;
     } on TimeoutException {
       if (isCurrent()) await _recordFailure(source, 'timeout');

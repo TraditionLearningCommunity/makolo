@@ -8,7 +8,6 @@ import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/resources/resource_repository.dart';
 import 'package:makolo_mobile/features/resources/trust_resource_repository.dart';
-import 'package:makolo_mobile/network/api_error.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
 import 'package:makolo_mobile/sync/sync_engine.dart';
 
@@ -125,10 +124,10 @@ void main() {
       },
     );
 
-    await expectLater(
-      repository.refreshDetail(deniedId),
-      throwsA(isA<MakoloApiError>()),
-    );
+    await repository.refreshDetail(deniedId);
+    final denied = await repository.readDetailSource(deniedId);
+    expect(denied.ownerDenied, isTrue);
+    expect(denied.lastErrorCode, 'permission_denied');
 
     final page = await repository.readCollectionPage(query: '', offset: 0);
     final pageItems = ((page!.payload['documents'] as Map)['items'] as List)
@@ -208,10 +207,10 @@ void main() {
 
     final collection = repository.refreshCollectionPage(query: '', offset: 0);
     await entered.future;
-    await expectLater(
-      repository.refreshDetail(deniedId),
-      throwsA(isA<MakoloApiError>()),
-    );
+    await repository.refreshDetail(deniedId);
+    final denied = await repository.readDetailSource(deniedId);
+    expect(denied.ownerDenied, isTrue);
+    expect(denied.lastErrorCode, 'not_found');
     release.complete();
     await collection;
 
@@ -293,10 +292,13 @@ void main() {
       },
     );
 
-    await expectLater(
-      repository.refreshDetail(TrustResourceFamily.proofs, deniedId),
-      throwsA(isA<MakoloApiError>()),
+    await repository.refreshDetail(TrustResourceFamily.proofs, deniedId);
+    final denied = await repository.readDetailSource(
+      TrustResourceFamily.proofs,
+      deniedId,
     );
+    expect(denied.ownerDenied, isTrue);
+    expect(denied.lastErrorCode, 'permission_denied');
     await repository.refreshCollectionPage(
       family: TrustResourceFamily.proofs,
       query: '',
@@ -460,10 +462,10 @@ void main() {
       );
       final source = repository.detailSourceFor(deniedId);
 
-      await expectLater(
-        repository.refreshDetail(deniedId),
-        throwsA(isA<MakoloApiError>()),
-      );
+      await repository.refreshDetail(deniedId);
+      final denied = await repository.readDetailSource(deniedId);
+      expect(denied.ownerDenied, isTrue);
+      expect(denied.lastErrorCode, 'permission_denied');
       await sync.invalidate(source);
 
       final row =
@@ -549,10 +551,13 @@ void main() {
       },
     );
 
-    await expectLater(
-      repository.refreshDetail(TrustResourceFamily.titles, deniedId),
-      throwsA(isA<MakoloApiError>()),
+    await repository.refreshDetail(TrustResourceFamily.titles, deniedId);
+    final denied = await repository.readDetailSource(
+      TrustResourceFamily.titles,
+      deniedId,
     );
+    expect(denied.ownerDenied, isTrue);
+    expect(denied.lastErrorCode, 'not_found');
 
     final titles = await store.readProjection(
       'personal.titles',

@@ -1,0 +1,103 @@
+Stage07 et Q04 Django isolé :
+archive/q04-final-evidence/django.log:Ran 111 tests in 14.865s
+archive/q04-final-evidence/django.log:OK
+archive/q04-final-evidence/django.log:Found 111 test(s).
+archive/q04-final-evidence/django.log:  No migrations to apply.
+archive/q04-final-evidence/services.log:Ran 31 tests in 9.132s
+archive/q04-final-evidence/services.log:OK
+archive/q04-final-evidence/services.log:Found 31 test(s).
+archive/q04-final-evidence/services.log:  No migrations to apply.
+
+Q07 préparation :
+Ran 9 tests in 16.649s
+OK
+Found 9 test(s).
+  No migrations to apply.
+
+Build statiques local :
+discovery-geolocation.js: 0.8 KiB
+discovery-map.js: 946.8 KiB
+live-access.js: 0.2 KiB
+makolo.css: 55.6 KiB
+makolo.js: 144.9 KiB
+maplibre-gl.css: 81.2 KiB
+qr-scanner-worker.min.js: 42.9 KiB
+qr-scanner.umd.min.js: 15.7 KiB
+scanner.js: 8.2 KiB
+theme-init.js: 0.2 KiB
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+PostgreSQL Platform/Stage07/M7 préliminaire :
+FAIL: test_recognition_publication_requires_confirmation_and_rejects_replay (core.test_platform_web.PlatformWebContractTests.test_recognition_publication_requires_confirmation_and_rejects_replay)
+FAIL: test_recognition_simulation_is_readonly_and_requires_permission (core.test_platform_web.PlatformWebContractTests.test_recognition_simulation_is_readonly_and_requires_permission)
+FAIL: test_recognition_simulation_records_owner_audit_without_publishing (core.test_platform_web.PlatformWebContractTests.test_recognition_simulation_records_owner_audit_without_publishing)
+Ran 42 tests in 7.419s
+FAILED (failures=3)
+
+PostgreSQL Conversations préliminaire :
+ERROR: test_action_notification_never_outlives_point_visibility (conversations.test_j7_privacy.ConversationNotificationPrivacyTests.test_action_notification_never_outlives_point_visibility)
+ERROR: test_commit_fanout_invalidates_unopened_inboxes_without_private_content (conversations.test_exchange_continuity.ExchangeContinuityTests.test_commit_fanout_invalidates_unopened_inboxes_without_private_content)
+ERROR: test_inaccessible_quote_does_not_acquire_surrounding_history (conversations.test_exchange_continuity.ExchangeContinuityTests.test_inaccessible_quote_does_not_acquire_surrounding_history)
+ERROR: test_message_refreshes_parent_list_order_without_a_new_attention_state (conversations.test_exchange_continuity.ExchangeContinuityTests.test_message_refreshes_parent_list_order_without_a_new_attention_state)
+ERROR: test_read_privacy_hides_disclosure_without_losing_own_unread_watermark (conversations.test_exchange_continuity.ExchangeContinuityTests.test_read_privacy_hides_disclosure_without_losing_own_unread_watermark)
+ERROR: test_reference_view_and_export_recheck_both_entry_and_artifact_owners (conversations.test_exchange_continuity.ExchangeContinuityTests.test_reference_view_and_export_recheck_both_entry_and_artifact_owners)
+ERROR: test_removed_target_returns_tombstone_with_same_navigation_identity (conversations.test_exchange_continuity.ExchangeContinuityTests.test_removed_target_returns_tombstone_with_same_navigation_identity)
+ERROR: test_search_pages_are_disjoint_and_keep_server_visibility (conversations.test_exchange_continuity.ExchangeContinuityTests.test_search_pages_are_disjoint_and_keep_server_visibility)
+ERROR: test_targeted_context_finds_a_quote_outside_the_first_history_page (conversations.test_exchange_continuity.ExchangeContinuityTests.test_targeted_context_finds_a_quote_outside_the_first_history_page)
+ERROR: test_unopened_conversation_summary_uses_entry_acl_and_separate_unread (conversations.test_exchange_continuity.ExchangeContinuityTests.test_unopened_conversation_summary_uses_entry_acl_and_separate_unread)
+ERROR: test_view_access_does_not_turn_blocked_document_kind_into_export_authority (conversations.test_exchange_continuity.ExchangeContinuityTests.test_view_access_does_not_turn_blocked_document_kind_into_export_authority)
+ERROR: test_closed_conversation_rejects_stale_invitation (conversations.test_participation_inbox_regression.ParticipationInboxRegressionTests.test_closed_conversation_rejects_stale_invitation)
+ERROR: test_sent_invitation_is_not_exposed_to_other_viewers (conversations.test_participation_inbox_regression.ParticipationInboxRegressionTests.test_sent_invitation_is_not_exposed_to_other_viewers)
+ERROR: test_double_resolution_returns_single_resolution (conversations.test_j7_concurrency.ConversationConcurrencyTests.test_double_resolution_returns_single_resolution)
+ERROR: test_duplicate_direct_conversation_converges (conversations.test_j7_concurrency.ConversationConcurrencyTests.test_duplicate_direct_conversation_converges)
+ERROR: test_duplicate_mobile_response_converges_on_same_response (conversations.test_j7_concurrency.ConversationConcurrencyTests.test_duplicate_mobile_response_converges_on_same_response)
+ERROR: test_two_representatives_cannot_cast_two_active_space_votes (conversations.test_j7_concurrency.ConversationConcurrencyTests.test_two_representatives_cannot_cast_two_active_space_votes)
+Ran 33 tests in 23.088s
+FAILED (errors=17)
+
+PostgreSQL Conversations, catalogue complet et 3 Platform contrôles réexécutés :
+Synthetic canonical full catalogue restored: 27/115/249
+test_recognition_publication_requires_confirmation_and_rejects_replay (core.test_platform_web.PlatformWebContractTests.test_recognition_publication_requires_confirmation_and_rejects_replay) ... /workspace/shared/makolo-qual/venv/lib/python3.12/site-packages/django/core/handlers/base.py:61: UserWarning: No directory at: /workspace/shared/makolo-completion/integration/staticfiles/
+test_recognition_simulation_is_readonly_and_requires_permission (core.test_platform_web.PlatformWebContractTests.test_recognition_simulation_is_readonly_and_requires_permission) ... WARNING django.request: Forbidden (Permission denied): /platform/recognition/cb3e263d-5cfd-4344-9b06-b6af0de43c5f/simulation/
+test_recognition_simulation_records_owner_audit_without_publishing (core.test_platform_web.PlatformWebContractTests.test_recognition_simulation_records_owner_audit_without_publishing) ... ok
+test_double_resolution_returns_single_resolution (conversations.test_j7_concurrency.ConversationConcurrencyTests.test_double_resolution_returns_single_resolution) ... ok
+test_duplicate_direct_conversation_converges (conversations.test_j7_concurrency.ConversationConcurrencyTests.test_duplicate_direct_conversation_converges) ... ok
+test_duplicate_mobile_response_converges_on_same_response (conversations.test_j7_concurrency.ConversationConcurrencyTests.test_duplicate_mobile_response_converges_on_same_response) ... ok
+test_two_representatives_cannot_cast_two_active_space_votes (conversations.test_j7_concurrency.ConversationConcurrencyTests.test_two_representatives_cannot_cast_two_active_space_votes) ... ok
+Ran 33 tests in 90.686s
+OK
+
+Q05 économie SQLite exécutions ciblées :
+archive/q05-economic-final-evidence/django.log:Ran 72 tests in 28.460s
+archive/q05-economic-final-evidence/django.log:OK (skipped=1)
+archive/q05-economic-final-evidence/django.log:Found 72 test(s).
+archive/q05-economic-final-evidence/django-fresh-final.log:Ran 43 tests in 24.297s
+archive/q05-economic-final-evidence/django-fresh-final.log:OK (skipped=1)
+archive/q05-economic-final-evidence/django-fresh-final.log:Found 43 test(s).
+
+Assets frontend après correctif Promotions : npm run build OK, git diff --exit-code -- static/dist package-lock.json OK.
+
+PostgreSQL Promotions / Finance :
+test_quota_one_allows_only_one_concurrent_commerce_order (promotions.test_concurrency.CommercePromotionConcurrencyTests.test_quota_one_allows_only_one_concurrent_commerce_order) ... ok
+ERROR: test_legacy_event_quote_cannot_bypass_canonical_activity_target (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_legacy_event_quote_cannot_bypass_canonical_activity_target)
+ERROR: test_coupon_can_be_applied_to_existing_pending_order (promotions.tests.PromotionsTests.test_coupon_can_be_applied_to_existing_pending_order)
+ERROR: test_quote_rejects_non_eligible_selection (promotions.tests.PromotionsTests.test_quote_rejects_non_eligible_selection)
+Ran 43 tests in 26.862s
+FAILED (errors=3)
+
+Rejeu des trois tests après correction du verrou owner précis :
+test_legacy_event_quote_cannot_bypass_canonical_activity_target (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_legacy_event_quote_cannot_bypass_canonical_activity_target) ... /workspace/shared/makolo-qual/venv/lib/python3.12/site-packages/django/core/handlers/base.py:61: UserWarning: No directory at: /workspace/shared/makolo-completion/integration/staticfiles/
+test_coupon_can_be_applied_to_existing_pending_order (promotions.tests.PromotionsTests.test_coupon_can_be_applied_to_existing_pending_order) ... ok
+test_quote_rejects_non_eligible_selection (promotions.tests.PromotionsTests.test_quote_rejects_non_eligible_selection) ... ok
+Ran 3 tests in 2.679s
+OK
+
+Flutter History/Sync/Outbox/Conversation/Occurrence/Resource intégrés :
+00:05 +65: All tests passed!
+Analyzing mobile...
+No issues found! (ran in 7.0s)
+Formatted 685 files (0 changed) in 7.90 seconds.

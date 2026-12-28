@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect
 from django.views import View
 from django.views.generic import FormView, TemplateView
@@ -9,7 +10,6 @@ from authorization.constants import PermissionCode
 from authorization.services import space_ids_with_permission
 from organizations.models import Organization
 
-from .canonical_models import PromotionTargeting
 from .forms import PromotionCodeForm, PromotionForm
 from .models import Promotion, PromotionCode, PromotionRedemption
 from .permissions import (
@@ -48,7 +48,7 @@ class OrganizationPromotionsView(LoginRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         organization = self._organization()
-        promotions = Promotion.objects.filter(organization=organization).select_related("event").prefetch_related("codes")
+        promotions = Promotion.objects.filter(organization=organization).select_related("event", "canonical_targeting__activity", "canonical_targeting__audience").prefetch_related("codes")
         context.update(
             {
                 "organization": organization,
@@ -83,16 +83,11 @@ class PromotionCreateView(LoginRequiredMixin, FormView):
         return context
 
     def form_valid(self, form):
-        data = dict(form.cleaned_data)
-        audience = data.pop("audience", None)
-        promotion = create_promotion(actor=self.request.user, organization=self.organization, **data)
-        event = data.get("event")
-        activity_id = getattr(event, "activity_id", None) if event else None
-        targeting, _created = PromotionTargeting.objects.get_or_create(promotion=promotion)
-        targeting.activity_id = activity_id
-        targeting.audience = audience
-        targeting.full_clean()
-        targeting.save()
+        try:
+            promotion = create_promotion(actor=self.request.user, organization=self.organization, **form.cleaned_data)
+        except ValidationError as exc:
+            form.add_error(None, "; ".join(exc.messages))
+            return self.form_invalid(form)
         messages.success(self.request, "Offre promotionnelle créée.")
         return redirect("promotions:organization", slug=self.organization.slug)
 
@@ -124,10 +119,18 @@ class PromotionEditView(LoginRequiredMixin, FormView):
         return context
 
     def form_valid(self, form):
-        promotion = form.save(commit=False)
-        promotion.full_clean()
-        promotion.save()
-        form.save_m2m()
+        try:
+            with transaction.atomic():
+                # Hold the same Promotion lock used by checkout quoting until
+                # the rule and its canonical targeting are saved together.
+                Promotion.objects.select_for_update().get(pk=self.promotion.pk)
+                promotion = form.save(commit=False)
+                promotion.full_clean()
+                promotion.save()
+                form.save_m2m()
+        except ValidationError as exc:
+            form.add_error(None, "; ".join(exc.messages))
+            return self.form_invalid(form)
         messages.success(self.request, "Offre promotionnelle mise à jour. Les anciennes commandes conservent leur remise historique.")
         return redirect("promotions:detail", pk=promotion.pk)
 
@@ -138,7 +141,7 @@ class PromotionDetailView(LoginRequiredMixin, TemplateView):
 
     def _promotion(self):
         promotion = get_object_or_404(
-            Promotion.objects.select_related("organization", "event").prefetch_related("codes", "eligible_ticket_types"),
+            Promotion.objects.select_related("organization", "event", "canonical_targeting__activity", "canonical_targeting__audience").prefetch_related("codes", "eligible_ticket_types"),
             pk=self.kwargs["pk"],
         )
         if not user_can_view_promotions(self.request.user, promotion.organization):

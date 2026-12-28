@@ -215,7 +215,7 @@ def audiences_for_console(context):
 
 
 def promotions_for_console(context):
-    return Promotion.objects.filter(organization=context.space).select_related("event").order_by("name")
+    return Promotion.objects.filter(organization=context.space).select_related("event", "canonical_targeting__activity").order_by("name")
 
 
 def incidents_for_console(context):
