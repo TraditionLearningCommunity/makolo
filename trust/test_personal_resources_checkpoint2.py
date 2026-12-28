@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -44,7 +46,7 @@ class PersonalTrustResourcesCheckpoint2Tests(TestCase):
         self.occurrence = Occurrence.objects.create(
             activity=self.activity,
             label="Session finale",
-            start_at=now,
+            start_at=now - timedelta(hours=1),
             end_at=now,
             status=OccurrenceStatus.COMPLETED,
         )
