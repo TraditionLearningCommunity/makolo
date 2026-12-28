@@ -1,11 +1,16 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
+from threading import Barrier
+from unittest import skipUnless
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.db import close_old_connections, connection
+from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from activities.models import Activity, ActivityStatus, ActivityVisibility, Occurrence, OccurrenceStatus
 from capacity.models import CapacityPool, CapacityReservation
@@ -80,6 +85,7 @@ class ActivityCheckoutAPITests(TestCase):
         self.assertIsNone(first.json()["payment_obligation_id"])
         second = self.send()
         self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.json()["status"], "confirmed")
         self.assertEqual(first.json()["id"], second.json()["id"])
         self.assertEqual(CommerceOrder.objects.count(), 1)
         self.assertEqual(Journey.objects.count(), 1)
@@ -138,3 +144,49 @@ class ActivityCheckoutAPITests(TestCase):
         obligation = PaymentObligation.objects.get(commerce_order=order)
         self.assertEqual(result.json()["payment_obligation_id"], str(obligation.pk))
         self.assertEqual(Payment.objects.count(), 0)
+
+
+# PostgreSQL serializes both requests on the Activity row. A real two-client
+# replay exercises that property; SQLite does not provide the same lock.
+@skipUnless(connection.vendor == "postgresql", "Verrous PostgreSQL requis")
+class ActivityCheckoutPostgreSQLConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        ActivityCheckoutAPITests.setUp(self)
+
+    def _submit(self, barrier):
+        close_old_connections()
+        try:
+            client = APIClient()
+            client.force_authenticate(
+                user=get_user_model().objects.get(pk=self.user.pk),
+            )
+            barrier.wait(timeout=10)
+            response = client.post(
+                self.url,
+                data={
+                    "idempotency_key": "same-racing-order",
+                    "offer_id": str(self.offer.pk),
+                    "occurrence_id": str(self.occurrence.pk),
+                    "quantity": 1,
+                    "payment_mode": "none",
+                },
+                format="json",
+            )
+            return response.status_code, response.json()
+        finally:
+            connection.close()
+
+    def test_racing_free_checkout_replay_keeps_one_order_and_reservation(self):
+        barrier = Barrier(2)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(self._submit, barrier) for _ in range(2)]
+            first, second = [future.result(timeout=30) for future in futures]
+        self.assertCountEqual([first[0], second[0]], [200, 201])
+        self.assertEqual(first[1]["id"], second[1]["id"])
+        self.assertEqual(first[1]["status"], "confirmed")
+        self.assertEqual(second[1]["status"], "confirmed")
+        self.assertEqual(CommerceOrder.objects.count(), 1)
+        self.assertEqual(Journey.objects.count(), 1)
+        self.assertEqual(CapacityReservation.objects.count(), 1)
+        self.assertEqual(Payment.objects.count(), 0)
+        self.assertEqual(PaymentObligation.objects.count(), 0)

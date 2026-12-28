@@ -322,7 +322,9 @@ def revoke_passport_snapshot(*, snapshot, actor):
         raise PermissionDenied("Révocation du Passeport non autorisée.")
 
     locked = (
-        PassportSnapshot.objects.select_for_update()
+        # A personal snapshot has no Space; PostgreSQL cannot lock the
+        # nullable outer-joined Space. Serialize withdrawal on the snapshot.
+        PassportSnapshot.objects.select_for_update(of=("self",))
         .select_related("space")
         .get(pk=snapshot.pk)
     )

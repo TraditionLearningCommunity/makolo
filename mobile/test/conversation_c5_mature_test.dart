@@ -294,6 +294,40 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('C5: unavailable background refresh keeps known history quiet', (
+    tester,
+  ) async {
+    final repository = repositoryFor(
+      (request) async => const MockResponse('{"detail":"Offline"}', 503),
+    );
+    await store.putProjection(
+      kind: ConversationRepository.depthProjectionKind,
+      resourceKey: 'conversation-1',
+      schemaVersion: 1,
+      payload: {
+        'results': [point('saved', title: 'Décision conservée')],
+        'next_cursor': 'owner-cursor',
+      },
+    );
+    await PresentationHarness.pump(
+      tester,
+      child: ConversationHistoryScreen(
+        repository: repository,
+        conversationId: 'conversation-1',
+        onOpenPoint: (_) {},
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Décision conservée'), findsOneWidget);
+    expect(find.byKey(const Key('conversation-history-error')), findsNothing);
+    // A failed explicit continuation must still be reported.
+    await tester.tap(find.byKey(const Key('conversation-history-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('conversation-history-error')), findsOneWidget);
+    expect(find.text('Décision conservée'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'C5: history layout works compact, medium, wide, dark and text 1.6',
     (tester) async {

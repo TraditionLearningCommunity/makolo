@@ -7,7 +7,7 @@
   <a href="{{ return_url }}" data-discovery-return class="mk-action-button" data-variant="ghost"><i data-lucide="arrow-left" class="h-4 w-4" aria-hidden="true"></i><span class="sr-only">Retour à Découvrir</span></a>
   <article class="mk-panel space-y-6 p-5 sm:p-8">
     <header class="space-y-3">
-      {% if card.operator_name %}<p class="text-sm" style="color:var(--mk-muted)">Proposé par {{ card.operator_name }}</p>{% endif %}
+      {% if card.operator_name %}<p class="text-sm" style="color:var(--mk-muted)">Proposé par {% if card.owner.links.public %}<a href="{{ card.owner.links.public }}" class="font-semibold underline underline-offset-2">{{ card.operator_name }}</a>{% else %}{{ card.operator_name }}{% endif %}</p>{% endif %}
       {% if card.type_labels %}<div class="flex flex-wrap gap-2">{% for label in card.type_labels %}<span class="mk-badge">{{ label }}</span>{% endfor %}</div>{% endif %}
       <h1 class="mk-page-title">{{ card.title }}</h1>
       {% if card.summary %}<p class="text-base">{{ card.summary }}</p>{% endif %}

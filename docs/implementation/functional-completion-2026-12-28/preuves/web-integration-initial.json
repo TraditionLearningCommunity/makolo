@@ -1,0 +1,786 @@
+[
+  {
+    "id": "W01",
+    "actor": "guest",
+    "source": "e2e/public; public experience",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "FAIL_REVIEW",
+    "reason": "Locator.click: Timeout 3500ms exceeded.\n",
+    "observed_headings": [
+      "Festival Makolo E2E",
+      "Informations pratiques",
+      "À savoir",
+      "Ce qui facilite"
+    ],
+    "observed_fragment": "Retour à Découvrir\n\nProposé par Makolo E2E Events\n\nÉvénement\nCulture E2E\nFestival Makolo E2E\n\nLe parcours critique de billetterie Makolo.\n\nVoir l’événement\nEnregistrer\nPartager\nÉvénement public stable destiné aux tests de découverte, paiement et contrôle d’accès.\nInformations pratiques\nQuand\nsam 15 Jui · 18:00\nLieu\nCentre Makolo E2E, Lubumbashi\nDisponibilité\n300 places restantes\nPrix\nÀ partir de 12 USD\nFin\n2030-06-15T21:00:00+00:00\nÀ savoir\nCe qui facilite\nDisponible",
+    "final_path": "/discover/possibilities/activity/5e5c8fbf-eff1-47c7-9841-8e9b744d94d9/",
+    "server_responses": [],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W02",
+    "actor": "guest→participant",
+    "source": "e2e/public/account",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Visitor private link preserved across real login",
+    "final_path": "/tickets/",
+    "server_responses": [],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W03",
+    "actor": "participant",
+    "source": "M8E; master UX",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "FAIL_REVIEW",
+    "reason": "Locator expected to be visible\nActual value: None\nError: element(s) not found \n",
+    "observed_headings": [
+      "\n        En cours\n      ",
+      "En cours",
+      "Accompagnement Services V1 E2E",
+      "Accompagnement Services V1 E2E",
+      "Inscription communautaire E2E",
+      "Inscription communautaire E2E"
+    ],
+    "observed_fragment": "En cours\nCalendrier\nCréer un financement\nDémarche bloquée\nDémarche\nAccompagnement Services V1 E2E\n\nQuelque chose empêche la suite.\n\nDémarche bloquée\nDémarche\nAccompagnement Services V1 E2E\n\nQuelque chose empêche la suite.\n\nVoir plus\nComprendre\n›\nVoir la démarche\nVoir la démarche\nAccès disponible\n20/09/2030 · 14:00\nAccès\nInscription communautaire E2E\n\nVotre accès est déjà disponible.\n\nMaison des initiatives E2E\nAccès disponible\n20/09/2030 · 14:00\nAccès\nInscription communautaire E2E\n\nVotre accès est déjà disponible.\n\nMaison des initiatives E2E\nVoir plus\nComprendre\n›\nEnregistrer\nVoir mon accès\nPa",
+    "final_path": "/me/ongoing/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W04",
+    "actor": "guest",
+    "source": "e2e/discovery; N1",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "FAIL_REVIEW",
+    "reason": "Locator.select_option: Error: strict mode violation: get_by_label(\"Type\") resolved to 4 elements:\n    1) <select name=\"vertical\" id=\"discover-vertical\">…</select> aka get_by_label(\"Type\", exact=True)\n    2) <div aria-label=\"Type d’opportunité\" class=\"mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs\">…</div> aka get_by_role(\"article\").filter(has_text=\"O Owner À l’instant M8-C pré\").get_by_label(\"Type d’opportunité\")\n    3) <div aria-label=\"Type d’opportunité\" class=\"mt-2 flex flex-wrap it",
+    "observed_headings": [
+      "Qu’avez-vous envie de vivre, faire ou obtenir ?",
+      "3 résultats",
+      "M8-C préparation E2E",
+      "Informations pratiques",
+      "Lubumbashi → Kolwezi E2E",
+      "Informations pratiques",
+      "Discovery Event E2E",
+      "Informations pratiques"
+    ],
+    "observed_fragment": "DÉCOUVRIR\nQu’avez-vous envie de vivre, faire ou obtenir ?\nQu’avez-vous envie de vivre, faire ou obtenir ?\nDécouvrir\nAutour de moi\nCe soir\nVoyager\nÉvénements\nÊtre accompagné\nFiltres :\nLubumbashi\nTomorrow\nFiltres\nLieu\nQuand\nÀ venir\nAujourd’hui\nDemain\nCe week-end\nCette semaine\nMoment\nToute la journée\nMatin\nAprès-midi\nSoir\nType\nTout\nÉvénements\nVoyager\nÊtre accompagné\nAutres\nPrix\nTous les prix\nGratuit\nPayant\nRayon de recherche\n5 km\n10 km\n25 km\n50 km\nDate précise\nDu\nAu\nRéinitialiser\nAppliquer\nCréer une veille\nRÉSULTATS\n3 résultats\nO\nOwner\nÀ l’instant\nM8-C préparation E2E\nActivité\nVoir le détail\nInfo",
+    "final_path": "/discover/",
+    "server_responses": [],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W05",
+    "actor": "participant",
+    "source": "e2e/discovery",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "FAIL_REVIEW",
+    "reason": "Locator.click: Timeout 4500ms exceeded.\n",
+    "observed_headings": [
+      "\n        Découvrir\n      ",
+      "Qu’avez-vous envie de vivre, faire ou obtenir ?",
+      "1 résultat",
+      "Lubumbashi → Kolwezi E2E",
+      "Informations pratiques"
+    ],
+    "observed_fragment": "DÉCOUVRIR\nQu’avez-vous envie de vivre, faire ou obtenir ?\nQu’avez-vous envie de vivre, faire ou obtenir ?\nDécouvrir\nAutour de moi\nCe soir\nVoyager\nÉvénements\nÊtre accompagné\nFiltres\nLieu\nQuand\nÀ venir\nAujourd’hui\nDemain\nCe week-end\nCette semaine\nMoment\nToute la journée\nMatin\nAprès-midi\nSoir\nType\nTout\nÉvénements\nVoyager\nÊtre accompagné\nAutres\nPrix\nTous les prix\nGratuit\nPayant\nRayon de recherche\n5 km\n10 km\n25 km\n50 km\nDate précise\nDu\nAu\nRéinitialiser\nAppliquer\nCréer une veille\nAffiner la recherche\nFrais possibles selon le service connecté.\nExplorer d’autres sources\nSources externes à confirmer · ",
+    "final_path": "/discover/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R01a",
+    "actor": "participant",
+    "source": "mark-action-flow §B01–08",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Offline saves 2 drafts, actual IndexedDB reload/resume including image; no backend receipt asserted",
+    "final_path": "/mark/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R01b",
+    "actor": "participant",
+    "source": "M8E text Mark",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Mark text→actual existing discovery destination",
+    "final_path": "/discover/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R01c",
+    "actor": "participant",
+    "source": "Mark §phase3 receipt",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": {
+      "real_receipt_status": 201,
+      "processing_state": "staged",
+      "interpretation_confirmed": false,
+      "action_confirmed": false,
+      "followup_ui_links": []
+    },
+    "final_path": "/mark/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R03a",
+    "actor": "participant synthetic form",
+    "source": "MakoloMarkView.post L469–481; confirmation schema",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": {
+      "status": 200
+    },
+    "final_path": "/mark/",
+    "server_responses": [],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W06",
+    "actor": "participant",
+    "source": "M2 preparation",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "FAIL_REVIEW",
+    "reason": "Locator expected to be visible\nActual value: None\nError: element(s) not found \n",
+    "observed_headings": [
+      "\n        En cours\n      ",
+      "Inscription communautaire E2E",
+      "Sur place",
+      "Confirmation · Valide",
+      "Mes formulaires",
+      "Documents et ressources",
+      "Votre prochain engagement",
+      "Après mon expérience",
+      "Historique"
+    ],
+    "observed_fragment": "← Mes démarches\nMON OBJECTIF\nInscription communautaire E2E\nConfirmée\n20 Sep 2030\n14h00–16h00\nMaison des initiatives E2E\nJour −1362\n\nScénario participant sans Event, Ticket ni TicketOrder.\n\nTout est prêt.\n\nSur place\n\n25 avenue Canonique · Lubumbashi\n\nPrésentez-vous à l’accueil dix minutes avant le début.\n\nACCÈS\nConfirmation · Valide\n\nRetrouvez ici votre droit d’accès.\n\nVoir ma confirmation\nMes formulaires\n\nInformations de préparation E2E\n\nSoumis\n\nRelire\nDocuments et ressources\n Guide de préparation E2E\nOÙ & QUAND\nVotre prochain engagement\nUpcoming\n\nQUAND\n\n20/09/2030 à 14:00\n\nFuseau : Africa/Lub",
+    "final_path": "/me/journeys/9a358404-f52a-422e-bfdc-f1f57536816d/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W07",
+    "actor": "operator and member",
+    "source": "services-v1",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Authorized manager sees case not restricted document; member-only refused",
+    "final_path": "/services/operator/journeys/2ba34e06-cf8d-4e66-8a55-f7271bac6cf0/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        404,
+        "/services/operator/journeys/2ba34e06-cf8d-4e66-8a55-f7271bac6cf0/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W08",
+    "actor": "participant",
+    "source": "journey-n3 objectives",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "User created Dossier and linked real previously acquired Journey, persists reload",
+    "final_path": "/objectives/96f9f04b-f303-4937-8140-ee29448f0e31/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W09",
+    "actor": "guest→participant",
+    "source": "participant-scanner sandbox stage",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Anonymous purchase resumed after auth; sandbox only, actual access, notification",
+    "final_path": "/notifications/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W10",
+    "actor": "owner→beneficiary",
+    "source": "manual-access-grant",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Owner grants/revokes canonical Access, beneficiary sees both facts",
+    "final_path": "/discover/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W11",
+    "actor": "scanner",
+    "source": "permissions",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Assigned event accessible and unassigned denied",
+    "final_path": "/scanner/event/atelier-makolo-visuel/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        404,
+        "/scanner/event/atelier-makolo-visuel/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R06a",
+    "actor": "staff then participant",
+    "source": "platform and operations",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Platform and Operations staff-only checked by direct URLs incl nested, no role inferred from menu",
+    "final_path": "/platform/system/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        403,
+        "/operations/"
+      ],
+      [
+        403,
+        "/platform/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        403,
+        "/platform/system/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R12a",
+    "actor": "participant",
+    "source": "subscriptions-v1",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "FAIL_REVIEW",
+    "reason": "Locator.click: Timeout 4500ms exceeded.\n",
+    "observed_headings": [
+      "\n        Abonnement\n      ",
+      "Mon abonnement",
+      "\n        Makolo Base — Profil\n      ",
+      "Formules et options",
+      "Makolo E2E Profil Plus",
+      "Historique des changements",
+      "Facturation"
+    ],
+    "observed_fragment": "POUR MOI\nMon abonnement\n\nVotre formule, vos options et vos paiements au même endroit.\n\nRéglages du compte\n\nMon abonnement\n\nMakolo Base — Profil\n\nTarif non disponible\n\nSocle produit universel Makolo.\n\nActif\n\nVotre abonnement est opérationnel.\n\nCapacités et limites\nFormules et options\n\nComparez les possibilités avant de choisir.\n\nFormule\n\nMakolo E2E Profil Plus\n\nTarif non disponible\n\nParcours Subscription complet\n\nConditions à remplir\n\nVoir les détails\nHistorique des changements\nTout voir\n\nAucun changement enregistré.\n\nFacturation\nTout voir\n\nAucun montant enregistré pour cet abonnement. Vos paie",
+    "final_path": "/subscription/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W12",
+    "actor": "owner",
+    "source": "WS1",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "FAIL_REVIEW",
+    "reason": "",
+    "observed_headings": [
+      "\n        Maintenant\n        \n      ",
+      "Makolo E2E Events",
+      "\n      Qu’est-ce qui mérite notre attention maintenant ?\n    ",
+      "Aucune situation à afficher."
+    ],
+    "observed_fragment": "AGIR AU NOM DE\nMakolo E2E Events\n\nMaintenant\n\nChanger d’Espace\nResponsabilité de lecture\nToutes mes responsabilités\nPropriétaire d'Espace\nAppliquer\nRechercher dans cet Espace\nHistorique de cet Espace\nMAINTENANT · MAKOLO E2E EVENTS\nQu’est-ce qui mérite notre attention maintenant ?\nAucune situation à afficher.\n\nImpossible de confirmer que tout est en ordre avec les informations disponibles.\n\nPoursuivre dans Métier\n\nCertaines informations de cet espace ne sont pas encore disponibles.",
+    "final_path": "/spaces/makolo-e2e-events/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R07a",
+    "actor": "owner→outsider",
+    "source": "NR0–NR5",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Confidential document upload/download exact bytes, version retained, unrelated personal user denied detail/file",
+    "final_path": "/spaces/makolo-e2e-events/us/documents/7820ce8e-34d4-4322-a92e-70f3594c72fb/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        404,
+        "/spaces/makolo-e2e-events/us/documents/7820ce8e-34d4-4322-a92e-70f3594c72fb/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R03-R05-R12b",
+    "actor": "owner",
+    "source": "W7",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": {
+      "scope": "owner",
+      "reachable_w7": [
+        [
+          "Partenaires",
+          "/spaces/makolo-e2e-events/partners/",
+          200,
+          [
+            "/partners/org/makolo-e2e-events/",
+            200
+          ]
+        ],
+        [
+          "Fidélité",
+          "/spaces/makolo-e2e-events/loyalty/",
+          200,
+          [
+            "/loyalty/manage/makolo-e2e-events/",
+            200
+          ]
+        ],
+        [
+          "Reconnaissance",
+          "/spaces/makolo-e2e-events/recognition/",
+          200,
+          [
+            "/recognition/spaces/7ff744d8-579b-4453-8853-8a1c5f69ab7e/",
+            200
+          ]
+        ],
+        [
+          "Confiance",
+          "/spaces/makolo-e2e-events/trust/",
+          200,
+          [
+            "/trust/spaces/makolo-e2e-events/console/",
+            200
+          ]
+        ],
+        [
+          "Financements",
+          "/spaces/makolo-e2e-events/funding/",
+          200,
+          null
+        ],
+        [
+          "Acquisition",
+          "/spaces/makolo-e2e-events/growth/",
+          200,
+          [
+            "/growth/o/makolo-e2e-events/",
+            200
+          ]
+        ]
+      ],
+      "not_mutation_test": true
+    },
+    "final_path": "/spaces/makolo-e2e-events/overview/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R09a",
+    "actor": "participant",
+    "source": "jour-j-live-l7",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Non-Event day-of accessible despite unpublished Live: refusal correct",
+    "final_path": "/me/occurrences/4f18229c-2685-40bf-808c-8482b7780610/day-of/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W13",
+    "actor": "participant",
+    "source": "mature layout",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "FAIL_REVIEW",
+    "reason": "[{'w': 320, 'path': '/me/ongoing/', 'http': 200, 'overflow_px': 28}]",
+    "observed_headings": [
+      "\n        Moi\n      ",
+      "Participant",
+      "Passeport Makolo",
+      "Ce qui compte pour moi",
+      "Mes collectifs",
+      "Mes accès",
+      "Mon historique",
+      "Mes ressources",
+      "Preuves 1"
+    ],
+    "observed_fragment": "P\nParticipant\nModifier mon passeport\n↗\n✦\nPasseport Makolo\nMon passeport\nÀ partager selon votre choix\nMes démarches\nProjets, dossiers et démarches\n◇\nCe qui compte pour moi\nGérer\nIntérêts\nOuvert à\nVeilles\n\nAucun élément enregistré.\n\n◎\nMes collectifs\n\nAucun collectif.\n\n↗\nMes accès\n⌁\nMes droits et invitations\nBillets, réservations et invitations\n↗\n↶\nMon historique\n↶\nRetrouver mon parcours\n›\n▤\nMes ressources\nVoir tout\nPreuves\n1\n✓\nJourney accomplie\nActive\n›",
+    "final_path": "/me/moi/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  }
+]

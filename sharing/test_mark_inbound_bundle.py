@@ -157,7 +157,11 @@ class MarkInboundBundleTests(TestCase):
             links=["https://example.org/inscription"],
         )
         self.assertEqual(mixed.status_code, 201)
-        self.assertEqual(mixed.data["data"]["capture_count"], 5)
+        self.assertEqual(mixed.data["data"]["capture_count"], 4)
+        self.assertCountEqual(
+            [item["kind"] for item in mixed.data["data"]["captures"]],
+            ["text", "url", "file", "file"],
+        )
         self.assertEqual(mixed.data["data"]["file_count"], 2)
         self.assertEqual(InboundCaptureBundle.objects.count(), 2)
 
@@ -350,6 +354,26 @@ class MarkInboundBundleTests(TestCase):
         force_authenticate(foreign_lookup, user=self.other)
         denied = lookup(foreign_lookup, slug=space.slug, receipt_id=receipt_id)
         self.assertIn(denied.status_code, (403, 404))
+
+    def test_owner_service_normalizes_omitted_links_but_rejects_invalid_types(self):
+        key = uuid4().hex
+        first, created = receive_inbound_bundle(
+            actor=self.user, request_key=key, text="Mon document",
+        )
+        self.assertTrue(created)
+        self.assertEqual(first.links, [])
+        repeated, created = receive_inbound_bundle(
+            actor=self.user, request_key=key, text="Mon document", links=[],
+        )
+        self.assertFalse(created)
+        self.assertEqual(first.pk, repeated.pk)
+        for invalid in ("", {}, (), 0, [123]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                receive_inbound_bundle(
+                    actor=self.user, request_key=uuid4().hex,
+                    text="Mon document", links=invalid,
+                )
+        self.assertEqual(InboundCaptureBundle.objects.count(), 1)
 
     def test_empty_request_is_not_a_receipt(self):
         self.assertEqual(self._post().status_code, 400)

@@ -102,6 +102,7 @@ class NowContinuationTests(SimpleTestCase):
             "dimension": "adaptation",
             "links": {},
             "timing": {},
+            "capabilities": [],
         }
         _decorate_now_semantics(action, item, observed_at=timezone.now())
         self.assertEqual(item["knowledge_context"]["freshness"]["state"], "unknown")

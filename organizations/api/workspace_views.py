@@ -189,7 +189,9 @@ def _team_membership_row(membership, space):
     # A single compatibility label must never hide the additive role set.
     primary = next(
         (item for item in standards if item.role.code == SystemRoleCode.SPACE_OWNER),
-        max(standards, key=lambda item: item.pk) if standards else None,
+        # Newest effective grant (stable code tie-break), not a random UUID.
+        max(standards, key=lambda item: (item.granted_at, item.role.code))
+        if standards else None,
     )
     return {
         "id": str(membership.pk),

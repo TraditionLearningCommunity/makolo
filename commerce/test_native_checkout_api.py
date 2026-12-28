@@ -79,6 +79,7 @@ class PersonalCommerceCheckoutAPITests(TestCase):
         self.assertIsNone(first.json()["payment_obligation_id"])
         repeated = self.post()
         self.assertEqual(repeated.status_code, 200)
+        self.assertEqual(repeated.json()["status"], "confirmed")
         self.assertEqual(repeated.json()["id"], first.json()["id"])
         self.assertEqual(CommerceOrder.objects.count(), 1)
         self.assertEqual(CapacityReservation.objects.filter(journey=self.journey).count(), 1)

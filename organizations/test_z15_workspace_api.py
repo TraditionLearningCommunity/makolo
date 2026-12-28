@@ -1,9 +1,12 @@
+from uuid import UUID
+
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from accounts.models import User
 from activities.models import Activity
 from authorization.constants import PermissionCode, SystemRoleCode
+from authorization.models import Mandate
 from authorization.platform_services import grant_platform_role
 from authorization.services import can, grant_activity_role, grant_space_role, revoke_mandate
 from core.capabilities import get_web_capabilities
@@ -303,6 +306,26 @@ class Z15WorkspaceContractTests(TestCase):
             {SystemRoleCode.FINANCE, SystemRoleCode.MARKETING},
         )
         self.assertEqual(updated.data["responsibility"], SystemRoleCode.MARKETING)
+
+        # A UUID is an identifier, not a grant chronology. Force the opposite
+        # UUID ordering and verify the owner-backed collection projection.
+        mandates = Mandate.objects.filter(profile=target, space=self.space)
+        mandates.filter(role__code=SystemRoleCode.FINANCE).update(
+            id=UUID("ffffffff-ffff-ffff-ffff-ffffffffffff"),
+        )
+        mandates.filter(role__code=SystemRoleCode.MARKETING).update(
+            id=UUID("00000000-0000-0000-0000-000000000001"),
+        )
+        collected = self.client.get("/api/v1/organizations/workspaces/z15-space/team/")
+        self.assertEqual(collected.status_code, 200)
+        row = next(row for row in collected.data if row["id"] == membership_id)
+        self.assertEqual(row["responsibility"], SystemRoleCode.MARKETING)
+        self.assertEqual(
+            {role["code"] for role in row["roles"]},
+            {SystemRoleCode.FINANCE, SystemRoleCode.MARKETING},
+        )
+        self.assertTrue(can(target, PermissionCode.FINANCE_VIEW, self.space))
+        self.assertTrue(can(target, PermissionCode.MARKETING_MANAGE, self.space))
 
         self.client.force_authenticate(self.member)
         self.assertEqual(

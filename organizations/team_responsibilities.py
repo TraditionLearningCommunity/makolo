@@ -170,7 +170,10 @@ def revoke_member_activity_responsibility(*, membership, actor, mandate):
 
     try:
         mandate = (
-            Mandate.objects.select_for_update()
+            # The Mandate owner row is the mutation target. The optional
+            # activity/space relations are read and validated, never locked
+            # through a nullable PostgreSQL outer join.
+            Mandate.objects.select_for_update(of=("self",))
             .select_related("activity__space", "role")
             .order_by()
             .get(pk=mandate.pk)

@@ -188,6 +188,7 @@ a[aria-label="Revenir à Mon espace"]{display:none}
 
 /* OngoingMe N1 — contextual, media-optional continuity units. */
 .mk-ongoing-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+@media(max-width:480px){.mk-ongoing-heading{flex-wrap:wrap;gap:8px 12px}.mk-ongoing-heading>.mk-action-button{flex:none;max-width:100%;white-space:normal}}
 .mk-ongoing-list{gap:0}
 .mk-ongoing-card{position:relative;min-height:112px;gap:16px;padding:20px 6px;border:0;border-bottom:1px solid var(--mk-border);border-radius:0;background:transparent;box-shadow:none;align-items:center;text-decoration:none;color:var(--mk-text)}
 .mk-ongoing-card:hover{transform:none;background:color-mix(in srgb,var(--mk-brand) 3%,transparent);box-shadow:none}

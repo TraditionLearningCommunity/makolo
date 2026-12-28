@@ -340,7 +340,9 @@ def _selected_personal_passport(request):
     except ValueError as exc:
         raise ValidationError({"variant": str(exc)}) from exc
     except DjangoPermissionDenied as exc:
-        raise ValidationError({"selection": "Sélection non autorisée."}) from exc
+        # A forbidden owner selection is not a malformed request. Match the
+        # read projection's denied-selection contract, without exposing facts.
+        raise DjangoPermissionDenied("Sélection non autorisée.") from exc
 
 
 class PersonalPassportPdfAPIView(PersonalProjectionAPIView):

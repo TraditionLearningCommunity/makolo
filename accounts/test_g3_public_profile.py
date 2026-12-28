@@ -69,7 +69,12 @@ class G3OpenToTests(TestCase):
         row = ProfileOpenTo.objects.get(profile=self.a)
         self.assertTrue(row.is_public)
         self.assertFalse(row.is_searchable)
-        replace_profile_open_to(profile=self.a, kinds=[OpenToKind.MENTOR], searchable_kinds=[OpenToKind.MENTOR])
+        # The current declaration contract defaults to public unless a
+        # deliberate private selection is provided.
+        replace_profile_open_to(
+            profile=self.a, kinds=[OpenToKind.MENTOR],
+            public_kinds=[], searchable_kinds=[OpenToKind.MENTOR],
+        )
         row.refresh_from_db()
         self.assertFalse(row.is_public)
         self.assertTrue(row.is_searchable)

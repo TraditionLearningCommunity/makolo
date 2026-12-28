@@ -75,6 +75,7 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
       _error = null;
       _initialAttempted = false;
       _showingLocal = false;
+      _loading = false;
       _section = widget.initialSection;
       _query = widget.initialQuery.trim();
       _queryController.text = _query;
@@ -92,11 +93,13 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
   }
 
   Future<void> _prepare() async {
+    final generation = _generation;
+    final repository = widget.repository;
+    final conversationId = widget.conversationId;
     if (_query.isEmpty && _section == 'history') {
       try {
-        final source = await widget.repository.readDetailSource(
-          widget.conversationId,
-        );
+        final source = await repository.readDetailSource(conversationId);
+        if (!mounted || generation != _generation) return;
         if (source.lastErrorCode == 'permission_denied' ||
             source.lastErrorCode == 'not_found') {
           if (mounted) {
@@ -107,11 +110,10 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
           }
           return;
         }
-        final cached = await widget.repository.readPointDepth(
-          widget.conversationId,
-        );
+        final cached = await repository.readPointDepth(conversationId);
         if (cached != null &&
             mounted &&
+            generation == _generation &&
             _query.isEmpty &&
             _section == 'history') {
           setState(() {
@@ -126,10 +128,11 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
         // The owner's network check will establish the visible final state.
       }
     }
-    if (mounted) unawaited(_load(reset: true));
+    if (mounted && generation == _generation)
+      unawaited(_load(reset: true, background: true));
   }
 
-  Future<void> _load({bool reset = false}) async {
+  Future<void> _load({bool reset = false, bool background = false}) async {
     if (_loading) return;
     final generation = ++_generation;
     final priorQuery = _query;
@@ -203,7 +206,7 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _initialAttempted = true;
-        if (error.statusCode == 403 || error.statusCode == 404) {
+        if (const {401, 403, 404}.contains(error.statusCode)) {
           _rows.clear();
           _nextCursor = null;
           _showingLocal = false;
@@ -212,8 +215,8 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
           _nextCursor = null;
           _error = 'Résultats modifiés. Relancez la recherche.';
         } else {
-          _error = _rows.isNotEmpty
-              ? 'Actualisation indisponible. La dernière lecture est conservée.'
+          _error = _rows.isNotEmpty && background
+              ? null
               : 'Impossible de charger les Points.';
         }
       });
@@ -221,8 +224,8 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _initialAttempted = true;
-        _error = _rows.isNotEmpty
-            ? 'Hors ligne · dernière lecture disponible.'
+        _error = _rows.isNotEmpty && background
+            ? null
             : 'Connexion nécessaire pour retrouver les Points.';
       });
     } finally {
@@ -397,9 +400,7 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
                 if (_showingLocal)
                   const Padding(
                     padding: EdgeInsets.only(top: 12),
-                    child: Text(
-                      'Dernière lecture sur cet appareil · vérification en cours',
-                    ),
+                    child: Text('Dernière lecture connue'),
                   ),
                 if (_error != null) ...[
                   const SizedBox(height: 14),

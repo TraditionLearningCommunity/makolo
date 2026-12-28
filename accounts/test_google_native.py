@@ -31,7 +31,10 @@ class NativeGoogleTests(TestCase):
         pending = response.json()
         self.assertTrue(pending["identifier_required"])
         self.assertNotIn("access", pending)
-        self.assertEqual(self.exchange(nonce).status_code, 401)
+        replayed = self.exchange(nonce)
+        self.assertEqual(replayed.status_code, 401)
+        self.assertEqual(replayed["WWW-Authenticate"], 'Google realm="Makolo"')
+        self.assertNotIn("access", replayed.json())
         ticket = pending["setup_ticket"]
         response = self.client.post(BASE + "complete/", {"setup_ticket": ticket, "username": "amina-kivu"})
         self.assertEqual(response.status_code, 200)

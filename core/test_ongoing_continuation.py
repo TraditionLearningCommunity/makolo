@@ -59,6 +59,9 @@ class OngoingContinuationTests(SimpleTestCase):
                   side_effect=lambda rows: rows),
             patch("core.api.personal_projections._project_ongoing_item",
                   side_effect=serialize),
+            # Composition and media queries are tested against real owner
+            # rows elsewhere; this unit uses synthetic serialization only.
+            patch("core.api.personal_projections._attach_ongoing_group_context"),
             patch("core.api.personal_projections._attach_ongoing_recognition_media"),
         ):
             return build_personal_ongoing_projection(

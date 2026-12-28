@@ -124,8 +124,9 @@ class GoogleAccountDeletionTests(TestCase):
         self.url = reverse("account:delete")
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    @patch("accounts.web_views.email_delivery_mode", return_value="external")
     @patch("accounts.services.email_delivery_mode", return_value="external")
-    def test_verified_email_confirmation_and_social_identity_removal(self, delivery):
+    def test_verified_email_confirmation_and_social_identity_removal(self, delivery, web_delivery):
         self.assertContains(self.client.get(self.url), "Recevoir un code")
         response = self.client.post(self.url, {"action": "send_code"})
         self.assertRedirects(response, self.url)

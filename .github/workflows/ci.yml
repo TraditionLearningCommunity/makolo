@@ -204,6 +204,9 @@ jobs:
           authorization.test_group_scope
           authorization.test_activity_scope
           organizations.tests
+          organizations.test_z15_workspace_api
+          organizations.test_team_responsibilities
+          sharing.test_passport_reader_api
           organizations.test_manual_access_grants
           groups.tests
           groups.test_identity_security
@@ -272,6 +275,8 @@ jobs:
           commerce.tests
           commerce.test_offer_price_facts
           commerce.test_order_edge_cases
+          commerce.test_native_activity_checkout_api
+          commerce.test_native_checkout_api
           transport.tests
           transport.test_task25_booking
           transport.test_task25_concurrency

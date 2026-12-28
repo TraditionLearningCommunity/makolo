@@ -30,7 +30,8 @@ def public_activity_for_commerce(actor, activity_id, *, lock=False):
         visibility=ActivityVisibility.PUBLIC,
     ).select_related("space", "owner_profile")
     if lock:
-        qs = qs.select_for_update()
+        # Nullable related rows must not be locked by the outer join on PostgreSQL.
+        qs = qs.select_for_update(of=("self",))
     activity = get_object_or_404(qs)
     if (
         activity.pk not in eligible_activity_ids_for_profile(actor, [activity.pk])
@@ -196,7 +197,7 @@ class ActivityCommerceCheckoutAPIView(APIView):
             if order.total > 0 and order.payment_mode == PaymentMode.UPFRONT:
                 create_commerce_payment_obligation(commerce_order=order, actor=request.user)
             if order.total == 0 and order.payment_mode == PaymentMode.NONE:
-                confirm_order(order=order, actor=request.user)
+                order = confirm_order(order=order, actor=request.user)
         except DomainValidationError as exc:
             raise ValidationError({"detail": exc.messages}) from exc
         response = Response(_order_payload(order), status=status.HTTP_201_CREATED)

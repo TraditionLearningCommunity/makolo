@@ -40,7 +40,8 @@ class CommerceCheckoutInput(serializers.Serializer):
 def _journey_for_actor(actor, journey_id, *, lock=False):
     qs = Journey.objects.filter(beneficiary=actor).select_related("activity", "occurrence")
     if lock:
-        qs = qs.select_for_update()
+        # Nullable related rows must not be locked by the outer join on PostgreSQL.
+        qs = qs.select_for_update(of=("self",))
     return get_object_or_404(qs, pk=journey_id)
 
 
@@ -271,7 +272,7 @@ class PersonalCommerceCheckoutAPIView(APIView):
             ):
                 create_commerce_payment_obligation(commerce_order=order, actor=request.user)
             if order.total == 0 and order.payment_mode == PaymentMode.NONE and journey.workflow == WorkflowKind.PURCHASE:
-                confirm_order(order=order, actor=request.user)
+                order = confirm_order(order=order, actor=request.user)
         except DomainValidationError as exc:
             raise ValidationError({"detail": exc.messages}) from exc
         response = Response(_order_payload(order), status=status.HTTP_201_CREATED)

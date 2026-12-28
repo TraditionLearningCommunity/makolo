@@ -112,6 +112,9 @@ def receive_inbound_bundle(*, actor, request_key, text="", links=None,
         raise ValidationError("Identifiant de demande invalide.")
     if not isinstance(text, str) or len(text) > MAX_TEXT:
         raise ValidationError("Texte trop long.")
+    # Omission is the documented internal default; other invalid types stay rejected.
+    if links is None:
+        links = []
     if not isinstance(links, list) or len(links) > 10 or any(not isinstance(link, str) for link in links):
         raise ValidationError("Liens invalides.")
     urls = list(dict.fromkeys(_normalize_url(link) for link in links))

@@ -265,31 +265,45 @@ class PersonalMeCapitalAPIContractTests(TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertNotIn("private_details", response.json()["data"])
 
-    def test_personalized_passport_api_requires_explicit_disclosure_selection(self):
-        self.user.bio = "Description privée pour mon Passeport"
-        self.user.metadata = {"avatar_url": "/media/private-personal-avatar.jpg"}
+    def test_personalized_passport_api_uses_public_baseline_and_explicit_exclusions(self):
+        from accounts.profile_visibility import replace_profile_visibility
+
+        self.user.bio = "Description publique pour mon Passeport"
+        self.user.metadata = {"avatar_url": "/media/test-personal-avatar.jpg"}
         self.user.save(update_fields=["bio", "metadata", "updated_at"])
+        replace_profile_visibility(
+            owner=self.user, target_kind="field", field_key="avatar", audiences=[],
+        )
+        replace_profile_visibility(
+            owner=self.user, target_kind="field", field_key="bio",
+            audiences=[{"kind": "public"}],
+        )
 
-        identity_only = self.client.get("/api/v1/me/passport/?variant=custom")
-        self.assertEqual(identity_only.status_code, 200)
-        empty = identity_only.json()["data"]
-        self.assertEqual(empty["identity"]["avatar_url"], "")
-        self.assertEqual(empty["identity"]["bio"], "")
-        self.assertEqual(empty["activities"], [])
-        self.assertNotIn("private_details", empty)
+        baseline = self.client.get("/api/v1/me/passport/?variant=custom")
+        self.assertEqual(baseline.status_code, 200)
+        data = baseline.json()["data"]
+        self.assertEqual(data["identity"]["avatar_url"], "")
+        self.assertEqual(data["identity"]["bio"], "Description publique pour mon Passeport")
+        self.assertEqual(data["activities"], [])
+        self.assertNotIn("private_details", data)
 
+        # Compatibility inclusion choices may remove admissible material, but
+        # they never elevate a private field into the public baseline.
         deliberate = self.client.get(
             "/api/v1/me/passport/?variant=custom&include=bio&include=avatar",
         )
         self.assertEqual(deliberate.status_code, 200)
         selected = deliberate.json()["data"]
         self.assertEqual(
-            selected["identity"]["bio"], "Description privée pour mon Passeport",
+            selected["identity"]["bio"], "Description publique pour mon Passeport",
         )
-        self.assertEqual(
-            selected["identity"]["avatar_url"], "/media/private-personal-avatar.jpg",
-        )
+        self.assertEqual(selected["identity"]["avatar_url"], "")
         self.assertNotIn("private_details", selected)
+
+        excluded = self.client.get("/api/v1/me/passport/?variant=custom&exclude=bio")
+        self.assertEqual(excluded.status_code, 200)
+        self.assertEqual(excluded.json()["data"]["identity"]["avatar_url"], "")
+        self.assertEqual(excluded.json()["data"]["identity"]["bio"], "")
 
     def test_passport_collective_context_is_owner_only_and_not_authority(self):
         organization = Organization.objects.create(
@@ -401,6 +415,9 @@ class PersonalMeCapitalAPIContractTests(TestCase):
             "00000000-0000-0000-0000-000000000001&include=interests"
         )
         self.assertEqual(response.status_code, 403)
+        self.assertNotEqual(response.get("Content-Type"), "application/pdf")
+        from sharing.models import PassportSnapshot
+        self.assertFalse(PassportSnapshot.objects.exists())
 
     def test_partner_projection_is_personal_and_minimally_disclosed(self):
         organization = Organization.objects.create(

@@ -106,7 +106,7 @@ class PassportReaderAPIContracts(TestCase):
         self.assertIsNotNone(data["expires_at"])
         self.assertEqual(shared["Cache-Control"], "private, no-store")
         # Native and HTML must resolve the very same frozen, active document.
-        link_token = url.rstrip("/").split("/")[-2]
+        link_token = urlsplit(url).path.rstrip("/").split("/")[-1]
         web = self.client.get(reverse(
             "sharing:passport-shared", kwargs={"token": link_token},
         ))
@@ -116,6 +116,10 @@ class PassportReaderAPIContracts(TestCase):
 
         revoke_passport_share(envelope=envelope, actor=self.owner)
         self.assertEqual(self.client.get(url).status_code, 404)
+        withdrawn_web = self.client.get(reverse(
+            "sharing:passport-shared", kwargs={"token": link_token},
+        ))
+        self.assertEqual(withdrawn_web.status_code, 404)
         # The independent signed verification still establishes issuance,
         # without giving the anonymous recipient a new viewing right.
         verified = self.client.get(self._verification_url(snapshot))

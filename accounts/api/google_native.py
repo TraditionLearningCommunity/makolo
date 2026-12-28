@@ -139,6 +139,12 @@ class GoogleNativeView(PrivateNoStoreMixin, APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [LoginThrottle]
 
+    def get_authenticate_header(self, request):
+        # This public endpoint exchanges a Google proof rather than requiring
+        # an existing Makolo JWT. DRF otherwise rewrites an invalid proof or
+        # consumed challenge from AuthenticationFailed (401) to 403.
+        return 'Google realm="Makolo"'
+
 
 class GoogleChallengeView(GoogleNativeView):
     def get(self, request):

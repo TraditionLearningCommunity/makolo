@@ -535,7 +535,10 @@ class BottomVerification(Flowable):
         _, self.panel_height = self.panel.wrap(self.width, avail_height)
         _, self.note_height = self.note.wrap(self.width, avail_height)
         required = self.panel_height + self.note_height + 15
-        self.height = required
+        # A final block consumes the remaining frame only if it fits. The
+        # panel is drawn at the bottom of that space; ReportLab can still
+        # paginate intact if the remaining height is insufficient.
+        self.height = max(required, avail_height)
         return self.width, self.height
 
     def split(self, avail_width, avail_height):
@@ -567,17 +570,17 @@ def render_passport_layout(payload, metadata, verify_url, *,
         subject="Document de présentation Makolo", pageCompression=1,
     )
     story = [Spacer(1, 5), PassportHero(identity, metadata, portrait_bytes, qr_png, verify_url),
-             Spacer(1, 18)]
+             Spacer(1, 12)]
     bio = _value(identity.get("bio"))
     if bio:
         # Paragraphs themselves are splittable. Do not wrap an arbitrarily long
         # biography in KeepTogether or it can overflow an A4 frame.
         heading = _heading("Présentation")
         heading.keepWithNext = 1
-        gap = Spacer(1, 9)
+        gap = Spacer(1, 6)
         gap.keepWithNext = 1
         story.extend([heading, gap, _paragraph(bio, _style(10.1, 16)),
-                      Spacer(1, 16)])
+                      Spacer(1, 10)])
     professional = [
         ("Entreprise renseignée", _value(identity.get("company_name"))),
         ("Organisation renseignée", _value(identity.get("organization_name"))),
@@ -585,9 +588,9 @@ def render_passport_layout(payload, metadata, verify_url, *,
     professional = [(label, value) for label, value in professional if value]
     if professional:
         story.extend([KeepTogether([
-            _heading("Contexte professionnel"), Spacer(1, 9),
+            _heading("Contexte professionnel"), Spacer(1, 6),
             _details_grid(professional),
-        ]), Spacer(1, 16)])
+        ]), Spacer(1, 10)])
     is_complete = payload.get("variant") == "complete"
     owner = (
         identity.get("owner_details") or {}
@@ -624,9 +627,9 @@ def render_passport_layout(payload, metadata, verify_url, *,
     if details:
         detail_title = "Informations personnelles" if kind == "Profil personnel" else "Informations de l’Espace"
         story.extend([KeepTogether([
-            _heading(detail_title), Spacer(1, 9),
+            _heading(detail_title), Spacer(1, 6),
             _details_grid(details),
-        ]), Spacer(1, 16)])
+        ]), Spacer(1, 10)])
     tags = [
         ("Centres d’intérêt", payload.get("interests") or []),
         ("Ouvert à", [
@@ -642,11 +645,11 @@ def render_passport_layout(payload, metadata, verify_url, *,
             # the remainder to wrap across pages without oversized blocks.
             first, remaining = values[:3], values[3:]
             story.append(KeepTogether([
-                _heading(title), Spacer(1, 9), TagFlow(first),
+                _heading(title), Spacer(1, 6), TagFlow(first),
             ]))
             if remaining:
                 story.append(TagFlow(remaining))
-            story.append(Spacer(1, 14))
+            story.append(Spacer(1, 9))
     links = [
         (str(label), str(url))
         for label, url in (identity.get("links") or []) if _value(url)
@@ -668,7 +671,7 @@ def render_passport_layout(payload, metadata, verify_url, *,
                 line = _paragraph(label + "  ·  " + url,
                                   _style(9.1, 14, color=INK))
             story.extend([line, Spacer(1, 5)])
-        story.append(Spacer(1, 10))
+        story.append(Spacer(1, 8))
     groups = [
         ("Expériences et rôles", [
             (_value(row.get("title")),
@@ -733,7 +736,7 @@ def render_passport_layout(payload, metadata, verify_url, *,
         # the verification block, avoiding an otherwise QR-only final page.
         if last_rows is not None:
             story.extend(last_rows)
-            story.append(Spacer(1, 14))
+            story.append(Spacer(1, 9))
         story.extend([KeepTogether([_heading(title), Spacer(1, 7),
                                     rows[0]])])
         last_title = title
@@ -751,10 +754,10 @@ def render_passport_layout(payload, metadata, verify_url, *,
             item.wrap(CONTENT_WIDTH, 10000)[1] for item in tail
         )
         story.append(CondPageBreak(
-            tail_height + verification_footer.minimum_height() + 12,
+            tail_height + verification_footer.minimum_height() + 8,
         ))
         story.extend(tail)
-    story.append(Spacer(1, 12))
+    story.append(Spacer(1, 8))
     story.append(verification_footer)
     document.build(story, onFirstPage=_page_header,
                    onLaterPages=_page_header, canvasmaker=NumberedCanvas)

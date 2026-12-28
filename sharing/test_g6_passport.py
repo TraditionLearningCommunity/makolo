@@ -10,6 +10,7 @@ from authorization.services import grant_space_role
 from journeys.models import Journey, JourneyStatus, WorkflowKind
 from organizations.models import Organization, Team, TeamMembership, TeamMembershipStatus
 from topics.models import ActivityTopic, ProfileInterest, Topic
+from sharing.passport import build_profile_passport
 from trust.credential_models import Credential, CredentialStatus, CredentialType
 from trust.models import Proof, ProofStatus, ProofType
 
@@ -226,7 +227,8 @@ class G6ProfilePassportTests(G6PassportFixtureMixin, TestCase):
             kwargs={"public_id": self.revoked_credential.public_id},
         )
         verification = self.client.get(verify_url)
-        self.assertContains(verification, "Révoquée", status_code=200)
+        self.assertContains(verification, "Titre révoqué", status_code=200)
+        self.assertContains(verification, "Ce titre a été révoqué.")
 
         self.client.force_login(self.amina)
         complete = self.client.get(self.public_url, {"variant": "complete"})
@@ -506,7 +508,11 @@ class G6ProfilePassportTests(G6PassportFixtureMixin, TestCase):
         self.assertNotIn("Atelier santé privé G6", text)
         self.assertNotIn("Adresse privée G6", text)
         self.assertNotIn(self.amina.phone, text)
-        self.assertNotIn("Informations personnelles".upper(), text)
+        # The November 3 rectification keeps admitted presentation facts
+        # (name, identifier and authorized city) without private contacts.
+        self.assertIn("INFORMATIONS PERSONNELLES", text)
+        self.assertIn("g6-amina", text)
+        self.assertNotIn(self.amina.email, text)
 
 class G6SpacePassportTests(G6PassportFixtureMixin, TestCase):
     def setUp(self):
@@ -596,9 +602,11 @@ class G6SpacePassportTests(G6PassportFixtureMixin, TestCase):
                 "activity": str(self.space_private_activity.pk),
             },
         )
-        self.assertEqual(custom.status_code, 200)
-        self.assertContains(custom, "Réunion interne privée G6")
-        self.assertNotContains(custom, "Conférence IA Lubumbashi 2026")
+        # Custom now selects only the public baseline. Even the Space owner
+        # cannot lift a private Activity into an export with this variant.
+        self.assertEqual(custom.status_code, 403)
+        self.assertNotContains(custom, "Réunion interne privée G6", status_code=403)
+        self.assertNotContains(custom, "Conférence IA Lubumbashi 2026", status_code=403)
 
     def test_space_custom_requires_explicit_credential_selection(self):
         self.client.force_login(self.space_owner)
@@ -611,7 +619,11 @@ class G6SpacePassportTests(G6PassportFixtureMixin, TestCase):
 
         selected = self.client.get(
             self.url,
-            {"variant": "custom", "include": ["credentials"]},
+            {
+                "variant": "custom",
+                "include": ["credentials"],
+                "credential": str(self.valid_credential.pk),
+            },
         )
         self.assertEqual(selected.status_code, 200)
         self.assertNotEqual(selected.context["projection"].credential_summary, ())

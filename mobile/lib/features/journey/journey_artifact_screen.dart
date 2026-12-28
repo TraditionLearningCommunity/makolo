@@ -13,6 +13,7 @@ import '../../data/local/profile_store.dart';
 import '../../design/action_controls.dart';
 import '../../network/api_error.dart';
 import '../../network/makolo_api_client.dart';
+import '../../sync/owner_source_state.dart';
 import '../../platform/files/system_file_picker.dart';
 import '../../platform/media/private_media_views.dart';
 import 'journey_artifact_repository.dart';
@@ -59,6 +60,7 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
   bool _loading = false;
   bool _busy = false;
   bool _denied = false;
+  bool _unverified = true;
   String? _message;
   int _epoch = 0;
 
@@ -67,7 +69,7 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
 
   bool get _correctActor {
     final selected = widget.runtime.actorContext?.value;
-    if (widget.space == null) return true;
+    if (widget.space == null) return selected is! SpaceActorContext;
     return selected is SpaceActorContext && selected.space == widget.space;
   }
 
@@ -106,6 +108,12 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
       _fileStore = null;
       _message = null;
       _denied = false;
+      _unverified = true;
+      _loading = false;
+      _busy = false;
+      _filename = null;
+      _versionOf = null;
+      _title.clear();
       unawaited(_restore());
       unawaited(_refresh());
     }
@@ -121,24 +129,35 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
 
   void _actorChanged() {
     if (!mounted) return;
+    _epoch++;
     setState(() {
       _denied = !_correctActor;
+      _unverified = true;
+      _loading = false;
+      _busy = false;
       _message = null;
     });
     if (_correctActor) unawaited(_refresh());
   }
 
   Future<ProfileFileStore> _files() async {
-    return _fileStore ??= await ProfileFileStore.open(
-      database: _repository.database,
-      profileId: _repository.profileId,
+    final existing = _fileStore;
+    if (existing != null) return existing;
+    final epoch = _epoch;
+    final repository = _repository;
+    final store = await ProfileFileStore.open(
+      database: repository.database,
+      profileId: repository.profileId,
     );
+    if (mounted && epoch == _epoch) _fileStore = store;
+    return store;
   }
 
   Future<void> _restore() async {
     final epoch = _epoch;
     try {
       final remembered = await widget.runtime.interactions?.read(_intentId);
+      if (!mounted || epoch != _epoch) return;
       final fileId = remembered?['file_id'];
       final staged = fileId is String
           ? await (await _files()).read(fileId)
@@ -185,49 +204,62 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
 
   Future<void> _refresh() async {
     if (_loading || !_correctActor) return;
-    setState(() {
-      _loading = true;
-      _message = null;
-    });
+    final epoch = _epoch;
+    final repository = _repository;
+    final journeyId = widget.journeyId;
+    final space = widget.space;
+    setState(() => _loading = true);
     try {
-      await _repository.refresh(widget.journeyId, space: widget.space);
-      if (mounted) setState(() => _denied = false);
+      await repository.refresh(journeyId, space: space);
+      final source = await readOwnerSourceState(
+        database: repository.database,
+        profileId: repository.profileId,
+        sourceKey: repository.sourceFor(journeyId, space: space).sourceKey,
+      );
+      if (!mounted || epoch != _epoch || !_correctActor) return;
+      setState(() {
+        _denied =
+            source.invalidated &&
+            const {
+              'permission_denied',
+              'not_found',
+            }.contains(source.lastErrorCode);
+        _unverified =
+            source.lastErrorCode != null || source.lastSuccessAt == null;
+      });
     } on MakoloApiError catch (error) {
-      if (!mounted) return;
-      if (error.statusCode == 403 || error.statusCode == 404) {
-        await _repository.store.deleteProjection(
+      if (!mounted || epoch != _epoch) return;
+      if (const {401, 403, 404}.contains(error.statusCode)) {
+        await repository.store.deleteProjection(
           JourneyArtifactRepository.projectionKind,
           resourceKey: JourneyArtifactRepository.resourceKey(
-            widget.journeyId,
-            space: widget.space,
+            journeyId,
+            space: space,
           ),
         );
-        if (mounted) setState(() => _denied = true);
+        if (mounted && epoch == _epoch) setState(() => _denied = true);
       } else {
-        setState(() {
-          _message = 'Impossible d’actualiser les pièces. Les données locales restent disponibles.';
-        });
+        setState(() => _unverified = true);
       }
     } on Object {
-      if (mounted) {
-        setState(() {
-          _message = 'Actualisation indisponible. Les pièces déjà connues restent visibles.';
-        });
-      }
+      if (mounted && epoch == _epoch) setState(() => _unverified = true);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && epoch == _epoch) setState(() => _loading = false);
     }
   }
 
   Future<void> _pick() async {
-    if (_busy || !_correctActor) return;
+    if (_busy || !_correctActor || _denied) return;
+    final epoch = _epoch;
     try {
       final selected = await _picker.pick(
         allowedExtensions: ['pdf', 'docx', 'doc', 'txt', 'jpg', 'jpeg', 'png'],
       );
-      if (selected.isEmpty) return;
+      if (selected.isEmpty || !mounted || epoch != _epoch || !_correctActor)
+        return;
       final file = selected.first;
       final store = await _files();
+      if (!mounted || epoch != _epoch || !_correctActor || _denied) return;
       final random = Random.secure();
       final fileId =
           'journey-piece-${DateTime.now().microsecondsSinceEpoch}-${random.nextInt(1 << 30)}';
@@ -239,7 +271,10 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
         sensitivity: _sensitivity,
         writeTo: file.copyTo,
       );
-      if (!mounted || !_correctActor) return;
+      if (!mounted || epoch != _epoch || !_correctActor) {
+        await store.remove(staged.fileId);
+        return;
+      }
       final previous = _staged;
       setState(() {
         _staged = staged;
@@ -248,7 +283,7 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
       await _saveDraft();
       if (previous != null) await store.remove(previous.fileId);
     } on Object {
-      if (mounted) {
+      if (mounted && epoch == _epoch) {
         setState(() {
           _message =
               'La pièce n’a pas été préparée. Votre brouillon est conservé.';
@@ -260,7 +295,8 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
   Future<void> _send() async {
     final local = _staged;
     final api = widget.runtime.api;
-    if (_busy || !_correctActor || local == null || api == null) return;
+    if (_busy || !_correctActor || _denied || local == null || api == null)
+      return;
     if (_versionOf == null && _title.text.trim().isEmpty) {
       setState(() => _message = 'Donnez un nom à cette pièce.');
       return;
@@ -269,40 +305,51 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
       setState(() => _message = 'Une pièce d’identité doit être restreinte.');
       return;
     }
+    final epoch = _epoch;
+    final journeyId = widget.journeyId;
+    final intentId = _intentId;
+    final interactions = widget.runtime.interactions;
+    final endpoint = _versionOf == null
+        ? _path
+        : '$_path${_versionOf!}/versions/';
+    final fields = _versionOf == null
+        ? {
+            'title': _title.text.trim(),
+            'kind': _kind,
+            'sensitivity': _sensitivity,
+          }
+        : {'sensitivity': _sensitivity};
+    final filename = _filename;
     setState(() {
       _busy = true;
       _message = null;
     });
     try {
+      final store = await _files();
+      if (!mounted || epoch != _epoch || !_correctActor) return;
       await _saveDraft();
-      final endpoint = _versionOf == null
-          ? _path
-          : '$_path${_versionOf!}/versions/';
+      if (!mounted || epoch != _epoch || !_correctActor || _denied) return;
       final response = await api.upload(
         endpoint,
-        fields: _versionOf == null
-            ? {
-                'title': _title.text.trim(),
-                'kind': _kind,
-                'sensitivity': _sensitivity,
-              }
-            : {'sensitivity': _sensitivity},
+        fields: fields,
         files: [
           MakoloUploadFile(
             fieldName: 'file',
             path: local.path,
-            filename: _filename,
-            contentType: _mime(_filename),
+            filename: filename,
+            contentType: _mime(filename),
           ),
         ],
       );
       final result = response.jsonObject();
       if (result['id'] is! String ||
-          result['journey_id'] != widget.journeyId ||
+          result['journey_id'] != journeyId ||
           !{200, 201}.contains(response.statusCode)) {
         throw const FormatException('Owner did not confirm JourneyArtifact');
       }
-      if (!mounted) return;
+      // The same file/title/version can safely be replayed by its owner if
+      // the result arrives after a scope switch. Preserve that original draft.
+      if (!mounted || epoch != _epoch || !_correctActor) return;
       setState(() {
         _staged = null;
         _filename = null;
@@ -313,18 +360,18 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
       // The owner already confirmed the artifact. A local cleanup failure
       // must never turn that confirmed outcome into a false send error.
       try {
-        await widget.runtime.interactions?.clear(_intentId);
-        await (await _files()).remove(local.fileId);
+        await interactions?.clear(intentId);
+        await store.remove(local.fileId);
       } on Object {
-        if (mounted) {
+        if (mounted && epoch == _epoch) {
           setState(() {
             _message = 'Pièce reçue par Makolo. Un brouillon local résiduel pourra être nettoyé plus tard.';
           });
         }
       }
-      unawaited(_refresh());
+      if (mounted && epoch == _epoch) unawaited(_refresh());
     } on MakoloApiError catch (error) {
-      if (!mounted) return;
+      if (!mounted || epoch != _epoch) return;
       setState(() {
         _message = error.statusCode == 409
             ? 'Une version ou une pièce différente existe déjà. Vérifiez la liste avant de réessayer.'
@@ -336,13 +383,13 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
         unawaited(_refresh());
       }
     } on Object {
-      if (mounted) {
+      if (mounted && epoch == _epoch) {
         setState(() {
           _message = 'La confirmation n’a pas été reçue. Réessayez sans changer la pièce.';
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && epoch == _epoch) setState(() => _busy = false);
     }
   }
 
@@ -351,6 +398,7 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
     final path = links is Map ? links['download'] : null;
     final api = widget.runtime.api;
     if (!_correctActor || _denied || path is! String || api == null) return;
+    final epoch = _epoch;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -370,7 +418,12 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
         ],
       ),
     );
-    if (!mounted || !_correctActor || confirmed != true) return;
+    if (!mounted ||
+        epoch != _epoch ||
+        _denied ||
+        !_correctActor ||
+        confirmed != true)
+      return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => JourneyOwnerFileReader(
@@ -424,6 +477,7 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
               ),
             )
           : StreamBuilder<StoredProjection?>(
+              key: ValueKey(_intentId),
               stream: _repository.watch(widget.journeyId, space: widget.space),
               builder: (context, snapshot) {
                 final payload = snapshot.data?.payload;
@@ -453,14 +507,16 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 18),
                         child: Text(
-                          'Aucune liste locale disponible. Actualisez pour consulter vos pièces.',
+                          'Connectez-vous pour retrouver vos pièces.',
                         ),
                       ),
                     if (snapshot.data != null && pieces.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 18),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 18),
                         child: Text(
-                          'Aucune pièce enregistrée pour cette démarche.',
+                          _unverified
+                              ? 'Vos pièces restent à vérifier.'
+                              : 'Aucune pièce enregistrée pour cette démarche.',
                         ),
                       ),
                     for (final piece in pieces)
@@ -653,7 +709,7 @@ class JourneyOwnerFileReaderState extends State<JourneyOwnerFileReader> {
   String? _error;
 
   bool get _validContext {
-    if (widget.space == null) return true;
+    if (widget.space == null) return selected is! SpaceActorContext;
     final active = widget.actorContext?.value;
     return active is SpaceActorContext && active.space == widget.space;
   }

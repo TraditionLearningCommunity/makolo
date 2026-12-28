@@ -139,7 +139,7 @@ class PassportVisibilityIntegrationTests(TestCase):
             self._public(self.viewer).identity["bio"], "Texte confidentiel",
         )
         TeamMembership.objects.filter(team=team, user=self.viewer).update(
-            status=TeamMembershipStatus.LEFT,
+            status=TeamMembershipStatus.INACTIVE,
         )
         self.assertEqual(self._public(self.viewer).identity["bio"], "")
 
