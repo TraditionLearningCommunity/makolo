@@ -85,7 +85,7 @@ class SpaceDocumentDetailWebView(SpaceWebMixin):
             raise Http404
         from sharing.models import ShareDelivery, ShareSubjectType
         grants = (
-            ShareDelivery.objects.select_related("recipient__user", "envelope")
+            ShareDelivery.objects.select_related("recipient__user", "envelope__space_document_subject__version")
             .filter(
                 envelope__subject_type=ShareSubjectType.SPACE_DOCUMENT,
                 envelope__space_document_subject__version__document=document,
@@ -113,6 +113,25 @@ class SpaceDocumentDetailWebView(SpaceWebMixin):
             ) and not document.archived_at,
         })
         return context
+
+
+def _selected_document_version(request, document):
+    """Bind the user's action to the immutable version actually selected.
+
+    An old form must never silently share or import a newly uploaded file.
+    Other documents (even in the same Space), malformed or absent IDs are
+    refused rather than substituted by the current version.
+    """
+    version_id = request.POST.get("version_id")
+    if not version_id:
+        raise Http404
+    try:
+        version = document.versions.filter(pk=version_id).first()
+    except (ValidationError, ValueError, TypeError) as exc:
+        raise Http404 from exc
+    if version is None:
+        raise Http404
+    return version
 
 
 def _space_document_url(space, doc):
@@ -249,13 +268,13 @@ class SpaceDocumentShareWebView(SpaceWebMixin):
         ).first()
         if doc is None:
             raise Http404
-        version = doc.versions.order_by("-version").first()
+        version = _selected_document_version(request, doc)
         username = (request.POST.get("recipient") or "").strip().removeprefix("@")
         recipient = get_user_model().objects.filter(
             username__iexact=username,
             profile__isnull=False, is_active=True,
         ).select_related("profile").first()
-        if version is None or recipient is None:
+        if recipient is None:
             messages.error(request, "Destinataire indisponible.")
             return redirect(_space_document_url(self.space, doc))
         try:
@@ -308,9 +327,7 @@ class SpaceDocumentReuseWebView(SpaceWebMixin):
         ).select_related("space").first()
         if doc is None or not can_read_document(request.user, doc):
             raise Http404
-        version = doc.versions.order_by("-version").first()
-        if version is None:
-            raise Http404
+        version = _selected_document_version(request, doc)
         journey = Journey.objects.select_related("activity").filter(
             pk=request.POST.get("journey_id"), activity__space=self.space,
         ).first()

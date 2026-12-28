@@ -1,0 +1,72 @@
+PG 16.2 synthétique et catalogue exact :
+No changes detected
+test_authorized_upload_update_download_and_archive (space_assets.tests.SpaceDocumentTests.test_authorized_upload_update_download_and_archive) ... site-packages/django/core/handlers/base.py:61: UserWarning: No directory at: /workspace/shared/makolo-completion/integration/staticfiles/
+test_cross_space_and_terminal_journey_reuse_are_refused (space_assets.tests.SpaceDocumentTests.test_cross_space_and_terminal_journey_reuse_are_refused) ... ok
+test_explicit_recipient_share_expiry_and_revoke (space_assets.tests.SpaceDocumentTests.test_explicit_recipient_share_expiry_and_revoke) ... WARNING django.request: Not Found: /api/v1/sharing/documents/deliveries/31888d2e-ae4c-4d49-bd6f-8153b257afad/download/
+test_institutional_ownership_and_immutable_versions (space_assets.tests.SpaceDocumentTests.test_institutional_ownership_and_immutable_versions) ... ok
+test_owner_share_cannot_leak_to_foreign_space (space_assets.tests.SpaceDocumentTests.test_owner_share_cannot_leak_to_foreign_space) ... WARNING django.request: Not Found: /api/v1/organizations/workspaces/space-doc-institution/documents/versions/d48ab288-bb27-4cf8-b060-dd3e82d2a824/share/
+test_space_read_permission_cannot_open_confidential_file (space_assets.tests.SpaceDocumentTests.test_space_read_permission_cannot_open_confidential_file) ... WARNING django.request: Not Found: /api/v1/organizations/workspaces/space-doc-institution/documents/versions/c6a22980-f728-47a0-a90a-655f6050d040/download/
+test_web_collection_detail_versions_and_sharing (space_assets.tests.SpaceDocumentTests.test_web_collection_detail_versions_and_sharing) ... ok
+test_web_reuse_selected_version_same_space_only (space_assets.tests.SpaceDocumentTests.test_web_reuse_selected_version_same_space_only) ... WARNING django.request: Not Found: /spaces/space-doc-institution/us/documents/4309f082-7bfb-4cfb-ae35-f985660a5df7/reuse/
+test_web_share_preserves_selected_version_after_new_upload_and_revoke (space_assets.tests.SpaceDocumentTests.test_web_share_preserves_selected_version_after_new_upload_and_revoke) ... WARNING django.request: Not Found: /spaces/space-doc-institution/us/documents/9948955b-7f55-4dd1-8654-dfdada028622/share/
+test_actual_now_projection_reader_and_private_owner_gate (core.test_now_media_entry.NowMediaEntryTests.test_actual_now_projection_reader_and_private_owner_gate) ... WARNING django.request: Not Found: /api/v1/me/now/media/journey-artifacts/fb1c9324-a9ef-4b7a-aa8e-25c240026f95/
+test_inline_document_only_accepts_bounded_text_preview (core.test_w1_now_web.NowWebPresentationTests.test_inline_document_only_accepts_bounded_text_preview) ... ok
+test_media_is_access_denied_by_default (core.test_w1_now_web.NowWebPresentationTests.test_media_is_access_denied_by_default) ... ok
+test_shared_server_fixture_preserves_S1_to_S5_parity (core.test_w1_now_web.NowWebPresentationTests.test_shared_server_fixture_preserves_S1_to_S5_parity) ... ok
+Ran 30 tests in 12.893s
+OK
+Found 30 test(s).
+
+Flutter intégré 7 suites :
+00:14 +84: All tests passed!
+Analyzing mobile...
+No issues found! (ran in 8.1s)
+Formatted 682 files (0 changed) in 6.54 seconds.
+
+Reproductions documentaires de la version non choisie :
+Using existing test database for alias 'default'...
+site-packages/django/core/handlers/base.py:61: UserWarning: No directory at: recette/staticfiles/
+  mw_instance = middleware(adapted_handler)
+FF
+======================================================================
+FAIL: test_web_share_preserves_selected_version_after_new_upload_and_revoke (space_assets.tests.SpaceDocumentTests.test_web_share_preserves_selected_version_after_new_upload_and_revoke)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "recette/space_assets/tests.py", line 395, in test_web_share_preserves_selected_version_after_new_upload_and_revoke
+    self.assertEqual(first.share_subjects.count(), 1)
+AssertionError: 0 != 1
+
+======================================================================
+FAIL: test_web_reuse_selected_version_same_space_only (space_assets.tests.SpaceDocumentTests.test_web_reuse_selected_version_same_space_only)
+AssertionError: UUID('58234ee0-ffac-40f0-8797-9598587e297a') != UUID('d174ce49-6e6e-4d26-947e-ae324a660be0')
+Ran 1 test in 0.938s
+FAILED (failures=1)
+
+Contrôle final agent Space Documents :
+Ran 13 tests in 6.648s
+OK
+System check identified no issues (0 silenced).
+
+Chromium En cours 390/768/1440 :
+{
+  "one_visible_variant_390_768_1440": true,
+  "save_owner_confirmed": true,
+  "unsave_owner_confirmed": true,
+  "private_controls_absent": true,
+  "share_owner_public_metadata": true,
+  "os_share_stubbed_no_external_contact": true
+}
+
+PG En cours (premier passage, deux libellés divergents) :
+FAIL: test_blocker_is_local_to_one_step (core.test_ongoing_n1_semantics.OngoingN1SemanticsTests.test_blocker_is_local_to_one_step)
+FAIL: test_calm_wait_and_web_parity (core.test_ongoing_n1_semantics.OngoingN1SemanticsTests.test_calm_wait_and_web_parity)
+Ran 14 tests in 3.210s
+FAILED (failures=2)
+
+PG En cours final :
+test_ongoing_real_projection_save_and_public_only_share (core.test_ongoing_owner_actions_web.OngoingOwnerActionsWebTests.test_ongoing_real_projection_save_and_public_only_share) ... /workspace/shared/makolo-qual/venv/lib/python3.12/site-packages/django/core/handlers/base.py:61: UserWarning: No directory at: /workspace/shared/makolo-completion/integration/staticfiles/
+test_blocker_is_local_to_one_step (core.test_ongoing_n1_semantics.OngoingN1SemanticsTests.test_blocker_is_local_to_one_step) ... ok
+test_calm_wait_and_web_parity (core.test_ongoing_n1_semantics.OngoingN1SemanticsTests.test_calm_wait_and_web_parity) ... ok
+test_whole_journey_blocked_only_when_owner_reports_it (core.test_ongoing_n1_semantics.OngoingN1SemanticsTests.test_whole_journey_blocked_only_when_owner_reports_it) ... ok
+Ran 15 tests in 2.384s
+OK

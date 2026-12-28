@@ -76,10 +76,16 @@
       });
       if (!response.ok) throw new Error("Saving rejected");
       const payload = await response.json();
-      if (payload?.projection !== "discovery.saved") {
+      const item = payload?.data?.item;
+      const state = item?.saved?.state;
+      if (payload?.meta?.projection !== "discovery.saved" ||
+          item?.identity?.family !== form.dataset.ongoingFamily ||
+          item?.identity?.resource?.kind !== "activity" ||
+          item?.identity?.resource?.id !== form.dataset.ongoingActivity ||
+          !["saved", "not_saved"].includes(state)) {
         throw new Error("Invalid saved confirmation");
       }
-      const state = saved ? "not_saved" : "saved";
+      // Reconcile the current owner state: never infer success by inversion.
       stream.querySelectorAll("[data-ongoing-save]").forEach((other) => {
         if (other.dataset.ongoingActivity !== form.dataset.ongoingActivity) return;
         other.dataset.saveState = state;
@@ -93,7 +99,7 @@
         if (savedIcon) savedIcon.hidden = state !== "saved";
         if (toggle) toggle.title = state === "saved" ? "Enregistré" : "Enregistrer";
       });
-      if (feedback) feedback.textContent = saved ? "Enregistrement retiré." : "Possibilité enregistrée.";
+      if (feedback) feedback.textContent = state === "saved" ? "Possibilité enregistrée." : "Enregistrement retiré.";
     } catch (_) {
       if (feedback) feedback.textContent = "Enregistrement non confirmé. Réessayez.";
     } finally {

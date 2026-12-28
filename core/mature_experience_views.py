@@ -236,6 +236,39 @@ class MatureParticipantOngoingView(FragmentTemplateMixin, LoginRequiredMixin, Te
         # web adapter does not maintain a second kind-to-button dictionary.
         badge = n1.get("kind_badge") or {}
         action = n1.get("primary_action") or {}
+        # The personal continuity is not the shareable object. Accept only
+        # the explicit Discovery identity and exact owner action routes.
+        from uuid import UUID
+        possibility = n1.get("possibility")
+        can_save = can_share = False
+        if isinstance(possibility, dict):
+            family = possibility.get("family")
+            identifier = possibility.get("id")
+            possibility_links = possibility.get("links") or {}
+            capabilities = possibility.get("capabilities") or []
+            try:
+                valid_identifier = isinstance(identifier, str) and str(UUID(identifier)) == identifier
+            except ValueError:
+                valid_identifier = False
+            if (
+                valid_identifier
+                and isinstance(family, str)
+                and family in {"activity", "service_activity", "funding_activity"}
+                and isinstance(possibility_links, dict)
+                and isinstance(capabilities, list)
+            ):
+                kwargs = {"family": family, "item_id": identifier}
+                state = possibility.get("saved_state")
+                can_save = (
+                    isinstance(state, str)
+                    and state in {"saved", "not_saved"}
+                    and ("unsave" if state == "saved" else "save") in capabilities
+                    and possibility_links.get("saved") == reverse("discovery_api:item-saved", kwargs=kwargs)
+                )
+                can_share = (
+                    "share" in capabilities
+                    and possibility_links.get("share") == reverse("sharing_api:possibility", kwargs=kwargs)
+                )
         return {
             "primary_label": (
                 action.get("label")
@@ -285,14 +318,9 @@ class MatureParticipantOngoingView(FragmentTemplateMixin, LoginRequiredMixin, Te
                 if isinstance(fact, dict) and (fact.get("at") or fact.get("date"))
             ],
             "url": links.get("web"),
-            "possibility": n1.get("possibility"),
-            "can_save": bool(n1.get("possibility") and (
-                {"save", "unsave"} & set(
-                    n1["possibility"].get("capabilities") or []
-                )
-            )),
-            "can_share": bool(n1.get("possibility") and
-                "share" in (n1["possibility"].get("capabilities") or [])),
+            "possibility": possibility if can_save or can_share else None,
+            "can_save": can_save,
+            "can_share": can_share,
             "details": tuple(
                 (label, tuple(value for value in entries if isinstance(value, str) and value.strip()))
                 for label, values in (

@@ -317,7 +317,7 @@ class SpaceDocumentTests(TestCase):
             kwargs={"slug": self.space.slug, "document_id": doc.pk},
         )
         self.assertEqual(self.client.post(share_url, {
-            "recipient": self.recipient.username, "days": 7,
+            "recipient": self.recipient.username, "days": 7, "version_id": str(version.pk),
         }).status_code, 302)
         self.assertEqual(version.share_subjects.count(), 1)
         archive_url = reverse(
@@ -371,3 +371,96 @@ class SpaceDocumentTests(TestCase):
         self.assertNotIn("private_media", str(resources))
         self.assertNotIn("content_hash", str(resources))
         self.assertNotIn("/download/", str(resources))
+
+
+    def test_web_share_preserves_selected_version_after_new_upload_and_revoke(self):
+        from django.urls import reverse
+        from sharing.models import ShareDelivery
+        doc, first = self.create()
+        self.client.force_login(self.owner)
+        detail_url = reverse("organizations:space-document-detail", kwargs={
+            "slug": self.space.slug, "document_id": doc.pk,
+        })
+        # The sender opened the page while version 1 was current.
+        initial_detail = self.client.get(detail_url)
+        self.assertEqual(initial_detail.status_code, 200)
+        second = add_document_version(actor=self.other_owner, document=doc,
+                                      uploaded_file=pdf("Nouvelle confidentielle"))
+        route = reverse("organizations:space-document-share", kwargs={
+            "slug": self.space.slug, "document_id": doc.pk,
+        })
+        self.assertEqual(self.client.post(route, {
+            "version_id": str(first.pk), "recipient": self.recipient.username, "days": 7,
+        }).status_code, 302)
+        self.assertEqual(first.share_subjects.count(), 1)
+        self.assertEqual(second.share_subjects.count(), 0)
+        _, other_version = self.create()
+        for invalid in ("", "not-a-uuid", str(other_version.pk)):
+            self.assertEqual(self.client.post(route, {
+                "version_id": invalid, "recipient": self.recipient.username, "days": 7,
+            }).status_code, 404)
+        self.assertEqual(first.share_subjects.count(), 1)
+        self.assertEqual(second.share_subjects.count(), 0)
+        self.assertEqual(other_version.share_subjects.count(), 0)
+        detail = self.client.get(detail_url)
+        self.assertContains(detail, 'name="version_id"')
+        self.assertContains(detail, str(first.pk))
+        self.assertContains(detail, str(second.pk))
+        delivery = ShareDelivery.objects.get(envelope__space_document_subject__version=first)
+        download = f"/api/v1/sharing/documents/deliveries/{delivery.pk}/download/"
+        recipient_api = APIClient()
+        recipient_api.force_authenticate(self.recipient)
+        response = recipient_api.get(download)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), pdf().read())
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        outsider_api = APIClient()
+        outsider_api.force_authenticate(self.other)
+        self.assertIn(outsider_api.get(download).status_code, (403, 404))
+        revoke = reverse("organizations:space-document-share-revoke", kwargs={
+            "slug": self.space.slug, "delivery_id": delivery.pk,
+        })
+        self.assertEqual(self.client.post(revoke).status_code, 302)
+        self.assertIn(recipient_api.get(download).status_code, (403, 404))
+
+    def test_web_reuse_selected_version_same_space_only(self):
+        from django.urls import reverse
+        from activities.models import Activity
+        from journeys.models import Journey, WorkflowKind
+        from journeys.collaboration_models import JourneyAssignment, JourneyArtifactSensitivity
+        from .models import SpaceDocumentUse
+        doc, first = self.create()
+        act = Activity.objects.create(space=self.space, created_by=self.owner, title="Démarche collective")
+        journey = Journey.objects.create(initiated_by=self.owner, beneficiary=self.recipient,
+                                         activity=act, workflow=WorkflowKind.FULFILLMENT)
+        JourneyAssignment.objects.create(journey=journey, profile=self.owner, responsibility="lead")
+        from authorization.services import grant_activity_role
+        from journeys.collaboration_services import ensure_case_access
+        grant_activity_role(profile=self.owner, activity=act, granted_by=self.owner)
+        ensure_case_access(self.owner, journey, write=True, restricted=True)
+        self.client.force_login(self.owner)
+        detail = self.client.get(reverse("organizations:space-document-detail", kwargs={
+            "slug": self.space.slug, "document_id": doc.pk,
+        }))
+        self.assertContains(detail, str(journey.pk))
+        second = add_document_version(actor=self.other_owner, document=doc,
+                                      uploaded_file=pdf("Nouvelle version"))
+        route = reverse("organizations:space-document-reuse", kwargs={
+            "slug": self.space.slug, "document_id": doc.pk,
+        })
+        self.assertEqual(self.client.post(route, {"version_id": str(first.pk),
+                                                 "journey_id": str(journey.pk)}).status_code, 302)
+        reuse = SpaceDocumentUse.objects.get(journey_artifact__journey=journey)
+        self.assertEqual(reuse.document_version_id, first.pk)
+        self.assertNotEqual(reuse.document_version_id, second.pk)
+        artifact = reuse.journey_artifact
+        self.assertEqual(artifact.status, "draft")
+        self.assertEqual(artifact.sensitivity, JourneyArtifactSensitivity.RESTRICTED)
+        self.assertNotEqual(artifact.file.name, first.file.name)
+        with artifact.file.open("rb") as stream:
+            self.assertEqual(stream.read(), pdf().read())
+        _, foreign_version = self.create()
+        for invalid in ("", "not-a-uuid", str(foreign_version.pk)):
+            self.assertEqual(self.client.post(route, {"version_id": invalid,
+                                                     "journey_id": str(journey.pk)}).status_code, 404)
+        self.assertEqual(SpaceDocumentUse.objects.filter(journey_artifact__journey=journey).count(), 1)

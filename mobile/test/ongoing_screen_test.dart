@@ -51,7 +51,7 @@ StoredProjection _projection({
 );
 
 class _UnusedRepository extends PersonalRepository {
-  _UnusedRepository() : super(_NeverUsedStore());
+  _UnusedRepository({String? profileId}) : super(_NeverUsedStore(profileId));
 }
 
 class _ControlledRepository extends PersonalRepository {
@@ -69,6 +69,11 @@ class _ControlledRepository extends PersonalRepository {
 }
 
 class _NeverUsedStore implements ProfileStore {
+  _NeverUsedStore([this._profileId]);
+  final String? _profileId;
+  @override
+  String get profileId =>
+      _profileId ?? (throw StateError('No profile configured'));
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -527,7 +532,7 @@ void main() {
     await PresentationHarness.pump(
       tester,
       child: OngoingScreen(
-        repository: _UnusedRepository(),
+        repository: _UnusedRepository(profileId: 'profile-1'),
         projectionStream: Stream.value(projection),
         baseUri: Uri.parse('https://api.example.test/'),
         api: _UnavailableImageApi(),
@@ -540,6 +545,10 @@ void main() {
     await tester.tap(open);
     await tester.pumpAndSettle();
     expect(find.byType(DiscoveryReader), findsOneWidget);
+    expect(
+      tester.widget<DiscoveryReader>(find.byType(DiscoveryReader)).profileId,
+      'profile-1',
+    );
     expect(find.byType(InteractiveViewer), findsOneWidget);
     expect(find.text('Document privé'), findsOneWidget);
     expect(find.byTooltip('Garder hors ligne dans Makolo'), findsOneWidget);

@@ -41,26 +41,17 @@
       </div>
       <h2 id="home-focus-title">{{ home.primary_attention.context_label }}</h2>
       {% if home.primary_attention.state %}<p>{{ home.primary_attention.state }}</p>{% endif %}
-      <p>{{ home.primary_attention.summary }}</p>
-      {% if home.primary_attention.why_now %}<p>{{ home.primary_attention.why_now }}</p>{% endif %}
-      {% if home.primary_attention.consequence %}<p>{{ home.primary_attention.consequence }}</p>{% endif %}
+      {% if home.primary_attention.summary and home.primary_attention.summary != home.primary_attention.state %}<p>{{ home.primary_attention.summary }}</p>{% endif %}
+      {% if home.primary_attention.why_now and home.primary_attention.why_now != home.primary_attention.state and home.primary_attention.why_now != home.primary_attention.summary %}<p>{{ home.primary_attention.why_now }}</p>{% endif %}
+      {% if home.primary_attention.consequence and home.primary_attention.consequence != home.primary_attention.state and home.primary_attention.consequence != home.primary_attention.summary and home.primary_attention.consequence != home.primary_attention.why_now %}<p>{{ home.primary_attention.consequence }}</p>{% endif %}
       {% if home.primary_attention.inline_media %}
-        <div class="mk-now-media" aria-label="Médias de cette situation">
+        <div class="mk-now-media space-y-3" aria-label="Médias de cette situation">
           {% for media in home.primary_attention.inline_media %}
-          <figure>
-            {% if media.kind == "image" %}
-              <img src="{{ media.url }}" alt="{{ media.label }}" loading="lazy">
-            {% elif media.kind == "pdf" %}
-              <iframe src="{{ media.url }}" title="{{ media.label }}" loading="lazy" referrerpolicy="no-referrer"></iframe>
-            {% elif media.kind == "video" %}
-              <video src="{{ media.url }}" controls preload="metadata" playsinline aria-label="{{ media.label }}"></video>
-            {% elif media.kind == "audio" %}
-              <audio src="{{ media.url }}" controls preload="none" aria-label="{{ media.label }}"></audio>
-            {% elif media.kind == "document" %}
-              <iframe src="{{ media.url }}" title="{{ media.label }}" loading="lazy" sandbox="" referrerpolicy="no-referrer"></iframe>
-            {% endif %}
-            <figcaption>{{ media.label }}</figcaption>
-            <a href="{{ media.download_url }}" download>Enregistrer sur l’appareil</a>
+          <figure class="space-y-2 border-t pt-3" style="border-color:var(--mk-border)">
+            {% if media.kind == "document" or media.kind == "pdf" %}<figcaption class="font-semibold">{{ media.label }}</figcaption>{% endif %}
+            {% include "core/_now_media_preview.html" with media=media only %}
+            {% if media.kind != "document" and media.kind != "pdf" %}<figcaption>{{ media.label }}</figcaption>{% endif %}
+            <a href="{{ media.download_url }}" class="inline-block text-sm underline" download>Enregistrer sur l’appareil</a>
           </figure>
           {% endfor %}
         </div>
@@ -139,6 +130,7 @@
   {{ block.super }}
   {% load static %}
   <script defer src="{% static 'js/now-owner-actions.js' %}"></script>
+  <script defer src="{% static 'js/now-text-preview.js' %}"></script>
   <script defer src="{% static 'js/now-continuation.js' %}"></script>
   <script defer src="{% static 'js/now-n2-focus.js' %}"></script>
 {% endblock %}

@@ -61,11 +61,17 @@
     {% endfor %}
     </ul>
   </section>
-  {% if eligible_journeys and not document.archived_at %}
+  {% if eligible_journeys and document_versions and not document.archived_at %}
   <section class="mk-docs-panel mk-docs-use" aria-labelledby="space-document-use-title">
     <header><h2 id="space-document-use-title"><i data-lucide="arrow-up-right" aria-hidden="true"></i> Utiliser</h2></header>
     <form method="post" action="{% url 'organizations:space-document-reuse' slug=space.slug document_id=document.id %}" class="mk-docs-use-form">
       {% csrf_token %}
+      <label for="space-document-use-version">Version</label>
+      <select id="space-document-use-version" name="version_id" required>
+        {% for version in document_versions %}
+        <option value="{{ version.id }}"{% if forloop.first %} selected{% endif %}>Version {{ version.version }}</option>
+        {% endfor %}
+      </select>
       <label for="space-document-journey" class="mk-docs-sr">Choisir une démarche</label>
       <select id="space-document-journey" name="journey_id" required>
         <option value="">Choisir une démarche</option>
@@ -85,6 +91,11 @@
         <summary class="mk-docs-quiet"><i data-lucide="send" aria-hidden="true"></i> Envoyer</summary>
         <form method="post" action="{% url 'organizations:space-document-share' slug=space.slug document_id=document.id %}" class="mk-docs-form">
           {% csrf_token %}
+          <label>Version<select name="version_id" required>
+            {% for version in document_versions %}
+            <option value="{{ version.id }}"{% if forloop.first %} selected{% endif %}>Version {{ version.version }}</option>
+            {% endfor %}
+          </select></label>
           <label>Destinataire Makolo<input name="recipient" type="text" maxlength="150" required placeholder="@identifiant" autocomplete="off"></label>
           <label>Durée<select name="days"><option value="1">1 jour</option><option value="7" selected>7 jours</option><option value="30">30 jours</option></select></label>
           <button type="submit" class="mk-docs-primary"><i data-lucide="send" aria-hidden="true"></i> Partager</button>
@@ -95,7 +106,7 @@
       {% for row in share_rows %}
         <li class="mk-docs-version">
           <span class="mk-docs-file"><i data-lucide="user-round" aria-hidden="true"></i></span>
-          <span class="mk-docs-copy"><strong>@{{ row.recipient.user.username }}</strong><small>{% if row.envelope.is_active_at and not row.declined_at %}Partagé{% else %}Terminé{% endif %} · {{ row.delivered_at|date:"d M Y" }}</small></span>
+          <span class="mk-docs-copy"><strong>@{{ row.recipient.user.username }}</strong><small>Version {{ row.envelope.space_document_subject.version.version }} · {% if row.envelope.is_active_at and not row.declined_at %}Partagé{% else %}Terminé{% endif %} · {{ row.delivered_at|date:"d M Y" }}</small></span>
           {% if row.envelope.is_active_at %}
           <form method="post" action="{% url 'organizations:space-document-share-revoke' slug=space.slug delivery_id=row.id %}">
             {% csrf_token %}<button type="submit" class="mk-docs-icon" title="Révoquer" aria-label="Révoquer le partage avec @{{ row.recipient.user.username }}"><i data-lucide="x" aria-hidden="true"></i></button>

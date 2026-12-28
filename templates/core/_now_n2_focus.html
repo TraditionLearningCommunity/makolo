@@ -16,11 +16,7 @@
   {% if item.topology == "media" and item.inline_media %}
     {% with media=item.inline_media.0 %}
     <figure class="mk-now-n2-media">
-      {% if media.kind == "image" %}<img src="{{ media.url }}" alt="{{ media.label }}" loading="lazy" decoding="async">
-      {% elif media.kind == "pdf" %}<iframe src="{{ media.url }}" title="{{ media.label }}" loading="lazy" referrerpolicy="no-referrer"></iframe>
-      {% elif media.kind == "document" %}<iframe src="{{ media.url }}" title="{{ media.label }}" loading="lazy" sandbox="" referrerpolicy="no-referrer"></iframe>
-      {% elif media.kind == "video" %}<video src="{{ media.url }}" controls preload="metadata" playsinline aria-label="{{ media.label }}"></video>
-      {% elif media.kind == "audio" %}<audio src="{{ media.url }}" controls preload="none" aria-label="{{ media.label }}"></audio>{% endif %}
+      {% include "core/_now_media_preview.html" with media=media only %}
       <figcaption>{{ media.label }}</figcaption>
     </figure>
     {% endwith %}
@@ -74,7 +70,12 @@
     <section class="mk-now-n2-section mk-now-n2-resources" aria-label="Médias utiles">
       {% for media in item.inline_media %}
       <div class="mk-now-n2-resource">
-        <a href="{{ media.url }}" target="_self">{{ media.label }}</a>
+        {% if media.kind == "document" and not item.topology == "media" or media.kind == "document" and not forloop.first %}
+          <p>{{ media.label }}</p>
+          {% include "core/_now_media_preview.html" with media=media only %}
+        {% else %}
+          <a href="{{ media.url }}" target="_blank" rel="noopener">{{ media.label }}</a>
+        {% endif %}
         <a href="{{ media.download_url }}" download>Enregistrer sur l’appareil</a>
       </div>
       {% endfor %}

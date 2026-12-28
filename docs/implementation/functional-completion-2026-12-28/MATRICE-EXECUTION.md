@@ -62,3 +62,12 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R09 | Q06-WAITLIST-DECISION.md | Acceptation/refus/expiration et commande Now exacte, règles owner avant paiement ; appareils et services externes |
 | R11 | Q08-DECOUVRIR-QUALIFICATION-BORNEE.md; Q06-WAITLIST-DECISION.md | 69 tests Discovery intégrés ; geste waitlist confirmé, appareil et carte native |
 | R14 | ETAT-CONSOLIDE.md; preuves/palier-09/ | 31 tests PG waitlist, 5 nouvelles courses Recognition, 76 Flutter intégrés ; build Android bloqué par SDK, CI générale à requalifier |
+
+## Actualisation palier 10
+
+| ID | Preuves | Reste |
+|---|---|---|
+| R07 | Q05-R07-VERSION-DOCUMENTAIRE.md | Version immuable choisie, partage/révocation exacts, reuse Journey ; recette appareil |
+| R09 | Q08-EN-COURS-MOI-QUALIFICATION-BORNEE.md | Continuité de lecture Profile, En cours et Moi vérifiés sur widget ; stockage média appareil et Android |
+| R14 | Q08-W1-NOW-MEDIA.md; preuves/palier-10/ | 30/30 PG Docs/W1 et 84/84 Flutter ; CI générale et Android |
+| R11 / R14 | Q08-EN-COURS-WEB.md | Sauvegarde/retrait owner, partage public sans résumé privé, variante unique 390/768/1440 ; CI et appareil |

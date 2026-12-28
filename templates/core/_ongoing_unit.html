@@ -36,7 +36,7 @@
   {% if item.can_save or item.url or item.can_share %}
   <div class="mk-ongoing-unit__actions" role="group" aria-label="Actions pour {{ item.title }}">
     {% if item.can_save and item.possibility.links.saved %}
-      <form class="mk-ongoing-unit__save" data-ongoing-save data-save-url="{{ item.possibility.links.saved }}" data-save-state="{{ item.possibility.saved_state }}" data-ongoing-activity="{{ item.possibility.id }}">
+      <form class="mk-ongoing-unit__save" data-ongoing-save data-save-url="{{ item.possibility.links.saved }}" data-save-state="{{ item.possibility.saved_state }}" data-ongoing-activity="{{ item.possibility.id }}" data-ongoing-family="{{ item.possibility.family }}">
         {% csrf_token %}
         <button type="button" class="mk-action-button" data-variant="ghost" data-size="icon" data-ongoing-save-toggle aria-pressed="{% if item.possibility.saved_state == 'saved' %}true{% else %}false{% endif %}">
           <svg data-ongoing-orbit-available {% if item.possibility.saved_state == 'saved' %}hidden{% endif %} viewBox="0 0 24 24" width="21" height="21" fill="none" aria-hidden="true">
@@ -64,7 +64,7 @@
     {% endif %}
 
     {% if item.can_share and item.possibility.links.share %}
-      <div class="mk-ongoing-unit__share" data-makolo-share data-create-url="{{ item.possibility.links.share }}" data-profile-search-url="{% url 'sharing:profile-search' %}" data-share-title="{{ item.title }}" data-share-text="{{ item.summary }}">
+      <div class="mk-ongoing-unit__share" data-makolo-share data-create-url="{{ item.possibility.links.share }}" data-profile-search-url="{% url 'sharing:profile-search' %}">
         <form hidden aria-hidden="true">{% csrf_token %}<input type="hidden" name="intent" value="view"></form>
         <details>
           <summary><i data-lucide="share-2" aria-hidden="true"></i><span class="sr-only">Partager</span></summary>

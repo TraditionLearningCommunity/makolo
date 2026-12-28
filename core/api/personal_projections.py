@@ -1304,7 +1304,8 @@ def _ongoing_n1(item):
     kind = item.get("kind")
     if blocker:
         cue = {
-            "journey": "Démarche bloquée",
+            "journey": ("Démarche bloquée" if item.get("state") == "blocked"
+                        else "Une étape bloquée"),
             "dossier": "Dossier à débloquer",
         }.get(kind, "Une étape bloquée")
         tone = "attention"
@@ -1317,7 +1318,7 @@ def _ongoing_n1(item):
         tone = "action"
     elif continuation.get("state") == "waiting":
         cue = {
-            "journey": "Démarche en attente",
+            "journey": "En attente",
             "dossier": "Dossier en attente",
             "waitlist": "En liste d’attente",
             "transfer": "Transfert en attente",

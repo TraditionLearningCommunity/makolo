@@ -1196,6 +1196,7 @@ void _openOngoingProtectedMedia(
   Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => DiscoveryReader(
+        profileId: profileId,
         items: [
           DiscoveryReaderItem(
             title: title,

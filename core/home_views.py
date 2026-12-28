@@ -85,18 +85,10 @@ def _now_topology(item):
         and response.get("type")
     ):
         return "composition"
-    media = item.get("media_bindings") or ()
-    admitted_urls = {media_use["url"] for media_use in _now_inline_media(item)}
     if any(
-        isinstance(binding, dict)
-        and binding.get("authorized") is True
-        and binding.get("resource_ref")
-        and binding.get("url") in admitted_urls
-        and (
-            binding.get("presentation_rank") == "primary"
-            or binding.get("purpose") in {"understand", "establish", "act"}
-        )
-        for binding in media
+        binding.get("presentation_rank") == "primary"
+        or binding.get("purpose") in {"understand", "establish", "act"}
+        for binding, _ in _now_admitted_media(item)
     ):
         return "media"
     if any(
@@ -112,8 +104,8 @@ def _now_topology(item):
     return "meaning"
 
 
-def _now_inline_media(item):
-    """Allow only authorized first-party Journey files and published media uses."""
+def _now_admitted_media(item):
+    """Bind presentation purpose to an exact authorized first-party resource."""
     from uuid import UUID
 
     private_prefix = "/api/v1/me/now/media/journey-artifacts/"
@@ -163,15 +155,20 @@ def _now_inline_media(item):
             original_url = url
         else:
             continue
-        result.append({
+        result.append((binding, {
             "url": url,
             "download_url": original_url,
             "kind": kind,
             "label": binding.get("label") or "Média associé à la situation",
-        })
+        }))
         if len(result) == 3:
             break
     return tuple(result)
+
+
+def _now_inline_media(item):
+    """Public view-model contains no extra internal binding payload."""
+    return tuple(media for _, media in _now_admitted_media(item))
 
 
 def _now_horizon(item):
@@ -287,13 +284,7 @@ def _web_now_item(item):
         preparation=tuple(x for x in (item.get("makolo_preparation") or ()) if isinstance(x, str) and x.strip()),
         inline_media=_now_inline_media(item),
         direct_actions=_now_web_direct_actions(item),
-        media_labels=tuple(
-            binding.get("label") or "Média lié à la situation"
-            for binding in (item.get("media_bindings") or ())
-            if isinstance(binding, dict)
-            and binding.get("authorized") is True
-            and binding.get("resource_ref")
-        ),
+        media_labels=tuple(media["label"] for media in _now_inline_media(item)),
         relation_summaries=tuple(
             rel["summary"] for rel in (item.get("relations") or ())
             if isinstance(rel, dict) and isinstance(rel.get("summary"), str) and rel["summary"].strip()

@@ -138,7 +138,8 @@ class PersonalN1TemplateTests(SimpleTestCase):
             "elsewhere": [{"summary": "L'organisme répondra."}],
             "next_items": [],
             "links": {"web": "/me/journeys/11111111-2222-4333-8444-555555555555/"},
-            "n1": {"tone": "calm", "cue": "En attente"},
+            "n1": {"tone": "calm", "cue": "En attente",
+                   "primary_action": {"label": "Reprendre la démarche", "icon": "route", "intent": "open_owner"}},
         }
         projected = MatureParticipantOngoingView._web_item(item)
         html = render_to_string(
@@ -153,9 +154,10 @@ class PersonalN1TemplateTests(SimpleTestCase):
         self.assertIn("Dossier remis", html)
         self.assertIn("Valider le reçu", html)
         self.assertIn("Voir moins", html)
-        self.assertIn("Continuer la démarche", html)
-        self.assertIn("Enregistrer", html)
-        self.assertIn("Partager", html)
+        self.assertIn("Reprendre la démarche", html)
+        self.assertIn('href="/me/journeys/11111111-2222-4333-8444-555555555555/"', html)
+        self.assertNotIn("data-ongoing-save", html)
+        self.assertNotIn("data-makolo-share", html)
 
     def test_published_discovery_owner_reuses_n1_save_and_sharing(self):
         activity_id = "11111111-2222-4333-8444-555555555555"
@@ -163,9 +165,10 @@ class PersonalN1TemplateTests(SimpleTestCase):
             "id": "ongoing-public",
             "kind": "journey",
             "title": "Visite guidée",
-            "summary": "Départ confirmé.",
+            "summary": "État de ma démarche privée.",
             "links": {"web": "/me/ongoing/visite/"},
             "n1": {
+                "primary_action": {"label": "Voir la démarche", "icon": "route", "intent": "open_owner"},
                 "possibility": {
                     "family": "activity",
                     "id": activity_id,
@@ -187,8 +190,20 @@ class PersonalN1TemplateTests(SimpleTestCase):
         self.assertIn("data-ongoing-save", html)
         self.assertIn("data-makolo-share", html)
         self.assertIn("Enregistrer", html)
-        self.assertIn("Continuer la démarche", html)
+        self.assertIn("Voir la démarche", html)
         self.assertIn("Partager", html)
+        self.assertNotIn("data-share-text=", html)
+        self.assertNotIn("data-share-title=", html)
+        self.assertIn("État de ma démarche privée.", html)
+        # An otherwise valid capability cannot post to an unrelated owner.
+        item["n1"]["possibility"]["links"]["share"] += "?foreign=1"
+        item["n1"]["possibility"]["links"]["saved"] = "/api/v1/unrelated/"
+        projected = MatureParticipantOngoingView._web_item(item)
+        self.assertFalse(projected["can_share"])
+        self.assertFalse(projected["can_save"])
+        html = render_to_string("core/_ongoing_unit.html", {"item": projected})
+        self.assertNotIn("data-makolo-share", html)
+        self.assertNotIn("data-ongoing-save", html)
 
     def test_private_continuity_does_not_gain_public_share_or_save(self):
         item = {
@@ -206,8 +221,10 @@ class PersonalN1TemplateTests(SimpleTestCase):
         html = render_to_string(
             "core/_ongoing_unit.html", {"item": projected}
         )
-        self.assertIn("Partager", html)
-        self.assertIn("Enregistrer", html)
-        self.assertIn("mk-ongoing-unit__action-disabled", html)
+        self.assertNotIn("Partager", html)
+        self.assertNotIn("Enregistrer", html)
+        self.assertNotIn("mk-ongoing-unit__action-disabled", html)
+        self.assertFalse(projected["can_share"])
+        self.assertFalse(projected["can_save"])
         self.assertNotIn("data-makolo-share", html)
         self.assertNotIn("data-ongoing-save", html)

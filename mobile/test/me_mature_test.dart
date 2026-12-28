@@ -167,6 +167,7 @@ Map<String, dynamic> _fullPayload({bool supportAvailable = false}) {
       'passport': '/api/v1/me/passport/',
       'resources': '/api/v1/me/resources/',
       'accesses': '/api/v1/me/accesses/',
+      'history': '/api/v1/me/history/',
     },
   };
 }
@@ -601,7 +602,10 @@ void main() {
   });
 
   testWidgets('first availability preserves section grammar', (tester) async {
+    final database = MakoloDatabase.memory();
+    addTearDown(database.close);
     final repository = _MeStreamRepository(
+      store: ProfileStore(database, 'profile-1'),
       projection: Stream<StoredProjection?>.value(null),
       source: Stream<OwnerSourceState>.value(OwnerSourceState.unknown),
     );
@@ -617,8 +621,9 @@ void main() {
     expect(find.byKey(const Key('me-first-availability')), findsOneWidget);
     expect(find.text('Identité'), findsOneWidget);
     expect(find.text('Passeport Makolo'), findsOneWidget);
-    expect(find.text('Mes projets'), findsOneWidget);
-    expect(find.text('Mes dossiers'), findsOneWidget);
+    expect(find.text('Mes démarches'), findsOneWidget);
+    expect(find.text('Mes projets'), findsNothing);
+    expect(find.text('Mes dossiers'), findsNothing);
     expect(find.text('Mon espace'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
@@ -833,13 +838,15 @@ void main() {
       ),
     );
     expect(find.byKey(const Key('me-navigation-list')), findsOneWidget);
+    expect(find.byKey(const Key('me-shortcut-organizer')), findsOneWidget);
+    expect(find.text('Projets, dossiers et démarches'), findsOneWidget);
     expect(
       find.byKey(const Key('me-shortcut-project_collection')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const Key('me-shortcut-dossier_collection')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text('Mes veilles'), findsOneWidget);
     expect(find.text('Mes suivis'), findsOneWidget);
@@ -853,11 +860,10 @@ void main() {
     await tester.tap(find.byTooltip('Liste'));
     await tester.pump();
     expect(find.byKey(const Key('me-navigation-list')), findsOneWidget);
-    await tester.ensureVisible(
-      find.byKey(const Key('me-shortcut-project_collection')),
-    );
-    await tester.tap(find.byKey(const Key('me-shortcut-project_collection')));
-    expect(destination, 'project_collection');
+    await tester.ensureVisible(find.byKey(const Key('me-shortcut-organizer')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('me-shortcut-organizer')));
+    expect(destination, 'organizer_collection');
   });
 
   testWidgets(
@@ -898,7 +904,7 @@ void main() {
       expect(
         find.descendant(
           of: resources,
-          matching: find.text('Documents, preuves et attestations'),
+          matching: find.text('Documents, preuves et titres'),
         ),
         findsOneWidget,
       );
@@ -968,8 +974,11 @@ void main() {
     expect(opened, 'access');
     expect(find.text('Formation accomplie'), findsOneWidget);
     await tester.ensureVisible(find.text('Formation accomplie'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Formation accomplie'));
     expect(opened, 'journey');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('identity edit uses an explicit owner destination', (
@@ -1072,7 +1081,10 @@ void main() {
   testWidgets('MeScreen consumes shared offline state with local snapshot', (
     tester,
   ) async {
+    final database = MakoloDatabase.memory();
+    addTearDown(database.close);
     final repository = _MeStreamRepository(
+      store: ProfileStore(database, 'profile-1'),
       projection: Stream<StoredProjection?>.value(_projection(_fullPayload())),
       source: Stream<OwnerSourceState>.value(OwnerSourceState.unknown),
     );
@@ -1093,6 +1105,8 @@ void main() {
       findsNothing,
     );
     expect(find.byType(MakoloNotice), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets(
@@ -1153,6 +1167,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Équipe terrain'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
     },
   );
 
@@ -1198,8 +1214,11 @@ Future<void> _pumpFull(
 }
 
 class _MeStreamRepository extends PersonalRepository {
-  _MeStreamRepository({required this._projection, required this._source})
-    : super(_NeverUsedStore());
+  _MeStreamRepository({
+    required ProfileStore store,
+    required this._projection,
+    required this._source,
+  }) : super(store);
 
   final Stream<StoredProjection?> _projection;
   final Stream<OwnerSourceState> _source;
@@ -1209,15 +1228,6 @@ class _MeStreamRepository extends PersonalRepository {
 
   @override
   Stream<OwnerSourceState> watchMeSource() => _source;
-}
-
-class _NeverUsedStore implements ProfileStore {
-  // MeScreen forwards this identity to the avatar; the stream test has no DB.
-  @override
-  String get profileId => 'profile-1';
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _UnusedMeTokenStore implements TokenStore {

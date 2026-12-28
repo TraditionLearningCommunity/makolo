@@ -60,6 +60,10 @@ class OngoingN1SemanticsTests(SimpleTestCase):
         item = self.item(blocker={"title": "Pièce manquante"})
         self.assertEqual(item["n1"]["cue"], "Une étape bloquée")
 
+    def test_whole_journey_blocked_only_when_owner_reports_it(self):
+        item = self.item(state="blocked", blocker={"title": "Pièce manquante"})
+        self.assertEqual(item["n1"]["cue"], "Démarche bloquée")
+
     def test_no_fabricated_next_date_or_media(self):
         item = self.item(
             next=None, timing={}, place=None, continuation=None, state="active"

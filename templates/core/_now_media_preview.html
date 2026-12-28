@@ -1,0 +1,16 @@
+{% if media.kind == "image" %}
+  <img src="{{ media.url }}" alt="{{ media.label }}" loading="lazy" decoding="async">
+{% elif media.kind == "pdf" %}
+  <a href="{{ media.url }}" target="_blank" rel="noopener" class="mk-action-button" data-variant="secondary">Ouvrir le document</a>
+{% elif media.kind == "document" %}
+  <details data-now-text-preview="{{ media.url }}">
+    <summary class="mk-disclosure-trigger">Consulter le texte</summary>
+    <p data-now-text-status role="status"></p>
+    <div data-now-text-output hidden tabindex="0" aria-label="{{ media.label }}" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto"></div>
+    <a href="{{ media.url }}" target="_blank" rel="noopener" class="mk-action-button" data-variant="link">Lire le texte intégral</a>
+  </details>
+{% elif media.kind == "video" %}
+  <video src="{{ media.url }}" controls preload="metadata" playsinline aria-label="{{ media.label }}"></video>
+{% elif media.kind == "audio" %}
+  <audio src="{{ media.url }}" controls preload="none" aria-label="{{ media.label }}"></audio>
+{% endif %}
