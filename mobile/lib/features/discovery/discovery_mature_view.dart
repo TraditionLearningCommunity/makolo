@@ -1325,7 +1325,7 @@ class _DiscoverySpatialViewState extends State<DiscoverySpatialView>
   Future<void> _recenterOnDevice() async {
     final location = widget.location;
     final controller = _mapController;
-    if (location == null || controller == null || _locationBusy) return;
+    if (location == null || _locationBusy) return;
 
     // Recenter immediately if the foreground stream has already supplied a
     // position. Recenter never requests an additional GPS fix unnecessarily.
@@ -1334,7 +1334,13 @@ class _DiscoverySpatialViewState extends State<DiscoverySpatialView>
       _trackingRequested = true;
       unawaited(_startDeviceWatch());
       try {
-        await controller.moveTo(_deviceLatitude!, _deviceLongitude!);
+        if (controller == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Carte momentanément indisponible.')),
+          );
+        } else {
+          await controller.moveTo(_deviceLatitude!, _deviceLongitude!);
+        }
       } on Object {
         // MapLibre can be reloading its style; GPS updates may continue.
       }
@@ -1368,7 +1374,15 @@ class _DiscoverySpatialViewState extends State<DiscoverySpatialView>
       unawaited(_startDeviceWatch());
       _clearSelection();
       await _paintDevicePosition();
-      await controller.moveTo(fix.latitude, fix.longitude);
+      if (!mounted || location != widget.location) return;
+      final currentController = _mapController;
+      if (currentController != null) {
+        await currentController.moveTo(fix.latitude, fix.longitude);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Carte momentanément indisponible.')),
+        );
+      }
     } on TimeoutException {
       if (mounted) {
         _showLocationAlert(LocationCapabilityStatus.failed);

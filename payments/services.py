@@ -19,7 +19,7 @@ from journeys.collaboration_services import can_access_case, is_beneficiary
 from organizations.permissions import user_can_manage_organization_finance
 from tickets.models import TicketOrder, TicketStatus
 from tickets.permissions import user_can_access_order
-from tickets.services import _confirm_locked_order, cancel_order
+from tickets.services import _confirm_locked_order, cancel_order, require_active_waitlist_order
 
 from .commerce_bridge import sync_payment_commerce
 from .domain_events import emit_payment_domain_event
@@ -170,6 +170,7 @@ def initiate_payment(*, order: TicketOrder, actor, provider: str, method: str, p
         return existing
     if not _payment_actor_can_initiate(actor, order):
         raise PermissionDenied("Vous ne pouvez pas initier le paiement de cette commande.")
+    require_active_waitlist_order(order=order)
     if order.is_expired:
         raise ValidationError("Cette commande a expiré.")
 
@@ -241,6 +242,7 @@ def initiate_commerce_payment(
         return existing
     if not _commerce_payment_actor_can_initiate(actor, commerce_order):
         raise PermissionDenied("Vous ne pouvez pas initier le paiement de cette commande Commerce.")
+    require_active_waitlist_order(commerce_order_id=commerce_order.pk)
     if commerce_order.status != CommerceOrderStatus.PENDING:
         raise ValidationError("Seule une commande Commerce en attente peut être payée.")
     if commerce_order.expires_at and commerce_order.expires_at <= timezone.now():
@@ -317,6 +319,7 @@ def initiate_obligation_payment(
         raise ValidationError("Cette obligation n’accepte plus de tentative de paiement.")
     if not _obligation_payment_actor_can_initiate(actor, obligation):
         raise PermissionDenied("Vous ne pouvez pas initier le paiement de cette obligation.")
+    require_active_waitlist_order(commerce_order_id=obligation.commerce_order_id)
     if Payment.objects.filter(obligation=obligation, status=PaymentStatus.SUCCEEDED).exists():
         raise ValidationError("Cette obligation possède déjà un paiement réussi.")
     adapter = _validate_provider(provider=provider, actor=actor)

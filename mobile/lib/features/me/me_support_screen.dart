@@ -921,21 +921,71 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     }
   }
 
+  Future<List<Map<String, dynamic>>> _searchGiftRecipients(String query) async {
+    final actor = _actor;
+    final generation = _generation;
+    final profileId = widget.runtime.session?.profileId;
+    final api = widget.runtime.api;
+    if (api == null ||
+        profileId == null ||
+        !await _profileCurrent(profileId, generation, actor)) {
+      throw StateError('Contexte changé');
+    }
+    final path =
+        'api/v1/sharing/recipients/?q=${Uri.encodeQueryComponent(query)}';
+    final payload = (await api.get(
+      path,
+      expectedProfileId: profileId,
+    )).jsonObject();
+    if (!await _profileCurrent(profileId, generation, actor)) {
+      throw StateError('Contexte changé');
+    }
+    return _rows(payload['results'])
+        .where(
+          (row) =>
+              _text(row['id']).isNotEmpty &&
+              _text(row['name']).isNotEmpty &&
+              _text(row['username']).isNotEmpty,
+        )
+        .map(
+          (row) => {
+            'id': row['id'],
+            'name': row['name'],
+            'username': row['username'],
+          },
+        )
+        .toList();
+  }
+
   Future<Map<String, dynamic>?> _redeemRecognition(
     Map<String, dynamic> reward,
   ) async {
     final actor = _actor;
     final generation = _generation;
-    final path = _action(reward, 'recognition', 'redeem');
+    final profileId = widget.runtime.session?.profileId;
+    final gift = _text(reward['beneficiary_public_profile_id']);
+    final action = gift.isEmpty ? 'redeem' : 'gift_profile';
+    final path = _action(reward, 'recognition', action);
     final api = widget.runtime.api;
+    final rewardId = _text(reward['id']);
+    final cost = int.tryParse(_text(reward['points_cost']));
+    final expected = actor is SpaceActorContext
+        ? 'api/v1/recognition/spaces/${actor.space.id}/rewards/$rewardId/redeem/'
+        : 'api/v1/recognition/rewards/$rewardId/redeem/';
     if (path == null ||
+        path != expected ||
         api == null ||
+        profileId == null ||
+        rewardId.isEmpty ||
+        cost == null ||
+        cost < 1 ||
         _busy ||
         _denied ||
-        !_current(generation, actor)) {
+        !await _profileCurrent(profileId, generation, actor) ||
+        !mounted) {
       return null;
     }
-    final operation = 'recognition:${_text(reward['id'])}:redeem';
+    final operation = 'recognition:$rewardId:$action:$gift:$cost';
     final key = _pendingKeys.putIfAbsent(operation, () {
       final random = Random.secure();
       return List<int>.generate(
@@ -945,12 +995,64 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     });
     setState(() => _busy = true);
     try {
-      final response = await api.post(path, body: {'idempotency_key': key});
-      if (!_current(generation, actor)) return null;
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map) return null;
+      // An old catalog does not authorize new spending. This direct read
+      // does not update the cache until actor and Profile still match.
+      final payload = (await api.get(
+        _path('recognition', actor),
+        expectedProfileId: profileId,
+      )).jsonObject();
+      if (!await _profileCurrent(profileId, generation, actor) || !mounted) {
+        return null;
+      }
+      if (actor is SpaceActorContext &&
+          _map(payload['space'])['id'] != actor.space.id) {
+        return null;
+      }
+      final candidate = _rows(payload['rewards'])
+          .where((row) => row['id'] == rewardId)
+          .firstOrNull;
+      if (candidate == null ||
+          int.tryParse(_text(candidate['points_cost'])) != cost ||
+          candidate['acceptance_required'] != reward['acceptance_required'] ||
+          candidate['name'] != reward['name'] ||
+          _action(candidate, 'recognition', action) != path) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Cet avantage a changé. Vérifiez avant de confirmer.',
+            ),
+          ),
+        );
+        return null;
+      }
+      final response = await api.postForProfile(
+        path,
+        expectedProfileId: profileId,
+        body: {
+          'idempotency_key': key,
+          'expected_points_cost': cost,
+          if (gift.isNotEmpty) 'beneficiary_public_profile_id': gift,
+        },
+      );
+      if (!await _profileCurrent(profileId, generation, actor)) return null;
+      final decoded = response.jsonObject();
+      if (!{200, 201}.contains(response.statusCode) ||
+          _text(decoded['id']).isEmpty ||
+          _map(decoded['reward'])['id'] != rewardId ||
+          int.tryParse(_text(decoded['points_cost'])) != cost ||
+          (gift.isNotEmpty &&
+              decoded['beneficiary_public_profile_id'] != gift) ||
+          !{
+            'requested',
+            'fulfilled',
+            'cancelled',
+          }.contains(decoded['status'])) {
+        throw const FormatException('Utilisation non confirmée');
+      }
       _pendingKeys.remove(operation);
-      return _map(decoded);
+      return decoded;
+    } on MakoloRequestCancelled {
+      // A Profile change cancels this gesture without replay.
     } on MakoloApiError catch (error) {
       if (mounted && _current(generation, actor)) {
         ScaffoldMessenger.of(context)
@@ -977,18 +1079,27 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     final generation = _generation;
     final api = widget.runtime.api;
     final store = widget.runtime.store;
+    final profileId = widget.runtime.session?.profileId;
     if (_denied ||
         api == null ||
         store == null ||
+        profileId == null ||
         !_current(generation, actor)) {
       return null;
     }
     try {
-      final response = await api.get(_path('recognition', actor));
-      if (!_current(generation, actor)) return null;
+      final response = await api.get(
+        _path('recognition', actor),
+        expectedProfileId: profileId,
+      );
+      if (!await _profileCurrent(profileId, generation, actor)) return null;
       final decoded = jsonDecode(response.body);
       if (decoded is! Map) return null;
       final payload = _map(decoded);
+      if (actor is SpaceActorContext &&
+          _map(payload['space'])['id'] != actor.space.id) {
+        return null;
+      }
       await store.putProjection(
         kind: 'appuis.recognition',
         resourceKey: _familyScope('recognition', actor),
@@ -1206,14 +1317,23 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
                         SyncStatusScope.maybeOf(context)?.state !=
                             SyncVisualState.offline &&
                         _scope == currentScope,
-                    onRedeemRecognition: _redeemRecognition,
-                    onReloadRecognition: _reloadRecognition,
+                    onRedeemRecognition: (reward) async =>
+                        currentOpening() ? _redeemRecognition(reward) : null,
+                    onReloadRecognition: () async =>
+                        currentOpening() ? _reloadRecognition() : null,
+                    onSearchGiftRecipients: (query) async {
+                      if (!currentOpening()) {
+                        throw StateError('Contexte changé');
+                      }
+                      return _searchGiftRecipients(query);
+                    },
                     onCreatePartner: canCreatePartner ? _createPartner : null,
                     onCreateLoyaltyProgram: canCreateLoyalty
                         ? _createLoyaltyProgram
                         : null,
                     actorChanges: widget.runtime.actorContext,
-                    actorIsCurrent: () => !_denied && _scope == currentScope,
+                    actorIsCurrent: () =>
+                        currentOpening() && !_denied && _scope == currentScope,
                     allowed: (row, family, action) =>
                         _action(row, family, action) != null,
                   ),

@@ -94,6 +94,38 @@ def _ticket_sales_window_open(ticket_type: TicketType, *, now=None) -> bool:
     return True
 
 
+def require_active_waitlist_order(*, order=None, commerce_order_id=None) -> None:
+    queryset = TicketWaitlistEntry.objects.select_related(
+        "offered_order__commerce_order", "ticket_type__event__activity__space",
+        "ticket_type__offer__occurrence", "ticket_type__capacity_pool", "user",
+    )
+    if order is not None:
+        entry = queryset.filter(offered_order_id=order.pk).first()
+    elif commerce_order_id is not None:
+        entry = queryset.filter(offered_order__commerce_order_id=commerce_order_id).first()
+    else:
+        return
+    if entry is not None and not entry.is_offer_active:
+        raise ValidationError("Cette offre de liste d’attente n’est plus disponible.")
+
+
+def require_waitlist_manager_confirmation(order):
+    if order.canonical_status != TicketOrderStatus.PENDING:
+        return
+    entry = TicketWaitlistEntry.objects.filter(offered_order=order).first()
+    if entry is None:
+        return
+    require_active_waitlist_order(order=order)
+    if order.canonical_total == 0:
+        raise ValidationError("Une offre gratuite de liste d’attente doit être acceptée par son bénéficiaire.")
+
+
+def mark_waitlist_order_converted(order):
+    TicketWaitlistEntry.objects.filter(offered_order=order, status=WaitlistStatus.OFFERED).update(
+        status=WaitlistStatus.CONVERTED, converted_at=timezone.now(), updated_at=timezone.now(),
+    )
+
+
 def waitlist_available(ticket_type: TicketType) -> bool:
     """Public sales-window/capacity fact, not an actor authorization."""
     return _ticket_sales_window_open(ticket_type) and _available_for_ticket_type(ticket_type) == 0
@@ -317,6 +349,7 @@ def create_order(
     hold_minutes: int = 20,
     promotion_code: str = "",
     auto_confirm_free: bool = True,
+    hold_until=None,
 ) -> TicketOrder:
     """Canonical Event checkout for exactly one concrete Occurrence."""
     if not getattr(buyer, "is_authenticated", False):
@@ -357,7 +390,12 @@ def create_order(
         raise ValidationError("Une commande Event doit cibler une seule date / séance.")
     occurrence = normalized[0][0].offer.occurrence
 
-    expires_at = timezone.now() + timedelta(minutes=hold_minutes)
+    now = timezone.now()
+    expires_at = now + timedelta(minutes=hold_minutes)
+    if hold_until is not None:
+        expires_at = min(expires_at, hold_until)
+    if expires_at <= now:
+        raise ValidationError("La réservation a déjà expiré.")
     journey = create_journey(
         initiated_by=buyer,
         beneficiary=buyer,
@@ -464,6 +502,7 @@ def confirm_order(*, order: TicketOrder, actor) -> TicketOrder:
     )
     if not user_can_manage_event(actor, order.event):
         raise PermissionDenied("Vous ne pouvez pas confirmer cette commande.")
+    require_waitlist_manager_confirmation(order)
     if not order.commerce_order_id:
         raise ValidationError("Cette commande n’a pas de CommerceOrder canonique.")
     commerce_order = confirm_commerce_order(order=order.commerce_order, actor=actor)
@@ -473,6 +512,7 @@ def confirm_order(*, order: TicketOrder, actor) -> TicketOrder:
         order.journey.refresh_from_db()
         if order.journey.status == JourneyStatus.CONFIRMED:
             fulfill_journey(journey=order.journey, actor=actor, reason="event_ticket_issued")
+    mark_waitlist_order_converted(order)
     return TicketOrder.objects.get(pk=order.pk)
 
 
@@ -528,6 +568,9 @@ def cancel_order(*, order: TicketOrder, actor) -> TicketOrder:
             cancel_journey(journey=order.journey, actor=actor, reason="event_order_cancelled")
     order = _project_commerce_order(order, commerce_order)
     Ticket.objects.filter(order=order).update(status=TicketStatus.CANCELLED, cancelled_at=timezone.now())
+    TicketWaitlistEntry.objects.filter(offered_order=order, status=WaitlistStatus.OFFERED).update(
+        status=WaitlistStatus.CANCELLED, cancelled_at=timezone.now(), updated_at=timezone.now(),
+    )
     _schedule_waitlist_promotion(affected_type_ids)
     return TicketOrder.objects.get(pk=order.pk)
 
@@ -651,13 +694,14 @@ def promote_waitlist_for_ticket_type(ticket_type_id, *, now=None, hold_minutes: 
             customer_name=entry.user.full_name or entry.user.username,
             customer_email=(entry.user.email or "").strip().lower(),
             selections=[(ticket_type, entry.requested_quantity)],
-            hold_minutes=max(1, int((expires_at - now).total_seconds() // 60)),
+            hold_minutes=hold_minutes,
+            hold_until=expires_at,
             auto_confirm_free=False,
         )
         entry.status = WaitlistStatus.OFFERED
         entry.offered_order = order
         entry.offered_at = now
-        entry.offer_expires_at = expires_at
+        entry.offer_expires_at = order.expires_at
         entry.save(update_fields=["status", "offered_order", "offered_at", "offer_expires_at", "updated_at"])
         _notify_waitlist_offer_on_commit(entry.pk)
         promoted += 1
@@ -678,23 +722,38 @@ def promote_open_waitlists(*, now=None) -> int:
     return sum(promote_waitlist_for_ticket_type(ticket_type_id, now=now) for ticket_type_id in ticket_type_ids)
 
 
-@transaction.atomic
 def accept_waitlist_offer(*, entry: TicketWaitlistEntry, user) -> TicketOrder:
-    entry = (
-        TicketWaitlistEntry.objects.select_for_update(of=("self",))
-        .select_related("offered_order__commerce_order", "ticket_type", "user")
-        .get(pk=entry.pk)
-    )
-    if entry.user_id != getattr(user, "pk", None):
-        raise PermissionDenied("Cette offre de liste d’attente ne vous appartient pas.")
-    if entry.status != WaitlistStatus.OFFERED or not entry.offered_order_id:
-        raise ValidationError("Cette offre n’est plus disponible.")
-    order = TicketOrder.objects.select_for_update(of=("self",)).select_related("commerce_order").get(pk=entry.offered_order_id)
-    if order.is_expired or (entry.offer_expires_at and timezone.now() >= entry.offer_expires_at):
-        expire_order(order=order)
+    # Expiring an overdue offer is a real owner transition. Raising within
+    # the atomic block would undo the release of the reservation.
+    order, expired = _accept_waitlist_offer(entry=entry, user=user)
+    if expired:
         raise ValidationError("Cette offre a expiré.")
+    return order
+
+
+@transaction.atomic
+def _accept_waitlist_offer(*, entry: TicketWaitlistEntry, user):
+    order, entry = _lock_waitlist_decision(entry=entry, user=user)
+    if entry.status != WaitlistStatus.OFFERED or order is None:
+        raise ValidationError("Cette offre n’est plus disponible.")
+    if order.buyer_id != user.pk or order.event_id != entry.ticket_type.event_id:
+        raise PermissionDenied("Cette réservation ne correspond pas à votre offre.")
+    if order.canonical_status not in {TicketOrderStatus.PENDING, TicketOrderStatus.EXPIRED}:
+        raise ValidationError("Cette offre n’est plus disponible.")
+    if order.is_expired or (entry.offer_expires_at and timezone.now() >= entry.offer_expires_at):
+        if order.is_expired:
+            expire_order(order=order)
+        elif order.canonical_status == TicketOrderStatus.PENDING:
+            # Legacy offer deadlines can precede the underlying reservation.
+            cancel_order(order=order, actor=user)
+        TicketWaitlistEntry.objects.filter(pk=entry.pk).update(
+            status=WaitlistStatus.EXPIRED, updated_at=timezone.now(),
+        )
+        return order, True
+    if not entry.is_offer_active or order.canonical_status != TicketOrderStatus.PENDING:
+        raise ValidationError("Cette offre n’est plus disponible.")
     if order.canonical_total > 0:
-        return order
+        return order, False
     commerce_order = confirm_commerce_order(order=order.commerce_order, actor=user)
     order = _project_commerce_order(order, commerce_order)
     _issue_tickets_for_order(order)
@@ -705,23 +764,41 @@ def accept_waitlist_offer(*, entry: TicketWaitlistEntry, user) -> TicketOrder:
     entry.status = WaitlistStatus.CONVERTED
     entry.converted_at = timezone.now()
     entry.save(update_fields=["status", "converted_at", "updated_at"])
-    return TicketOrder.objects.get(pk=order.pk)
+    return TicketOrder.objects.get(pk=order.pk), False
+
+
+def _lock_waitlist_decision(*, entry, user):
+    # Cancel/expire lock the order before changing the linked Waitlist entry.
+    # Decisions must follow the same order to avoid an order↔entry inversion.
+    snapshot = TicketWaitlistEntry.objects.values("user_id", "offered_order_id").get(pk=entry.pk)
+    if snapshot["user_id"] != getattr(user, "pk", None):
+        raise PermissionDenied("Cette offre de liste d’attente ne vous appartient pas.")
+    order = None
+    if snapshot["offered_order_id"]:
+        order = TicketOrder.objects.select_for_update(of=("self",)).select_related(
+            "commerce_order",
+        ).get(pk=snapshot["offered_order_id"])
+    entry = TicketWaitlistEntry.objects.select_for_update(of=("self",)).select_related(
+        "ticket_type", "user",
+    ).get(pk=entry.pk)
+    if entry.user_id != user.pk:
+        raise PermissionDenied("Cette offre de liste d’attente ne vous appartient pas.")
+    if entry.offered_order_id != snapshot["offered_order_id"]:
+        raise ValidationError("Cette liste d’attente a changé. Vérifiez sa situation.")
+    if order is not None:
+        entry.offered_order = order
+    return order, entry
 
 
 @transaction.atomic
 def leave_waitlist(*, entry: TicketWaitlistEntry, user) -> TicketWaitlistEntry:
-    entry = (
-        TicketWaitlistEntry.objects.select_for_update(of=("self",))
-        .select_related("offered_order", "ticket_type")
-        .get(pk=entry.pk)
-    )
-    if entry.user_id != getattr(user, "pk", None):
-        raise PermissionDenied("Cette entrée de liste d’attente ne vous appartient pas.")
+    order, entry = _lock_waitlist_decision(entry=entry, user=user)
     if entry.status not in {WaitlistStatus.WAITING, WaitlistStatus.OFFERED}:
         return entry
-    if entry.status == WaitlistStatus.OFFERED and entry.offered_order_id:
-        order = TicketOrder.objects.select_for_update().get(pk=entry.offered_order_id)
-        if order.status == TicketOrderStatus.PENDING:
+    if entry.status == WaitlistStatus.OFFERED and order is not None:
+        if order.buyer_id != user.pk or order.event_id != entry.ticket_type.event_id:
+            raise PermissionDenied("Cette réservation ne correspond pas à votre offre.")
+        if order.canonical_status == TicketOrderStatus.PENDING:
             cancel_order(order=order, actor=user)
     entry.status = WaitlistStatus.CANCELLED
     entry.cancelled_at = timezone.now()

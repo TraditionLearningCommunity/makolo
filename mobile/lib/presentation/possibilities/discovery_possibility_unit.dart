@@ -539,9 +539,12 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
     // Owner facts stay unchanged; only the compact reading order varies.
     final kind = item.representation?['presentation_kind']?.toString();
     final priority = kind == 'transport'
-        ? const <String>[
+        ? <String>[
             'place_departure',
             'place_arrival',
+            if (!seenCodes.contains('place_departure') ||
+                !seenCodes.contains('place_arrival'))
+              'route',
             'when',
             'price',
             'capacity',

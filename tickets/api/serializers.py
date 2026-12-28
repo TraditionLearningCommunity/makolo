@@ -153,6 +153,11 @@ class TicketOrderSerializer(serializers.ModelSerializer):
     promotion_code = serializers.SerializerMethodField()
     subtotal_amount = serializers.SerializerMethodField()
     discount_amount = serializers.SerializerMethodField()
+    waitlist_action_available = serializers.SerializerMethodField()
+
+    def get_waitlist_action_available(self, obj):
+        entry = getattr(obj, "waitlist_entry", None)
+        return entry.is_offer_active if entry else None
 
     def _redemption(self, obj):
         if obj.commerce_order_id:
@@ -189,6 +194,7 @@ class TicketOrderSerializer(serializers.ModelSerializer):
             "id", "reference", "idempotency_key", "event", "customer_name", "customer_email", "status",
             "subtotal_amount", "discount_amount", "promotion_code", "total_amount",
             "currency", "expires_at", "confirmed_at", "cancelled_at", "items", "tickets", "created_at", "updated_at",
+            "waitlist_action_available",
         ]
         read_only_fields = fields
 
@@ -302,12 +308,13 @@ class TicketWaitlistSerializer(serializers.ModelSerializer):
     ticket_type = TicketTypeSerializer(read_only=True)
     offered_order = TicketOrderSerializer(read_only=True)
     is_offer_active = serializers.BooleanField(read_only=True)
+    effective_state = serializers.CharField(read_only=True)
 
     class Meta:
         model = TicketWaitlistEntry
         fields = [
             "id", "ticket_type", "requested_quantity", "status", "offered_order", "offered_at", "offer_expires_at",
-            "converted_at", "cancelled_at", "is_offer_active", "created_at", "updated_at",
+            "converted_at", "cancelled_at", "is_offer_active", "effective_state", "created_at", "updated_at",
         ]
         read_only_fields = fields
 

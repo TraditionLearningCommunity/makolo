@@ -15,6 +15,8 @@ class AppuisCreditsUseScreen extends StatefulWidget {
     required this.canUseReward,
     required this.onRedeem,
     required this.onReload,
+    this.canGiftReward,
+    this.onSearchRecipients,
     this.actorChanges,
     this.actorIsCurrent,
     this.refreshOnOpen = true,
@@ -26,6 +28,8 @@ class AppuisCreditsUseScreen extends StatefulWidget {
   final bool Function(Map<String, dynamic>) canUseReward;
   final Future<Map<String, dynamic>?> Function(Map<String, dynamic>) onRedeem;
   final Future<Map<String, dynamic>?> Function() onReload;
+  final bool Function(Map<String, dynamic>)? canGiftReward;
+  final Future<List<Map<String, dynamic>>> Function(String)? onSearchRecipients;
   final Listenable? actorChanges;
   final bool Function()? actorIsCurrent;
   final bool refreshOnOpen;
@@ -110,7 +114,10 @@ class _AppuisCreditsUseScreenState extends State<AppuisCreditsUseScreen> {
   List<Map<String, dynamic>> get _rewards => _rows(_data['rewards'])
       .where(
         (reward) =>
-            reward['kind'] != 'payout' && reward['self_eligible'] == true,
+            reward['kind'] != 'payout' &&
+            (reward['self_eligible'] == true ||
+                (widget.onSearchRecipients != null &&
+                    widget.canGiftReward?.call(reward) == true)),
       )
       .toList(growable: false);
 
@@ -137,18 +144,24 @@ class _AppuisCreditsUseScreenState extends State<AppuisCreditsUseScreen> {
         : 'Utiliser';
   }
 
-  bool _authorized(Map<String, dynamic> reward) =>
+  bool _authorized(Map<String, dynamic> reward, {bool gift = false}) =>
       !_working &&
       !_balanceUnverified &&
       _current &&
       widget.canSpend() &&
-      widget.canUseReward(reward) &&
+      (gift
+          ? widget.canGiftReward?.call(reward) == true
+          : widget.canUseReward(reward)) &&
       _positive(_summary['available_credits']) &&
       (num.tryParse(_text(reward['points_cost'])) ?? double.infinity) <=
           (num.tryParse(_text(_summary['available_credits'])) ?? 0);
 
-  Future<void> _use(Map<String, dynamic> reward) async {
-    if (!_authorized(reward)) return;
+  Future<void> _use(
+    Map<String, dynamic> reward, {
+    Map<String, dynamic>? recipient,
+  }) async {
+    final gift = recipient != null;
+    if (!_authorized(reward, gift: gift)) return;
     final cost = _text(reward['points_cost']);
     final name = _text(reward['name']);
     final confirmed = await showModalBottomSheet<bool>(
@@ -162,11 +175,18 @@ class _AppuisCreditsUseScreenState extends State<AppuisCreditsUseScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '${_action(reward)} cet avantage ?',
+                gift
+                    ? 'Offrir cet avantage ?'
+                    : '${_action(reward)} cet avantage ?',
                 style: Theme.of(sheet).textTheme.titleLarge,
               ),
               const SizedBox(height: 8),
               Text(name),
+              if (recipient != null) ...[
+                Text('À ${recipient['name']} · @${recipient['username']}'),
+                if (reward['acceptance_required'] == true)
+                  const Text('Le bénéficiaire devra accepter cet avantage.'),
+              ],
               const SizedBox(height: 5),
               Text(
                 '$cost crédits',
@@ -189,13 +209,19 @@ class _AppuisCreditsUseScreenState extends State<AppuisCreditsUseScreen> {
         ),
       ),
     );
-    if (confirmed != true || !mounted || !_authorized(reward)) return;
+    if (confirmed != true || !mounted || !_authorized(reward, gift: gift)) {
+      return;
+    }
     _spendEpoch++;
     setState(() => _working = true);
     try {
       Map<String, dynamic>? response;
       try {
-        response = await widget.onRedeem(reward);
+        response = await widget.onRedeem({
+          ...reward,
+          if (recipient != null)
+            'beneficiary_public_profile_id': recipient['id'],
+        });
       } on Object {
         // The outcome is unknown. Do not keep spending against old credits.
       }
@@ -216,17 +242,38 @@ class _AppuisCreditsUseScreenState extends State<AppuisCreditsUseScreen> {
           _moneyVerified = true;
         });
       }
-      if (response == null) return;
+      if (response == null ||
+          !{'requested', 'fulfilled'}.contains(response['status'])) {
+        return;
+      }
       final fulfilled = _text(response['status']) == 'fulfilled';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            fulfilled ? 'Avantage activé.' : 'Demande enregistrée.',
+            gift && response['consent_state'] == 'pending'
+                ? 'Proposition enregistrée, en attente du bénéficiaire.'
+                : fulfilled
+                ? 'Avantage activé.'
+                : 'Demande enregistrée.',
           ),
         ),
       );
     } finally {
       if (mounted && _current) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _gift(Map<String, dynamic> reward) async {
+    final search = widget.onSearchRecipients;
+    if (search == null || !_authorized(reward, gift: true)) return;
+    final recipient = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _GiftRecipientSheet(search: search),
+    );
+    if (recipient != null && mounted && _current) {
+      await _use(reward, recipient: recipient);
     }
   }
 
@@ -298,9 +345,23 @@ class _AppuisCreditsUseScreenState extends State<AppuisCreditsUseScreen> {
               ),
             ),
             const SizedBox(width: 6),
-            TextButton(
-              onPressed: _authorized(reward) ? () => _use(reward) : null,
-              child: Text(_action(reward)),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (reward['self_eligible'] == true)
+                  TextButton(
+                    onPressed: _authorized(reward) ? () => _use(reward) : null,
+                    child: Text(_action(reward)),
+                  ),
+                if (widget.onSearchRecipients != null &&
+                    widget.canGiftReward?.call(reward) == true)
+                  TextButton(
+                    onPressed: _authorized(reward, gift: true)
+                        ? () => _gift(reward)
+                        : null,
+                    child: const Text('Offrir'),
+                  ),
+              ],
             ),
           ],
         ),
@@ -431,4 +492,93 @@ class _AppuisCreditsUseScreenState extends State<AppuisCreditsUseScreen> {
       ),
     );
   }
+}
+
+class _GiftRecipientSheet extends StatefulWidget {
+  const _GiftRecipientSheet({required this.search});
+  final Future<List<Map<String, dynamic>>> Function(String) search;
+  @override
+  State<_GiftRecipientSheet> createState() => _GiftRecipientSheetState();
+}
+
+class _GiftRecipientSheetState extends State<_GiftRecipientSheet> {
+  final _query = TextEditingController();
+  List<Map<String, dynamic>>? _rows;
+  bool _busy = false;
+  bool _failed = false;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search() async {
+    final query = _query.text.trim();
+    if (_busy || query.length < 2 || query.length > 100) return;
+    setState(() {
+      _busy = true;
+      _rows = null;
+      _failed = false;
+    });
+    try {
+      final rows = await widget.search(query);
+      if (mounted && _query.text.trim() == query) {
+        setState(() => _rows = rows);
+      }
+    } on Object {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        8,
+        20,
+        MediaQuery.viewInsetsOf(context).bottom + 24,
+      ),
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          Text(
+            'Choisir une personne',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _query,
+            maxLength: 100,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) => setState(() {
+              _rows = null;
+              _failed = false;
+            }),
+            onSubmitted: (_) => _search(),
+            decoration: InputDecoration(
+              labelText: 'Nom ou identifiant public',
+              suffixIcon: IconButton(
+                onPressed: _busy ? null : _search,
+                tooltip: 'Rechercher',
+                icon: const Icon(Icons.search),
+              ),
+            ),
+          ),
+          if (_busy) const Center(child: CircularProgressIndicator()),
+          if (_failed) const Text('Recherche indisponible. Réessayez.'),
+          if (_rows?.isEmpty == true) const Text('Aucun Profil disponible.'),
+          for (final row in _rows ?? const <Map<String, dynamic>>[])
+            ListTile(
+              title: Text(row['name'] as String),
+              subtitle: Text('@${row['username']}'),
+              onTap: () => Navigator.pop(context, row),
+            ),
+        ],
+      ),
+    ),
+  );
 }

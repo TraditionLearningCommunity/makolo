@@ -86,6 +86,7 @@ from .space_retrieval_detail_web import (
     SpaceRetrievalOccurrenceDetailView,
     SpaceRetrievalOrderDetailView,
 )
+from .space_beneficiary_web import SpaceBeneficiaryJourneyWebView
 from .space_ws5_web import (
     SpaceMarkWS5View,
     SpaceOccurrenceDayOfView,
@@ -126,6 +127,7 @@ urlpatterns = [
     path("<slug:slug>/us/documents/versions/<uuid:version_id>/download/", SpaceDocumentDownloadWebView.as_view(), name="space-document-download"),
     path("<slug:slug>/us/documents/versions/<uuid:version_id>/preview/", SpaceDocumentPreviewWebView.as_view(), name="space-document-preview"),
     path("<slug:slug>/payment-obligations/<uuid:obligation_id>/", SpacePayerObligationWebView.as_view(), name="space-payment-obligation"),
+    path("<slug:slug>/beneficiary/journeys/<uuid:journey_id>/", SpaceBeneficiaryJourneyWebView.as_view(), name="space-beneficiary-journey"),
     path("<slug:slug>/mark/", SpaceMarkWS5View.as_view(), name="space-mark"),
     path("<slug:slug>/occurrences/<uuid:occurrence_id>/day-of/", SpaceOccurrenceDayOfView.as_view(), name="space-occurrence-day-of"),
     path("<slug:slug>/occurrences/<uuid:occurrence_id>/live/", SpaceOccurrenceLiveView.as_view(), name="space-occurrence-live"),

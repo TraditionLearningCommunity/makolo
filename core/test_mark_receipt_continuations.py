@@ -387,6 +387,41 @@ class MarkReceiptContinuationTests(TestCase):
         self.assertEqual([x["id"] for x in owner_read.data["artifacts"]], [str(artifact.pk)])
         # Owner forbids OTHER export; Mark does not bypass that rule.
         self.assertIsNone(owner_read.data["artifacts"][0]["links"]["download"])
+        from django.test import Client
+        web_client = Client()
+        web_client.force_login(self.profile)
+        web_url = reverse("organizations:space-beneficiary-journey",
+                          kwargs={"slug": self.space.slug, "journey_id": journey.pk})
+        self.assertEqual(item["space_journey_web"], web_url)
+        page = web_client.get(web_url)
+        self.assertContains(page, artifact.title)
+        self.assertContains(page, "Demande collective")
+        self.assertContains(page, "Revenir à Mark")
+        self.assertNotContains(page, artifact.file.name)
+        self.assertNotContains(page, owner_read.data["artifacts"][0]["id"] + "/download/")
+        self.assertIn("no-store", page["Cache-Control"])
+        JourneyArtifact.objects.create(
+            journey=journey, uploaded_by=self.other, title="Pièce réservée au prestataire",
+            file=artifact.file.name, size=artifact.size, mime_type=artifact.mime_type,
+            content_hash=artifact.content_hash, sensitivity="restricted",
+        )
+        # The canonical T34B policy allows a current SPACE_MANAGE holder
+        # to read restricted artifact metadata, but not an activity manager.
+        self.assertContains(web_client.get(web_url), "Pièce réservée au prestataire")
+        grant_space_role(profile=self.other, space=self.space, role=SystemRoleCode.ACTIVITY_MANAGER,
+                         granted_by=self.profile)
+        lower_authority = Client()
+        lower_authority.force_login(self.other)
+        self.assertContains(lower_authority.get(web_url), artifact.title)
+        self.assertNotContains(lower_authority.get(web_url), "Pièce réservée au prestataire")
+        revoke_all_space_mandates(profile=self.other, space=self.space, actor=self.profile)
+        self.assertEqual(web_client.get(reverse(
+            "organizations:space-beneficiary-journey",
+            kwargs={"slug": other_space.slug, "journey_id": journey.pk})).status_code, 404)
+        intruder = Client()
+        intruder.force_login(self.other)
+        self.assertEqual(intruder.get(web_url).status_code, 404)
+
         self.assertEqual(self.client.post(path, {"action": "save_space_document", "capture_id": file["capture_id"]},
                                           format="json").status_code, 400)
         grant_space_role(profile=self.other, space=self.space, role=SystemRoleCode.SPACE_OWNER,
@@ -396,6 +431,7 @@ class MarkReceiptContinuationTests(TestCase):
         revoke_all_space_mandates(profile=self.profile, space=self.space, actor=self.profile)
         self.client.force_authenticate(self.profile)
         self.assertIn(self.client.post(path, payload, format="json").status_code, (403, 404))
+        self.assertEqual(web_client.get(web_url).status_code, 404)
         capture.bundles.all().delete()
         self.client.force_authenticate(None)
         self.client.force_login(self.profile)

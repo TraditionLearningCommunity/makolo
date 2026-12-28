@@ -100,7 +100,36 @@ class DiscoveryN2Depth {
   ) {
     final exact = _text(data[direct]);
     if (exact != null) {
-      return exact.replaceFirst('T', ' ');
+      // Keep the owner's wall clock and explicit offset. DateTime.toLocal
+      // would shift a departure to the device zone, possibly another day.
+      final match = RegExp(
+        r'^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?(Z|[+-]\d{2}:\d{2})?)?$',
+      ).firstMatch(exact);
+      if (match == null) return exact.replaceFirst('T', ' ');
+      final year = int.parse(match.group(1)!);
+      final month = int.parse(match.group(2)!);
+      final day = int.parse(match.group(3)!);
+      final date = DateTime.utc(year, month, day);
+      if (date.year != year || date.month != month || date.day != day) {
+        return exact;
+      }
+      final label = '${match.group(3)}/${match.group(2)}/${match.group(1)}';
+      final hours = match.group(4);
+      final minutes = match.group(5);
+      if (hours == null || minutes == null) return label;
+      if (int.parse(hours) > 23 || int.parse(minutes) > 59) return exact;
+      final seconds = match.group(6);
+      if (seconds != null && double.parse(seconds) >= 60) return exact;
+      final clock = seconds != null && double.parse(seconds) != 0
+          ? '$hours:$minutes:$seconds'
+          : '$hours:$minutes';
+      final offset = match.group(7);
+      final zone = offset == null
+          ? _text(data['timezone'])
+          : offset == 'Z'
+          ? 'UTC'
+          : 'UTC$offset';
+      return [label, clock, ?zone].join(' · ');
     }
     final day = _text(data[fallbackDate]);
     final clock = _text(data[fallbackTime]);

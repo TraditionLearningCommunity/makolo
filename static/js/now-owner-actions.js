@@ -68,12 +68,17 @@
       const confirmed = response.ok && (
         ownerKind === "waitlist" && capability === "accept"
           ? uuidPattern.test(String(data.id || "")) &&
-              typeof data.status === "string"
+              String(data.waitlist_entry_id || "").toLowerCase() === ownerId.toLowerCase() &&
+              ["pending", "confirmed"].includes(data.status)
           : String(data.id || "").toLowerCase() === ownerId.toLowerCase()
       );
       if (!confirmed) throw new Error("Owner confirmation missing");
       feedback.textContent = "Décision confirmée.";
-      window.location.reload();
+      if (ownerKind === "waitlist" && capability === "accept") {
+        window.location.assign("/tickets/orders/" + data.id + "/");
+      } else {
+        window.location.reload();
+      }
     } catch (_) {
       feedback.textContent =
         "Impossible de confirmer cette décision. Actualisez son état avant de réessayer.";

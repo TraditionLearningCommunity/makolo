@@ -133,11 +133,18 @@ def _ongoing_project_item(project):
 
 
 def _ongoing_waitlist_item(entry):
-    offered = entry.status == WaitlistStatus.OFFERED and entry.is_offer_active
+    state = entry.effective_state
+    offered = state == WaitlistStatus.OFFERED
+    summary = {
+        WaitlistStatus.OFFERED: "Une place vous est proposée.",
+        WaitlistStatus.WAITING: "Vous attendez qu’une place se libère.",
+        WaitlistStatus.EXPIRED: "L’offre a expiré.",
+        WaitlistStatus.CANCELLED: "La réservation a été annulée.",
+    }.get(state, "Cette liste d’attente n’est plus accessible actuellement.")
     return {
         "kind": "waitlist",
         "title": entry.ticket_type.event.title,
-        "summary": "Une place vous est proposée." if offered else "Vous attendez qu’une place se libère.",
+        "summary": summary,
         "tone": "action" if offered else "calm",
         "next_action": "Répondre à l’offre" if offered else "",
         "timing": None,

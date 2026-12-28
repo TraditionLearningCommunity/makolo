@@ -52,3 +52,13 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R05 | Q05-CONTACT-CRM-ETIQUETTES.md | Contact et étiquetage exacts Web/Flutter ; autres gestes CRM, campagnes, qualification appareil |
 | R11 | Q04-EVENT-WAITLIST.md | Événement, séance et inscription directe à liste d'attente ; acceptations/révocations/expiration et validation appareil |
 | R14 | ETAT-CONSOLIDE.md, preuves/palier-08/ | Intégrité CRM et Event PG, 24 Flutter ciblés, qualification intégrée et Android restantes |
+
+## Actualisation palier 09
+
+| ID | Preuves | Reste |
+|---|---|---|
+| R01 | Q03-MARK-SPACE-BENEFICIARY-WEB.md | Retour Web et Flutter vers prise en charge collective ; autres destinations selon owner, qualification appareil |
+| R03 | Q05-RECONNAISSANCE-BENEFICIAIRE.md | Offre Recognition Profile exacte avec concurrence, consentement, restitution ; autres effets owner/Space bénéficiaire et appareil |
+| R09 | Q06-WAITLIST-DECISION.md | Acceptation/refus/expiration et commande Now exacte, règles owner avant paiement ; appareils et services externes |
+| R11 | Q08-DECOUVRIR-QUALIFICATION-BORNEE.md; Q06-WAITLIST-DECISION.md | 69 tests Discovery intégrés ; geste waitlist confirmé, appareil et carte native |
+| R14 | ETAT-CONSOLIDE.md; preuves/palier-09/ | 31 tests PG waitlist, 5 nouvelles courses Recognition, 76 Flutter intégrés ; build Android bloqué par SDK, CI générale à requalifier |

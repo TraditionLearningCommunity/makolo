@@ -179,7 +179,9 @@ class TicketWaitlistViewSet(viewsets.ModelViewSet):
         except PermissionDenied as exc:
             raise DRFPermissionDenied(str(exc)) from exc
         order.refresh_from_db()
-        return Response(TicketOrderSerializer(order, context={"request": request}).data)
+        payload = TicketOrderSerializer(order, context={"request": request}).data
+        payload["waitlist_entry_id"] = str(entry.pk)
+        return Response(payload)
 
 
 class TicketTransferViewSet(viewsets.ModelViewSet):

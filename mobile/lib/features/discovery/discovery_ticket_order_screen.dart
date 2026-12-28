@@ -42,7 +42,12 @@ class _DiscoveryTicketOrderScreenState
   }
 
   Future<void> _paySandbox() async {
-    if (_paying || !_sandboxAvailable || _order == null) return;
+    if (_paying ||
+        !_sandboxAvailable ||
+        _order == null ||
+        _order?['waitlist_action_available'] == false) {
+      return;
+    }
     setState(() {
       _paying = true;
       _paymentError = null;
@@ -207,7 +212,13 @@ class _DiscoveryTicketOrderScreenState
               'Montant : ${order['total_amount'] ?? ''} ${order['currency'] ?? ''}',
             ),
             const SizedBox(height: 12),
+            if (order['waitlist_action_available'] == false &&
+                order['status'] == 'pending')
+              const Text(
+                'Cette offre de liste d’attente n’est plus disponible.',
+              ),
             if (_sandboxAvailable &&
+                order['waitlist_action_available'] != false &&
                 _payment?['status'] != 'succeeded' &&
                 !{
                   'paid',

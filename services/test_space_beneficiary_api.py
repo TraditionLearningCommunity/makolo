@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 
 from activities.models import Activity, ActivityStatus, ActivityVisibility
 from authorization.constants import PermissionCode, SystemRoleCode
-from authorization.services import can, grant_space_role, revoke_mandate
+from authorization.services import can, grant_activity_role, grant_space_role, revoke_mandate
 from groups.models import ActivityGroupEligibility, ActivityGroupEligibilityStatus, Group
 from journeys.models import Journey, JourneyStatus
 from questionnaires.models import QuestionType, FormResponse
@@ -234,6 +234,11 @@ class ApplicantSpaceServiceAPITests(TestCase):
                 self.assertEqual(self.api.get(original).status_code, 404)
 
     def test_space_questionnaire_is_answered_by_real_mandated_profile(self):
+        # The fixture used Activity.objects.create, not create_activity(), and
+        # did not receive the normal personal Activity owner mandate.
+        grant_activity_role(profile=self.provider, activity=self.activity,
+                            role=SystemRoleCode.ACTIVITY_LOCAL_MANAGER,
+                            granted_by=self.provider, source="personal-activity-ownership")
         form = create_form(
             activity=self.activity, actor=self.provider,
             key="applicant-details", title="Fiche de l’institution",
@@ -292,3 +297,46 @@ class ApplicantSpaceServiceAPITests(TestCase):
             format="multipart",
         )
         self.assertEqual(result.status_code, 400)
+
+    def test_restricted_visibility_follows_actual_beneficiary_mandate(self):
+        from journeys.collaboration_services import artifacts_for_actor
+        from journeys.collaboration_models import JourneyArtifactSensitivity
+
+        with TemporaryDirectory() as temporary_dir, override_settings(MEDIA_ROOT=temporary_dir):
+            self.login(self.manager)
+            journey = Journey.objects.get(pk=self.start().data["journey"]["id"])
+            url = self._artifacts_url(journey)
+            self.assertTrue(can(self.manager, PermissionCode.SPACE_MANAGE, self.space,
+                                include_platform=False))
+            self.assertFalse(can(self.colleague, PermissionCode.SPACE_MANAGE, self.space,
+                                 include_platform=False))
+            ids = {}
+            for sensitivity in JourneyArtifactSensitivity.values:
+                response = self.api.post(url, {
+                    "title": f"Pièce {sensitivity}", "kind": "cv", "sensitivity": sensitivity,
+                    "file": SimpleUploadedFile(
+                        f"{sensitivity}.txt", b"synthetic test", content_type="text/plain"),
+                }, format="multipart")
+                self.assertEqual(response.status_code, 201, response.data)
+                ids[sensitivity] = response.data["id"]
+            listing = self.api.get(url)
+            self.assertEqual({row["id"] for row in listing.data["artifacts"]}, set(ids.values()))
+            restricted = next(row for row in listing.data["artifacts"]
+                              if row["id"] == ids["restricted"])
+            self.assertEqual(self.api.get(restricted["links"]["download"]).status_code, 200)
+            self.login(self.colleague)
+            listing = self.api.get(url)
+            self.assertEqual(listing.status_code, 200)
+            self.assertEqual({row["id"] for row in listing.data["artifacts"]},
+                             {ids["normal"], ids["sensitive"]})
+            self.assertFalse(artifacts_for_actor(actor=self.colleague, journey=journey)
+                             .filter(pk=ids["restricted"]).exists())
+            self.assertEqual(self.api.get(restricted["links"]["download"]).status_code, 404)
+            self.assertEqual(self.api.post(restricted["links"]["versions"], {
+                "file": SimpleUploadedFile("new.txt", b"replacement", content_type="text/plain"),
+            }, format="multipart").status_code, 404)
+            self.login(self.manager)
+            grant_space_role(profile=self.colleague, space=self.space,
+                             role=SystemRoleCode.SPACE_OWNER)
+            revoke_mandate(mandate=self.mandate)
+            self.assertEqual(self.api.get(url).status_code, 404)

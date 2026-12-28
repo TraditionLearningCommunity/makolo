@@ -100,8 +100,8 @@ def get_tickets_visible_to(user):
 
 def get_waitlist_entries_visible_to(user):
     queryset = TicketWaitlistEntry.objects.select_related(
-        "ticket_type__event__activity",
-        "ticket_type__offer",
+        "ticket_type__event__activity__space",
+        "ticket_type__offer__occurrence",
         "ticket_type__capacity_pool",
         "user",
         "offered_order__commerce_order",

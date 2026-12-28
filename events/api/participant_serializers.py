@@ -156,7 +156,7 @@ class ParticipantTicketTypeSerializer(serializers.ModelSerializer):
                 status__in=[WaitlistStatus.WAITING, WaitlistStatus.OFFERED],
             ).first()
             if entry:
-                return entry.status
+                return entry.effective_state
         if waitlist_available(obj):
             return "available"
         return "unavailable"

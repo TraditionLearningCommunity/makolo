@@ -304,7 +304,9 @@ class TicketOrderDetailView(LoginRequiredMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["waitlist_entry"] = TicketWaitlistEntry.objects.filter(offered_order=self.object, user=self.request.user).first()
+        entry = TicketWaitlistEntry.objects.filter(offered_order=self.object).first()
+        context["waitlist_entry"] = entry if entry and entry.user_id == self.request.user.pk else None
+        context["offer_allows_new_action"] = entry is None or entry.is_offer_active
         context["promotion_redemption"] = getattr(self.object, "promotion_redemption", None)
         context["public_promotion_codes"] = public_codes_for_event(self.object.event)[:8]
         return context

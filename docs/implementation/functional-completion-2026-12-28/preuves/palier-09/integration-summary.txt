@@ -1,0 +1,53 @@
+Qualification Flutter :
+00:17 +69: All tests passed!
+00:05 +7: All tests passed!
+Analyzing mobile...
+No issues found! (ran in 4.6s)
+Formatted 682 files (0 changed) in 7.53 seconds.
+
+Android SDK / bundle :
+[✗] Android toolchain - develop for Android devices [36ms]
+    ✗ Unable to locate Android SDK.
+      Install Android Studio from: https://developer.android.com/studio/index.html
+Target build_hooks failed: Error: Android SDK could not be found.
+Failed to build bundle.
+
+PG Waitlist :
+test_three_simultaneous_checkouts_get_at_most_two_places (tickets.test_commerce_capacity_concurrency.EventCommerceCapacityConcurrencyTests.test_three_simultaneous_checkouts_get_at_most_two_places) ... ok
+Ran 31 tests in 39.947s
+OK
+Found 31 test(s).
+
+PG Recognition premier passage (catalogue incomplet après flush des tests isolés) :
+test_exact_simultaneous_replay_is_one_creation_one_replay (recognition.test_gift_concurrency.RecognitionGiftConcurrencyTests.test_exact_simultaneous_replay_is_one_creation_one_replay) ... ok
+test_same_key_different_beneficiary (recognition.test_gift_concurrency.RecognitionGiftConcurrencyTests.test_same_key_different_beneficiary) ... WARNING django.request: Bad Request: /api/v1/recognition/rewards/80004983-2c4c-4120-84f6-5af86bd66ff6/redeem/
+test_same_key_different_owner_same_reward (recognition.test_gift_concurrency.RecognitionGiftConcurrencyTests.test_same_key_different_owner_same_reward) ... WARNING django.request: Bad Request: /api/v1/recognition/rewards/18f75626-3ae5-469d-99cf-2880a29e85ba/redeem/
+test_same_key_different_reward_and_owner (recognition.test_gift_concurrency.RecognitionGiftConcurrencyTests.test_same_key_different_reward_and_owner) ... WARNING django.request: Bad Request: /api/v1/recognition/rewards/381573fd-928b-4145-a689-b7f3c3023696/redeem/
+test_same_key_different_reward_same_owner (recognition.test_gift_concurrency.RecognitionGiftConcurrencyTests.test_same_key_different_reward_same_owner) ... WARNING django.request: Bad Request: /api/v1/recognition/rewards/8f392cea-2853-40e6-9158-f5bc159a62a3/redeem/
+ERROR: test_default_policy_is_seeded_and_refund_weight_is_half_payment_default (recognition.test_platform.RecognitionPlatformTests.test_default_policy_is_seeded_and_refund_weight_is_half_payment_default)
+ERROR: test_runtime_consumes_semantic_signal_once_and_credits_space (recognition.test_platform.RecognitionPlatformTests.test_runtime_consumes_semantic_signal_once_and_credits_space)
+ERROR: test_payment_and_refund_are_distinct_positive_value_on_same_object (recognition.test_refund_semantics.RecognitionRefundSemanticsTests.test_payment_and_refund_are_distinct_positive_value_on_same_object)
+FAIL: test_platform_operator_form_configures_only_display_and_is_private (recognition.test_appuis_credit_valuation.AppuisCreditValuationTests.test_platform_operator_form_configures_only_display_and_is_private)
+FAIL: test_explicit_space_authority_can_accept_benefit (recognition.test_beneficiary_authority.RecognitionBeneficiaryAuthorityTests.test_explicit_space_authority_can_accept_benefit)
+FAIL: test_space_gift_uses_space_ledger_and_refuses_outsider (recognition.test_gift_profile_handoff.GiftProfileHandoffTests.test_space_gift_uses_space_ledger_and_refuses_outsider)
+FAIL: test_achievement_is_separate_from_credit_balance (recognition.test_platform.RecognitionPlatformTests.test_achievement_is_separate_from_credit_balance)
+Ran 84 tests in 34.110s
+FAILED (failures=4, errors=3)
+
+PG après reconstitution exacte des catalogues synthétiques :
+Synthetic canonical Recognition catalogue restored: 1/8/1, permissions 23/95/197
+test_platform_operator_form_configures_only_display_and_is_private (recognition.test_appuis_credit_valuation.AppuisCreditValuationTests.test_platform_operator_form_configures_only_display_and_is_private) ... ok
+test_explicit_space_authority_can_accept_benefit (recognition.test_beneficiary_authority.RecognitionBeneficiaryAuthorityTests.test_explicit_space_authority_can_accept_benefit) ... ok
+test_space_gift_uses_space_ledger_and_refuses_outsider (recognition.test_gift_profile_handoff.GiftProfileHandoffTests.test_space_gift_uses_space_ledger_and_refuses_outsider) ... WARNING django.request: Not Found: /api/v1/recognition/spaces/f7d9a45b-4461-42b1-bd66-070b9fde6d99/rewards/44dcf42c-8bdc-4ba3-9681-98543e6ddac9/redeem/
+test_achievement_is_separate_from_credit_balance (recognition.test_platform.RecognitionPlatformTests.test_achievement_is_separate_from_credit_balance) ... ok
+test_default_policy_is_seeded_and_refund_weight_is_half_payment_default (recognition.test_platform.RecognitionPlatformTests.test_default_policy_is_seeded_and_refund_weight_is_half_payment_default) ... ok
+test_runtime_consumes_semantic_signal_once_and_credits_space (recognition.test_platform.RecognitionPlatformTests.test_runtime_consumes_semantic_signal_once_and_credits_space) ... ok
+test_payment_and_refund_are_distinct_positive_value_on_same_object (recognition.test_refund_semantics.RecognitionRefundSemanticsTests.test_payment_and_refund_are_distinct_positive_value_on_same_object) ... ok
+ERROR: test_space_questionnaire_is_answered_by_real_mandated_profile (services.test_space_beneficiary_api.ApplicantSpaceServiceAPITests.test_space_questionnaire_is_answered_by_real_mandated_profile)
+Ran 42 tests in 26.561s
+FAILED (errors=1)
+
+Questionnaire fixture mandat propriétaire normal :
+test_space_questionnaire_is_answered_by_real_mandated_profile (services.test_space_beneficiary_api.ApplicantSpaceServiceAPITests.test_space_questionnaire_is_answered_by_real_mandated_profile) ... /workspace/shared/makolo-qual/venv/lib/python3.12/site-packages/django/core/handlers/base.py:61: UserWarning: No directory at: /workspace/shared/makolo-completion/integration/staticfiles/
+Ran 1 test in 1.479s
+OK

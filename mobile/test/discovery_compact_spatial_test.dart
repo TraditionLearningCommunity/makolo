@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/discovery/discovery_repository.dart';
@@ -42,6 +43,8 @@ Map<String, dynamic> _candidate(String id, {bool detailed = false}) => {
 };
 
 Map<String, dynamic> _field({String spatialViewer = 'profile-a'}) => {
+  'surface': 'discover_me',
+  'actor': {'type': 'profile', 'id': 'profile-a'},
   'viewer': {'type': 'profile', 'id': 'profile-a'},
   'count': 2,
   'page': 1,
@@ -58,6 +61,7 @@ Map<String, dynamic> _field({String spatialViewer = 'profile-a'}) => {
 };
 
 void main() {
+  setUpAll(() => initializeDateFormatting('fr'));
   late MakoloDatabase database;
   late ProfileStore store;
   late DiscoveryRepository repository;

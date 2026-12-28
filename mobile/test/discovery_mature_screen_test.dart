@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/design/behavior_primitives.dart';
 import 'package:makolo_mobile/design/surface_states.dart';
@@ -50,6 +51,8 @@ DiscoveryItemPresentation item(
     links: const {'detail': '/api/v1/discovery/items/activity/test/'},
     wire: mappable
         ? {
+            if (routeLabel != null)
+              'representation': {'presentation_kind': 'transport'},
             'place': {
               'latitude': -11.66 + id.length / 100,
               'longitude': 27.48 + id.length / 100,
@@ -248,7 +251,11 @@ void main() {
           onOpen: (_) {},
         ),
       );
-      expect(find.text('Informations pratiques'), findsOneWidget);
+      expect(find.byKey(const Key('discover-facts-section')), findsOneWidget);
+      expect(find.text('Informations pratiques'), findsNothing);
+      await tester.ensureVisible(find.text('Autres informations'));
+      await tester.tap(find.text('Autres informations'));
+      await tester.pumpAndSettle();
       expect(find.text('Indisponible'), findsOneWidget);
       expect(find.text('Départ'), findsOneWidget);
       expect(find.text('Lubumbashi'), findsOneWidget);
@@ -281,10 +288,10 @@ void main() {
         ],
         'variants': [
           {
-            'occurrence': {'id': 'first'},
+            'occurrence': {'kind': 'occurrence', 'id': 'first'},
           },
           {
-            'occurrence': {'id': 'second'},
+            'occurrence': {'kind': 'occurrence', 'id': 'second'},
           },
         ],
       },
@@ -297,7 +304,8 @@ void main() {
         onOpen: (_) {},
       ),
     );
-    expect(find.text('Informations pratiques'), findsOneWidget);
+    expect(find.byKey(const Key('discover-facts-section')), findsOneWidget);
+    expect(find.text('Informations pratiques'), findsNothing);
     expect(find.text('Inscription avant le départ'), findsOneWidget);
     expect(find.text('2 variantes'), findsOneWidget);
     expect(find.text('Disponibilité à confirmer'), findsNothing);
@@ -436,7 +444,7 @@ void main() {
   );
 
   testWidgets(
-    'N2 prioritizes an owner-native action over generic Activity N3',
+    'N2 preserves owner-native primary action and separate read-only Activity N3',
     (tester) async {
       String? ownerPath;
       final possibility = DiscoveryItemPresentation(
@@ -478,14 +486,17 @@ void main() {
           detailMode: true,
           onOpen: () {},
           onNativeAction: (path) => ownerPath = path,
-          onOwnerDepth: (_) => fail('Native owner depth has priority'),
+          onOwnerDepth: (path) => ownerPath = path,
         ),
       );
-      expect(find.byKey(const Key('discover-owner-n3')), findsNothing);
+      final readOnly = find.byKey(const Key('discover-owner-n3'));
+      expect(readOnly, findsOneWidget);
       final action = find.byKey(const Key('discover-primary-n2'));
       expect(action, findsOneWidget);
       await tester.tap(action);
       expect(ownerPath, '/services/service-123/start');
+      await tester.tap(readOnly);
+      expect(ownerPath, '/activities/activity-123');
     },
   );
 
@@ -519,7 +530,7 @@ void main() {
             {
               'occurrence': {'kind': 'occurrence', 'id': 'second'},
               'timing': {
-                'start_at': '2026-11-02T08:00:00+02:00',
+                'start_at': '2026-11-02T08:00:17+02:00',
                 'timezone': 'Africa/Lubumbashi',
               },
             },
@@ -564,8 +575,14 @@ void main() {
         find.byKey(const Key('discover-description-expand')),
         findsNothing,
       );
-      expect(find.textContaining('30/10/2026'), findsOneWidget);
-      expect(find.textContaining('02/11/2026'), findsOneWidget);
+      expect(
+        find.text('Début : 30/10/2026 · 08:00 · UTC+02:00'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Début : 02/11/2026 · 08:00:17 · UTC+02:00'),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('discover-media-main')), findsOneWidget);
       expect(
         find.byKey(const Key('discover-resources-section')),
@@ -740,7 +757,7 @@ void main() {
     expect(find.text('25000 CDF'), findsOneWidget);
     expect(find.text('Document requis'), findsOneWidget);
     expect(find.text('Une semaine'), findsOneWidget);
-    expect(find.byKey(const Key('discover-save-n1')), findsOneWidget);
+    expect(find.byKey(const Key('discover-save-n1')), findsNothing);
     expect(find.byKey(const Key('discover-primary-n1')), findsOneWidget);
     expect(find.text('Voir plus'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -909,12 +926,21 @@ void main() {
       3,
     );
     expect(find.text('Voir plus'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('discover-description-expand')));
-    await tester.pump();
-    expect(find.text(longSummary), findsOneWidget);
-    await tester.ensureVisible(find.text('Voir moins'));
+    await tester.ensureVisible(
+      find.byKey(const Key('discover-description-expand')),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Voir moins'));
+    await tester.tap(find.byKey(const Key('discover-description-expand')));
+    await tester.pumpAndSettle();
+    expect(find.text(longSummary), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('discover-description-expand')),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Voir moins'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('discover-description-expand')));
     await tester.pump();
     expect(
       tester
@@ -1465,7 +1491,7 @@ void main() {
     },
   );
 
-  testWidgets('N1 preserves text, facts, media, annexes, then actions order', (
+  testWidgets('N1 preserves media, text, facts, annexes, then actions order', (
     tester,
   ) async {
     final rich = DiscoveryItemPresentation(
@@ -1519,9 +1545,9 @@ void main() {
       tester.getTopLeft(description).dy,
       lessThan(tester.getTopLeft(facts).dy),
     );
-    expect(tester.getTopLeft(facts).dy, lessThan(tester.getTopLeft(media).dy));
+    expect(tester.getTopLeft(media).dy, lessThan(tester.getTopLeft(title).dy));
     expect(
-      tester.getTopLeft(media).dy,
+      tester.getTopLeft(facts).dy,
       lessThanOrEqualTo(tester.getTopLeft(annexes).dy),
     );
     expect(
@@ -1610,7 +1636,7 @@ void main() {
         find.byKey(const Key('discover-map-colocated-more')),
         findsNothing,
       );
-      expect(find.byIcon(Icons.explore_outlined), findsWidgets);
+      expect(find.byIcon(Icons.event_available_outlined), findsWidgets);
 
       // No extra tap: dragging the list expands the sheet then scrolls.
       final later = find.byKey(
@@ -1737,8 +1763,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Copier le lien'), findsOneWidget);
     expect(find.text('Afficher le QR'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
+    expect(find.text('Copier le lien'), findsNothing);
     await tester.tap(find.byKey(const Key('discover-map-save')));
     await tester.pumpAndSettle();
     expect(saves, 1);
@@ -1751,6 +1778,18 @@ void main() {
     String? postedPath;
     Map<String, dynamic>? postedBody;
     var shareRequests = 0;
+    String? copied;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
     final api = MakoloApiClient(
       baseUri: Uri.parse('https://makolo.invalid/'),
       dio: MockClient((request) async {
@@ -1810,11 +1849,19 @@ void main() {
     expect(postedPath, '/api/v1/sharing/possibilities/activity/route/');
     expect(postedBody, {'intent': 'view'});
     expect(shareRequests, 1);
+    expect(copied, 'https://makolo.invalid/share/test/');
+    expect(find.text('Lien copié.'), findsOneWidget);
+    // The brief copy confirmation covers the bottom map action on compact
+    // screens; wait for it to disappear instead of tapping through it.
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.text('Lien copié.'), findsNothing);
     // QR must use the very same owner-generated link, not a Carte URL.
     await tester.tap(find.byTooltip('Partager l’opportunité'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Afficher le QR'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('QR de partage'), findsOneWidget);
     expect(shareRequests, 1);
     await tester.tap(find.text('Fermer'));
@@ -2312,8 +2359,8 @@ void main() {
       ),
     );
 
-    expect(find.text('Aucun résultat pour ces critères.'), findsOneWidget);
-    expect(find.text('Modifier mes critères'), findsOneWidget);
+    expect(find.text('Aucun résultat.'), findsOneWidget);
+    expect(find.text('Modifier les filtres'), findsOneWidget);
     expect(find.textContaining('hors connexion'), findsNothing);
   });
 
@@ -2333,8 +2380,8 @@ void main() {
       ),
     );
 
-    expect(find.text('Connexion indisponible.'), findsOneWidget);
-    expect(find.text('Aucun résultat pour ces critères.'), findsNothing);
+    expect(find.text('Recherche momentanément indisponible.'), findsOneWidget);
+    expect(find.text('Aucun résultat.'), findsNothing);
   });
 
   testWidgets('server unavailable names Makolo instead of blaming Internet', (
@@ -2353,7 +2400,10 @@ void main() {
       ),
     );
 
-    expect(find.text('Service momentanément indisponible.'), findsOneWidget);
+    expect(
+      find.text('Découvrir n’est pas accessible pour le moment.'),
+      findsOneWidget,
+    );
     expect(find.textContaining('Hors connexion'), findsNothing);
   });
 

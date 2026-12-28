@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../design/action_controls.dart';
 
@@ -54,7 +55,7 @@ abstract final class NowOwnerAction {
     return expected.substring(1);
   }
 
-  static Future<void> commit({
+  static Future<String?> commit({
     required NowSituationPresentation situation,
     required NowBusinessActionPresentation action,
     required MakoloApiClient api,
@@ -77,12 +78,17 @@ abstract final class NowOwnerAction {
         action.capability == 'accept') {
       // The ticket owner returns the newly reserved Order, not the Waitlist
       // entry. Payment may still be due: do not claim that it was completed.
-      if (id == null || !_uuid.hasMatch(id) || data['status'] is! String) {
+      if (id == null ||
+          !_uuid.hasMatch(id) ||
+          data['waitlist_entry_id'] != owner.id ||
+          !const {'pending', 'confirmed'}.contains(data['status'])) {
         throw StateError('Owner did not return a reserved Order.');
       }
+      return '/tickets/orders/$id';
     } else if (id?.toLowerCase() != owner.id.toLowerCase()) {
       throw StateError('Owner did not confirm this resource.');
     }
+    return null;
   }
 }
 
@@ -197,13 +203,19 @@ class _NowActionGroupState extends State<NowActionGroup> {
       _error = null;
     });
     try {
-      await NowOwnerAction.commit(
+      final nextRoute = await NowOwnerAction.commit(
         situation: situation,
         action: action,
         api: api,
       );
       if (!mounted) return;
       setState(() => _confirmedByOwner = true);
+      final router = GoRouter.maybeOf(context);
+      if (nextRoute != null && router != null) {
+        // The owner may have returned a pending paid order. Open that order,
+        // never initiate a payment here.
+        unawaited(router.push(nextRoute));
+      }
       final reproject = NowActionRefreshScope.maybeOf(context);
       if (reproject != null) {
         try {

@@ -254,15 +254,34 @@ def fulfill_redemption(redemption, *, actor_profile=None):
     return _delegate_other(redemption)
 
 
+def matching_redemption(existing, *, owner_account, reward_id, beneficiary_profile=None, beneficiary_space=None, expected_cost=None):
+    if (
+        existing.owner_account_id != owner_account.pk
+        or existing.reward_id != reward_id
+        or existing.beneficiary_profile_id != getattr(beneficiary_profile, "pk", None)
+        or existing.beneficiary_space_id != getattr(beneficiary_space, "pk", None)
+        or (expected_cost is not None and existing.points_cost != expected_cost)
+    ):
+        raise ValidationError({"idempotency_key": "Cette clé d'idempotence ne correspond pas à cette utilisation."})
+    return existing
+
+
 @transaction.atomic
-def redeem_reward(*, owner_account, reward, idempotency_key, actor_profile=None, beneficiary_profile=None, beneficiary_space=None):
+def redeem_reward(*, owner_account, reward, idempotency_key, actor_profile=None, beneficiary_profile=None, beneficiary_space=None, expected_cost=None, return_created=False):
     _beneficiary_key(profile=beneficiary_profile, space=beneficiary_space)
     key = (idempotency_key or "").strip()
-    if not key: raise ValidationError("Une utilisation de crédits exige une clé d'idempotence.")
-    existing = RecognitionRedemption.objects.filter(idempotency_key=key).select_related("reward").first()
-    if existing: return existing
-
+    if not key or len(key) > 180: raise ValidationError("Une utilisation de crédits exige une clé d'idempotence valide.")
+    # Revalidate the exact logical operation, not just the ledger key. Lock
+    # order is unchanged: Reward then account. Same-reward retries serialize.
     reward = RewardDefinition.objects.select_for_update().get(pk=reward.pk); now = timezone.now()
+    existing = RecognitionRedemption.objects.filter(idempotency_key=key).select_related("reward").first()
+    if existing:
+        replay = matching_redemption(existing, owner_account=owner_account, reward_id=reward.pk,
+                                     beneficiary_profile=beneficiary_profile, beneficiary_space=beneficiary_space,
+                                     expected_cost=expected_cost)
+        return (replay, False) if return_created else replay
+    if expected_cost is not None and reward.points_cost != expected_cost:
+        raise ValidationError({"points_cost": "Le coût a changé. Vérifiez de nouveau cet avantage."})
     if not reward.is_active or (reward.valid_from and now < reward.valid_from) or (reward.valid_until and now >= reward.valid_until):
         raise ValidationError("Cette Reward n'est pas disponible maintenant.")
     if reward.stock is not None and reward.redemptions.exclude(status=RedemptionStatus.CANCELLED).count() >= reward.stock:
@@ -286,7 +305,8 @@ def redeem_reward(*, owner_account, reward, idempotency_key, actor_profile=None,
         owner_account=owner_account, reward=reward, beneficiary_profile=beneficiary_profile, beneficiary_space=beneficiary_space,
         points_cost=reward.points_cost, status=RedemptionStatus.REQUESTED, idempotency_key=key, fulfillment_snapshot=snapshot,
     )
-    return fulfill_redemption(redemption, actor_profile=actor_profile) if snapshot["consent_state"] != "pending" else redemption
+    result = fulfill_redemption(redemption, actor_profile=actor_profile) if snapshot["consent_state"] != "pending" else redemption
+    return (result, True) if return_created else result
 
 
 def _validate_decision_subject(redemption, *, beneficiary_profile=None, beneficiary_space=None):

@@ -264,7 +264,9 @@ def spend_points(*, account, points, idempotency_key, description, actor_profile
         if existing.account_id!=account.pk or existing.kind!=RecognitionLedgerKind.SPEND.value or existing.points!=-points: raise ValidationError("Cette clé d'idempotence appartient à une autre opération ou un autre montant.")
         return existing
     account=RecognitionAccount.objects.select_for_update().get(pk=account.pk); existing=RecognitionLedgerEntry.objects.filter(idempotency_key=key).first()
-    if existing: return existing
+    if existing:
+        if existing.account_id!=account.pk or existing.kind!=RecognitionLedgerKind.SPEND.value or existing.points!=-points: raise ValidationError("Cette clé d'idempotence appartient à une autre opération ou un autre montant.")
+        return existing
     if account.points_balance<points: raise ValidationError("Solde de Points insuffisant.")
     entry=RecognitionLedgerEntry.objects.create(account=account,kind=RecognitionLedgerKind.SPEND.value,points=-points,description=(description or "Utilisation de Points")[:255],idempotency_key=key,actor_profile=actor_profile,metadata=metadata or {})
     account.points_balance-=points; account.lifetime_spent+=points; account.save(update_fields=["points_balance","lifetime_spent","updated_at"]); return entry

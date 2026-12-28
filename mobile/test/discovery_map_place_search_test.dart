@@ -93,8 +93,10 @@ void main() {
     );
     await tester.tap(find.text('Lieux'));
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    // The search is a modal sheet; dismiss it without selecting a place.
+    await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('discover-map-place-field')), findsNothing);
     expect(chosen, isNull);
     expect(gateway.requests, isEmpty);
   });

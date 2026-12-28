@@ -45,7 +45,7 @@ def create_order_with_promotion(
 @transaction.atomic
 def apply_code_to_pending_order(*, order, actor, promotion_code):
     """Apply an Offer-targeted canonical Promotion to a pending Event order."""
-    from tickets.services import _confirm_locked_order
+    from tickets.services import _confirm_locked_order, require_active_waitlist_order
 
     order = (
         order.__class__.objects.select_for_update()
@@ -58,6 +58,7 @@ def apply_code_to_pending_order(*, order, actor, promotion_code):
         raise PermissionDenied("Vous ne pouvez pas modifier cette commande.")
     if not order.commerce_order_id:
         raise ValidationError("Cette commande Event n’a pas de CommerceOrder canonique.")
+    require_active_waitlist_order(order=order)
     commerce_order = (
         CommerceOrder.objects.select_for_update(of=("self",))
         .select_related("buyer", "payee_space", "journey")
@@ -105,5 +106,8 @@ def apply_code_to_pending_order(*, order, actor, promotion_code):
     order.save(update_fields=["total_amount", "updated_at"])
 
     if commerce_order.total == Decimal("0.00"):
-        return _confirm_locked_order(order)
+        from tickets.models import TicketWaitlistEntry
+        # A zero-cost waitlist offer still requires explicit beneficiary acceptance.
+        if not TicketWaitlistEntry.objects.filter(offered_order=order).exists():
+            return _confirm_locked_order(order)
     return order

@@ -1035,6 +1035,8 @@
             const confirmed = document.createElement('p');
             confirmed.textContent = 'Document ajouté à la démarche : ' + item.space_journey_label;
             row.append(confirmed);
+            const link = receiptLink('Voir la démarche de cet Espace', item.space_journey_web);
+            if (link) row.append(link);
           }
           if (item.space_document_web) {
             const link = receiptLink('Voir le document de cet Espace', item.space_document_web);

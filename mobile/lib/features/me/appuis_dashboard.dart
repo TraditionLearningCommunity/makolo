@@ -151,6 +151,7 @@ class AppuisDashboard extends StatefulWidget {
     required this.canSpendRecognition,
     required this.onRedeemRecognition,
     required this.onReloadRecognition,
+    this.onSearchGiftRecipients,
     this.actorChanges,
     this.actorIsCurrent,
     this.onCreatePartner,
@@ -170,6 +171,8 @@ class AppuisDashboard extends StatefulWidget {
   final Future<Map<String, dynamic>?> Function(Map<String, dynamic>)
   onRedeemRecognition;
   final Future<Map<String, dynamic>?> Function() onReloadRecognition;
+  final Future<List<Map<String, dynamic>>> Function(String)?
+  onSearchGiftRecipients;
   final Listenable? actorChanges;
   final bool Function()? actorIsCurrent;
   final VoidCallback? onCreatePartner;
@@ -386,6 +389,12 @@ class _AppuisDashboardState extends State<AppuisDashboard> {
                         canSpend: widget.canSpendRecognition,
                         canUseReward: (reward) =>
                             widget.allowed(reward, 'recognition', 'redeem'),
+                        canGiftReward: (reward) => widget.allowed(
+                          reward,
+                          'recognition',
+                          'gift_profile',
+                        ),
+                        onSearchRecipients: widget.onSearchGiftRecipients,
                         onRedeem: widget.onRedeemRecognition,
                         onReload: widget.onReloadRecognition,
                         actorChanges: widget.actorChanges,

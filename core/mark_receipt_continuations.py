@@ -277,6 +277,9 @@ def inspect_receipt(bundle):
             ):
                 item["space_journey_id"] = str(artifact.journey_id)
                 item["space_journey_label"] = artifact.journey.activity.title
+                item["space_journey_web"] = reverse("organizations:space-beneficiary-journey", kwargs={
+                    "slug": space.slug, "journey_id": artifact.journey_id,
+                })
                 item["artifact_id"] = str(artifact.pk)
             document = capture.absorbed_space_document
             if document and document.space_id == space.pk and can_manage_documents(bundle.created_by, space):
