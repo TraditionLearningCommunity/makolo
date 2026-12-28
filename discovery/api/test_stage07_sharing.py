@@ -33,6 +33,7 @@ class DiscoveryStage07SharingTests(TestCase):
             title="Bourse partagée 07",
             summary="Offre publiée",
             issuer_name="Fondation",
+            timezone="Africa/Lubumbashi",
             created_by=self.sender,
         )
         now = timezone.now()
