@@ -184,8 +184,15 @@ class MakoloApiClient {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) {
-    return _authorized('GET', path, extraHeaders: headers, cancel: cancel);
+    return _authorized(
+      'GET',
+      path,
+      extraHeaders: headers,
+      cancel: cancel,
+      expectedProfileId: expectedProfileId,
+    );
   }
 
   Future<ApiResponse> post(
@@ -209,11 +216,13 @@ class MakoloApiClient {
     String path, {
     required String expectedProfileId,
     Map<String, dynamic>? body,
+    MakoloCancelHandle? cancel,
   }) => _authorized(
     'POST',
     path,
     bodyFactory: body == null ? null : () => body,
     expectedProfileId: expectedProfileId,
+    cancel: cancel,
   );
 
   Future<ApiResponse> put(
@@ -236,6 +245,7 @@ class MakoloApiClient {
     Map<String, dynamic>? body,
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) {
     return _authorized(
       'PATCH',
@@ -243,6 +253,7 @@ class MakoloApiClient {
       bodyFactory: body == null ? null : () => body,
       extraHeaders: headers,
       cancel: cancel,
+      expectedProfileId: expectedProfileId,
     );
   }
 

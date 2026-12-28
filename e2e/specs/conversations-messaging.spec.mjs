@@ -11,7 +11,7 @@ async function messagingOwner(page, { loseFirstAck = false } = {}) {
   const rows = new Map(points.map(point => [point, []]));
   const references = [];
   const receipts=[];let read=0;
-  let revoked = false, lost = false;
+  let revoked = false, lost = false, nextSyncGate = null;
   await page.route('**/api/v1/conversations/**', async route => {
     const request = route.request(), url = new URL(request.url());
     const path = url.pathname.replace('/api/v1/conversations/', '');
@@ -28,8 +28,11 @@ async function messagingOwner(page, { loseFirstAck = false } = {}) {
     if(path.endsWith('/receipts/')){if(request.method()==='POST'){const value=request.postDataJSON();receipts.push(value);read=Math.max(read,value.read_sequence||0);return reply({...value,read_sequence:read});}return reply({delivered_sequence:rows.get(point).length,read_sequence:read,entries:[]});}
     if (path.endsWith('/entries/sync/')) {
       const after = Number(url.searchParams.get('after_version') || 0);
-      return reply({scope:'scope-a',point_id:point,stream_version:rows.get(point).length,
-        results:rows.get(point).filter(row=>row.last_change_version>after),next_version:rows.get(point).length,has_more:false});
+      const snapshot = {scope:'scope-a',point_id:point,stream_version:rows.get(point).length,
+        results:rows.get(point).filter(row=>row.last_change_version>after),next_version:rows.get(point).length,has_more:false};
+      const gate = nextSyncGate;
+      if (gate) { nextSyncGate = null; gate.ready(); await gate.wait; }
+      return reply(snapshot);
     }
     if (path.endsWith('/entries/') && request.method() === 'GET') return reply({scope:'scope-a',results:rows.get(point),has_more:false,before_sequence:null});
     if (path.endsWith('/entries/') && request.method() === 'POST') {
@@ -47,7 +50,16 @@ async function messagingOwner(page, { loseFirstAck = false } = {}) {
     }
     return reply({detail:'unexpected test route'},400);
   });
-  return {rows,references,receipts,revoke:()=>{revoked=true;}};
+  return {
+    rows,references,receipts,revoke:()=>{revoked=true;},
+    holdNextSync() {
+      let ready, release;
+      const observed = new Promise(resolve => { ready = resolve; });
+      const wait = new Promise(resolve => { release = resolve; });
+      nextSyncGate = {ready,wait};
+      return {observed,release};
+    },
+  };
 }
 
 async function openDiscussion(page, index=0) {
@@ -116,6 +128,28 @@ test('lost ACK keeps the draft and reuses the same intention without a duplicate
   await expect(window.locator('.mk-message')).toHaveCount(1);
   expect(owner.references).toHaveLength(2);expect(owner.references[0]).toBe(owner.references[1]);
   expect(owner.rows.get(points[0])).toHaveLength(1);
+});
+
+test('owner ACK during a stale delta schedules a new delta without waiting for periodic polling', async ({page}) => {
+  await login(page,'owner@e2e.makolo.test');
+  const owner = await messagingOwner(page);
+  const window = await openDiscussion(page);
+  const input = window.getByRole('textbox',{name:'Message',exact:true});
+  await input.fill('Premier message');
+  await window.getByRole('button',{name:'Envoyer',exact:true}).click();
+  await expect(window.getByText('Premier message',{exact:true})).toBeVisible();
+  await expect(window.getByRole('button',{name:'Envoyer',exact:true})).toBeEnabled();
+  const gate = owner.holdNextSync();
+  try {
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await gate.observed;
+    await input.fill('Second message confirmé');
+    await window.getByRole('button',{name:'Envoyer',exact:true}).click();
+    await expect(input).toHaveValue('');
+    expect(owner.rows.get(points[0])).toHaveLength(2);
+  } finally { gate.release(); }
+  await expect(window.getByText('Second message confirmé',{exact:true})).toBeVisible({timeout:5000});
+  await expect(window.locator('.mk-message')).toHaveCount(2);
 });
 
 test('revocation removes visible private history and disables the composer',async({page})=>{

@@ -143,8 +143,14 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
     });
     try {
       final api = widget.runtime.api;
-      if (api == null) throw StateError('Service Scanner indisponible');
-      final result = (await api.get(_contextPath)).jsonObject();
+      final profile = widget.runtime.session?.profileId;
+      if (api == null || profile == null) {
+        throw StateError('Service Scanner indisponible');
+      }
+      final result = (await api.get(
+        _contextPath,
+        expectedProfileId: profile,
+      )).jsonObject();
       final payload = result['data'];
       if (payload is! Map) throw const FormatException('Contexte absent');
       final data = Map<String, dynamic>.from(payload);
@@ -200,6 +206,8 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
       return;
     }
     final revision = _epoch;
+    final profile = widget.runtime.session?.profileId;
+    if (profile == null) return;
     setState(() {
       _confirming = true;
       _camera = false;
@@ -224,13 +232,18 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
         ],
       ),
     );
-    if (!mounted || _epoch != revision || !_actorValid) return;
+    if (!mounted ||
+        _epoch != revision ||
+        !_actorValid ||
+        widget.runtime.session?.profileId != profile) {
+      return;
+    }
     setState(() => _confirming = false);
     if (confirmed != true) return;
-    await _submit(token);
+    await _submit(token, profile);
   }
 
-  Future<void> _submit(String token) async {
+  Future<void> _submit(String token, String profile) async {
     final currentEpoch = _epoch;
     final occurrenceId = widget.occurrenceId;
     final actorSpaceId = widget.actorSpaceId;
@@ -252,7 +265,10 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
       // Reconfirm owner authority immediately before every sensitive mutation.
       final api = widget.runtime.api;
       if (api == null) throw StateError('Service Scanner indisponible');
-      final verified = (await api.get(contextPath)).jsonObject()['data'];
+      final verified = (await api.get(
+        contextPath,
+        expectedProfileId: profile,
+      )).jsonObject()['data'];
       // A context check is asynchronous. Never dispatch a previously confirmed
       // mutation after the user has switched actor, occurrence or screen.
       if (!mounted || _epoch != currentEpoch || !_actorValid) return;
@@ -270,8 +286,9 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
                       actorSpaceId))) {
         throw StateError('Mandat Scanner à renouveler');
       }
-      final result = (await api.post(
+      final result = (await api.postForProfile(
         controlPath,
+        expectedProfileId: profile,
         body: {
           'token': token,
           'client_reference':

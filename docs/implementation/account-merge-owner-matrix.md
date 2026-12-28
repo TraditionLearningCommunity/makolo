@@ -69,3 +69,5 @@ Complément Q07 : [registres et décisions indirectes](functional-completion-202
 Complément I3 : [diagnostic exact des quatre déclarations personnelles](functional-completion-2026-12-28/Q07/PERSONAL-COLLISION-REVIEW.md). Préflight v3, groupes de clés effectivement constatées et divergences de préférences explicites, aucun plan final ni opération de fusion.
 
 Complément I4 : [diagnostic de continuité de la propriété](functional-completion-2026-12-28/Q07/OWNERSHIP-CONTINUITY-REVIEW.md), préflight v4. L'effet hypothétique du retrait conjoint des sources sur les mandats propriétaires courants et les groupes personnels actifs est contrôlé sans aucune mutation. Aucun transfert de mandat n'est déduit.
+
+Complément I3/I4 : [ébauche de plan versionné à dispositions de préservation seulement](functional-completion-2026-12-28/Q07/PARTIAL-OWNER-PLAN.md). Trois références originales immuables et la préservation de quatre types de déclarations compatibles déjà détenues par la cible ; toutes les dispositions sources restent non exécutables. La consultation Web des conséquences ne divulgue aucun diagnostic inter-owner.

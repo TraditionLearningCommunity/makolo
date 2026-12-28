@@ -33,3 +33,7 @@ Le [diagnostic exact des déclarations personnelles](PERSONAL-COLLISION-REVIEW.m
 ## Complément de continuité des propriétaires (base f28a5e7)
 
 Le [diagnostic du retrait hypothétique des sources](OWNERSHIP-CONTINUITY-REVIEW.md) étend le préflight interne v4 avec deux exigences déjà contractuelles : préserver le dernier propriétaire d'un Espace et soumettre les groupes personnels actifs à une décision de transfert ou d'archivage avant désactivation. Le retrait conjoint de plusieurs co-propriétaires peut avoir un effet qu'aucun test individuel ne détecte. La sélection canonique des mandats courants est conservée ; aucune attribution, mutation ou fusion réelle n'est autorisée. Les autres décisions propriétaires restent ouvertes.
+
+## Ébauche de plan versionné (base ba6ad577)
+
+Le [plan partiel non exécutable](PARTIAL-OWNER-PLAN.md) formalise des dispositions explicitement fondées de conservation des références originelles Groups/Sharing et des déclarations compatibles déjà détenues par la cible. La cible peut demander un examen de préparation dans le parcours Web existant après les consentements actuels ; aucun détail de patrimoine d'un autre compte n'est divulgué. Aucun transfert de source, aucune nouvelle politique de droit, aucune confirmation finale. Q07 reste partiellement implémenté.

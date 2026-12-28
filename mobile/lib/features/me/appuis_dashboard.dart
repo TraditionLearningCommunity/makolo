@@ -154,6 +154,7 @@ class AppuisDashboard extends StatefulWidget {
     this.actorChanges,
     this.actorIsCurrent,
     this.onCreatePartner,
+    this.onCreateLoyaltyProgram,
     required this.allowed,
   });
 
@@ -172,6 +173,7 @@ class AppuisDashboard extends StatefulWidget {
   final Listenable? actorChanges;
   final bool Function()? actorIsCurrent;
   final VoidCallback? onCreatePartner;
+  final VoidCallback? onCreateLoyaltyProgram;
   final AppuisAllowed allowed;
 
   @override
@@ -891,7 +893,11 @@ class _AppuisDashboardState extends State<AppuisDashboard> {
   Widget build(BuildContext context) {
     final available = AppuisViewData.available(widget.snapshots, widget.space);
     final mayCreatePartner = widget.space && widget.onCreatePartner != null;
-    if (available.isEmpty && !mayCreatePartner) return const SizedBox.shrink();
+    final mayCreateLoyalty =
+        widget.space && widget.onCreateLoyaltyProgram != null;
+    if (available.isEmpty && !mayCreatePartner && !mayCreateLoyalty) {
+      return const SizedBox.shrink();
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -899,9 +905,18 @@ class _AppuisDashboardState extends State<AppuisDashboard> {
           _recognitionCard(),
           _accomplishments(),
         ],
-        if (available.contains('loyalty')) ...[
+        if (available.contains('loyalty') || mayCreateLoyalty) ...[
           _heading('loyalty'),
-          _preview('loyalty'),
+          if (available.contains('loyalty')) _preview('loyalty'),
+          if (mayCreateLoyalty)
+            MakoloActionButton(
+              label: 'Créer le programme de fidélité',
+              icon: Icons.card_giftcard_outlined,
+              appearance: MakoloActionAppearance.secondary,
+              onPressed: widget.canMutate
+                  ? widget.onCreateLoyaltyProgram
+                  : null,
+            ),
         ],
         if (available.contains('partners') || mayCreatePartner) ...[
           _heading(

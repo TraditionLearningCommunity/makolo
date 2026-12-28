@@ -326,3 +326,77 @@ class MarkReceiptContinuationTests(TestCase):
         self.assertEqual(RecognitionRedemption.objects.filter(owner_account=account).count(), 1)
         account.refresh_from_db()
         self.assertEqual(account.points_balance, 80)
+
+    def test_space_beneficiary_journey_file_continuation(self):
+        from services.models import ServiceDetails, ServiceKind
+        from sharing.inbound_models import InboundCapture, InboundCaptureStatus
+        from space_assets.models import SpaceDocument
+
+        service = ServiceDetails.objects.create(activity=self.journey.activity,
+                                                service_kind=ServiceKind.APPLICATION_SUPPORT)
+        start = reverse("organizations_api:workspace-service-applicant-start",
+                        kwargs={"slug": self.space.slug, "pk": service.pk})
+        started = self.client.post(start, {"objective": "Demande collective"},
+                                   format="json", HTTP_IDEMPOTENCY_KEY=uuid4().hex)
+        self.assertEqual(started.status_code, 201, started.data)
+        journey = Journey.objects.get(pk=started.data["journey"]["id"])
+        other_space = Organization.objects.create(name="Autre Espace", slug="mark-foreign-space", created_by=self.profile)
+        grant_space_role(profile=self.profile, space=other_space, role=SystemRoleCode.SPACE_OWNER,
+                         granted_by=self.profile)
+        foreign = Journey.objects.create(initiated_by=self.profile, beneficiary_space=other_space,
+                                       activity=service.activity, workflow=WorkflowKind.SERVICE, status=JourneyStatus.DRAFT)
+        path, _ = self.intake(space=self.space)
+        inspection = self.client.get(path, {"inspect": 1}).data["data"]["inspection"]
+        self.assertEqual(inspection["journeys"], [{"id": str(journey.pk), "label": journey.activity.title}])
+        file = next(i for i in inspection["items"] if i["filename"] == "notes.txt")
+        self.assertTrue(file["can_attach"])
+        self.assertTrue(file["can_save_space_document"])
+        for item in inspection["items"]:
+            if item is not file:
+                self.assertFalse(item["can_attach"])
+        self.assertFalse(JourneyArtifact.objects.filter(journey=journey).exists())
+        payload = {"action": "add_to_journey", "capture_id": file["capture_id"], "journey_id": str(journey.pk)}
+        for rejected in [self.journey, self.foreign_journey, foreign]:
+            self.assertEqual(self.client.post(path, {**payload, "journey_id": str(rejected.pk)},
+                                              format="json").status_code, 404)
+        text = next(i for i in inspection["items"] if i["kind"] == "text")
+        self.assertEqual(self.client.post(path, {**payload, "capture_id": text["capture_id"]},
+                                          format="json").status_code, 400)
+        first = self.client.post(path, payload, format="json")
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(self.client.post(path, payload, format="json").data["data"], first.data["data"])
+        artifact = JourneyArtifact.objects.get(journey=journey)
+        self.assertEqual(first.data["data"]["artifact_id"], str(artifact.pk))
+        self.assertEqual(artifact.sensitivity, "sensitive")
+        with artifact.file.open("rb") as stream:
+            self.assertEqual(stream.read(), b"Contenu de test")
+        self.assertFalse(JourneyNote.objects.filter(journey=journey).exists())
+        capture = InboundCapture.objects.get(pk=file["capture_id"])
+        self.assertEqual(capture.status, InboundCaptureStatus.ABSORBED)
+        self.assertFalse(capture.file)
+        self.assertFalse(SpaceDocument.objects.filter(space=self.space).exists())
+        item = next(i for i in self.client.get(path, {"inspect": 1}).data["data"]["inspection"]["items"]
+                    if i["capture_id"] == file["capture_id"])
+        self.assertEqual(item["space_journey_id"], str(journey.pk))
+        self.assertFalse(item["can_save_space_document"])
+        self.assertFalse(item["can_attach"])
+        listing = reverse("organizations_api:workspace-beneficiary-artifacts",
+                          kwargs={"slug": self.space.slug, "journey_id": journey.pk})
+        owner_read = self.client.get(listing)
+        self.assertEqual(owner_read.status_code, 200, owner_read.data)
+        self.assertEqual([x["id"] for x in owner_read.data["artifacts"]], [str(artifact.pk)])
+        # Owner forbids OTHER export; Mark does not bypass that rule.
+        self.assertIsNone(owner_read.data["artifacts"][0]["links"]["download"])
+        self.assertEqual(self.client.post(path, {"action": "save_space_document", "capture_id": file["capture_id"]},
+                                          format="json").status_code, 400)
+        grant_space_role(profile=self.other, space=self.space, role=SystemRoleCode.SPACE_OWNER,
+                         granted_by=self.profile)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.post(path, payload, format="json").status_code, 404)
+        revoke_all_space_mandates(profile=self.profile, space=self.space, actor=self.profile)
+        self.client.force_authenticate(self.profile)
+        self.assertIn(self.client.post(path, payload, format="json").status_code, (403, 404))
+        capture.bundles.all().delete()
+        self.client.force_authenticate(None)
+        self.client.force_login(self.profile)
+        self.assertEqual(self.client.get(reverse("sharing:inbound-detail", kwargs={"capture_id": capture.pk})).status_code, 404)

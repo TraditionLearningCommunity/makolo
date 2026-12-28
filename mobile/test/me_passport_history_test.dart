@@ -39,6 +39,7 @@ class _DatedPassportApi implements MakoloApiClient {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) async {
     if (path.contains('passport/history/$_versionId/')) {
       return _envelope('personal.me.passport.version', {
@@ -154,6 +155,7 @@ class _DelayedVariantApi extends _DatedPassportApi {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) {
     if (Uri.parse(path).queryParameters['variant'] == 'public') {
       return publicResult.future;
@@ -168,6 +170,7 @@ class _VariantPassportApi extends _DatedPassportApi {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) async {
     final variant = Uri.parse(path).queryParameters['variant'];
     if (variant != null && variant != 'complete') {
@@ -197,6 +200,7 @@ class _OneShotPassportApi extends _DatedPassportApi {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) async {
     if (path.contains('api/v1/me/passport/?variant=complete')) {
       ownerFetches++;
@@ -272,6 +276,7 @@ class _UnavailablePassportApi implements MakoloApiClient {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) async => throw StateError('Offline');
 
   @override

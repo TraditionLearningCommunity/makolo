@@ -2,6 +2,7 @@
 {% load static %}
 {% block title %}{{ dossier.title }} | Dossier | Makolo{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/dossier-workspace.css' %}">{% endblock %}
+{% block workspace_layout %}inspect{% endblock %}
 {% block content %}
 <main class="mk-dossier" data-dossier-workspace data-dossier-id="{{ dossier.pk }}">
   <nav class="mk-dossier__path" aria-label="Fil d’Ariane">

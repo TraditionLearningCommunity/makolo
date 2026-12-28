@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../network/api_error.dart';
+import '../../network/makolo_api_client.dart';
+import 'occurrence_continuity.dart';
 
 /// Owner-backed L5 depth. The day-of catalog is revalidated on every open,
 /// refresh and before mutations. It is never a separate offline permission.
@@ -35,6 +37,46 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
   bool _busy = false;
   bool _denied = false;
   int _epoch = 0;
+  MakoloCancelHandle? _request;
+  String? _openQueueId;
+  List<Map<String, dynamic>>? _queueEntries;
+
+  String? get _profileId => widget.runtime.session?.profileId;
+
+  void _invalidate() {
+    _epoch++;
+    _request?.cancel();
+    _request = null;
+  }
+
+  bool _current(int stamp) => mounted && stamp == _epoch && _actorValid;
+
+  Map<String, dynamic> _validateDepth(
+    Map<String, dynamic> envelope,
+    String profile,
+    String expected,
+  ) {
+    final data = _map(envelope['data']);
+    if (!OccurrenceContinuity.matches(
+      payload: data,
+      occurrenceId: widget.occurrenceId,
+      profileId: profile,
+      actorSpaceId: widget.actorSpaceId,
+      surface: 'day_of',
+    )) {
+      throw const FormatException('Contexte Jour J incohérent');
+    }
+    final matches = _rows(data['depths'])
+        .where(
+          (item) =>
+              item['kind'] == widget.kind && item['read_path'] == '/$expected',
+        )
+        .toList();
+    if (matches.length != 1) {
+      throw const FormatException('Profondeur non autorisée');
+    }
+    return matches.single;
+  }
 
   static const _readKinds = {
     'my_queue',
@@ -105,16 +147,17 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _epoch++;
+      _invalidate();
       _busy = false;
       unawaited(_load());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
-      _epoch++;
+      _invalidate();
       if (mounted) {
         setState(() {
           _payload = null;
           _depth = null;
+          _queueEntries = null;
           _busy = false;
         });
       }
@@ -122,20 +165,28 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
   }
 
   void _onActorChanged() {
-    _epoch++;
+    _invalidate();
     if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.clearSnackBars();
+      messenger?.removeCurrentSnackBar();
+    });
     setState(() {
       _payload = null;
       _depth = null;
       _busy = false;
       _denied = false;
+      _openQueueId = null;
+      _queueEntries = null;
     });
     if (_actorValid) unawaited(_load());
   }
 
   @override
   void dispose() {
-    _epoch++;
+    _invalidate();
     WidgetsBinding.instance.removeObserver(this);
     widget.runtime.actorContext?.removeListener(_onActorChanged);
     super.dispose();
@@ -144,7 +195,10 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
   Future<void> _load() async {
     if (_busy || !_actorValid) return;
     final stamp = ++_epoch;
+    final request = _request = MakoloCancelHandle();
+    final profile = _profileId;
     setState(() {
+      _queueEntries = null;
       _busy = true;
       _denied = false;
       _depth = null;
@@ -154,30 +208,23 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
       final api = widget.runtime.api;
       final expected = _ownerReadPath;
       if (api == null ||
+          profile == null ||
           !_readKinds.contains(widget.kind) ||
           expected == null) {
         throw StateError('Cette profondeur n’est pas disponible');
       }
-      final canonical = (await api.get(_experiencePath)).jsonObject();
-      final data = canonical['data'];
-      if (data is! Map ||
-          data['identity'] is! Map ||
-          (data['identity'] as Map)['id']?.toString() != widget.occurrenceId ||
-          data['depths'] is! List) {
-        throw const FormatException('Contexte Jour J incohérent');
-      }
-      final matches = (data['depths'] as List)
-          .whereType<Map>()
-          .where(
-            (item) =>
-                item['kind'] == widget.kind &&
-                item['read_path'] == '/$expected',
-          )
-          .toList();
-      if (matches.length != 1) {
-        throw const FormatException('Profondeur non autorisée');
-      }
-      final response = await api.get(expected);
+      final canonical = (await api.get(
+        _experiencePath,
+        expectedProfileId: profile,
+        cancel: request,
+      )).jsonObject();
+      if (!_current(stamp)) return;
+      final depth = _validateDepth(canonical, profile, expected);
+      final response = await api.get(
+        expected,
+        expectedProfileId: profile,
+        cancel: request,
+      );
       final decoded = jsonDecode(response.body);
       if (decoded is! List && decoded is! Map) {
         throw const FormatException('Réponse propriétaire invalide');
@@ -188,11 +235,56 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
               widget.occurrenceId) {
         throw const FormatException('Mauvaise Occurrence');
       }
-      if (!mounted || stamp != _epoch || !_actorValid) return;
+      if (widget.kind == 'operator_queue' &&
+          (decoded is! List ||
+              _rows(decoded).length != decoded.length ||
+              _rows(decoded).any(
+                (row) =>
+                    row['occurrence_id']?.toString() != widget.occurrenceId,
+              ))) {
+        throw const FormatException('File hors de cette Occurrence');
+      }
+      if (widget.kind == 'my_queue' &&
+          (decoded is! List ||
+              _rows(decoded).length != decoded.length ||
+              _rows(decoded).any(
+                (row) =>
+                    _map(row['beneficiary'])['type'] != 'profile' ||
+                    _map(row['beneficiary'])['id']?.toString() != profile,
+              ))) {
+        throw const FormatException('File hors de ce Profil');
+      }
+      if (!_current(stamp)) return;
       setState(() {
-        _depth = Map<String, dynamic>.from(matches.first);
+        _depth = depth;
         _payload = decoded;
       });
+      final selected = _openQueueId;
+      if (widget.kind == 'operator_queue' &&
+          selected != null &&
+          _rows(decoded).any(
+            (row) =>
+                row['id']?.toString() == selected &&
+                row['occurrence_id']?.toString() == widget.occurrenceId,
+          )) {
+        final result = await api.get(
+          'api/v1/operations/queues/$selected/entries/',
+          expectedProfileId: profile,
+          cancel: request,
+        );
+        final entries = jsonDecode(result.body);
+        if (entries is! List ||
+            _rows(entries).length != entries.length ||
+            _rows(entries).any(
+              (row) =>
+                  row['queue_id']?.toString() != selected ||
+                  row['id'] == null ||
+                  !const {'waiting', 'called'}.contains(row['status']),
+            )) {
+          throw const FormatException('Entrées de file incohérentes');
+        }
+        if (_current(stamp)) setState(() => _queueEntries = _rows(entries));
+      }
     } on Object catch (error) {
       if (!mounted || stamp != _epoch) return;
       setState(() {
@@ -207,6 +299,15 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
     }
   }
 
+  Future<void> _openQueue(String queueId) async {
+    if (_busy || !_actorValid || widget.kind != 'operator_queue') return;
+    setState(() {
+      _openQueueId = queueId;
+      _queueEntries = null;
+    });
+    await _load();
+  }
+
   Future<void> _operate({
     required String path,
     required String method,
@@ -215,6 +316,9 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
   }) async {
     if (_busy || !_actorValid || _depth == null) return;
     if (widget.kind != 'my_queue' && _depth!['can_manage'] != true) return;
+    final approvalEpoch = _epoch;
+    final profile = _profileId;
+    if (profile == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -235,55 +339,143 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
         ],
       ),
     );
-    if (confirmed != true || !mounted || !_actorValid) return;
+    if (confirmed != true ||
+        !_current(approvalEpoch) ||
+        _busy ||
+        _profileId != profile) {
+      return;
+    }
     final stamp = ++_epoch;
+    final request = _request = MakoloCancelHandle();
     setState(() => _busy = true);
     try {
       final api = widget.runtime.api;
       if (api == null) throw StateError('Service indisponible');
       // Every mutation rechecks the canonical capability and owner permission.
-      final envelope = (await api.get(_experiencePath)).jsonObject();
-      final data = envelope['data'];
-      if (data is! Map ||
-          data['depths'] is! List ||
-          !(data['depths'] as List).whereType<Map>().any(
-            (item) =>
-                item['kind'] == widget.kind &&
-                item['read_path'] == '/${_ownerReadPath!}',
-          )) {
-        throw StateError('Mandat ou contexte retiré');
-      }
-      if (!_actorValid) throw StateError('Acteur modifié');
-      final currentDepth = (data['depths'] as List).whereType<Map>().firstWhere(
-        (item) => item['kind'] == widget.kind,
-      );
+      final expected = _ownerReadPath;
+      if (expected == null) throw StateError('Profondeur retirée');
+      final envelope = (await api.get(
+        _experiencePath,
+        expectedProfileId: profile,
+        cancel: request,
+      )).jsonObject();
+      if (!_current(stamp) || _profileId != profile) return;
+      final currentDepth = _validateDepth(envelope, profile, expected);
       if (widget.kind != 'my_queue' && currentDepth['can_manage'] != true) {
         throw StateError('Droit de modification retiré');
       }
+      final ApiResponse receipt;
       if (method == 'POST') {
-        await api.post(path, body: body);
+        receipt = await api.postForProfile(
+          path,
+          expectedProfileId: profile,
+          body: body,
+          cancel: request,
+        );
       } else if (method == 'PATCH') {
-        await api.patch(path, body: body);
+        receipt = await api.patch(
+          path,
+          body: body,
+          expectedProfileId: profile,
+          cancel: request,
+        );
       } else if (method == 'DELETE') {
-        await api.delete(path);
+        receipt = await api.delete(
+          path,
+          expectedProfileId: profile,
+          cancel: request,
+        );
       } else {
         throw StateError('Méthode refusée');
       }
-      if (!mounted || stamp != _epoch || !_actorValid) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Résultat confirmé par le propriétaire.')),
-      );
+      if (!_current(stamp) || _profileId != profile) return;
+      final message = _receiptMessage(path, method, body, receipt, profile);
+      _showResult(message);
     } on Object {
       if (!mounted || stamp != _epoch) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Action non confirmée. Actualisez avant de réessayer.'),
-        ),
-      );
+      _showResult('Action non confirmée. Actualisez avant de réessayer.');
     } finally {
       if (mounted && stamp == _epoch) setState(() => _busy = false);
     }
-    if (mounted && _actorValid) await _load();
+    if (_current(stamp)) await _load();
+  }
+
+  void _showResult(String message) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.removeCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  String _receiptMessage(
+    String path,
+    String method,
+    Map<String, dynamic>? body,
+    ApiResponse receipt,
+    String profile,
+  ) {
+    final parts = Uri.parse(path).pathSegments
+        .where((p) => p.isNotEmpty)
+        .toList();
+    final action = parts.last;
+    if (method == 'DELETE' && receipt.statusCode == 204) {
+      return 'Attribution retirée.';
+    }
+    if (action == 'call' && receipt.statusCode == 204) {
+      return 'Aucune personne à appeler.';
+    }
+    final data = receipt.jsonObject();
+    if (action == 'call' &&
+        data['queue_id']?.toString() == parts[parts.length - 2] &&
+        data['status'] == 'called' &&
+        data['id'] != null) {
+      return 'Personne appelée.';
+    }
+    if (const {'serve', 'expire', 'cancel'}.contains(action)) {
+      final personal = parts[parts.length - 2] == 'me';
+      final id = parts[parts.length - (personal ? 3 : 2)];
+      final wanted = {
+        'serve': 'served',
+        'expire': 'expired',
+        'cancel': 'cancelled',
+      }[action];
+      if (data['id']?.toString() == id &&
+          data['status'] == wanted &&
+          (!personal ||
+              (_map(data['beneficiary'])['id']?.toString() == profile &&
+                  _map(data['beneficiary'])['type'] == 'profile'))) {
+        return {
+          'serve': 'Service terminé.',
+          'expire': 'Entrée expirée.',
+          'cancel': personal ? 'Vous avez quitté la file.' : 'Entrée annulée.',
+        }[action]!;
+      }
+    }
+    if (action == 'status') {
+      final wanted = {
+        'pause': 'paused',
+        'resume': 'open',
+        'open': 'open',
+        'close': 'closed',
+      }[body?['action']];
+      if (data['id']?.toString() == parts[parts.length - 2] &&
+          data['status'] == wanted) {
+        return 'État actualisé.';
+      }
+    }
+    if (action == 'assignments' &&
+        data['plan_id']?.toString() == parts[parts.length - 2] &&
+        data['unit_id']?.toString() == body?['unit_id'] &&
+        data['id'] != null) {
+      final beneficiary = _map(data['beneficiary']);
+      final key = beneficiary['type'] == 'profile'
+          ? 'profile_id'
+          : 'external_beneficiary_id';
+      if (body?[key] != null && beneficiary['id']?.toString() == body?[key]) {
+        return 'Place attribuée.';
+      }
+    }
+    throw const FormatException('Décision propriétaire incohérente');
   }
 
   static Map<String, dynamic> _map(Object? value) =>
@@ -401,6 +593,63 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
                 ],
               ),
             ],
+            if (widget.kind == 'operator_queue' &&
+                data['id'] != null &&
+                data['occurrence_id']?.toString() == widget.occurrenceId) ...[
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => _openQueue(data['id'].toString()),
+                child: const Text('Voir les personnes dans cette file'),
+              ),
+              if (_openQueueId == data['id'].toString() &&
+                  _queueEntries != null) ...[
+                if (_queueEntries!.isEmpty) const Text('Aucune entrée active.'),
+                for (final entry in _queueEntries!) ...[
+                  const Divider(),
+                  Text(
+                    'N° ${_text(entry['sequence'])} · ${entry['status'] == 'called' ? 'Appelé' : 'En attente'}',
+                  ),
+                  if (_depth?['can_manage'] == true && entry['id'] != null)
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final action in [
+                          if (entry['status'] == 'called') 'serve',
+                          if (const {
+                            'waiting',
+                            'called',
+                          }.contains(entry['status'])) ...[
+                            'expire',
+                            'cancel',
+                          ],
+                        ])
+                          OutlinedButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _operate(
+                                    path:
+                                        'api/v1/operations/queue-entries/${entry['id']}/$action/',
+                                    method: 'POST',
+                                    label: {
+                                      'serve': 'Terminer le service',
+                                      'expire': 'Faire expirer cette entrée',
+                                      'cancel': 'Annuler cette entrée',
+                                    }[action]!,
+                                  ),
+                            child: Text(
+                              {
+                                'serve': 'Servi',
+                                'expire': 'Expirer',
+                                'cancel': 'Annuler',
+                              }[action]!,
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
+              ],
+            ],
             if (widget.kind == 'operator_checkpoints' &&
                 _depth?['can_manage'] == true &&
                 data['id'] != null)
@@ -484,6 +733,7 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
     required String planId,
     required String unitId,
   }) async {
+    final approvalEpoch = _epoch;
     final controller = TextEditingController();
     var kind = 'profile_id';
     try {
@@ -535,7 +785,7 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
           ),
         ),
       );
-      if (selected == null || !mounted) return;
+      if (selected == null || !_current(approvalEpoch)) return;
       await _operate(
         path: 'api/v1/operations/placement-plans/$planId/assignments/',
         method: 'POST',

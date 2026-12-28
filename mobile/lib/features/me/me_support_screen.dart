@@ -35,6 +35,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
   bool _busy = false;
   bool _denied = false;
   String? _partnerCreationPath;
+  String? _loyaltyCreationPath;
   StreamSubscription<OwnerSourceState>? _personalSource;
 
   String get _scope => _actor is SpaceActorContext
@@ -74,6 +75,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     _knownFamilies.clear();
     _pendingKeys.clear();
     _partnerCreationPath = null;
+    _loyaltyCreationPath = null;
     _denied = false;
     _busy = false;
     setState(() => _loading = true);
@@ -125,6 +127,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       _knownFamilies.clear();
       _pendingKeys.clear();
       _partnerCreationPath = null;
+      _loyaltyCreationPath = null;
       _denied = false;
       _busy = false;
       _loading = true;
@@ -231,6 +234,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     setState(() {
       _busy = true;
       _partnerCreationPath = null;
+      _loyaltyCreationPath = null;
     });
     try {
       for (final family in families) {
@@ -278,6 +282,13 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
           });
         } on MakoloApiError catch (error) {
           if (!mounted || !_current(generation, actor)) return;
+          if (family == 'loyalty' &&
+              error.statusCode == 404 &&
+              actor is SpaceActorContext) {
+            final path = await _readLoyaltyCreationPath(actor, generation);
+            if (!mounted || !_current(generation, actor)) return;
+            _loyaltyCreationPath = path;
+          }
           if (error.statusCode == 401 ||
               error.statusCode == 403 ||
               error.statusCode == 404) {
@@ -358,7 +369,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     return null;
   }
 
-  Future<bool> _partnerProfileCurrent(
+  Future<bool> _profileCurrent(
     String profileId,
     int generation,
     ActorContext actor,
@@ -371,6 +382,167 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     return _current(generation, actor) &&
         widget.runtime.session?.profileId == profileId &&
         active?.profileId == profileId;
+  }
+
+  /// The direct Workspace capacity and an empty owner collection are both
+  /// required. The absence of an active program alone is insufficient.
+  Future<String?> _readLoyaltyCreationPath(
+    SpaceActorContext actor,
+    int generation,
+  ) async {
+    final api = widget.runtime.api;
+    final profileId = widget.runtime.session?.profileId;
+    if (api == null ||
+        profileId == null ||
+        !await _profileCurrent(profileId, generation, actor)) {
+      return null;
+    }
+    try {
+      final response = await api.get(
+        'api/v1/organizations/workspaces/${Uri.encodeComponent(actor.space.slug)}/',
+      );
+      if (!await _profileCurrent(profileId, generation, actor)) return null;
+      final payload = response.jsonObject();
+      final space = _map(payload['space']);
+      if (space['id'] != actor.space.id ||
+          space['slug'] != actor.space.slug ||
+          _map(payload['authority'])['scope'] != 'space') {
+        return null;
+      }
+      for (final module in _rows(payload['modules'])) {
+        if (module['key'] != 'loyalty' ||
+            module['scope'] != 'space' ||
+            module['contract_status'] != 'active' ||
+            module['capabilities'] is! List ||
+            !(module['capabilities'] as List).contains('manage')) {
+          continue;
+        }
+        final raw = _map(module['links'])['create_program'];
+        if (raw is! String) continue;
+        final uri = Uri.tryParse(raw);
+        if (uri == null ||
+            uri.hasScheme ||
+            uri.hasAuthority ||
+            uri.hasFragment ||
+            uri.path != '/api/v1/loyalty/programs/' ||
+            uri.queryParametersAll.length != 2 ||
+            uri.queryParametersAll['organization']?.length != 1 ||
+            uri.queryParametersAll['scope']?.length != 1 ||
+            uri.queryParameters['organization'] != actor.space.id ||
+            uri.queryParameters['scope'] != 'space') {
+          continue;
+        }
+        final path = raw.substring(1);
+        final programs = await api.get(path);
+        if (!await _profileCurrent(profileId, generation, actor)) return null;
+        final rows = jsonDecode(programs.body);
+        if (rows is List && rows.isEmpty) return path;
+        return null;
+      }
+    } on Object {
+      // Failed owner read must never imply permission or an empty program.
+    }
+    return null;
+  }
+
+  Future<void> _createLoyaltyProgram() async {
+    final actor = _actor;
+    final generation = _generation;
+    final api = widget.runtime.api;
+    final profileId = widget.runtime.session?.profileId;
+    if (actor is! SpaceActorContext ||
+        api == null ||
+        profileId == null ||
+        profileId.isEmpty ||
+        _denied ||
+        _busy ||
+        _loyaltyCreationPath == null ||
+        SyncStatusScope.maybeOf(context)?.state == SyncVisualState.offline) {
+      return;
+    }
+    final input = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => const _CreateLoyaltyProgramDialog(),
+    );
+    if (input == null || !_current(generation, actor) || _busy || _denied) {
+      return;
+    }
+    setState(() => _busy = true);
+    var confirmed = false;
+    try {
+      if (!await _profileCurrent(profileId, generation, actor)) return;
+      final path = await _readLoyaltyCreationPath(actor, generation);
+      if (!mounted || !_current(generation, actor)) return;
+      if (path == null || path != _loyaltyCreationPath) {
+        if (await _profileCurrent(profileId, generation, actor) && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Création non disponible. Actualisez cet Espace.'),
+            ),
+          );
+        }
+        return;
+      }
+      final response = await api.postForProfile(
+        path,
+        expectedProfileId: profileId,
+        body: {'organization_id': actor.space.id, ...input},
+      );
+      if (!await _profileCurrent(profileId, generation, actor) || !mounted) {
+        return;
+      }
+      final row = response.jsonObject();
+      if (response.statusCode != 201 ||
+          row['organization_id'] != actor.space.id ||
+          row['id'] is! String ||
+          (row['id'] as String).isEmpty ||
+          row['is_active'] != true ||
+          row['name'] != input['name']) {
+        throw const FormatException('Création non confirmée');
+      }
+      setState(() {
+        // The server has confirmed the program, not management capabilities
+        // for its depth. Those are read from its owner when entered.
+        _snapshots['loyalty'] = {'program': row};
+        _knownFamilies.add('loyalty');
+      });
+      confirmed = true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Programme de fidélité créé.')),
+      );
+    } on MakoloRequestCancelled {
+      // Account changed; no foreign write, no replay.
+    } on MakoloApiError catch (error) {
+      if (mounted && _current(generation, actor)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              const {400, 401, 403, 404, 409}.contains(error.statusCode)
+                  ? error.message
+                  : 'Création non confirmée. Actualisez avant de réessayer.',
+            ),
+          ),
+        );
+      }
+    } on Object {
+      if (mounted && _current(generation, actor)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Création non confirmée. Actualisez avant de réessayer.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (_current(generation, actor)) {
+        setState(() {
+          _loyaltyCreationPath = null;
+          _busy = false;
+        });
+        if (confirmed) unawaited(_refresh());
+      }
+    }
   }
 
   Future<void> _createPartner() async {
@@ -398,7 +570,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     setState(() => _busy = true);
     var confirmed = false;
     try {
-      if (!await _partnerProfileCurrent(profileId, generation, actor)) {
+      if (!await _profileCurrent(profileId, generation, actor)) {
         if (_current(generation, actor)) {
           setState(() => _partnerCreationPath = null);
         }
@@ -420,7 +592,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         expectedProfileId: profileId,
         body: {'organization_id': actor.space.id, ...input},
       );
-      if (!await _partnerProfileCurrent(profileId, generation, actor)) {
+      if (!await _profileCurrent(profileId, generation, actor)) {
         if (_current(generation, actor)) {
           setState(() => _partnerCreationPath = null);
         }
@@ -912,6 +1084,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     final hasRows = AppuisViewData.available(_snapshots, _space).isNotEmpty;
     final currentScope = _scope;
     final canCreatePartner = _space && _partnerCreationPath != null && !offline;
+    final canCreateLoyalty = _space && _loyaltyCreationPath != null && !offline;
     return Scaffold(
       appBar: AppBar(
         title: Text(_space ? 'Nos appuis' : 'Mes appuis'),
@@ -951,6 +1124,9 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
                     onRedeemRecognition: _redeemRecognition,
                     onReloadRecognition: _reloadRecognition,
                     onCreatePartner: canCreatePartner ? _createPartner : null,
+                    onCreateLoyaltyProgram: canCreateLoyalty
+                        ? _createLoyaltyProgram
+                        : null,
                     actorChanges: widget.runtime.actorContext,
                     actorIsCurrent: () => !_denied && _scope == currentScope,
                     allowed: (row, family, action) =>
@@ -968,6 +1144,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
                     ),
                   if (!hasRows &&
                       !canCreatePartner &&
+                      !canCreateLoyalty &&
                       !_busy &&
                       _errors.isEmpty)
                     Center(
@@ -1076,6 +1253,98 @@ class _CreatePartnerDialogState extends State<_CreatePartnerDialog> {
           });
         },
         child: const Text('Ajouter'),
+      ),
+    ],
+  );
+}
+
+class _CreateLoyaltyProgramDialog extends StatefulWidget {
+  const _CreateLoyaltyProgramDialog();
+
+  @override
+  State<_CreateLoyaltyProgramDialog> createState() =>
+      _CreateLoyaltyProgramDialogState();
+}
+
+class _CreateLoyaltyProgramDialogState
+    extends State<_CreateLoyaltyProgramDialog> {
+  final form = GlobalKey<FormState>();
+  String name = '';
+  String pointsName = 'points';
+  String description = '';
+  final rates = {
+    'points_per_order': 10,
+    'points_per_ticket': 5,
+    'points_per_checkin': 20,
+  };
+
+  Widget rateField(String key, String label) => TextFormField(
+    initialValue: rates[key].toString(),
+    keyboardType: TextInputType.number,
+    decoration: InputDecoration(labelText: label),
+    validator: (value) {
+      final count = int.tryParse(value ?? '');
+      return count == null || count < 0 || count > 2147483647
+          ? 'Indiquez un entier positif ou nul.'
+          : null;
+    },
+    onSaved: (value) => rates[key] = int.parse(value!),
+  );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Créer le programme de fidélité'),
+    scrollable: true,
+    content: Form(
+      key: form,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextFormField(
+            decoration: const InputDecoration(labelText: 'Nom du programme'),
+            maxLength: 160,
+            onChanged: (value) => name = value.trim(),
+            validator: (value) =>
+                (value?.trim().isEmpty ?? true) ? 'Indiquez un nom.' : null,
+          ),
+          TextFormField(
+            decoration: const InputDecoration(
+              labelText: 'Description (facultative)',
+            ),
+            onChanged: (value) => description = value.trim(),
+          ),
+          TextFormField(
+            initialValue: pointsName,
+            maxLength: 40,
+            decoration: const InputDecoration(labelText: 'Nom des points'),
+            onChanged: (value) => pointsName = value.trim(),
+            validator: (value) =>
+                (value?.trim().isEmpty ?? true) ? 'Indiquez un nom.' : null,
+          ),
+          rateField('points_per_order', 'Points par commande'),
+          rateField('points_per_ticket', 'Points par billet'),
+          rateField('points_per_checkin', 'Points par contrôle d’accès'),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Annuler'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (form.currentState?.validate() != true) return;
+          form.currentState!.save();
+          Navigator.of(context).pop({
+            'name': name,
+            'description': description,
+            'points_name': pointsName,
+            ...rates,
+            'is_active': true,
+          });
+        },
+        child: const Text('Créer'),
       ),
     ],
   );

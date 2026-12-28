@@ -1,13 +1,16 @@
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import permissions, serializers, status
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from authorization.constants import PermissionCode
+from authorization.selectors import has_direct_space_permission
 from organizations.models import Organization
 from organizations.permissions import organization_has_public_profile
 from promotions.models import Promotion
@@ -435,32 +438,70 @@ class RewardRedeemAPIView(APIView):
 class ProgramListCreateAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
-    def get(self, request):
-        queryset = get_programs_visible_to(request.user).prefetch_related("tiers", "membership_plans", "rewards")
-        organization = str(request.query_params.get("organization") or "").strip()
-        if organization:
-            try:
-                import uuid
-                uuid.UUID(organization)
-            except (ValueError, TypeError, AttributeError):
-                queryset = queryset.filter(organization__slug=organization)
-            else:
-                queryset = queryset.filter(organization_id=organization)
-        return Response(LoyaltyProgramSerializer(queryset, many=True).data)
+    def _direct_space(self, request, *, lock=False):
+        if request.query_params.get("scope") != "space":
+            return None
+        from uuid import UUID
+        try:
+            organization_id = UUID(request.query_params.get("organization", ""))
+        except (TypeError, ValueError):
+            raise NotFound()
+        organizations = Organization.objects.all()
+        if lock:
+            organizations = organizations.select_for_update()
+        organization = get_object_or_404(organizations, pk=organization_id)
+        if not has_direct_space_permission(request.user, organization, PermissionCode.LOYALTY_MANAGE):
+            raise NotFound()
+        return organization
 
+    def get(self, request):
+        space = self._direct_space(request)
+        if space is not None:
+            # The owner collection includes inactive programs, so absence of an
+            # active public program cannot be mistaken for permission to create.
+            queryset = LoyaltyProgram.objects.filter(organization=space)
+        else:
+            queryset = get_programs_visible_to(request.user)
+            organization = str(request.query_params.get("organization") or "").strip()
+            if organization:
+                try:
+                    from uuid import UUID
+                    UUID(organization)
+                except (ValueError, TypeError, AttributeError):
+                    queryset = queryset.filter(organization__slug=organization)
+                else:
+                    queryset = queryset.filter(organization_id=organization)
+        response = Response(LoyaltyProgramSerializer(
+            queryset.prefetch_related("tiers", "membership_plans", "rewards"), many=True,
+        ).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    @transaction.atomic
     def post(self, request):
         serializer = ProgramCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
-        organization = get_object_or_404(Organization, pk=data.pop("organization_id"))
-        if not user_can_manage_loyalty_strategy(request.user, organization):
+        organization_id = data.pop("organization_id")
+        space = self._direct_space(request, lock=True)
+        if space is not None and space.pk != organization_id:
+            raise NotFound()
+        organization = space or get_object_or_404(
+            Organization.objects.select_for_update(), pk=organization_id,
+        )
+        if space is None and not user_can_manage_loyalty_strategy(request.user, organization):
             raise PermissionDenied("Un rôle Marketing, Owner ou Admin est requis.")
         if LoyaltyProgram.objects.filter(organization=organization).exists():
             raise ValidationError({"organization_id": "Cette organisation possède déjà un programme fidélité."})
         program = LoyaltyProgram(organization=organization, created_by=request.user, **data)
-        program.full_clean()
+        try:
+            program.full_clean()
+        except DjangoValidationError as exc:
+            _raise_service(exc)
         program.save()
-        return Response(LoyaltyProgramSerializer(program).data, status=status.HTTP_201_CREATED)
+        response = Response(LoyaltyProgramSerializer(program).data, status=status.HTTP_201_CREATED)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class TierCreateAPIView(APIView):

@@ -1,0 +1,20 @@
+# Q05 / R03 — Commencer un programme de fidélité collectif
+
+Base de recette : `ba6ad577803e481878fea1d2ae5f4600af4adacd`, PR #522. Contrats : `docs/architecture/loyalty-memberships-rewards.md`, Nous/Appuis et mandat de plateforme sans intelligence. Indépendant du programme de reconnaissance et des partenariats précédemment raccordés.
+
+## Écarts et corrections
+
+* Flutter ne permettait pas de commencer un programme pour un Espace qui n'en possédait pas. Une réponse 404 du portail actif ne signifie ni autorisation ni absence du programme. Le geste `Nos appuis → Notre fidélité → Créer le programme de fidélité` n'est proposé qu'après lecture fraîche de l'autorité directe Workspace, lien owner exact et collection scoped véritablement vide (les programmes inactifs comptent). Le formulaire expose les règles existantes : nom, description, nom des points, points par commande/billet/contrôle d'accès ; aucune récompense, paiement ou adhésion inventés.
+* `ProgramListCreateAPIView` réutilise le même modèle et les mêmes règles. L'option `scope=space&organization=<uuid>` requiert le mandat direct Loyalty Manage côté serveur, interdit les cibles croisées, expose seulement le programme de cet Espace y compris inactif. Le Workspace fournit le lien seulement dans ce contexte ; Finance et Platform n'héritent pas du droit. Les appels historiques non scopés restent distincts. Transaction et verrou de l'organisation sérialisent la création API ; l'unicité OneToOne reste la contrainte.
+* Le geste native capture le Profile, revalide le lien et l'absence avant envoi, utilise `postForProfile`, ne confirme qu'un retour 201 correspondant à l'organisation et au programme demandé, ne rejoue pas une réponse ambiguë. Le détail owner reste accessible immédiatement après création ; ses capacités sont relues. Aucun cache n'autorise une écriture.
+* Web : le formulaire existant échouait à attribuer `created_by` en prenant l'absence de UUID comme critère de création alors que l'UUID est préattribué. Le test de l'instance réelle résout la cause sans altérer les permissions. La restitution du programme créé/configuré montre désormais le nom réel. Le parcours Space → Fidélité → Ouvrir les outils → Créer le programme → restitution → Configurer par Marketing préserve le créateur initial.
+
+## Preuves réellement exécutées
+
+* Base SQLite de recette isolée : `loyalty.test_appuis_program_api loyalty.tests organizations.test_w7_orphan_reachability` **31/31** (17,172 s). Les deux échecs initiaux du nouvel essai Web ont isolé une attente de chemin direct alors que le hub ouvre les outils propriétaires, puis l'absence réelle du nom du programme après enregistrement. Le test suit les chemins vrais et vérifie le nom, la persistance et l'autorité. Trois scénarios ciblés rejoués **3/3** après ajout du test d'édition Marketing, créateur conservé.
+* Flutter SDK local, transport owner simulé et vrai stockage Drift : premier ensemble **13/13** (six nouveaux scénarios Loyalty + sept Partner inchangés). Deuxième ensemble **27/27** (sept Loyalty, Dashboard et Appuis silent refresh), dont l'entrée, le formulaire avec taux modifié, le résultat puis profondeur réelle ; refus Finance, programme inactif déjà présent, lien étranger, révocation pendant le formulaire, changement de Profile et réponse ambiguë sans retry. Les warnings Drift préexistants de la suite silent refresh ne sont pas des échecs.
+* Analyse Flutter ciblée et formatter propriétaire : voir traces consolidées. Les fichiers générés de schéma inchangé ne font pas partie du patch. Aucun modèle/migration, fournisseur, paiement réel, déploiement ou intelligence.
+
+## Limites
+
+Le lot termine le commencement fonctionnel du programme et l'entrée dans la profondeur propriétaire, non tous les actes de fidélité. Les modifications de programme existant sont qualifiées sur Web ; la configuration native avancée, les opérations de comptes et la recette Android physique restent distinctes. Pas de certification PostgreSQL de la concurrence réelle ni de recette graphique sur appareil dans ce sous-lot. Les mécanismes classiques de points et fidélité ne sont pas transformés en Recognition.

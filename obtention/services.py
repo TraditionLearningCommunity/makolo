@@ -36,7 +36,7 @@ from .models import (
     ObtentionTarget,
     ObtentionTargetReceipt,
 )
-from .selectors import fulfillment_for_journey
+from .selectors import active_obtention_journeys, fulfillment_for_journey, public_obtentions
 
 
 SUPPORTED_WORKFLOWS = {
@@ -381,6 +381,7 @@ def create_obtention_journey(
     occurrence=None,
     workflow=WorkflowKind.FULFILLMENT,
     expires_at=None,
+    configuration_version=None,
 ):
     _require_authenticated(actor)
     obtention = (
@@ -405,6 +406,8 @@ def create_obtention_journey(
     )
     if configuration is None:
         raise ValidationError("Cette Obtention n'a pas de configuration publiée.")
+    if configuration_version is not None and configuration.version != configuration_version:
+        raise ValidationError({"configuration_version": "La proposition a changé. Relisez les conditions avant de commencer."})
     if isinstance(mode, ObtentionMode):
         selected_mode = mode
     else:
@@ -468,6 +471,34 @@ def create_obtention_journey(
         ):
             evaluate_journey_requirement(assessment=assessment)
     return journey
+
+
+@transaction.atomic
+def start_public_obtention(*, obtention, actor, mode, configuration_version=None,
+                            occurrence=None, workflow=WorkflowKind.FULFILLMENT):
+    """Same personal, replay-safe Entry for Web and API (no authority transfer)."""
+    from groups.selectors import eligible_activity_ids_for_profile
+
+    _require_authenticated(actor)
+    obtention = ObtentionDetails.objects.select_for_update().get(pk=obtention.pk)
+    if not public_obtentions().filter(pk=obtention.pk).exists() or (
+        obtention.activity_id not in eligible_activity_ids_for_profile(actor, [obtention.activity_id])
+    ):
+        raise PermissionDenied("Cette Obtention n'est pas accessible dans ce contexte.")
+    if occurrence is not None and occurrence.activity_id != obtention.activity_id:
+        raise ValidationError({"occurrence": "L'Occurrence doit appartenir à cette Obtention."})
+    # Recover the same already started personal journey, including a lost
+    # response across publication revisions; do not repin it.
+    prior = active_obtention_journeys(
+        obtention=obtention, actor=actor, mode=mode, occurrence=occurrence,
+    ).first()
+    if prior is not None:
+        return prior, False
+    journey = create_obtention_journey(
+        obtention=obtention, actor=actor, mode=mode, occurrence=occurrence,
+        workflow=workflow, configuration_version=configuration_version,
+    )
+    return activate_obtention_journey(journey=journey, actor=actor), True
 
 
 @transaction.atomic

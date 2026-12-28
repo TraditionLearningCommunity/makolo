@@ -20,6 +20,7 @@ from .merge_consents import (
     withdraw_merge_request,
 )
 from .merge_preparation import open_merge_requests, participant_preparation_status
+from .merge_plan import build_merge_dry_run_plan
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -31,7 +32,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
     def _known_accounts(self, request):
         return {row.user_id: row.user for row in remembered_accounts_for_request(request)}
 
-    def _render(self, request, *, error=None, status=200):
+    def _render(self, request, *, error=None, status=200, review_id=None):
         known = self._known_accounts(request)
         preparations = []
         for row in open_merge_requests(request.user):
@@ -43,6 +44,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
             preparations.append({
                 **participant_preparation_status(request.user, row),
                 "known": all_known,
+                "reviewed": row.pk == review_id,
                 "destination": known[row.target_id].username if all_known else None,
                 "source_names": [
                     known[value].username for value in participants if value != row.target_id
@@ -63,7 +65,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
         if request.POST.get("profile") != str(request.user.pk):
             raise PermissionDenied("Le profil actif a changé.")
         action = request.POST.get("action")
-        if action not in {"create", "consent", "withdraw"}:
+        if action not in {"create", "consent", "withdraw", "review"}:
             return self._render(request, error="Action indisponible.", status=400)
         # The password attempt budget must not prevent a participant from
         # stopping a preparation (including on a shared connection).
@@ -102,6 +104,14 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                         raise ValidationError("Retrouvez les comptes concernés sur cet appareil avant de confirmer.")
                     accept_merge_request(actor=request.user, request_id=request_id, password=password)
                     messages.success(request, "Consentement à la préparation enregistré.")
+                elif action == "review":
+                    # Do not expose private cross-owner diagnostics, even to a
+                    # participant. The destination may request a fresh,
+                    # advisory review only with the remembered scope.
+                    if row.target_id != request.user.pk or not set(row.participants.values_list("user_id", flat=True)) <= set(known):
+                        raise PermissionDenied
+                    build_merge_dry_run_plan(actor=request.user, request_id=row.pk)
+                    return self._render(request, review_id=row.pk)
                 else:
                     withdraw_merge_request(actor=request.user, request_id=request_id)
                     messages.success(request, "Préparation arrêtée.")

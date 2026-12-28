@@ -27,16 +27,16 @@ from .selectors import (
     fulfillment_for_journey,
     obtention_journey_queryset,
     public_obtentions,
+    public_configuration_requirements,
     published_configuration,
 )
 from .services import (
-    activate_obtention_journey,
     create_obtention,
-    create_obtention_journey,
     fulfill_obtention_journey,
     record_beneficiary_receipt,
     record_operator_receipt,
     revise_obtention,
+    start_public_obtention,
 )
 
 
@@ -62,7 +62,7 @@ def _managed_obtention(actor, pk):
 
 
 def _visible_journey(actor, pk):
-    queryset = obtention_journey_queryset()
+    queryset = obtention_journey_queryset().filter(obtention_context__isnull=False)
     allowed = activity_ids_with_permission(actor, PermissionCode.ACTIVITY_MANAGE)
     if allowed is None:
         return get_object_or_404(queryset, pk=pk)
@@ -76,10 +76,16 @@ def _visible_journey(actor, pk):
 class ObtentionDetailView(TemplateView):
     template_name = "obtention/detail.html"
 
+    def render_to_response(self, context, **response_kwargs):
+        response = super().render_to_response(context, **response_kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["surface_base_template"] = "base/app.html" if self.request.user.is_authenticated else "base/public.html"
-        obtention = get_object_or_404(public_obtentions(), pk=kwargs["pk"])
+        from groups.selectors import filter_queryset_by_activity_group_eligibility
+        obtention = get_object_or_404(filter_queryset_by_activity_group_eligibility(public_obtentions(), self.request.user), pk=kwargs["pk"])
         configuration = (
             obtention.published_configurations[0]
             if getattr(obtention, "published_configurations", None)
@@ -92,6 +98,7 @@ class ObtentionDetailView(TemplateView):
                 "configuration": configuration,
                 "targets": list(configuration.targets.all()),
                 "modes": list(configuration.modes.all()),
+                "requirements": public_configuration_requirements(configuration),
             }
         )
         return context
@@ -186,17 +193,17 @@ class ObtentionStartView(LoginRequiredMixin, View):
     login_url = "core:login"
 
     def post(self, request, pk):
-        obtention = get_object_or_404(public_obtentions(), pk=pk)
+        from groups.selectors import filter_queryset_by_activity_group_eligibility
+        obtention = get_object_or_404(filter_queryset_by_activity_group_eligibility(public_obtentions(), request.user), pk=pk)
         mode = (request.POST.get("mode") or "").strip()
+        version = request.POST.get("configuration_version")
         try:
-            journey = create_obtention_journey(
-                obtention=obtention,
-                actor=request.user,
-                mode=mode,
-            )
-            journey = activate_obtention_journey(
-                journey=journey,
-                actor=request.user,
+            if version is not None:
+                if not version.isascii() or not version.isdigit() or len(version) > 9 or int(version) < 1:
+                    raise ValidationError("Version de proposition invalide.")
+                version = int(version)
+            journey, _ = start_public_obtention(
+                obtention=obtention, actor=request.user, mode=mode, configuration_version=version,
             )
         except (PermissionDenied, ValidationError) as exc:
             messages.error(request, _message(exc))

@@ -1,0 +1,14 @@
+# Q08 — Réception d'un delta antérieur à la confirmation d'envoi
+Base GitHub 571d5fd (arbre b1a1a3a). Constat restant du palier 05 : message réellement persisté mais pas restitué immédiatement, même sans temps réel.
+
+## Épreuve discriminante exécutée
+Sur une copie locale SQLite entièrement synthétique et avec le véritable owner Django : connexion, ouverture du Point, lecture du message existant, déclenchement du rattrapage REST. Playwright retarde la livraison au navigateur d'une **vraie** réponse delta pré-envoi, déjà calculée par Django. Il laisse passer l'envoi suivant par le formulaire puis le reçu HTTP 200 et la projection owner ; il libère le delta antérieur après effacement du brouillon. Aucun contenu inventé dans les réponses de l'API.
+- [Avant](preuves/palier-06/before.json) : delta version 2, ACK 3, aucune bulle affichée sous 5 s, aucune erreur JS.
+- [Après](preuves/palier-06/after.json) : delta version 3, ACK 4, exactement une nouvelle bulle affichée sous 5 s, aucune erreur JS.
+
+## Cause et correction
+Une demande `sync()` simultanée retournait silencieusement lorsque `syncing` était vrai. L'ACK effaçait le brouillon mais l'ancien snapshot ne contenait pas le nouveau message ; celui-ci pouvait attendre la prochaine échéance périodique (20 secondes). Le correctif mémorise une demande de rattrapage pendant un delta actif, agrège les demandes et lance le delta suivant dès la fin de celui en cours. Le curseur n'est jamais avancé à partir de l'ACK ; seule la page dynamiquement relue et matérialisée le fait. L'abandon de vue, la révocation ou un changement de Point rendent les résultats périmés. Pas de double envoi, pas de succès optimiste, circuit REST et permissions propriétaire inchangés.
+Le test E2E de régression (doubles contrôlés, gate déterministe) est ajouté à `e2e/specs/conversations-messaging.spec.mjs` ; vérification syntaxique Node réussie. La preuve expérimentale avant/après est Chromium Python réel avec Django et n'est pas une exécution du test Node complet en CI.
+
+## Reproduction
+Sur une base de recette locale synthétique, créer une conversation/Point exchange accessible à un compte de recette via les services propriétaires, puis un message de référence. Exporter un JSON local `{"conversation":"UUID","point":"UUID"}`. Démarrer Django localement après collectstatic (transport realtime désactivé). Exécuter `python docs/implementation/functional-completion-2026-12-28/preuves/palier-06/conversation_sync_race.py before|after` en donnant `PLAYWRIGHT_BASE_URL`, `MAKOLO_FIXTURE_JSON`, `MAKOLO_RECIPE_OUTPUT`, `MAKOLO_HEADLESS_CHROMIUM`, `MAKOLO_TEST_EMAIL`, `MAKOLO_TEST_PASSWORD`, `MAKOLO_EXISTING_MESSAGE`. Utiliser exclusivement les comptes de recette, aucune production. Pour la falsification, le tag before a été effectué sur code antérieur ; after sur le code corrigé. Les résultats sont des expériences de synchronisation, pas de validation WebSocket ni d'appareil.

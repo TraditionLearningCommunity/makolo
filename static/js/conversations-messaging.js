@@ -159,25 +159,36 @@
       } catch (error) { this.failure(error); }
     }
     async sync() {
-      if (!this.point || this.destroyed || this.syncing || this.revoked || document.hidden) return;
-      this.syncing = true; const point = this.point;
+      if (!this.point || this.destroyed || this.revoked || document.hidden) return;
+      // A write can be owner-confirmed while an earlier delta is in flight.
+      // Coalesce the request, then read the next authoritative delta as soon
+      // as the earlier snapshot finishes. Do not advance a cursor from an ACK.
+      if (this.syncing) { this.syncRequested = true; return; }
+      this.syncing = true; this.syncRequested = false; const point = this.point;
       try {
         let more;
         do {
           const page = await request(`points/${point}/entries/sync/?after_version=${this.version}&limit=50`);
-          if (this.destroyed || point !== this.point) return;
+          if (this.destroyed || this.revoked || point !== this.point) return;
           if (this.scope && this.scope !== page.scope) { this.rows.clear(); this.version = 0; this.scope = page.scope; more = true; continue; }
           this.scope = page.scope;
           const atBottom = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < 80;
           await this.materialize(page);
+          if (this.destroyed || this.revoked || point !== this.point) return;
           // Advance only after the page was materialized; delivery requires durable storage.
           this.version = page.next_version; more = page.has_more;
           if (page.results.length) { this.render(); if (atBottom) this.log.scrollTop = this.log.scrollHeight; else this.newMessages.hidden = false; }
         } while (more);
+        if (this.destroyed || this.revoked || point !== this.point) return;
         await this.confirmDelivered();
+        if (this.destroyed || this.revoked || point !== this.point) return;
         await this.receipts();
         this.status.textContent = navigator.onLine ? '' : 'Hors connexion. Votre saisie est conservée.';
-      } catch (error) { this.failure(error); } finally { this.syncing = false; }
+      } catch (error) { if (!this.destroyed && !this.revoked && point === this.point) this.failure(error); }
+      finally {
+        this.syncing = false;
+        if (this.syncRequested) { this.syncRequested = false; await this.sync(); }
+      }
     }
     render(rows = [...this.rows.values()].sort((a,b) => a.sequence - b.sequence)) {
       if(this.minimized||this.destroyed)return;

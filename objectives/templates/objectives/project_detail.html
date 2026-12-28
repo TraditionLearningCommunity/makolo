@@ -2,6 +2,7 @@
 {% load static %}
 {% block title %}{{ project.title }} | Projet | Makolo{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/project-workspace.css' %}">{% endblock %}
+{% block workspace_layout %}inspect{% endblock %}
 {% block content %}
 <main class="mk-project" data-project-workspace data-project-id="{{ project.pk }}">
   <nav class="mk-project__path" aria-label="Fil d’Ariane">

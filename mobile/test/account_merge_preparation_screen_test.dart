@@ -21,6 +21,7 @@ class _MergeApi extends MakoloApiClient {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) async => ApiResponse(
     200,
     jsonEncode({

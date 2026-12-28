@@ -23,6 +23,7 @@ class _FakeMarkApi extends MakoloApiClient {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) async {
     expect(path, MarkRecordedAudioTranscriber.path);
     return ApiResponse(200, '{"data":{"available":$enabled}}', const {});

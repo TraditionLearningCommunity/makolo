@@ -145,3 +145,99 @@ class AppuisProgramDepthAPITests(TestCase):
         self.assertFalse(
             LoyaltyTier.objects.filter(code="NO_ACCESS").exists()
         )
+
+
+class SpaceLoyaltyCreationTests(TestCase):
+    def setUp(self):
+        from authorization.constants import SystemRoleCode
+        from authorization.platform_services import grant_platform_role
+        from authorization.services import grant_space_role
+        from rest_framework.test import APIClient
+
+        users = get_user_model()
+        self.owner = users.objects.create_user(username="program-creator")
+        self.finance = users.objects.create_user(username="program-finance")
+        self.marketing = users.objects.create_user(username="program-marketing")
+        self.platform = users.objects.create_user(username="program-platform")
+        self.space = Organization.objects.create(name="Studio", slug="studio", created_by=self.owner)
+        self.other_space = Organization.objects.create(name="Other", created_by=self.owner)
+        for space in (self.space, self.other_space):
+            grant_space_role(profile=self.owner, space=space, role=SystemRoleCode.SPACE_OWNER, granted_by=self.owner)
+        grant_space_role(profile=self.finance, space=self.space, role=SystemRoleCode.FINANCE,
+                         granted_by=self.owner)
+        grant_space_role(profile=self.marketing, space=self.space, role=SystemRoleCode.MARKETING,
+                         granted_by=self.owner)
+        grant_platform_role(profile=self.platform, role=SystemRoleCode.PLATFORM_ADMIN, granted_by=self.platform)
+        self.api = APIClient()
+        self.payload = {"organization_id": str(self.space.pk), "name": "Club du Studio",
+                        "points_name": "étoiles", "points_per_order": 7, "points_per_ticket": 2,
+                        "points_per_checkin": 0, "is_active": True}
+        self.path = f"/api/v1/loyalty/programs/?organization={self.space.pk}&scope=space"
+
+    def test_collective_owner_owner_link_create_and_follow_real_program(self):
+        self.api.force_authenticate(self.owner)
+        workspace = self.api.get(f"/api/v1/organizations/workspaces/{self.space.slug}/")
+        self.assertEqual(workspace.status_code, 200)
+        module = next(item for item in workspace.data["modules"] if item["key"] == "loyalty")
+        self.assertIn("manage", module["capabilities"])
+        self.assertEqual(module["links"]["create_program"], self.path)
+        self.assertEqual(self.api.get(self.path).data, [])
+        response = self.api.post(self.path, self.payload, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["organization_id"], str(self.space.pk))
+        row = LoyaltyProgram.objects.get(organization=self.space)
+        self.assertEqual(row.points_per_order, 7)
+        self.assertEqual(row.points_per_checkin, 0)
+        self.assertEqual(row.created_by, self.owner)
+        self.assertEqual(self.api.get(module["links"]["program"]).data["program"]["id"], str(row.pk))
+        self.assertEqual(self.api.post(self.path, self.payload, format="json").status_code, 400)
+        self.assertEqual(LoyaltyProgram.objects.filter(organization=self.space).count(), 1)
+
+    def test_finance_platform_foreign_and_inactive_program(self):
+        for actor in (self.finance, self.platform):
+            self.api.force_authenticate(actor)
+            self.assertEqual(self.api.get(self.path).status_code, 404)
+            self.assertEqual(self.api.post(self.path, self.payload, format="json").status_code, 404)
+        self.api.force_authenticate(self.owner)
+        foreign = {**self.payload, "organization_id": str(self.other_space.pk)}
+        self.assertEqual(self.api.post(self.path, foreign, format="json").status_code, 404)
+        existing = LoyaltyProgram.objects.create(organization=self.space, created_by=self.owner,
+                                                 name="Ancien programme", is_active=False)
+        self.assertEqual(self.api.get(self.path).data[0]["id"], str(existing.pk))
+        self.assertEqual(self.api.post(self.path, self.payload, format="json").status_code, 400)
+        self.assertEqual(LoyaltyProgram.objects.filter(organization=self.space).count(), 1)
+
+
+    def test_web_space_entry_creates_uuid_owner_program_and_preserves_creator(self):
+        from django.urls import reverse
+        self.client.force_login(self.owner)
+        hub = self.client.get(f"/spaces/{self.space.slug}/loyalty/", follow=True)
+        self.assertEqual(hub.status_code, 200)
+        workspace = reverse("loyalty:workspace", args=[self.space.slug])
+        self.assertContains(hub, workspace)
+        owner_screen = self.client.get(workspace)
+        edit = reverse("loyalty:program-edit", args=[self.space.slug])
+        self.assertContains(owner_screen, edit)
+        form = self.client.get(edit)
+        self.assertEqual(form.status_code, 200)
+        posted = self.client.post(edit, {
+            **{k: v for k, v in self.payload.items() if k != "organization_id"},
+            "is_active": "on",
+        }, follow=True)
+        self.assertEqual(posted.status_code, 200)
+        row = LoyaltyProgram.objects.get(organization=self.space)
+        self.assertEqual(row.created_by, self.owner)
+        self.assertEqual(row.points_per_order, 7)
+        self.assertContains(posted, "Club du Studio")
+        self.client.force_login(self.marketing)
+        edited = self.client.post(edit, {
+            **{k: v for k, v in self.payload.items() if k != "organization_id"},
+            "name": "Club ajusté", "is_active": "on",
+        }, follow=True)
+        self.assertContains(edited, "Club ajusté")
+        row.refresh_from_db()
+        self.assertEqual(row.created_by, self.owner)
+        self.assertEqual(row.name, "Club ajusté")
+        self.assertEqual(LoyaltyProgram.objects.filter(organization=self.space).count(), 1)
+        self.client.force_login(self.finance)
+        self.assertEqual(self.client.get(edit).status_code, 403)

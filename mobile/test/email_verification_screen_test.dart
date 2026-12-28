@@ -30,6 +30,7 @@ class _EmailApi extends MakoloApiClient {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) async => _response();
 
   @override

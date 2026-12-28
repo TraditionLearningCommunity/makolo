@@ -14,6 +14,7 @@ class _Stage3PassportApi implements MakoloApiClient {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) async {
     return ApiResponse(
       200,

@@ -85,6 +85,34 @@ class AccountMergePreparationTests(TestCase):
             user.refresh_from_db()
             self.assertTrue(user.is_active)
 
+    def test_target_can_review_consequences_without_exposing_internal_plan(self):
+        from groups.services import create_group, create_snapshot
+        group = create_group(actor=self.source, name="SECRET owner record")
+        snapshot = create_snapshot(actor=self.source, group=group)
+        self.assertEqual(self.create().status_code,302)
+        row=AccountMergeRequest.objects.get()
+        action={"action":"review","request_id":row.pk,"profile":self.target.pk}
+        self.assertEqual(self.client.post(self.path,action).status_code,400)
+        self.login(self.source)
+        self.assertEqual(self.client.post(self.path,{"action":"consent","request_id":row.pk,
+            "password":PASSWORD,"profile":self.source.pk}).status_code,302)
+        self.assertNotContains(self.client.get(self.path),"Examiner les conséquences")
+        self.assertEqual(self.client.post(self.path,{**action,"profile":self.source.pk}).status_code,403)
+        self.login(self.target)
+        self.assertContains(self.client.get(self.path),"Examiner les conséquences")
+        result=self.client.post(self.path,action)
+        self.assertContains(result,"Préparation examinée")
+        self.assertContains(result,"Aucun compte ni patrimoine")
+        self.assertNotContains(result,"SECRET owner record")
+        self.assertNotContains(result,str(snapshot.pk))
+        self.assertNotContains(result,"owner_transfer_policies")
+        snapshot.refresh_from_db()
+        self.assertEqual(snapshot.created_by_id,self.source.pk)
+        row.refresh_from_db()
+        self.assertEqual(row.status,"open")
+        self.login(self.target,remembered=False)
+        self.assertEqual(self.client.post(self.path,action).status_code,403)
+
     def test_creation_requires_device_association_password_and_csrf(self):
         self.assertEqual(self.client.post(self.path, {
             "action": "create", "source": self.source.pk, "password": PASSWORD,

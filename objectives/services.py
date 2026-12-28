@@ -191,7 +191,7 @@ def grant_project_authority(*, actor, project, profile, role):
     if not getattr(profile, "is_active", False):
         raise ValidationError("Le collaborateur doit disposer d'un compte Makolo actif.")
     validate_role_for_project(role)
-    existing = current_mandates().select_for_update().filter(
+    existing = current_mandates().select_for_update(of=("self",)).order_by("pk").filter(
         profile=profile, project=project,
         scope_type=AuthorityScope.PROJECT,
     )
@@ -211,7 +211,7 @@ def revoke_project_authority(*, actor, project, mandate):
     project = _locked_project(project)
     if not can_manage_project_authority(actor, project):
         raise PermissionDenied("Autorité d'administration des accès du Projet requise.")
-    mandate = Mandate.objects.select_for_update().filter(
+    mandate = Mandate.objects.select_for_update(of=("self",)).order_by("pk").filter(
         pk=mandate.pk, scope_type=AuthorityScope.PROJECT, project=project,
     ).first()
     if mandate is None:
@@ -232,12 +232,12 @@ def replace_project_authority(*, actor, project, mandate, role):
     if not can_manage_project_authority(actor, project):
         raise PermissionDenied("Autorité d'administration des accès du Projet requise.")
     validate_role_for_project(role)
-    selected = current_mandates().select_for_update().filter(
+    selected = current_mandates().select_for_update(of=("self",)).order_by("pk").filter(
         pk=mandate.pk, scope_type=AuthorityScope.PROJECT, project=project,
     ).first()
     if selected is None:
         raise ValidationError("Ce mandat Projet n'est plus actif.")
-    current = list(current_mandates().select_for_update().filter(
+    current = list(current_mandates().select_for_update(of=("self",)).order_by("pk").filter(
         scope_type=AuthorityScope.PROJECT, project=project,
         profile_id=selected.profile_id,
     ))
@@ -272,10 +272,10 @@ def _dependency_payload(dependency):
     return {"dossier_id": str(dependency.dossier_id), "dependency_id": str(dependency.pk), "dependent_journey_id": str(dependency.dependent_link.journey_id), "required_journey_id": str(dependency.required_link.journey_id)}
 
 
-def _locked_dossier(dossier): return Dossier.objects.select_for_update().select_related("owner_profile", "owning_space").get(pk=dossier.pk)
+def _locked_dossier(dossier): return Dossier.objects.select_for_update(of=("self",)).select_related("owner_profile", "owning_space").get(pk=dossier.pk)
 
 
-def _locked_project(project): return Project.objects.select_for_update().select_related("owner_profile", "owning_space").get(pk=project.pk)
+def _locked_project(project): return Project.objects.select_for_update(of=("self",)).select_related("owner_profile", "owning_space").get(pk=project.pk)
 
 
 def _locked_link(*, dossier, link):
@@ -346,7 +346,7 @@ def grant_dossier_authority(*, actor, dossier, profile, role, valid_from=None, v
 def revoke_dossier_authority(*, actor, dossier, mandate):
     _require_authenticated(actor); dossier = _locked_dossier(dossier)
     if not can_manage_dossier_authority(actor, dossier): raise PermissionDenied("Autorité d’administration des accès du Dossier requise.")
-    mandate = Mandate.objects.select_for_update().select_related("role", "dossier").filter(pk=mandate.pk).first()
+    mandate = Mandate.objects.select_for_update(of=("self", "role")).select_related("role", "dossier").filter(pk=mandate.pk).first()
     if mandate is None or mandate.scope_type != AuthorityScope.DOSSIER or mandate.dossier_id != dossier.pk: raise ValidationError("Ce Mandat n’appartient pas à ce Dossier.")
     return revoke_mandate(mandate=mandate, actor=actor)
 
@@ -517,7 +517,7 @@ def move_dossier_to_project(*, actor, dossier, target_project):
     if not can_manage_dossier(actor, dossier): raise PermissionDenied("Autorité de gestion du Dossier requise.")
     if not can_manage_project(actor, target_project): raise PermissionDenied("Autorité de gestion du Projet cible requise.")
     if target_project.lifecycle not in PROJECT_LINKABLE_LIFECYCLES: raise ValidationError("Le Projet cible n’accepte plus de nouveaux Dossiers.")
-    current = ProjectDossierLink.objects.select_for_update().select_related("project__owner_profile", "project__owning_space").filter(dossier=dossier, is_active=True).first()
+    current = ProjectDossierLink.objects.select_for_update(of=("self", "project")).select_related("project__owner_profile", "project__owning_space").filter(dossier=dossier, is_active=True).first()
     if current and current.project_id == target_project.pk: return current
     source_project = None
     if current:

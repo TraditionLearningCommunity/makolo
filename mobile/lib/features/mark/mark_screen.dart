@@ -2416,6 +2416,10 @@ class _MarkScreenState extends State<MarkScreen> {
                                     context.push(
                                       '/journeys/${Uri.encodeComponent(id)}',
                                     );
+                                  } else if (actor is SpaceActorContext) {
+                                    context.push(
+                                      '/space/${Uri.encodeComponent(actor.space.slug)}/beneficiary/journeys/${Uri.encodeComponent(id)}/artifacts',
+                                    );
                                   }
                                 },
                                 onOpenDiscovery: (family, id) {

@@ -75,7 +75,9 @@ void main() {
       await tester.enterText(find.byType(TextField), 'synthetic-code');
       await tester.ensureVisible(find.text('Vérifier ce code'));
       await tester.tap(find.text('Vérifier ce code'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Confirmer le contrôle'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Contrôler'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));

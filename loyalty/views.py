@@ -153,7 +153,9 @@ class ProgramEditView(LoginRequiredMixin, View):
         if form.is_valid():
             program = form.save(commit=False)
             program.organization = organization
-            if not program.pk:
+            # UUID defaults are assigned before the first save. The presence
+            # of a primary key therefore does not distinguish create/edit.
+            if instance is None:
                 program.created_by = request.user
             program.full_clean()
             program.save()

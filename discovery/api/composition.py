@@ -1925,6 +1925,8 @@ def _existing_personal_journey(projection, *, profile, opportunity_journey=None)
         active = journey is not None and journey.status not in TERMINAL_JOURNEY_STATUSES
     elif resource.get("kind") == "activity":
         journeys = participant_journeys(profile).filter(activity_id=resource["id"])
+        if projection.get("obtention_context"):
+            journeys = journeys.filter(obtention_context__isnull=False)
         occurrence = identity.get("occurrence")
         if isinstance(occurrence, dict) and occurrence.get("id"):
             journeys = journeys.filter(
@@ -1941,13 +1943,16 @@ def _existing_personal_journey(projection, *, profile, opportunity_journey=None)
         return None
     if journey is None:
         return None
+    # Obtention owns the exact target/requirement/step workflow. Its Web
+    # detail is the authoritative continuation, not a generic summary.
+    web_journey_name = "obtention:journey" if hasattr(journey, "obtention_context") else "core:participant-journey-detail"
     return {
         "state": "active" if active else "finished",
         "resource": {"kind": "journey", "id": str(journey.pk)},
         "label": "Reprendre ma démarche" if active else "Voir ma démarche",
         "links": {
             "native": f"/journeys/{journey.pk}",
-            "web": reverse("core:participant-journey-detail", kwargs={"pk": journey.pk}),
+            "web": reverse(web_journey_name, kwargs={"pk": journey.pk}),
         },
     }
 
@@ -2067,6 +2072,24 @@ def _opportunity_detail_context(item, *, profile, space=None, journey=None):
     }
 
 
+def _obtention_detail_context(activity_id):
+    """Copy only the published configuration's public facts from its owner."""
+    from obtention.selectors import public_configuration_requirements, public_obtentions
+
+    obtention = public_obtentions().filter(activity_id=activity_id).first()
+    if not obtention or not obtention.published_configurations:
+        return None
+    configuration = obtention.published_configurations[0]
+    return {
+        "activity_id": str(obtention.activity_id),
+        "obtention_id": str(obtention.pk),
+        "configuration_version": configuration.version,
+        "result_label": configuration.result_label,
+        "requirements": public_configuration_requirements(configuration),
+        "links": {"web": reverse("obtention:detail", kwargs={"pk": obtention.pk})},
+    }
+
+
 def detail_projection(family, item_id, *, profile=None, space=None) -> dict | None:
     candidate_profile = None if space is not None else profile
     candidate = detail_candidate(family, item_id, profile=candidate_profile)
@@ -2090,6 +2113,13 @@ def detail_projection(family, item_id, *, profile=None, space=None) -> dict | No
         if context is None:
             return None
         projection["opportunity_context"] = context
+    if family == "activity":
+        context = _obtention_detail_context(item_id)
+        if context is not None:
+            if space is not None:
+                # A collective reading cannot become a personal beneficiary action.
+                context.pop("links", None)
+            projection["obtention_context"] = context
     if space is not None:
         _space_read_only_items([projection])
     else:

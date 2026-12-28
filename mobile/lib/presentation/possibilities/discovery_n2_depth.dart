@@ -111,7 +111,16 @@ class DiscoveryN2DepthSection extends StatelessWidget {
     final depth = DiscoveryN2Depth(item);
     final rawOpportunity = item.wire['opportunity_context'];
     final opportunity = rawOpportunity is Map ? rawOpportunity : null;
+    final rawObtention = item.wire['obtention_context'];
+    final obtaining =
+        item.family == 'activity' &&
+            rawObtention is Map &&
+            rawObtention['activity_id'] == item.id &&
+            rawObtention['configuration_version'] is int
+        ? rawObtention
+        : null;
     if (opportunity == null &&
+        obtaining == null &&
         depth.assessments.isEmpty &&
         depth.variants.isEmpty &&
         depth.relations.isEmpty &&
@@ -127,6 +136,37 @@ class DiscoveryN2DepthSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (obtaining != null) ...[
+            if ((obtaining['result_label']?.toString() ?? '').isNotEmpty) ...[
+              Text('Résultat attendu', style: theme.textTheme.titleMedium),
+              Text(obtaining['result_label'].toString()),
+              const SizedBox(height: MakoloSpacing.sm),
+            ],
+            if (obtaining['requirements'] is List &&
+                (obtaining['requirements'] as List).isNotEmpty) ...[
+              Text('Conditions publiées', style: theme.textTheme.titleMedium),
+              for (final condition
+                  in (obtaining['requirements'] as List).whereType<Map>())
+                Padding(
+                  padding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        condition['title']?.toString() ?? '',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      Text(
+                        '${condition['is_mandatory'] == true ? 'Obligatoire' : 'Facultative'} · À confirmer dans la démarche',
+                      ),
+                      if ((condition['description']?.toString() ?? '')
+                          .isNotEmpty)
+                        Text(condition['description'].toString()),
+                    ],
+                  ),
+                ),
+            ],
+          ],
           if (opportunity != null) ...[
             Text('Conditions publiées', style: theme.textTheme.titleMedium),
             const SizedBox(height: MakoloSpacing.sm),

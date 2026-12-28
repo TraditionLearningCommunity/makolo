@@ -106,6 +106,8 @@ class _MarkReceiptPanelState extends State<MarkReceiptPanel> {
     final url = item['url'];
     final discovery = item['discovery'];
     final journey = item['journey_id'];
+    final spaceJourney = item['space_journey_id'];
+    final spaceJourneyLabel = item['space_journey_label'];
     final spaceDocument = item['space_document_id'];
     final reference = item['owner_reference'];
     final dossierContinuations = item['dossier_continuations'];
@@ -262,6 +264,13 @@ class _MarkReceiptPanelState extends State<MarkReceiptPanel> {
             TextButton(
               onPressed: _busy ? null : () => widget.onOpenJourney(journey),
               child: const Text('Voir la démarche'),
+            ),
+          if (spaceJourney is String && spaceJourneyLabel is String)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => widget.onOpenJourney(spaceJourney),
+              child: Text('Document ajouté : $spaceJourneyLabel'),
             ),
           if (spaceDocument is String && widget.onOpenSpaceDocument != null)
             TextButton(

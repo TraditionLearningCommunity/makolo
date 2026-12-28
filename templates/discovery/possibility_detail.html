@@ -48,7 +48,7 @@
       <a href="{{ n2_item.journey_continuation.links.web }}" class="mk-action-button" data-variant="primary">{{ n2_item.journey_continuation.label }}</a>
     </div>
     {% endif %}
-    {% if not discovery_space and n2_item.links.web and n2_item.links.web != "#" %}
+    {% if not discovery_space and not n2_item.obtention_context and n2_item.links.web and n2_item.links.web != "#" %}
     <div class="border-t pt-4" style="border-color:var(--mk-border)">
       <a href="{{ n2_item.links.web }}" class="mk-action-button" data-variant="secondary">{% if card.presentation_kind == "event" %}Voir l’événement{% elif card.presentation_kind == "transport" %}Voir le trajet{% elif card.presentation_kind == "service" %}Voir le service{% else %}Ouvrir la proposition{% endif %}<i data-lucide="arrow-up-right" class="ml-2 h-4 w-4" aria-hidden="true"></i></a>
     </div>
@@ -118,6 +118,22 @@
     {% endwith %}
     {% endif %}
 
+    {% if n2_item.obtention_context %}
+    {% with obtaining=n2_item.obtention_context %}
+    <section aria-label="Conditions publiées" class="space-y-3">
+      {% if obtaining.result_label %}<h2 class="text-lg font-bold">Résultat attendu</h2><p>{{ obtaining.result_label }}</p>{% endif %}
+      {% if obtaining.requirements %}
+      <h2 class="text-lg font-bold">Conditions publiées</h2>
+      {% for condition in obtaining.requirements %}
+      <div class="rounded-xl border p-3" style="border-color:var(--mk-border)">
+        <p class="font-semibold">{{ condition.title }}</p><p class="text-sm">{% if condition.is_mandatory %}Obligatoire{% else %}Facultative{% endif %} · À confirmer dans la démarche</p>
+        {% if condition.description %}<p class="whitespace-pre-line text-sm">{{ condition.description }}</p>{% endif %}
+      </div>
+      {% endfor %}
+      {% endif %}
+    </section>
+    {% endwith %}
+    {% endif %}
     {% if n2.assessment.favorable or n2.assessment.limiting or n2.assessment.unknown %}
     <section aria-label="Conditions de cette opportunité" class="space-y-3">
       <h2 class="text-lg font-bold">À savoir</h2>
@@ -186,6 +202,11 @@
     </section>
     {% endif %}
 
+    {% if not discovery_space and n2_item.obtention_context.links.web %}
+    <div class="border-t pt-4" style="border-color:var(--mk-border)">
+      <a href="{{ n2_item.obtention_context.links.web }}" class="mk-action-button" data-variant="primary">{% if n2_item.journey_continuation.state == "active" %}Voir les modes disponibles{% else %}Préparer ma démarche{% endif %}</a>
+    </div>
+    {% endif %}
     {% if n2.freshness %}<p class="text-xs" style="color:var(--mk-muted)">{{ n2.freshness }}</p>{% endif %}
   </article>
 </main>

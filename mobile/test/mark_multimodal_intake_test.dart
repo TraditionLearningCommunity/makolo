@@ -39,6 +39,7 @@ class _IntakeApi extends MakoloApiClient {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) async {
     if (path.endsWith('?inspect=1')) {
       lastInspection = path;
@@ -79,6 +80,17 @@ class _IntakeApi extends MakoloApiClient {
         const {},
       );
     }
+    if (path ==
+        'api/v1/organizations/workspaces/atelier/mark/intake/test-receipt-1/') {
+      expect(body?['action'], 'add_to_journey');
+      return ApiResponse(
+        200,
+        confirmAttach
+            ? '{"data":{"action_confirmed":true,"capture_id":"file-1","journey_id":"journey-1","artifact_id":"artifact-1"}}'
+            : '{"data":{"action_confirmed":false}}',
+        const {},
+      );
+    }
     expect(path, equals('api/v1/me/mark/intake/test-receipt-1/'));
     if (body?['action'] == 'link_journey_to_dossier') {
       return ApiResponse(
@@ -104,9 +116,10 @@ class _IntakeApi extends MakoloApiClient {
     String path, {
     required String expectedProfileId,
     Map<String, dynamic>? body,
+    MakoloCancelHandle? cancel,
   }) async {
     expect(expectedProfileId, 'profile-intake');
-    return post(path, body: body);
+    return post(path, body: body, cancel: cancel);
   }
 
   @override
@@ -164,7 +177,11 @@ void main() {
     repository = MarkRepository(
       AppRuntime(
         tokens: MemoryTokenStore(),
-        session: null,
+        session: const AuthSession(
+          accessToken: 'access',
+          refreshToken: 'refresh',
+          profileId: 'profile-intake',
+        ),
         recovery: SessionRecoveryController(),
         api: api,
         drafts: drafts,
@@ -197,6 +214,33 @@ void main() {
     await expectLater(
       repository.attachReceiptItem(
         const PersonalActorContext(),
+        'test-receipt-1',
+        'file-1',
+        'journey-1',
+      ),
+      throwsStateError,
+    );
+  });
+
+  test('collective receipt attachment uses applicant owner scope', () async {
+    final actor = SpaceActorContext(
+      space: SpaceActorIdentity(id: 'space-id', slug: 'atelier'),
+    );
+    await repository.attachReceiptItem(
+      actor,
+      'test-receipt-1',
+      'file-1',
+      'journey-1',
+    );
+    expect(api.lastAction, {
+      'action': 'add_to_journey',
+      'capture_id': 'file-1',
+      'journey_id': 'journey-1',
+    });
+    api.confirmAttach = false;
+    await expectLater(
+      repository.attachReceiptItem(
+        actor,
         'test-receipt-1',
         'file-1',
         'journey-1',
@@ -286,73 +330,81 @@ void main() {
     },
   );
 
-  test(
-    'receipt Journey-Dossier gesture cannot travel with another Profile token',
-    () async {
-      const first = AuthSession(
-        accessToken: 'access-a',
-        refreshToken: 'refresh-a',
-        profileId: 'profile-a',
-      );
-      const second = AuthSession(
-        accessToken: 'access-b',
-        refreshToken: 'refresh-b',
-        profileId: 'profile-b',
-      );
-      final tokenStore = MemoryTokenStore(session: first);
-      int calls = 0;
-      final dio = Dio();
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (request, handler) {
-            calls++;
-            expect(request.headers['Authorization'], 'Bearer access-a');
-            handler.resolve(
-              Response(
-                requestOptions: request,
-                statusCode: 200,
-                data: {
-                  'data': {
-                    'action_confirmed': true,
-                    'capture_id': 'file-1',
-                    'journey_id': 'journey-1',
-                    'dossier_id': 'dossier-1',
-                    'link_id': 'link-1',
-                  },
+  test('receipt Journey-Dossier and collective file cannot travel with another Profile token', () async {
+    const first = AuthSession(
+      accessToken: 'access-a',
+      refreshToken: 'refresh-a',
+      profileId: 'profile-a',
+    );
+    const second = AuthSession(
+      accessToken: 'access-b',
+      refreshToken: 'refresh-b',
+      profileId: 'profile-b',
+    );
+    final tokenStore = MemoryTokenStore(session: first);
+    int calls = 0;
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (request, handler) {
+          calls++;
+          expect(request.headers['Authorization'], 'Bearer access-a');
+          handler.resolve(
+            Response(
+              requestOptions: request,
+              statusCode: 200,
+              data: {
+                'data': {
+                  'action_confirmed': true,
+                  'capture_id': 'file-1',
+                  'journey_id': 'journey-1',
+                  'dossier_id': 'dossier-1',
+                  'link_id': 'link-1',
+                  'artifact_id': 'artifact-1',
                 },
-              ),
-            );
-          },
-        ),
-      );
-      final client = MakoloApiClient(
-        baseUri: Uri.parse('https://makolo.invalid/'),
-        tokenStore: tokenStore,
-        dio: dio,
-      );
-      addTearDown(() => client.close(force: true));
-      final oldRepository = MarkRepository(
-        AppRuntime(
-          tokens: tokenStore,
-          session: first,
-          recovery: SessionRecoveryController(),
-          api: client,
-        ),
-      );
-      Future<void> send() => oldRepository.linkReceiptJourneyToDossier(
-        const PersonalActorContext(),
-        'test-receipt-1',
-        'file-1',
-        'journey-1',
-        'dossier-1',
-      );
-      await send();
-      expect(calls, 1);
-      await tokenStore.writeSession(second);
-      await expectLater(send(), throwsA(isA<MakoloRequestCancelled>()));
-      expect(calls, 1);
-    },
-  );
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final client = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: tokenStore,
+      dio: dio,
+    );
+    addTearDown(() => client.close(force: true));
+    final oldRepository = MarkRepository(
+      AppRuntime(
+        tokens: tokenStore,
+        session: first,
+        recovery: SessionRecoveryController(),
+        api: client,
+      ),
+    );
+    Future<void> send() => oldRepository.linkReceiptJourneyToDossier(
+      const PersonalActorContext(),
+      'test-receipt-1',
+      'file-1',
+      'journey-1',
+      'dossier-1',
+    );
+    Future<void> attach() => oldRepository.attachReceiptItem(
+      SpaceActorContext(
+        space: SpaceActorIdentity(id: 'space-id', slug: 'atelier'),
+      ),
+      'test-receipt-1',
+      'file-1',
+      'journey-1',
+    );
+    await send();
+    await attach();
+    expect(calls, 2);
+    await tokenStore.writeSession(second);
+    await expectLater(send(), throwsA(isA<MakoloRequestCancelled>()));
+    await expectLater(attach(), throwsA(isA<MakoloRequestCancelled>()));
+    expect(calls, 2);
+  });
 
   tearDown(() async {
     await database.close();

@@ -1765,7 +1765,8 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
           if (widget.detailMode &&
               widget.allowOwnerActions &&
               !widget.collectiveReadOnly &&
-              _primaryNativePath != null)
+              _primaryNativePath != null &&
+              item.wire['obtention_context'] is! Map)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
               child: FilledButton.icon(
@@ -1828,6 +1829,20 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
                     ),
             ),
           if (resources.isNotEmpty) _resourceSection(context, resources),
+          if (widget.detailMode &&
+              widget.allowOwnerActions &&
+              !widget.collectiveReadOnly &&
+              _primaryNativePath != null &&
+              item.wire['obtention_context'] is Map)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              child: FilledButton.icon(
+                key: const Key('discover-primary-n2'),
+                onPressed: () => _centralAction(context),
+                icon: Icon(_centralActionIcon),
+                label: Text(_centralActionLabel),
+              ),
+            ),
           if (!widget.detailMode && showActionBar) ...actionBar,
           if (widget.onSelect != null)
             TextButton.icon(

@@ -227,6 +227,8 @@ def build_space_workspace(profile, space):
             links={
                 "program": f"/api/v1/loyalty/organizations/{space.slug}/",
                 "programs": f"/api/v1/loyalty/programs/?organization={space.pk}",
+                **({"create_program": f"/api/v1/loyalty/programs/?organization={space.pk}&scope=space"}
+                   if loyalty_manage else {}),
             },
         ))
 

@@ -1444,6 +1444,16 @@ class DiscoveryRepository {
       final body = item.payload['item'];
       if (body is! Map || body['opportunity_context'] is! Map) return false;
     }
+    if (family == 'activity') {
+      final body = item.payload['item'];
+      final engagement = body is Map ? body['engagement'] : null;
+      if (engagement is Map &&
+          engagement['owner'] == 'obtention' &&
+          body is Map &&
+          body['obtention_context'] is! Map) {
+        return false;
+      }
+    }
     final source = await readSource(
       itemSource(family, id, actorQuery: actorQuery),
     );

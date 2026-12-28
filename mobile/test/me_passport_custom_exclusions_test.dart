@@ -16,6 +16,7 @@ class _PassportApi implements MakoloApiClient {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) async {
     reads++;
     return ApiResponse(

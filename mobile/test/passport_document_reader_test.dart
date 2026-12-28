@@ -82,6 +82,7 @@ class _ReaderApi implements MakoloApiClient {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) async {
     requestedPath = path;
     usedPublicReader = false;

@@ -22,6 +22,7 @@ class _OfflineApi implements MakoloApiClient {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) async => throw StateError('offline');
 
   @override

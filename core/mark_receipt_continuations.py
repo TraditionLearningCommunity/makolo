@@ -17,12 +17,13 @@ from django.utils.http import urlencode
 from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
 from core.api.now_media_views import DOCX_MIME, _docx_readable_text
-from journeys.collaboration_services import SAFE_MIME_TYPES
-from journeys.models import Journey, TERMINAL_JOURNEY_STATUSES
+from journeys.collaboration_services import SAFE_MIME_TYPES, artifacts_for_actor
+from journeys.models import Journey, TERMINAL_JOURNEY_STATUSES, WorkflowKind
 from sharing.inbound_models import InboundCapture, InboundCaptureBundle, InboundCaptureSourceKind, InboundCaptureStatus
 from objectives.models import Dossier, DossierJourneyLink, DossierLifecycle, Project
 from objectives.services import can_view_dossier, can_view_project, can_manage_dossier, link_journey
 from space_assets.services import can_manage_documents
+from services.space_beneficiary import can_act_for_space, can_read_space_service_journey
 
 MAX_PREVIEW_CHARS = 600
 MAX_JOURNEYS = 25
@@ -170,12 +171,30 @@ def eligible_journeys(profile):
 
 
 def can_attach_capture(capture, *, space):
-    if space is not None or capture.status != InboundCaptureStatus.PENDING or capture.is_expired:
+    if capture.status != InboundCaptureStatus.PENDING or capture.is_expired:
         return False
+    if space is not None:
+        return bool(
+            space.lifecycle == "active"
+            and has_direct_space_permission(capture.created_by, space, PermissionCode.SPACE_MANAGE)
+            and can_act_for_space(capture.created_by, space)
+            and capture.source_kind == InboundCaptureSourceKind.FILE
+            and capture.mime_type in SAFE_MIME_TYPES and capture.file
+            and 0 < capture.size <= int(getattr(settings, "DATA_UPLOAD_MAX_MEMORY_SIZE", 12 * 1024 * 1024))
+        )
     return (
         capture.source_kind != InboundCaptureSourceKind.FILE
         or capture.mime_type in SAFE_MIME_TYPES
     )
+
+
+def eligible_space_journeys(actor, space):
+    if not has_direct_space_permission(actor, space, PermissionCode.SPACE_MANAGE) or not can_act_for_space(actor, space):
+        return Journey.objects.none()
+    return Journey.objects.filter(
+        beneficiary_space=space, workflow=WorkflowKind.SERVICE,
+        service_context__isnull=False,
+    ).exclude(status__in=TERMINAL_JOURNEY_STATUSES)
 
 
 def inspect_receipt(bundle):
@@ -187,6 +206,12 @@ def inspect_receipt(bundle):
     """
     space = bundle.space
     pending = []
+    candidates = (eligible_space_journeys(bundle.created_by, space) if space
+                  else eligible_journeys(bundle.created_by))
+    choices = [
+        {"id": str(journey.pk), "label": journey.activity.title}
+        for journey in candidates.select_related("activity").order_by("-updated_at", "pk")[:MAX_JOURNEYS]
+    ]
     for capture in bundle.captures.filter(created_by=bundle.created_by).order_by("created_at", "pk"):
         item = {
             "capture_id": str(capture.pk),
@@ -195,7 +220,7 @@ def inspect_receipt(bundle):
             "filename": capture.original_filename,
             "mime_type": capture.mime_type,
             "size": capture.size,
-            "can_attach": can_attach_capture(capture, space=space),
+            "can_attach": can_attach_capture(capture, space=space) and (space is None or bool(choices)),
             "can_save_space_document": bool(
                 space is not None and space.lifecycle == "active"
                 and can_manage_documents(bundle.created_by, space)
@@ -244,6 +269,15 @@ def inspect_receipt(bundle):
                 item["journey_id"] = str(target.journey_id)
                 item["journey_web"] = reverse("core:participant-journey-detail", kwargs={"pk": target.journey_id})
         elif capture.status == InboundCaptureStatus.ABSORBED and space is not None:
+            artifact = capture.absorbed_artifact
+            if (
+                artifact and artifact.journey.beneficiary_space_id == space.pk
+                and can_read_space_service_journey(bundle.created_by, artifact.journey)
+                and artifacts_for_actor(actor=bundle.created_by, journey=artifact.journey).filter(pk=artifact.pk).exists()
+            ):
+                item["space_journey_id"] = str(artifact.journey_id)
+                item["space_journey_label"] = artifact.journey.activity.title
+                item["artifact_id"] = str(artifact.pk)
             document = capture.absorbed_space_document
             if document and document.space_id == space.pk and can_manage_documents(bundle.created_by, space):
                 item["space_document_id"] = str(document.pk)
@@ -254,8 +288,5 @@ def inspect_receipt(bundle):
 
     journeys = []
     if any(item["can_attach"] for item in pending):
-        journeys = [
-            {"id": str(journey.pk), "label": journey.activity.title}
-            for journey in eligible_journeys(bundle.created_by).select_related("activity").order_by("-updated_at", "pk")[:MAX_JOURNEYS]
-        ]
+        journeys = choices
     return {"items": pending, "journeys": journeys}

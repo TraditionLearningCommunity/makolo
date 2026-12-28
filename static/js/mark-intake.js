@@ -1031,6 +1031,11 @@
             const link = receiptLink('Voir la démarche', item.journey_web);
             if (link) row.append(link);
           }
+          if (item.space_journey_id && item.space_journey_label) {
+            const confirmed = document.createElement('p');
+            confirmed.textContent = 'Document ajouté à la démarche : ' + item.space_journey_label;
+            row.append(confirmed);
+          }
           if (item.space_document_web) {
             const link = receiptLink('Voir le document de cet Espace', item.space_document_web);
             if (link) row.append(link);
@@ -1076,6 +1081,7 @@
             const action = receiptButton('Ajouter à cette démarche', async () => {
               if (!select.value || action.disabled || id !== currentReceiptId) return;
               action.disabled = true;
+              const journeyId = select.value;
               const token = form.elements.namedItem('csrfmiddlewaretoken')?.value;
               try {
                 const reply = await fetch(url, {
@@ -1083,10 +1089,13 @@
                   headers: {'Content-Type': 'application/json', Accept: 'application/json',
                     ...(token ? {'X-CSRFToken': token} : {})},
                   body: JSON.stringify({action: 'add_to_journey',
-                    capture_id: item.capture_id, journey_id: select.value}),
+                    capture_id: item.capture_id, journey_id: journeyId}),
                 });
                 const outcome = reply.ok && (await reply.json()).data;
-                if (!outcome || outcome.action_confirmed !== true) throw new Error('Not confirmed');
+                if (!outcome || outcome.action_confirmed !== true ||
+                    outcome.capture_id !== item.capture_id || outcome.journey_id !== journeyId) {
+                  throw new Error('Not confirmed');
+                }
                 await inspectCurrentReceipt(id);
               } catch (_) {
                 announce('Ajout non confirmé. Vérifiez la démarche ou réessayez.');

@@ -13,6 +13,7 @@ class _VisibilityApi implements MakoloApiClient {
     String path, {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) async => _envelope();
 
   @override

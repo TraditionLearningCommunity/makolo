@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.db.models import Prefetch
 
 from activities.models import ActivityStatus, ActivityVisibility
-from journeys.models import Journey
+from journeys.models import Journey, TERMINAL_JOURNEY_STATUSES
 
 from .models import (
     FulfillmentTargetRule,
@@ -82,6 +82,35 @@ def public_obtentions():
         )
         .distinct()
     )
+
+
+def public_configuration_requirements(configuration):
+    """Published, non-assessed requirements; omit internal evaluator config."""
+    return [
+        {
+            "key": link.requirement.key,
+            "title": link.requirement.title,
+            "description": link.requirement.description,
+            "mode": link.requirement.mode,
+            "is_mandatory": link.requirement.is_mandatory,
+            "position": link.position,
+            "step_key": link.step_key,
+        }
+        for link in configuration.requirement_links.all()
+    ]
+
+
+def active_obtention_journeys(*, obtention, actor, mode=None, occurrence=None, all_occurrences=False):
+    queryset = (
+        obtention_journey_queryset()
+        .filter(activity_id=obtention.activity_id, beneficiary=actor, obtention_context__isnull=False)
+        .exclude(status__in=TERMINAL_JOURNEY_STATUSES)
+    )
+    if mode is not None:
+        queryset = queryset.filter(obtention_context__mode__code=mode)
+    if not all_occurrences:
+        queryset = queryset.filter(occurrence=occurrence)
+    return queryset.order_by("-created_at", "-pk")
 
 
 def obtention_journey_queryset(queryset=None):

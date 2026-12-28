@@ -17,7 +17,7 @@ from journeys.collaboration_services import (
     start_participant_step,
     start_step,
 )
-from journeys.models import JourneyStatus, JourneyStep
+from journeys.models import JourneyStep
 from authorization.constants import PermissionCode
 from authorization.services import activity_ids_with_permission, can
 from organizations.models import Organization
@@ -38,19 +38,20 @@ from .models import (
     ObtentionTarget,
 )
 from .selectors import (
+    active_obtention_journeys,
     fulfillment_for_journey,
+    public_configuration_requirements,
     obtention_journey_queryset,
     public_obtentions,
     published_configuration,
 )
 from .services import (
-    activate_obtention_journey,
     create_obtention,
-    create_obtention_journey,
     fulfill_obtention_journey,
     record_beneficiary_receipt,
     record_operator_receipt,
     revise_obtention,
+    start_public_obtention,
 )
 
 
@@ -105,19 +106,7 @@ def _requirements_input_payload(configuration):
 
 
 def _requirements_payload(configuration):
-    return [
-        {
-            "key": link.requirement.key,
-            "title": link.requirement.title,
-            "description": link.requirement.description,
-            "mode": link.requirement.mode,
-            "is_mandatory": link.requirement.is_mandatory,
-            "position": link.position,
-            "step_key": link.step_key,
-        }
-        for link in configuration.requirement_links.select_related("requirement").all()
-    ]
-
+    return public_configuration_requirements(configuration)
 
 def _configuration_payload(configuration):
     return {
@@ -202,7 +191,7 @@ def _managed_obtention(actor, pk):
 
 
 def _journey_for_actor(actor, pk):
-    queryset = obtention_journey_queryset()
+    queryset = obtention_journey_queryset().filter(obtention_context__isnull=False)
     allowed = activity_ids_with_permission(actor, PermissionCode.ACTIVITY_MANAGE)
     if allowed is None:
         return get_object_or_404(queryset, pk=pk)
@@ -370,8 +359,8 @@ class ObtentionDetailAPIView(APIView):
         if obtention is None:
             raise NotFound()
         response = Response(_payload(obtention, request.user))
-        if "manage" in response.data["capabilities"]:
-            response["Cache-Control"] = "private, no-store"
+        # The current revision and Group admission may change per viewer.
+        response["Cache-Control"] = "private, no-store"
         return response
 
     def patch(self, request, pk):
@@ -425,25 +414,6 @@ class ObtentionDetailAPIView(APIView):
 class ObtentionJourneyCreateAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @staticmethod
-    def _active_for_actor(*, obtention, actor, mode=None, occurrence=None, all_occurrences=False):
-        queryset = (
-            obtention_journey_queryset()
-            .filter(activity_id=obtention.activity_id, beneficiary=actor)
-            .exclude(status__in={
-                JourneyStatus.FULFILLED, JourneyStatus.REJECTED,
-                JourneyStatus.CANCELLED, JourneyStatus.EXPIRED,
-            })
-        )
-        if mode is not None:
-            queryset = queryset.filter(obtention_context__mode__code=mode)
-        if not all_occurrences:
-            if occurrence is not None:
-                queryset = queryset.filter(occurrence=occurrence)
-            else:
-                queryset = queryset.filter(occurrence__isnull=True)
-        return queryset.order_by("-created_at", "-pk")
-
     def get(self, request, pk):
         obtention = get_object_or_404(public_obtentions(), pk=pk)
         from groups.selectors import eligible_activity_ids_for_profile
@@ -452,7 +422,7 @@ class ObtentionJourneyCreateAPIView(APIView):
             request.user, [obtention.activity_id],
         ):
             raise NotFound()
-        journeys = list(self._active_for_actor(
+        journeys = list(active_obtention_journeys(
             obtention=obtention, actor=request.user,
             all_occurrences=True,
         ).select_related("obtention_context__mode")[:20])
@@ -461,6 +431,8 @@ class ObtentionJourneyCreateAPIView(APIView):
                 {
                     "id": str(journey.pk),
                     "mode": journey.obtention_context.mode.code,
+                    "occurrence_id": str(journey.occurrence_id) if journey.occurrence_id else None,
+                    "configuration_version": journey.obtention_context.configuration.version,
                     "status": journey.status,
                 }
                 for journey in journeys
@@ -490,37 +462,14 @@ class ObtentionJourneyCreateAPIView(APIView):
                 pk=occurrence_id,
                 activity=obtention.activity,
             )
-        # Serialize same-Obtention starts so a lost response cannot create
-        # a second active Journey when the client repeats the operation.
-        ObtentionDetails.objects.select_for_update().get(pk=obtention.pk)
-        prior = self._active_for_actor(
-            obtention=obtention,
-            actor=request.user,
-            mode=data["mode"],
-            occurrence=occurrence,
-        ).first()
-        if prior is not None:
-            response = Response(
-                _journey_payload(_journey_for_actor(request.user, prior.pk), request.user),
-                status=200,
-            )
-            response["Cache-Control"] = "private, no-store"
-            return response
         try:
-            journey = create_obtention_journey(
-                obtention=obtention,
-                actor=request.user,
-                occurrence=occurrence,
-                **data,
-            )
-            journey = activate_obtention_journey(
-                journey=journey,
-                actor=request.user,
+            journey, created = start_public_obtention(
+                obtention=obtention, actor=request.user, occurrence=occurrence, **data,
             )
         except (DjangoPermissionDenied, DjangoValidationError) as exc:
             _raise_service(exc)
         journey = _journey_for_actor(request.user, journey.pk)
-        response = Response(_journey_payload(journey, request.user), status=201)
+        response = Response(_journey_payload(journey, request.user), status=201 if created else 200)
         response["Cache-Control"] = "private, no-store"
         return response
 

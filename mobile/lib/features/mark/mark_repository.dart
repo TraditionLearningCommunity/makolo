@@ -469,11 +469,17 @@ class MarkRepository {
     String journeyId,
   ) async {
     final api = runtime.api;
-    if (api == null || actor is! PersonalActorContext) {
+    final profileId = runtime.session?.profileId;
+    final currentActor = runtime.actorContext?.value;
+    if (api == null ||
+        profileId == null ||
+        profileId.isEmpty ||
+        (currentActor != null && _owner(currentActor) != _owner(actor))) {
       throw StateError('Action unavailable');
     }
-    final reply = await api.post(
+    final reply = await api.postForProfile(
       receiptPath(actor, receiptId),
+      expectedProfileId: profileId,
       body: {
         'action': 'add_to_journey',
         'capture_id': captureId,
@@ -483,7 +489,8 @@ class MarkRepository {
     final data = _map(reply.jsonObject()['data']);
     if (data?['action_confirmed'] != true ||
         data?['capture_id'] != captureId ||
-        data?['journey_id'] != journeyId) {
+        data?['journey_id'] != journeyId ||
+        (actor is SpaceActorContext && data?['artifact_id'] is! String)) {
       throw StateError('Action unconfirmed');
     }
   }

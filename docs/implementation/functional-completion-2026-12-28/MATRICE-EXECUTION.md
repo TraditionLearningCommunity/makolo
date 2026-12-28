@@ -22,3 +22,16 @@ Référentiel historique : [MATRICE-CONSOLIDEE](../../qualification/recette-2026
 | ACC | Q06/Q08 identité | Tests isolation/session, réconciliation et consentement | Login/next, refus contrôlés | Local-first et séparation Profile | Q06-CONTINUITE.md, Q07 | Recovery/mails en environnement isolé, changements de compte et de contexte réel |
 
 Pour les preuves précises et commits, chaque rapport par lot conserve le contexte, les assertions et limites. Cette matrice reste une carte de reprise, et non un statut de certification globale. Les annexes historiques détaillées restent obligatoires pour la clôture.
+
+## Actualisation paliers 05–06 (sans effacer les acquis)
+
+| ID historique | Preuve récente | Reste révisé |
+|---|---|---|
+| R01 | Q03-MARK-OWNER-REFERENCES.md; Q03-MARK-SPACE-BENEFICIARY-FILE.md | Rattachement collective Journey Service confirmé, autres destinations selon contrat, fiche Web bénéficiaire et concurrence dédiée restantes |
+| R03 | Q05-FIDELITE-CREATION.md | Création programme Fidélité Web et Flutter raccordée ; reconnaissance et autres gestes fidélité à qualifier |
+| R04 | Q05-PARTENAIRE-CREATION-NATIVE.md | Création partenaire raccordée ; autres gestes économiques et qualification sur appareil |
+| R07 | Q03-MARK-SPACE-DOCUMENT.md; Q03-MARK-SPACE-BENEFICIARY-FILE.md | Rattachements owner documents/Artifact confirmés ; partage/révocation et appareil |
+| R09 | Q06-SUIVI-FILE-OPERATIONNELLE.md | Gérer et terminer file opérationnelle, quitter propre entrée ; appareil, intégrations et concurrence dédiée |
+| R11 | Q04-CONDITION-CONTINUITY.md; Q04-OBTENTION-PREPARATION.md | Service + Obtention continuations exactes, conditions et ressources ; autres catégories et mobile appareil |
+| R13 | Q07/PARTIAL-OWNER-PLAN.md | Plan partiel non mutant ; politiques propriétaires, conflits, plan final/exécuteur indispensables |
+| R14 | Q08-RATTRAPAGE-MESSAGE.md; Q08-POSTGRES-OBJECTIFS-PALIER06.md | 86/86 PG et 44/44 Flutter intégrés, analyse 0; CI complète, autres cas, Android, qualification sécurité restante |
