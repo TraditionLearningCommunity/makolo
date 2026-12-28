@@ -223,6 +223,17 @@ class EventDetailView(DetailView):
             ):
                 base_url = reverse("tickets:order-create", kwargs={"event_slug": self.object.slug})
                 acquisition_url = f"{base_url}?occurrence={selected.pk}"
+            # A full public session may still admit a waitlist. Keep this
+            # separate from acquiring a ticket or an Access right.
+            from groups.community_services import profile_is_eligible_for_activity
+            from tickets.selectors import get_public_ticket_types_for_event
+            from tickets.services import waitlist_available
+            if profile_is_eligible_for_activity(self.request.user, self.object.activity) and any(
+                waitlist_available(ticket_type)
+                for ticket_type in get_public_ticket_types_for_event(self.object).filter(offer__occurrence=selected)
+            ):
+                base_url = reverse("tickets:order-create", kwargs={"event_slug": self.object.slug})
+                context["waitlist_url"] = f"{base_url}?occurrence={selected.pk}"
             participant_context = participant_state_context(self.request.user, [selected])
             context["participant_presentation"] = resolve_participant_activity_state(
                 profile=self.request.user,

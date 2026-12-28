@@ -2,7 +2,8 @@ from rest_framework import serializers
 
 from events.models import Event, EventCategory, EventVenue
 from organizations.models import Organization, OrganizationVerificationStatus
-from tickets.models import TicketType
+from tickets.models import TicketType, TicketWaitlistEntry, WaitlistStatus
+from tickets.services import waitlist_available
 
 
 class ParticipantEventCategorySerializer(serializers.ModelSerializer):
@@ -132,6 +133,34 @@ class ParticipantEventDetailSerializer(ParticipantEventBaseSerializer):
 
 
 class ParticipantTicketTypeSerializer(serializers.ModelSerializer):
+    occurrence = serializers.SerializerMethodField()
+    waitlist_state = serializers.SerializerMethodField()
+
+    def get_occurrence(self, obj):
+        occurrence = obj.offer.occurrence
+        if occurrence is None or occurrence.activity_id != obj.event.activity_id:
+            return None
+        return {
+            "id": str(occurrence.pk),
+            "start_at": serializers.DateTimeField().to_representation(occurrence.start_at) if occurrence.start_at else None,
+            "start_date": occurrence.start_date.isoformat() if occurrence.start_date else None,
+            "start_time": occurrence.start_time.isoformat() if occurrence.start_time else None,
+            "timezone": occurrence.timezone,
+        }
+
+    def get_waitlist_state(self, obj):
+        user = self.context["request"].user
+        if user.is_authenticated:
+            entry = TicketWaitlistEntry.objects.filter(
+                user=user, ticket_type=obj,
+                status__in=[WaitlistStatus.WAITING, WaitlistStatus.OFFERED],
+            ).first()
+            if entry:
+                return entry.status
+        if waitlist_available(obj):
+            return "available"
+        return "unavailable"
+
     is_free = serializers.BooleanField(read_only=True)
     available_quantity = serializers.IntegerField(read_only=True, allow_null=True)
     is_on_sale = serializers.BooleanField(read_only=True)
@@ -151,6 +180,8 @@ class ParticipantTicketTypeSerializer(serializers.ModelSerializer):
             "sales_start_at",
             "sales_end_at",
             "is_on_sale",
+            "occurrence",
+            "waitlist_state",
         ]
         read_only_fields = fields
 

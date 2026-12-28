@@ -2,6 +2,9 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
+from authorization.constants import PermissionCode
+from authorization.selectors import has_direct_space_permission
 from django.views.generic import FormView, TemplateView
 
 from organizations.models import Organization
@@ -15,7 +18,7 @@ from .permissions import (
     user_can_view_customer_360_financials,
     user_can_view_crm,
 )
-from .selectors import audience_contacts, get_contacts_visible_to, get_segments_visible_to
+from .selectors import audience_contacts, contact_scope_query, get_contact_for_request, get_segments_visible_to
 from .services import create_segment, sync_organization_contacts
 
 
@@ -24,14 +27,15 @@ class Contact360DetailView(LoginRequiredMixin, TemplateView):
     login_url = "core:login"
 
     def _contact(self):
-        return get_object_or_404(get_contacts_visible_to(self.request.user), pk=self.kwargs["pk"])
+        return get_contact_for_request(self.request, self.kwargs["pk"])
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         contact = self._contact()
-        include_financials = user_can_view_customer_360_financials(
-            self.request.user,
-            contact.organization,
+        scoped = self.request.GET.get("scope") == "space"
+        include_financials = (
+            has_direct_space_permission(self.request.user, contact.organization, PermissionCode.CRM_FINANCIALS_VIEW)
+            if scoped else user_can_view_customer_360_financials(self.request.user, contact.organization)
         )
         values_by_field = {
             record.field_id: record
@@ -50,7 +54,7 @@ class Contact360DetailView(LoginRequiredMixin, TemplateView):
                 "customer360": customer_360(contact, include_financials=include_financials),
                 "timeline": customer_timeline(contact, include_financials=include_financials, limit=120),
                 "notes": contact.notes.select_related("author").all(),
-                "tag_links": contact.tag_links.select_related("tag", "assigned_by").all(),
+                "tag_links": contact.tag_links.select_related("tag", "assigned_by").filter(tag__organization=contact.organization),
                 "tag_form": ContactTagForm(organization=contact.organization),
                 "custom_field_rows": field_rows,
                 "note_form": CRMContactNoteForm(),
@@ -60,11 +64,25 @@ class Contact360DetailView(LoginRequiredMixin, TemplateView):
                         "source": contact.consent_source,
                     }
                 ),
-                "can_manage": user_can_manage_crm(self.request.user, contact.organization),
+                "can_manage": (
+                    has_direct_space_permission(self.request.user, contact.organization, PermissionCode.CRM_MANAGE)
+                    if scoped else user_can_manage_crm(self.request.user, contact.organization)
+                ),
+                "scope_query": contact_scope_query(contact.organization_id) if scoped else "",
+                "relationship_return": (
+                    reverse("organizations:space-relationships", kwargs={"slug": contact.organization.slug})
+                    + f"?kind=crm_contact&id={contact.pk}#relation-focus"
+                    if scoped else ""
+                ),
                 "can_view_financials": include_financials,
             }
         )
         return context
+
+    def render_to_response(self, context, **response_kwargs):
+        response = super().render_to_response(context, **response_kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class Segment360CreateView(LoginRequiredMixin, FormView):

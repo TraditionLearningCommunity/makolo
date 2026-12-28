@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/runtime/app_runtime.dart';
+import '../../network/makolo_api_client.dart';
 
 /// Event Tickets owner API: browse public ticket types and submit a real order.
 /// No local allocation, Access or Payment state is manufactured by this view.
@@ -73,17 +74,18 @@ class _DiscoveryEventTicketsScreenState
       final api = widget.runtime.api;
       if (api == null) throw StateError('API unavailable');
       final slug = Uri.encodeComponent(widget.eventSlug);
-      final detail = (await api.publicGet('api/v1/events/discover/$slug/'))
-          .jsonObject();
-      final ticketResponse = await api.publicGet(
-        'api/v1/events/$slug/ticket-types/',
-      );
+      final profile = widget.runtime.session?.profileId;
+      Future<ApiResponse> get(String path) => profile == null
+          ? api.publicGet(path)
+          : api.get(path, expectedProfileId: profile);
+      final detail = (await get('api/v1/events/discover/$slug/')).jsonObject();
+      final ticketResponse = await get('api/v1/events/$slug/ticket-types/');
       final decoded = jsonDecode(ticketResponse.body);
       final collection = decoded is Map ? decoded['results'] : decoded;
       if (detail['id'] is! String || collection is! List) {
         throw const FormatException('Unexpected Event Ticket owner response');
       }
-      if (!mounted) return;
+      if (!mounted || profile != widget.runtime.session?.profileId) return;
       setState(() {
         _eventId = detail['id'] as String;
         _eventTitle = detail['title']?.toString() ?? 'Billets';
@@ -91,11 +93,15 @@ class _DiscoveryEventTicketsScreenState
             .whereType<Map>()
             .map((value) => Map<String, dynamic>.from(value))
             .toList(growable: false);
+        _ticketTypeId = null;
         _loading = false;
       });
     } on Object {
       if (!mounted) return;
       setState(() {
+        _eventId = null;
+        _types = const [];
+        _ticketTypeId = null;
         _loading = false;
         _error = 'Impossible de consulter les billets de cet événement.';
       });
@@ -151,7 +157,7 @@ class _DiscoveryEventTicketsScreenState
     }
   }
 
-  Future<void> _joinWaitlist(String ticketTypeId) async {
+  Future<void> _joinWaitlist(String ticketTypeId, int quantity) async {
     if (_joiningWaitlist) return;
     if (!widget.runtime.isAuthenticated) {
       widget.runtime.recovery.requireAuthentication(
@@ -166,24 +172,47 @@ class _DiscoveryEventTicketsScreenState
       _waitlistNotice = null;
     });
     try {
-      final response = await widget.runtime.api!.post(
+      final profile = widget.runtime.session!.profileId!;
+      final response = await widget.runtime.api!.postForProfile(
         'api/v1/tickets/waitlist/',
-        body: {'ticket_type_id': ticketTypeId, 'quantity': 1},
+        expectedProfileId: profile,
+        body: {'ticket_type_id': ticketTypeId, 'quantity': quantity},
       );
       final entry = response.jsonObject();
-      if (entry['id'] is! String) {
+      final type = entry['ticket_type'];
+      if (entry['id'] is! String ||
+          type is! Map ||
+          type['id'] != ticketTypeId ||
+          !const {'waiting', 'offered'}.contains(entry['status'])) {
         throw const FormatException('Waitlist entry missing');
       }
-      if (!mounted) return;
+      if (!mounted || widget.runtime.session?.profileId != profile) return;
       setState(
         () => _waitlistNotice = 'Inscription sur liste d’attente enregistrée.',
       );
+      await _load();
     } on Object {
       if (!mounted) return;
       setState(() => _error = 'Liste d’attente indisponible.');
     } finally {
       if (mounted) setState(() => _joiningWaitlist = false);
     }
+  }
+
+  String _offerSubtitle(Map<String, dynamic> ticket) {
+    final occurrence = ticket['occurrence'];
+    final date = occurrence is Map ? occurrence['start_date'] : null;
+    final time = occurrence is Map ? occurrence['start_time'] : null;
+    final zone = occurrence is Map ? occurrence['timezone'] : null;
+    final session = [date, time, zone].whereType<String>().join(' · ');
+    return [
+      if (session.isNotEmpty) session,
+      if (ticket['description'] is String &&
+          (ticket['description'] as String).isNotEmpty)
+        ticket['description'],
+      '${ticket['price'] ?? ''} ${ticket['currency'] ?? ''}',
+      if (ticket['is_on_sale'] != true) 'Non disponible',
+    ].join('\n');
   }
 
   @override
@@ -237,24 +266,27 @@ class _DiscoveryEventTicketsScreenState
                       value: ticket['id']?.toString() ?? '',
                       enabled: ticket['is_on_sale'] == true,
                       title: Text(ticket['name']?.toString() ?? 'Billet'),
-                      subtitle: Text(
-                        '${ticket['price'] ?? ''} ${ticket['currency'] ?? ''}'
-                        '${ticket['is_on_sale'] == true ? '' : ' · Non disponible'}',
-                      ),
-                      secondary:
-                          ticket['is_on_sale'] != true &&
-                              ticket['available_quantity'] == 0 &&
-                              ticket['is_active'] == true &&
-                              ticket['is_public'] == true
-                          ? TextButton(
-                              onPressed: _joiningWaitlist
-                                  ? null
-                                  : () => _joinWaitlist(
-                                      ticket['id']?.toString() ?? '',
-                                    ),
-                              child: const Text('Attendre une place'),
-                            )
-                          : null,
+                      subtitle: Text(_offerSubtitle(ticket)),
+                      secondary: switch (ticket['waitlist_state']) {
+                        'available' => TextButton(
+                          onPressed: _joiningWaitlist || _submitting
+                              ? null
+                              : () => _joinWaitlist(
+                                  ticket['id']?.toString() ?? '',
+                                  int.tryParse('${ticket['min_per_order']}') ??
+                                      1,
+                                ),
+                          child: Text(
+                            (int.tryParse('${ticket['min_per_order']}') ?? 1) >
+                                    1
+                                ? 'Attendre ${ticket['min_per_order']} places'
+                                : 'Attendre une place',
+                          ),
+                        ),
+                        'waiting' => const Text('Sur liste d’attente'),
+                        'offered' => const Text('Place proposée'),
+                        _ => null,
+                      },
                     ),
                 ],
               ),

@@ -242,7 +242,10 @@ class TicketOrderCreateSerializer(serializers.Serializer):
                 attrs["_existing_order"] = existing
                 return attrs
 
-        if not get_events_available_for_ticket_purchase().filter(pk=event.pk).exists():
+        from groups.selectors import filter_queryset_by_activity_group_eligibility
+        if not filter_queryset_by_activity_group_eligibility(
+            get_events_available_for_ticket_purchase(), request.user
+        ).filter(pk=event.pk).exists():
             raise serializers.ValidationError({"event_id": "Cet événement n’est pas accessible pour une commande."})
         seen = set()
         for item in attrs["items"]:

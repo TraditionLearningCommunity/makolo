@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from django.core.exceptions import ValidationError
 from django.db.models import Q
+from django.urls import reverse
 
 from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
 from crm.canonical_models import Audience, AudienceStatus
-from crm.selectors import get_contacts_visible_to
+from crm.selectors import contact_scope_query, get_contacts_visible_to
 from groups.models import GroupStatus
 from organizations.models import TeamMembershipStatus
 from organizations.space_product import relationships_label_for_space
@@ -118,8 +119,8 @@ def _contact_item(contact, *, space, can_manage):
         "owner_identity": contact.name or "Contact CRM",
         "capabilities": {"manage": can_manage},
         "links": {
-            "owner_api": f"/api/v1/crm/contacts/?organization={space.pk}",
-            "owner_web": f"/spaces/{space.slug}/crm/",
+            "owner_api": f"/api/v1/crm/contacts/{contact.pk}/360/{contact_scope_query(space.pk)}",
+            "owner_web": reverse("crm:contact-detail", kwargs={"pk": contact.pk}) + contact_scope_query(space.pk),
         },
     }
 

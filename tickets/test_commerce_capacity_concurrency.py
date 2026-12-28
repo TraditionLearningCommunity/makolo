@@ -9,6 +9,7 @@ from django.db import close_old_connections, connection
 from django.test import TransactionTestCase
 from django.utils import timezone
 
+from domain_events.models import DomainEventConsumption, DomainEventConsumptionStatus
 from events.activity_bridge import sync_event_core
 from events.models import Event, EventStatus
 from organizations.models import Organization
@@ -78,3 +79,15 @@ class EventCommerceCapacityConcurrencyTests(TransactionTestCase):
 
         self.assertEqual(results.count("success"), 2)
         self.assertEqual(results.count("sold_out"), 1)
+        # Capacity alone did not detect a deadlock in the post-commit
+        # notification consumer; both owners must also be able to continue.
+        consumed = DomainEventConsumption.objects.filter(
+            event__activity_id=self.event.activity_id,
+            event__event_type="journey.pending_payment",
+            consumer="notifications.system",
+        )
+        self.assertEqual(consumed.count(), 2)
+        self.assertEqual(
+            consumed.filter(status=DomainEventConsumptionStatus.PROCESSED).count(), 2
+        )
+        self.assertFalse(consumed.exclude(last_error="").exists())

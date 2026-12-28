@@ -19,6 +19,7 @@ from crm.selectors import (
     campaign_metrics,
     get_campaigns_visible_to,
     get_contacts_visible_to,
+    get_contact_for_request,
     get_segments_visible_to,
 )
 from crm.services import (
@@ -119,28 +120,38 @@ class ContactTagAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk):
-        contact = get_object_or_404(get_contacts_visible_to(request.user), pk=pk)
+        contact = get_contact_for_request(request, pk, manage=True)
         serializer = ContactTagUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        tag = get_object_or_404(CRMTag, pk=serializer.validated_data["tag_id"])
+        tags = CRMTag.objects.all()
+        if request.GET.get("scope") == "space":
+            tags = tags.filter(organization=contact.organization)
+        tag = get_object_or_404(tags, pk=serializer.validated_data["tag_id"])
         try:
             assign_contact_tag(contact=contact, tag=tag, actor=request.user)
         except (DjangoPermissionDenied, DjangoValidationError) as exc:
             _raise_service_error(exc)
-        return Response(CRMContactSerializer(contact).data)
+        payload = CRMContactSerializer(contact).data
+        if request.GET.get("scope") == "space":
+            payload = {"contact": payload, "tag_id": str(tag.pk), "assigned": True}
+        response = Response(payload)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class ContactTagDeleteAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def delete(self, request, pk, tag_id):
-        contact = get_object_or_404(get_contacts_visible_to(request.user), pk=pk)
+        contact = get_contact_for_request(request, pk, manage=True)
         tag = get_object_or_404(CRMTag, pk=tag_id, organization=contact.organization)
         try:
             remove_contact_tag(contact=contact, tag=tag, actor=request.user)
         except (DjangoPermissionDenied, DjangoValidationError) as exc:
             _raise_service_error(exc)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class ContactCustomFieldAPIView(APIView):

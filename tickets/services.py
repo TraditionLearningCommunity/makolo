@@ -73,11 +73,17 @@ def _ticket_sales_window_open(ticket_type: TicketType, *, now=None) -> bool:
     event = ticket_type.event
     offer = ticket_type.offer
     occurrence = offer.occurrence
+    from events.models import EventVisibility
+    from organizations.models import SpaceLifecycle
+    if event.visibility not in (EventVisibility.PUBLIC, EventVisibility.UNLISTED):
+        return False
+    if event.activity.space_id and event.activity.space.lifecycle != SpaceLifecycle.ACTIVE:
+        return False
     if event.status != EventStatus.PUBLISHED or not event.is_registration_open:
         return False
     if occurrence is None or occurrence.activity_id != event.activity_id:
         return False
-    if occurrence.status != "scheduled":
+    if occurrence.status != "scheduled" or (occurrence.end_at and occurrence.end_at <= now):
         return False
     if not ticket_type.is_public or offer.status != OfferStatus.ACTIVE or not ticket_type.capacity_pool.is_active:
         return False
@@ -88,13 +94,18 @@ def _ticket_sales_window_open(ticket_type: TicketType, *, now=None) -> bool:
     return True
 
 
+def waitlist_available(ticket_type: TicketType) -> bool:
+    """Public sales-window/capacity fact, not an actor authorization."""
+    return _ticket_sales_window_open(ticket_type) and _available_for_ticket_type(ticket_type) == 0
+
+
 def can_join_waitlist(user, ticket_type: TicketType) -> bool:
     if not getattr(user, "is_authenticated", False):
         return False
-    if not _ticket_sales_window_open(ticket_type):
+    if not waitlist_available(ticket_type):
         return False
-    available = _available_for_ticket_type(ticket_type)
-    if available is None or available > 0:
+    from groups.community_services import profile_is_eligible_for_activity
+    if not profile_is_eligible_for_activity(user, ticket_type.event.activity):
         return False
     return not TicketWaitlistEntry.objects.filter(
         ticket_type=ticket_type,
@@ -310,8 +321,10 @@ def create_order(
     """Canonical Event checkout for exactly one concrete Occurrence."""
     if not getattr(buyer, "is_authenticated", False):
         raise ValidationError("Le nouveau checkout Event exige une identité Makolo.")
-    event = Event.objects.select_for_update().select_related("activity", "activity__space").get(pk=event.pk)
+    event = Event.objects.select_for_update(of=("self", "activity"), no_key=True).select_related("activity", "activity__space").get(pk=event.pk)
     _validate_event_sales(event)
+    from groups.community_services import require_profile_activity_eligibility
+    require_profile_activity_eligibility(buyer, event.activity)
     if not selections:
         raise ValidationError("Sélectionnez au moins un type de billet.")
 
@@ -550,6 +563,8 @@ def join_waitlist(*, user, ticket_type: TicketType, quantity: int = 1) -> Ticket
         .select_related("event__activity", "offer__occurrence", "capacity_pool")
         .get(pk=ticket_type.pk)
     )
+    from groups.community_services import require_profile_activity_eligibility
+    require_profile_activity_eligibility(user, ticket_type.event.activity)
     if not _ticket_sales_window_open(ticket_type):
         raise ValidationError("La liste d’attente n’est pas ouverte pour ce billet.")
     try:
@@ -621,7 +636,10 @@ def promote_waitlist_for_ticket_type(ticket_type_id, *, now=None, hold_minutes: 
         .order_by("created_at", "id")
     )
     promoted = 0
+    from groups.community_services import profile_is_eligible_for_activity
     for entry in entries:
+        if not profile_is_eligible_for_activity(entry.user, ticket_type.event.activity):
+            continue
         if entry.requested_quantity > available:
             break
         expires_at = _waitlist_offer_expiry(ticket_type, now=now, hold_minutes=hold_minutes)
@@ -671,7 +689,7 @@ def accept_waitlist_offer(*, entry: TicketWaitlistEntry, user) -> TicketOrder:
         raise PermissionDenied("Cette offre de liste d’attente ne vous appartient pas.")
     if entry.status != WaitlistStatus.OFFERED or not entry.offered_order_id:
         raise ValidationError("Cette offre n’est plus disponible.")
-    order = TicketOrder.objects.select_for_update().select_related("commerce_order").get(pk=entry.offered_order_id)
+    order = TicketOrder.objects.select_for_update(of=("self",)).select_related("commerce_order").get(pk=entry.offered_order_id)
     if order.is_expired or (entry.offer_expires_at and timezone.now() >= entry.offer_expires_at):
         expire_order(order=order)
         raise ValidationError("Cette offre a expiré.")

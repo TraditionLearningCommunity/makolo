@@ -4,6 +4,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions
 
 from events.selectors import get_public_discoverable_events
+from groups.selectors import filter_queryset_by_activity_group_eligibility
 from tickets.selectors import get_public_ticket_types_for_event
 
 from .participant_serializers import (
@@ -25,7 +26,9 @@ class ParticipantEventDiscoverAPIView(generics.ListAPIView):
         params.is_valid(raise_exception=True)
         filters = params.validated_data
 
-        queryset = get_public_discoverable_events(upcoming_only=True)
+        queryset = filter_queryset_by_activity_group_eligibility(
+            get_public_discoverable_events(upcoming_only=True), self.request.user
+        )
         search = filters.get("search", "").strip()
         if search:
             queryset = queryset.filter(
@@ -54,7 +57,9 @@ class ParticipantEventDetailAPIView(generics.RetrieveAPIView):
     lookup_field = "slug"
 
     def get_queryset(self):
-        return get_public_discoverable_events(upcoming_only=False)
+        return filter_queryset_by_activity_group_eligibility(
+            get_public_discoverable_events(upcoming_only=False), self.request.user
+        )
 
 
 class ParticipantTicketTypeListAPIView(generics.ListAPIView):
@@ -63,7 +68,9 @@ class ParticipantTicketTypeListAPIView(generics.ListAPIView):
 
     def get_queryset(self):
         event = get_object_or_404(
-            get_public_discoverable_events(upcoming_only=False),
+            filter_queryset_by_activity_group_eligibility(
+                get_public_discoverable_events(upcoming_only=False), self.request.user
+            ),
             slug=self.kwargs["slug"],
         )
         return get_public_ticket_types_for_event(event)

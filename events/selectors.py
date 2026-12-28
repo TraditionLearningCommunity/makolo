@@ -66,8 +66,11 @@ def get_events_visible_to(user, *, for_detail: bool = False):
         activity__status=EventStatus.PUBLISHED,
         activity__visibility__in=public_visibilities,
     ) & _space_is_operational_filter()
+    from groups.selectors import filter_queryset_by_activity_group_eligibility
+    eligible_public = filter_queryset_by_activity_group_eligibility(queryset.filter(public_filter), user)
     if not getattr(user, "is_authenticated", False):
-        return queryset.filter(public_filter).distinct()
+        return eligible_public.distinct()
+    public_filter = Q(pk__in=eligible_public.values("pk"))
 
     activity_ids = activity_ids_with_permission(user, PermissionCode.ACTIVITY_VIEW)
     if activity_ids is None:

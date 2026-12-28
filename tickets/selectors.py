@@ -16,7 +16,7 @@ def _space_filter(prefix: str, space_ids) -> Q:
 
 def get_public_ticket_types_for_event(event):
     return (
-        TicketType.objects.select_related("event__activity", "offer", "capacity_pool")
+        TicketType.objects.select_related("event__activity", "offer__occurrence", "capacity_pool")
         .filter(
             event=event,
             offer__status=OfferStatus.ACTIVE,
@@ -42,8 +42,13 @@ def get_ticket_types_visible_to(user):
         event__activity__status=EventStatus.PUBLISHED,
         event__activity__visibility__in=[EventVisibility.PUBLIC, EventVisibility.UNLISTED],
     )
+    from groups.selectors import filter_queryset_by_activity_group_eligibility
+    eligible_public = filter_queryset_by_activity_group_eligibility(
+        queryset.filter(public_filter), user, activity_id_field="event__activity_id"
+    )
     if not getattr(user, "is_authenticated", False):
-        return queryset.filter(public_filter)
+        return eligible_public
+    public_filter = Q(pk__in=eligible_public.values("pk"))
 
     activity_ids = activity_ids_with_permission(user, PermissionCode.ACTIVITY_MANAGE)
     if activity_ids is None:

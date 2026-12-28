@@ -244,12 +244,8 @@ class TicketType(models.Model):
 
     @property
     def is_on_sale(self):
-        return bool(
-            self.is_public
-            and self.event.status == EventStatus.PUBLISHED
-            and self.event.is_registration_open
-            and self.offer.is_currently_available
-        )
+        from tickets.services import _ticket_sales_window_open
+        return _ticket_sales_window_open(self) and self.available_quantity != 0
 
     def __str__(self):
         return f"{self.event.title} — {self.name}"

@@ -44,3 +44,11 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R11 | Q04-FUNDING-PREPARATION.md | Service, Obtention et Funding jusque obligation pending; autres catégories et validation appareil |
 | R12 | Q04-FUNDING-PREPARATION.md; Q05-ADHESION-FIDELITE-PAYANTE.md | Raccordement Funding non-Journey et activation manuelle de la fidélité vérifiés ; paiements réels/externes non effectués |
 | R14 | Q08-PASSEPORT-RECUPERATION.md; Q08-POSTGRES-FIDELITE.md | 49/49 Flutter, 31/31 Fidélité PG et 18/18 Funding/Payment PG; CI, Android et intégration générale restantes |
+
+## Actualisation palier 08
+
+| ID | Preuves | Reste |
+|---|---|---|
+| R05 | Q05-CONTACT-CRM-ETIQUETTES.md | Contact et étiquetage exacts Web/Flutter ; autres gestes CRM, campagnes, qualification appareil |
+| R11 | Q04-EVENT-WAITLIST.md | Événement, séance et inscription directe à liste d'attente ; acceptations/révocations/expiration et validation appareil |
+| R14 | ETAT-CONSOLIDE.md, preuves/palier-08/ | Intégrité CRM et Event PG, 24 Flutter ciblés, qualification intégrée et Android restantes |

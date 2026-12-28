@@ -6,9 +6,11 @@ import '../../app/runtime/app_runtime.dart';
 import '../../design/makolo_components.dart';
 import '../../design/makolo_patterns.dart';
 import '../../network/api_error.dart';
+import '../../network/makolo_api_client.dart';
 import '../../presentation/contracts/space_presentation.dart';
 import '../../presentation/mps/mps_models.dart';
 import '../../presentation/mps/mps_native_renderer.dart';
+import '../space/space_crm_contact_tags.dart';
 import '../space/space_work_g1_realizations.dart';
 import '../space/space_work_g2_depth.dart';
 import '../space/space_work_g3_depth.dart';
@@ -211,7 +213,7 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
   }
 
   Future<Map<String, dynamic>> _readRelationshipOwner(
-    dynamic api,
+    MakoloApiClient api,
     String kind,
     String id,
   ) async {
@@ -219,7 +221,14 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
       path: '${_spacePath}relationships/',
       queryParameters: {'kind': kind, 'id': id},
     ).toString();
-    final payload = (await api.get(path)).jsonObject();
+    final profileId = widget.runtime.session?.profileId;
+    if (kind == 'crm_contact' && (profileId == null || profileId.isEmpty)) {
+      throw StateError('Profile absent');
+    }
+    final payload = (await api.get(
+      path,
+      expectedProfileId: kind == 'crm_contact' ? profileId : null,
+    )).jsonObject();
     final selection = payload['selection'];
     if (selection is! Map ||
         selection['kind'] != kind ||
@@ -227,6 +236,33 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
       throw const FormatException('Relation unavailable in Space scope');
     }
     final profile = selection['profile'];
+    Map<String, dynamic>? crm;
+    String? crmPath;
+    if (kind == 'crm_contact') {
+      final space = widget.spaceActor.space.id;
+      final expected =
+          '/api/v1/crm/contacts/$id/360/?organization=${Uri.encodeQueryComponent(space)}&scope=space';
+      if (spaceMap(selection['links'])?['owner_api'] != expected ||
+          spaceMap(payload['authority'])?['scope'] != 'space' ||
+          !_actorValid) {
+        throw const FormatException('Owner CRM hors du contexte');
+      }
+      crmPath = expected.substring(1);
+      final detail = (await api.get(
+        crmPath,
+        expectedProfileId: profileId,
+      )).jsonObject();
+      final active = await widget.runtime.tokens.readSession();
+      if (!_actorValid ||
+          active?.profileId != profileId ||
+          spaceMap(detail['scope'])?['kind'] != 'space' ||
+          spaceMap(detail['scope'])?['organization_id'] != space ||
+          spaceMap(detail['contact'])?['id'] != widget.id ||
+          spaceMap(detail['contact'])?['organization_id'] != space) {
+        throw const FormatException('Contact CRM hors du contexte');
+      }
+      crm = detail;
+    }
     return {
       'title':
           (profile is Map ? profile['name'] : null) ??
@@ -237,6 +273,9 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
       'type': selection['relation_type'] ?? 'Relation',
       'status': selection['status'],
       'summary': selection['owner_identity'],
+      'crm': ?crm,
+      'crm_path': ?crmPath,
+      if (crm != null) 'crm_profile': profileId,
     };
   }
 
@@ -402,6 +441,18 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
                               label: spaceStateLabel(data['status'] as String),
                             ),
                     ),
+                    if (data['crm'] case final Map<String, dynamic> crm)
+                      SpaceCrmContactTags(
+                        key: ValueKey(
+                          '${data['crm_profile']}:${widget.spaceActor.space.id}:${widget.id}',
+                        ),
+                        runtime: widget.runtime,
+                        actor: widget.spaceActor,
+                        profileId: data['crm_profile'] as String,
+                        contactId: widget.id,
+                        detailPath: data['crm_path'] as String,
+                        initial: crm,
+                      ),
                     for (final key in ['place'])
                       if (data[key] != null)
                         Padding(

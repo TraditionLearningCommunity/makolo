@@ -36,6 +36,8 @@ from .selectors import (
     campaign_metrics,
     get_campaigns_visible_to,
     get_contacts_visible_to,
+    get_contact_for_request,
+    contact_scope_query,
     get_segments_visible_to,
 )
 from .services import (
@@ -147,29 +149,36 @@ class ContactDetailView(LoginRequiredMixin, TemplateView):
         return context
 
 
+def _contact_return(request, contact):
+    path = reverse("crm:contact-detail", kwargs={"pk": contact.pk})
+    if request.GET.get("scope") == "space":
+        path += contact_scope_query(contact.organization_id)
+    return redirect(path)
+
+
 class ContactNoteCreateView(LoginRequiredMixin, View):
     login_url = "core:login"
 
     def post(self, request, pk):
-        contact = get_object_or_404(get_contacts_visible_to(request.user), pk=pk)
+        contact = get_contact_for_request(request, pk, manage=True)
         form = CRMContactNoteForm(request.POST)
         if form.is_valid():
             add_contact_note(contact=contact, actor=request.user, body=form.cleaned_data["body"])
             messages.success(request, "Note CRM ajoutée.")
         else:
             messages.error(request, "La note est invalide.")
-        return redirect("crm:contact-detail", pk=contact.pk)
+        return _contact_return(request, contact)
 
 
 class ContactConsentUpdateView(LoginRequiredMixin, View):
     login_url = "core:login"
 
     def post(self, request, pk):
-        contact = get_object_or_404(get_contacts_visible_to(request.user), pk=pk)
+        contact = get_contact_for_request(request, pk, manage=True)
         form = MarketingConsentForm(request.POST)
         if not form.is_valid():
             messages.error(request, "Le consentement n’a pas été modifié : vérifiez sa source.")
-            return redirect("crm:contact-detail", pk=contact.pk)
+            return _contact_return(request, contact)
         set_marketing_consent(
             contact=contact,
             actor=request.user,
@@ -177,39 +186,39 @@ class ContactConsentUpdateView(LoginRequiredMixin, View):
             source=form.cleaned_data.get("source", ""),
         )
         messages.success(request, "Consentement marketing mis à jour.")
-        return redirect("crm:contact-detail", pk=contact.pk)
+        return _contact_return(request, contact)
 
 
 class ContactTagAssignView(LoginRequiredMixin, View):
     login_url = "core:login"
 
     def post(self, request, pk):
-        contact = get_object_or_404(get_contacts_visible_to(request.user), pk=pk)
+        contact = get_contact_for_request(request, pk, manage=True)
         form = ContactTagForm(request.POST, organization=contact.organization)
         if form.is_valid():
             assign_contact_tag(contact=contact, tag=form.cleaned_data["tag"], actor=request.user)
             messages.success(request, "Tag ajouté au contact.")
         else:
             messages.error(request, "Tag invalide.")
-        return redirect("crm:contact-detail", pk=contact.pk)
+        return _contact_return(request, contact)
 
 
 class ContactTagRemoveView(LoginRequiredMixin, View):
     login_url = "core:login"
 
     def post(self, request, pk, tag_id):
-        contact = get_object_or_404(get_contacts_visible_to(request.user), pk=pk)
+        contact = get_contact_for_request(request, pk, manage=True)
         tag = get_object_or_404(CRMTag, pk=tag_id, organization=contact.organization)
         remove_contact_tag(contact=contact, tag=tag, actor=request.user)
         messages.success(request, "Tag retiré du contact.")
-        return redirect("crm:contact-detail", pk=contact.pk)
+        return _contact_return(request, contact)
 
 
 class ContactCustomValueUpdateView(LoginRequiredMixin, View):
     login_url = "core:login"
 
     def post(self, request, pk, field_id):
-        contact = get_object_or_404(get_contacts_visible_to(request.user), pk=pk)
+        contact = get_contact_for_request(request, pk, manage=True)
         field = get_object_or_404(CRMCustomField, pk=field_id, organization=contact.organization, is_active=True)
         try:
             set_contact_custom_value(contact=contact, field=field, actor=request.user, value=request.POST.get("value"))
@@ -217,7 +226,7 @@ class ContactCustomValueUpdateView(LoginRequiredMixin, View):
             messages.error(request, " ".join(exc.messages))
         else:
             messages.success(request, f"Champ « {field.label} » mis à jour.")
-        return redirect("crm:contact-detail", pk=contact.pk)
+        return _contact_return(request, contact)
 
 
 class CRMTagCreateView(LoginRequiredMixin, FormView):
