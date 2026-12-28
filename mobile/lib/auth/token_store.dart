@@ -115,6 +115,16 @@ class FlutterSecureTokenStore implements TokenStore {
   static const _deviceKey = 'makolo.device_instance_id.v1';
   static const _accountsKey = 'makolo.device_accounts.v1';
 
+  /// Detect legacy installation identity without reading or clearing tokens.
+  static Future<bool> hasInstallationIdentity({
+    FlutterSecureStorage storage = const FlutterSecureStorage(),
+  }) async {
+    for (final key in [_sessionKey, _deviceKey, _accountsKey]) {
+      if (await storage.containsKey(key: key)) return true;
+    }
+    return false;
+  }
+
   final FlutterSecureStorage _storage;
   static Future<void> _accountWrites = Future<void>.value();
 

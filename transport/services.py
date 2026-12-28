@@ -171,12 +171,18 @@ def create_transport_departure(
 
 @transaction.atomic
 def assign_vehicle(*, departure, vehicle):
+    # Hold the same CapacityPool lock used by reserve_capacity until the
+    # reduction and assignment commit. Otherwise a hold can be admitted
+    # against the old capacity between the consumed read and pool.save().
+    departure = TransportDeparture.objects.select_for_update(of=("self",)).get(pk=departure.pk)
+    pool = CapacityPool.objects.select_for_update(of=("self",)).get(pk=departure.passenger_capacity_pool_id)
+    departure.passenger_capacity_pool = pool
     if not vehicle.active:
         raise ValidationError("Un véhicule inactif ne peut pas être affecté.")
     if vehicle.space_id != departure.occurrence.activity.space_id:
         raise ValidationError("Le véhicule appartient à un autre Espace.")
     consumed = (
-        departure.passenger_capacity_pool.reservations.filter(
+        pool.reservations.filter(
             Q(status=CapacityReservationStatus.COMMITTED)
             | Q(status=CapacityReservationStatus.HELD, expires_at__isnull=True)
             | Q(status=CapacityReservationStatus.HELD, expires_at__gt=timezone.now())
@@ -185,8 +191,7 @@ def assign_vehicle(*, departure, vehicle):
     )
     if consumed > vehicle.passenger_capacity:
         raise ValidationError("Ce véhicule est trop petit pour la capacité déjà consommée.")
-    pool = departure.passenger_capacity_pool
-    if pool.total_quantity is not None and pool.total_quantity > vehicle.passenger_capacity:
+    if pool.total_quantity is None or pool.total_quantity > vehicle.passenger_capacity:
         pool.total_quantity = vehicle.passenger_capacity
         pool.full_clean()
         pool.save(update_fields=["total_quantity", "updated_at"])

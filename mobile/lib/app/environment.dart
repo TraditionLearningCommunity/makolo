@@ -106,6 +106,7 @@ class MakoloRuntimeConfig {
   const MakoloRuntimeConfig({
     required this.environment,
     required this.api,
+    this.legacyStorageBaseUri,
     required this.maps,
     this.geocoding = const MakoloGeocodingConfig(enabled: false, apiKey: null),
     this.routing = const MakoloRoutingConfig(enabled: false, apiKey: null),
@@ -120,6 +121,9 @@ class MakoloRuntimeConfig {
     defaultValue: 'dev',
   );
   static const _apiBaseUrl = String.fromEnvironment('MAKOLO_API_BASE_URL');
+  static const _legacyStorageBaseUrl = String.fromEnvironment(
+    'MAKOLO_LEGACY_STORAGE_BASE_URL',
+  );
   static const _mapsEnabled = String.fromEnvironment(
     'MAKOLO_MAPS_ENABLED',
     defaultValue: 'false',
@@ -176,6 +180,9 @@ class MakoloRuntimeConfig {
 
   final MakoloRuntimeEnvironment environment;
   final MakoloApiConfig api;
+
+  /// One-time, operator-attested origin for pre-binding installations only.
+  final Uri? legacyStorageBaseUri;
   final MakoloMapsConfig maps;
   final MakoloGeocodingConfig geocoding;
   final MakoloRoutingConfig routing;
@@ -188,6 +195,7 @@ class MakoloRuntimeConfig {
     return fromValues(const {
       'MAKOLO_ENVIRONMENT': _environment,
       'MAKOLO_API_BASE_URL': _apiBaseUrl,
+      'MAKOLO_LEGACY_STORAGE_BASE_URL': _legacyStorageBaseUrl,
       'MAKOLO_MAPS_ENABLED': _mapsEnabled,
       'MAKOLO_MAP_STYLE': _mapStyle,
       'MAKOLO_GEOCODING_ENABLED': _geocodingEnabled,
@@ -216,6 +224,12 @@ class MakoloRuntimeConfig {
     final apiBaseUri = _optionalHttpUri(
       values['MAKOLO_API_BASE_URL'],
       name: 'MAKOLO_API_BASE_URL',
+      trailingSlash: true,
+    );
+
+    final legacyStorageBaseUri = _optionalHttpUri(
+      values['MAKOLO_LEGACY_STORAGE_BASE_URL'],
+      name: 'MAKOLO_LEGACY_STORAGE_BASE_URL',
       trailingSlash: true,
     );
 
@@ -365,6 +379,7 @@ class MakoloRuntimeConfig {
     return MakoloRuntimeConfig(
       environment: environment,
       api: MakoloApiConfig(baseUri: apiBaseUri),
+      legacyStorageBaseUri: legacyStorageBaseUri,
       maps: MakoloMapsConfig(enabled: mapsEnabled, style: mapStyle),
       geocoding: MakoloGeocodingConfig(
         enabled: geocodingEnabled,

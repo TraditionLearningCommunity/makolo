@@ -9,6 +9,7 @@ import '../platform/notifications/push_token_source.dart';
 import '../platform/permissions/permission_gateway.dart';
 import 'environment.dart';
 import 'runtime/app_runtime.dart';
+import 'runtime/backend_storage_binding.dart';
 import 'runtime/runtime_builder.dart';
 import 'runtime/runtime_close_barrier.dart';
 import 'session_recovery.dart';
@@ -41,26 +42,34 @@ final locationCapabilityFactoryProvider = Provider<LocationCapabilityFactory>(
 // close barrier serializes its lifetime; personal stores remain Profile-owned.
 final _runtimeCloseBarrier = RuntimeCloseBarrier();
 
-final appRuntimeProvider = FutureProvider<AppRuntime>((ref) async {
-  final tokens = ref.watch(tokenStoreProvider);
-  final recovery = ref.watch(sessionRecoveryProvider);
-  final config = ref.watch(runtimeConfigProvider);
-  final locationFactory = ref.watch(locationCapabilityFactoryProvider);
-  final pending = _runtimeCloseBarrier.open(
-    () => buildAppRuntime(
-      tokens: tokens,
-      recovery: recovery,
-      config: config,
-      locationFactory: locationFactory,
-    ),
-  );
-  // Register before build completion: even a runtime that finishes after its
-  // provider was invalidated must close before the replacement opens.
-  ref.onDispose(
-    () => _runtimeCloseBarrier.release(pending, (runtime) => runtime.close()),
-  );
-  return pending;
-});
+final appRuntimeProvider = FutureProvider<AppRuntime>(
+  (ref) async {
+    final tokens = ref.watch(tokenStoreProvider);
+    final recovery = ref.watch(sessionRecoveryProvider);
+    final config = ref.watch(runtimeConfigProvider);
+    final locationFactory = ref.watch(locationCapabilityFactoryProvider);
+    final pending = _runtimeCloseBarrier.open(
+      () => buildAppRuntime(
+        tokens: tokens,
+        recovery: recovery,
+        config: config,
+        locationFactory: locationFactory,
+      ),
+    );
+    // Register before build completion: even a runtime that finishes after its
+    // provider was invalidated must close before the replacement opens.
+    ref.onDispose(
+      () => _runtimeCloseBarrier.release(pending, (runtime) => runtime.close()),
+    );
+    return pending;
+  },
+  retry: (retryCount, error) {
+    // A different backend is not a transient network failure. Retrying would
+    // repeatedly hide the actionable refusal behind the launch skeleton.
+    if (error is BackendStorageBindingRequired) return null;
+    return ProviderContainer.defaultRetry(retryCount, error);
+  },
+);
 
 final pushEndpointRegistrationProvider = FutureProvider.autoDispose<void>((
   ref,

@@ -198,3 +198,63 @@ class MT5DepartureOperationsTests(TestCase):
         self.assertEqual(unauthorized.status_code, 400)
         self.departure.refresh_from_db()
         self.assertIsNone(self.departure.vehicle_id)
+
+    def test_vehicle_assignment_reconciles_real_sellable_capacity_in_api_and_web(self):
+        from capacity.services import reserve_capacity
+        from journeys.services import create_journey
+        from journeys.models import WorkflowKind
+
+        journey = create_journey(
+            initiated_by=self.outsider, beneficiary=self.outsider,
+            activity=self.activity, occurrence=self.occurrence,
+            workflow=WorkflowKind.REGISTRATION,
+        )
+        pool = self.departure.passenger_capacity_pool
+        reserve_capacity(pool=pool, journey=journey, quantity=4)
+        small = Vehicle.objects.create(space=self.space, label="Minibus 6", passenger_capacity=6)
+        too_small = Vehicle.objects.create(space=self.space, label="Minibus 3", passenger_capacity=3)
+        denied = self.client.post(
+            self.api_url, {"action": "assign_vehicle", "vehicle": str(too_small.pk)},
+            content_type="application/json",
+        )
+        self.assertEqual(denied.status_code, 400)
+        self.departure.refresh_from_db()
+        self.assertIsNone(self.departure.vehicle_id)
+        pool.refresh_from_db()
+        self.assertEqual(pool.total_quantity, 12)
+        confirmed = self.client.post(
+            self.api_url, {"action": "assign_vehicle", "vehicle": str(small.pk)},
+            content_type="application/json",
+        )
+        self.assertEqual(confirmed.status_code, 200, confirmed.content)
+        self.assertTrue(confirmed.json()["confirmed_by_owner"])
+        self.assertEqual(confirmed.json()["capacity"], {
+            "total": 6, "consumed": 4, "remaining": 2,
+            "sold_out": False, "basis": "capacity_pool",
+        })
+        # Web reads the same owner and its real projection, not physical seats.
+        web = self.client.get(self.web_url)
+        self.assertContains(web, "2 sur 6")
+        self.assertContains(web, "4 réservées ou engagées")
+        self.assertContains(web, "Minibus 6")
+        web_post = self.client.post(self.web_url, {
+            "action": "assign_vehicle", "vehicle": str(self.vehicle.pk),
+        }, follow=True)
+        self.assertEqual(web_post.status_code, 200)
+        self.assertContains(web_post, "2 sur 6")
+        self.departure.refresh_from_db()
+        self.assertEqual(self.departure.vehicle_id, self.vehicle.pk)
+        pool.refresh_from_db()
+        self.assertEqual(pool.total_quantity, 6)  # larger physical vehicle does not expand sales
+
+    def test_first_vehicle_bounds_previously_unlimited_departure(self):
+        pool = self.departure.passenger_capacity_pool
+        pool.total_quantity = None
+        pool.save(update_fields=["total_quantity", "updated_at"])
+        self.assertContains(self.client.get(self.web_url), "Aucune limite renseignée")
+        response = self.client.post(self.api_url, {
+            "action": "assign_vehicle", "vehicle": str(self.vehicle.pk),
+        }, content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["capacity"]["total"], 20)
+        self.assertEqual(response.json()["capacity"]["remaining"], 20)

@@ -71,3 +71,11 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R09 | Q08-EN-COURS-MOI-QUALIFICATION-BORNEE.md | Continuité de lecture Profile, En cours et Moi vérifiés sur widget ; stockage média appareil et Android |
 | R14 | Q08-W1-NOW-MEDIA.md; preuves/palier-10/ | 30/30 PG Docs/W1 et 84/84 Flutter ; CI générale et Android |
 | R11 / R14 | Q08-EN-COURS-WEB.md | Sauvegarde/retrait owner, partage public sans résumé privé, variante unique 390/768/1440 ; CI et appareil |
+
+## Actualisation palier 11
+
+| ID | Preuves | Reste |
+|---|---|---|
+| R08 | Q05-TRANSPORT-CAPACITE-AFFECTATION.md | Capacité vendable Transport et affectation concurrente owner ; qualification appareil |
+| R13 / R14 | Q06-Q08-MOB18-LIAISON-ORIGINE.md | Installation liée au backend, droits et outbox non déplacés ; nécessaire recette upgrade legacy Android, Q07 fusion distincte |
+| R14 | preuves/palier-11/ | 41 PG, 36 Flutter ; APK CI p09 construit, CI exacte finale et audit fournisseur à requalifier |

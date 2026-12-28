@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/app/launch_preferences.dart';
 import 'package:makolo_mobile/app/makolo_app.dart';
 import 'package:makolo_mobile/app/providers.dart';
+import 'package:makolo_mobile/app/runtime/backend_storage_binding.dart';
 import 'package:makolo_mobile/app/session_recovery.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
@@ -67,6 +68,38 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('origin refusal preserves data and offers the correct recovery', (
+    tester,
+  ) async {
+    const channel = MethodChannel('makolo/launch');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (call) async => null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appRuntimeProvider.overrideWith(
+            (ref) async => throw const BackendStorageBindingRequired(),
+          ),
+        ],
+        child: const MakoloApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ce serveur ne correspond pas'), findsOneWidget);
+    expect(find.textContaining('Vos données sont conservées'), findsOneWidget);
+    expect(find.textContaining('installation séparée'), findsOneWidget);
+    expect(find.byType(SplashScreen), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'runtime replacement unmounts readers before using the new store',
     (tester) async {

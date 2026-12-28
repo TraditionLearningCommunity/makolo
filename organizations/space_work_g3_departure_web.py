@@ -11,6 +11,7 @@ from django.views.generic import TemplateView
 
 from organizations.models import SpaceArchetype
 from transport.models import TransportDeparture, Vehicle
+from transport.selectors import departure_capacity_snapshot
 
 from .api.space_work_g3_transport_operations import (
     perform_transport_departure_action, transport_departure_actions,
@@ -44,6 +45,7 @@ class SpaceWorkG3DepartureOperationsView(SpaceWebMixin):
         )
         context.update({
             "mt5_departure": departure,
+            "mt5_capacity": departure_capacity_snapshot(departure),
             "mt5_actions": action_flags,
             "mt5_vehicles": (
                 Vehicle.objects.filter(space=self.space, active=True)

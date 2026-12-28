@@ -18,6 +18,17 @@
     </p>
   </header>
 
+  <section class="mk-panel p-5" aria-label="Capacité de réservation">
+    <h3 class="font-extrabold">Places disponibles à la vente</h3>
+    {% if mt5_capacity.total == None %}
+      <p>Aucune limite renseignée</p>
+    {% else %}
+      <p class="text-lg font-semibold">{{ mt5_capacity.remaining }} sur {{ mt5_capacity.total }}</p>
+    {% endif %}
+    <p>{{ mt5_capacity.consumed }} réservées ou engagées</p>
+    {% if mt5_departure.vehicle %}<p>{{ mt5_departure.vehicle.label }} : {{ mt5_departure.vehicle.passenger_capacity }} places physiques</p>{% endif %}
+  </section>
+
   {% if mt5_actions.can_assign_vehicle %}
   <section class="mk-panel p-5 sm:p-6 space-y-4" aria-labelledby="mt5-vehicle-title">
     <h3 id="mt5-vehicle-title" class="text-xl font-extrabold">Affecter un véhicule</h3>

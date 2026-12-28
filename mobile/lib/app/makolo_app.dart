@@ -12,6 +12,7 @@ import 'launch_gate.dart';
 import 'launch_preferences.dart';
 import 'providers.dart';
 import 'router.dart';
+import 'runtime/backend_storage_binding.dart';
 import 'sync_lifecycle.dart';
 
 class MakoloApp extends ConsumerWidget {
@@ -56,8 +57,12 @@ class MakoloApp extends ConsumerWidget {
           home: MakoloSystemUi(
             child: Scaffold(
               body: MakoloErrorState(
-                message: 'Makolo n’a pas pu ouvrir les données locales de cet appareil.',
-                preservedMessage: 'Aucune donnée locale n’a été supprimée. Vous pouvez réessayer.',
+                message: error is BackendStorageBindingRequired
+                    ? 'Ce serveur ne correspond pas aux données de cette installation.'
+                    : 'Makolo n’a pas pu ouvrir les données locales de cet appareil.',
+                preservedMessage: error is BackendStorageBindingRequired
+                    ? 'Vos données sont conservées. Utilisez la version associée à leur serveur, ou une installation séparée.'
+                    : 'Aucune donnée locale n’a été supprimée. Vous pouvez réessayer.',
                 onRetry: () => ref.invalidate(appRuntimeProvider),
               ),
             ),

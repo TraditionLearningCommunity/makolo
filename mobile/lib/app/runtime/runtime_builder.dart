@@ -37,6 +37,7 @@ import '../resumable_interaction_store.dart';
 import '../session_recovery.dart';
 import 'actor_context_controller.dart';
 import 'app_runtime.dart';
+import 'backend_storage_binding.dart';
 
 typedef LocationCapabilityFactory = LocationCapability Function(
   MakoloRuntimeConfig config,
@@ -47,7 +48,10 @@ Future<AppRuntime> buildAppRuntime({
   required SessionRecoveryController recovery,
   required MakoloRuntimeConfig config,
   required LocationCapabilityFactory locationFactory,
+  Future<void> Function(MakoloRuntimeConfig) originBinding =
+      BackendStorageBinding.verify,
 }) async {
+  await originBinding(config);
   final launchPreferences = await FileLaunchPreferencesStore.open();
   final preferenceSnapshot = await launchPreferences.read();
   final preferences = AppPreferencesController(

@@ -44,6 +44,22 @@ class _SpaceTransportDepartureOperationsScreenState
   String? _error;
 
   bool get _actorValid => widget.runtime.actorContext?.value == widget.actor;
+  String? _ownerProfileId;
+
+  Future<bool> _profileCurrent(String profileId, int epoch) async {
+    if (!mounted ||
+        !_actorValid ||
+        epoch != _epoch ||
+        widget.runtime.session?.profileId != profileId) {
+      return false;
+    }
+    final active = await widget.runtime.tokens.readSession();
+    return mounted &&
+        _actorValid &&
+        epoch == _epoch &&
+        widget.runtime.session?.profileId == profileId &&
+        active?.profileId == profileId;
+  }
 
   String get _path => Uri(
     path:
@@ -93,6 +109,7 @@ class _SpaceTransportDepartureOperationsScreenState
     if (!mounted) return;
     setState(() {
       _owner = null;
+      _ownerProfileId = null;
       _error = null;
       _posting = false;
       _confirming = false;
@@ -114,17 +131,20 @@ class _SpaceTransportDepartureOperationsScreenState
   }
 
   Future<void> _read() async {
-    if (!_actorValid) return;
+    if (!_actorValid || _posting || _confirming) return;
+    final profileId = widget.runtime.session?.profileId;
+    if (profileId == null) return;
     final epoch = ++_epoch;
     setState(() {
       _loading = true;
       _owner = null;
+      _ownerProfileId = null;
       _error = null;
     });
     try {
       final api = widget.runtime.api;
       if (api == null) throw StateError('Connexion indisponible');
-      final response = await api.get(_path);
+      final response = await api.get(_path, expectedProfileId: profileId);
       if (response.statusCode != 200) {
         throw StateError('Départ non accessible');
       }
@@ -134,13 +154,14 @@ class _SpaceTransportDepartureOperationsScreenState
           'Propriétaire ou responsabilité incorrects',
         );
       }
-      if (!mounted || !_actorValid || epoch != _epoch) return;
+      if (!await _profileCurrent(profileId, epoch)) return;
       final timing = spaceMap(payload['timing']);
       _start.text = spaceText(timing?['start_at']) ?? '';
       _end.text = spaceText(timing?['end_at']) ?? '';
       _timezone.text = spaceText(timing?['timezone']) ?? '';
       setState(() {
         _owner = payload;
+        _ownerProfileId = profileId;
         _requiresVerification = false;
       });
     } on Object {
@@ -157,7 +178,13 @@ class _SpaceTransportDepartureOperationsScreenState
   }
 
   void _pageVehicles(int offset) {
-    if (!_actorValid || _posting || offset < 0 || offset > 10000) return;
+    if (!_actorValid ||
+        _posting ||
+        _confirming ||
+        offset < 0 ||
+        offset > 10000) {
+      return;
+    }
     setState(() => _vehiclesOffset = offset);
     unawaited(_read());
   }
@@ -171,6 +198,32 @@ class _SpaceTransportDepartureOperationsScreenState
         _requiresVerification) {
       return;
     }
+    final epoch = _epoch;
+    final profileId = _ownerProfileId;
+    if (profileId == null ||
+        !await _profileCurrent(profileId, epoch) ||
+        !mounted) {
+      return;
+    }
+    final flags = spaceMap(_owner?['actions']);
+    final flag = switch (action) {
+      'assign_vehicle' => 'can_assign_vehicle',
+      'reschedule' => 'can_reschedule',
+      'cancel' => 'can_cancel',
+      _ => '',
+    };
+    if (flags?[flag] != true || _confirming || _posting) return;
+    final path = _path;
+    final body = <String, dynamic>{
+      'action': action,
+      if (action == 'assign_vehicle') 'vehicle': vehicleId,
+      if (action == 'reschedule') ...{
+        'timezone': _timezone.text.trim(),
+        'start_at': _start.text.trim(),
+        if (_end.text.trim().isNotEmpty) 'end_at': _end.text.trim(),
+      },
+      if (action == 'cancel') 'confirmed': true,
+    };
     final title = switch (action) {
       'assign_vehicle' => 'Affecter ce véhicule ?',
       'reschedule' => 'Reprogrammer ce départ ?',
@@ -200,10 +253,13 @@ class _SpaceTransportDepartureOperationsScreenState
         ],
       ),
     );
-    if (!mounted || !_actorValid) return;
+    if (!mounted || !_actorValid || epoch != _epoch) return;
     setState(() => _confirming = false);
-    if (accepted != true) return;
-    final epoch = _epoch;
+    if (accepted != true ||
+        !await _profileCurrent(profileId, epoch) ||
+        !mounted) {
+      return;
+    }
     setState(() {
       _posting = true;
       _requiresVerification = true;
@@ -212,23 +268,20 @@ class _SpaceTransportDepartureOperationsScreenState
     try {
       final api = widget.runtime.api;
       if (api == null) throw StateError('Connexion indisponible');
-      final body = <String, dynamic>{
-        'action': action,
-        if (action == 'assign_vehicle') 'vehicle': vehicleId,
-        if (action == 'reschedule') ...{
-          'timezone': _timezone.text.trim(),
-          'start_at': _start.text.trim(),
-          if (_end.text.trim().isNotEmpty) 'end_at': _end.text.trim(),
-        },
-        if (action == 'cancel') 'confirmed': true,
-      };
-      final response = await api.post(_path, body: body);
+      final response = await api.postForProfile(
+        path,
+        expectedProfileId: profileId,
+        body: body,
+      );
       if (response.statusCode != 200) throw StateError('Non confirmé');
       final payload = response.jsonObject();
-      if (!_matches(payload) || payload['confirmed_by_owner'] != true) {
+      if (!_matches(payload) ||
+          payload['confirmed_by_owner'] != true ||
+          (action == 'assign_vehicle' &&
+              spaceMap(payload['vehicle'])?['id'] != vehicleId)) {
         throw const FormatException('Réponse non confirmée');
       }
-      if (!mounted || !_actorValid || epoch != _epoch) return;
+      if (!await _profileCurrent(profileId, epoch)) return;
       // _read increments the epoch. Release the command guard before it,
       // while keeping actions disabled until the owner confirms the reload.
       setState(() => _posting = false);
@@ -306,11 +359,12 @@ class _SpaceTransportDepartureOperationsScreenState
                       ListTile(
                         title: const Text('Places disponibles à la vente'),
                         subtitle: Text(
-                          capacity['unlimited'] == true
+                          capacity.containsKey('total') &&
+                                  capacity['total'] == null
                               ? 'Aucune limite renseignée'
-                              : capacity['available'] == null
+                              : capacity['remaining'] == null
                               ? 'Disponibilité à vérifier'
-                              : "${capacity['available']} ${capacity['available'].toString() == '1' ? 'place disponible' : 'places disponibles'}",
+                              : "${capacity['remaining']} ${capacity['remaining'].toString() == '1' ? 'place disponible' : 'places disponibles'} sur ${capacity['total']}",
                         ),
                       ),
                     if (flags?['can_assign_vehicle'] == true) ...[

@@ -1,0 +1,17 @@
+PostgreSQL 16.2 synthétique (Transport + MT5) :
+No changes detected
+test_assignment_before_reservation_reduces_limit_atomically (transport.test_assignment_concurrency.TransportAssignmentConcurrencyTests.test_assignment_before_reservation_reduces_limit_atomically) ... ok
+test_reservation_before_assignment_is_not_overridden (transport.test_assignment_concurrency.TransportAssignmentConcurrencyTests.test_reservation_before_assignment_is_not_overridden) ... ok
+test_two_concurrent_same_key_retries_create_one_business_path (transport.test_task25_concurrency.Task25TransportRetryConcurrencyTests.test_two_concurrent_same_key_retries_create_one_business_path) ... ok
+Ran 41 tests in 36.675s
+OK
+Found 41 test(s).
+
+Flutter intégrés :
+00:11 +18: All tests passed!
+00:01 +18: All tests passed!
+Analyzing mobile...
+No issues found! (ran in 8.6s)
+Formatted 685 files (0 changed) in 7.16 seconds.
+
+CI p09 : Mobile Android Build 52388623699 success ; Mobile APK 52388610858 success ; Security supply chain 52388623686 failure (CVE Pillow). Build p09 ne certifie pas le p11 ni appareil.
