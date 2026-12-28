@@ -1,0 +1,3 @@
+Analyzing mobile...
+No issues found! (ran in 6.7s)
+rc=0

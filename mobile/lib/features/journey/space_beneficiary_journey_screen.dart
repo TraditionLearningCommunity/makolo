@@ -377,11 +377,13 @@ class _SpaceBeneficiaryIntakeScreenState
       : 'api/v1/organizations/workspaces/${Uri.encodeComponent(widget.space!.slug)}/beneficiary/journeys/${widget.journeyId}/intake/';
 
   bool get _actorValid {
-    if (_profileId == null || widget.runtime.session?.profileId != _profileId)
+    if (_profileId == null || widget.runtime.session?.profileId != _profileId) {
       return false;
+    }
     final value = widget.runtime.actorContext?.value;
-    if (widget.space == null)
+    if (widget.space == null) {
       return value == null || value is PersonalActorContext;
+    }
     return value is SpaceActorContext && value.space == widget.space;
   }
 

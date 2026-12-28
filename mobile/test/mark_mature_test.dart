@@ -9,6 +9,7 @@ import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/repositories/draft_repository.dart';
 import 'package:makolo_mobile/sync/outbox/outbox_repository.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
+import 'package:makolo_mobile/design/makolo_theme.dart';
 
 import 'fakes.dart';
 
@@ -168,7 +169,12 @@ void main() {
         recovery: SessionRecoveryController(),
       );
 
-      await tester.pumpWidget(MaterialApp(home: MarkScreen(runtime: runtime)));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMakoloTheme(),
+          home: MarkScreen(runtime: runtime),
+        ),
+      );
       await tester.pump();
 
       expect(find.text('Qu’est-ce que vous avez en tête ?'), findsOneWidget);
@@ -207,7 +213,12 @@ void main() {
       session: null,
       recovery: SessionRecoveryController(),
     );
-    await tester.pumpWidget(MaterialApp(home: MarkScreen(runtime: runtime)));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: MarkScreen(runtime: runtime),
+      ),
+    );
     await tester.pump();
     final field = find.byType(TextField);
     expect(tester.widget<TextField>(field).maxLength, isNull);
@@ -226,7 +237,12 @@ void main() {
         session: null,
         recovery: SessionRecoveryController(),
       );
-      await tester.pumpWidget(MaterialApp(home: MarkScreen(runtime: runtime)));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMakoloTheme(),
+          home: MarkScreen(runtime: runtime),
+        ),
+      );
       await tester.pump();
       await tester.tap(find.byTooltip('Dicter ou enregistrer'));
       await tester.pumpAndSettle();
@@ -246,7 +262,12 @@ void main() {
       session: null,
       recovery: SessionRecoveryController(),
     );
-    await tester.pumpWidget(MaterialApp(home: MarkScreen(runtime: runtime)));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: MarkScreen(runtime: runtime),
+      ),
+    );
     await tester.pump();
     await tester.tap(find.byTooltip('Ajouter une pièce'));
     await tester.pumpAndSettle();
@@ -264,7 +285,12 @@ void main() {
       session: null,
       recovery: SessionRecoveryController(),
     );
-    await tester.pumpWidget(MaterialApp(home: MarkScreen(runtime: runtime)));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: MarkScreen(runtime: runtime),
+      ),
+    );
     await tester.pump();
     await tester.enterText(
       find.byType(TextField),
@@ -317,14 +343,24 @@ void main() {
     );
     final first = runtime('profile-a', draftsA);
     final second = runtime('profile-b', draftsB);
-    await tester.pumpWidget(MaterialApp(home: MarkScreen(runtime: first)));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: MarkScreen(runtime: first),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller?.text,
       'Texte privé A',
     );
 
-    await tester.pumpWidget(MaterialApp(home: MarkScreen(runtime: second)));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: MarkScreen(runtime: second),
+      ),
+    );
     await tester.pumpAndSettle();
     final editor = tester.widget<TextField>(find.byType(TextField));
     expect(editor.controller?.text, 'Texte privé B');
@@ -339,7 +375,12 @@ void main() {
       recovery: SessionRecoveryController(),
     );
 
-    await tester.pumpWidget(MaterialApp(home: MarkScreen(runtime: runtime)));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: MarkScreen(runtime: runtime),
+      ),
+    );
     await tester.pump();
 
     expect(find.text('Makolo Mark'), findsNothing);
@@ -358,6 +399,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        theme: buildMakoloTheme(),
         home: MarkScreen(
           runtime: runtime,
           selectedContext: const {'kind': 'journey', 'id': '42'},

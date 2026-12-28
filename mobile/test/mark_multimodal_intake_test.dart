@@ -64,6 +64,19 @@ class _IntakeApi extends MakoloApiClient {
     MakoloCancelHandle? cancel,
   }) async {
     lastAction = body;
+    if (body?['action'] == 'save_space_document') {
+      expect(
+        path,
+        'api/v1/organizations/workspaces/atelier/mark/intake/test-receipt-1/',
+      );
+      return ApiResponse(
+        200,
+        confirmAttach
+            ? '{"data":{"action_confirmed":true,"capture_id":"file-1","space_document_id":"doc-1"}}'
+            : '{"data":{"action_confirmed":false}}',
+        const {},
+      );
+    }
     expect(path, equals('api/v1/me/mark/intake/test-receipt-1/'));
     return ApiResponse(
       200,
@@ -169,6 +182,33 @@ void main() {
       throwsStateError,
     );
   });
+
+  test(
+    'confidential Space document confirmation is collective and explicit',
+    () async {
+      final actor = SpaceActorContext(
+        space: SpaceActorIdentity(id: 'space-id', slug: 'atelier'),
+      );
+      await repository.saveSpaceDocument(actor, 'test-receipt-1', 'file-1');
+      expect(api.lastAction, {
+        'action': 'save_space_document',
+        'capture_id': 'file-1',
+      });
+      api.confirmAttach = false;
+      await expectLater(
+        repository.saveSpaceDocument(actor, 'test-receipt-1', 'file-1'),
+        throwsStateError,
+      );
+      await expectLater(
+        repository.saveSpaceDocument(
+          const PersonalActorContext(),
+          'test-receipt-1',
+          'file-1',
+        ),
+        throwsStateError,
+      );
+    },
+  );
 
   tearDown(() async {
     await database.close();

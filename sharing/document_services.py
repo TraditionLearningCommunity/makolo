@@ -5,6 +5,7 @@ import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -17,7 +18,7 @@ from journeys.collaboration_models import (
     JourneyArtifact, JourneyArtifactKind, JourneyArtifactSensitivity, JourneyArtifactStatus,
     JourneyNoteVisibility, JourneyStep,
 )
-from journeys.collaboration_services import create_artifact, create_note, validate_artifact_upload
+from journeys.collaboration_services import SAFE_MIME_TYPES, create_artifact, create_note, validate_artifact_upload
 from journeys.models import Journey, TERMINAL_JOURNEY_STATUSES
 
 from .analytics import emit_capture_event
@@ -109,7 +110,7 @@ def create_inbound_capture(*, actor, source_kind, source_url="", text="", upload
 def capture_for_actor(*, actor, capture_id, for_update=False):
     qs = InboundCapture.objects
     if for_update: qs = qs.select_for_update(of=("self",)).order_by()
-    capture = qs.filter(pk=capture_id, created_by=actor).exclude(
+    capture = qs.filter(pk=capture_id, created_by=actor, absorbed_space_document__isnull=True).exclude(
         bundles__space__isnull=False,
     ).first()
     if capture is None: raise PermissionDenied("Capture inaccessible.")
@@ -169,6 +170,75 @@ def absorb_capture_into_journey(*, actor, capture_id, journey_id, step_id=None, 
     capture.save()
     emit_capture_event(event_type=DomainEventType.CAPTURE_ABSORBED, capture=capture, idempotency_suffix="absorbed", resulting_type=resulting_type, resulting_id=result.pk)
     return result
+
+
+@transaction.atomic
+def absorb_capture_into_space_document(*, actor, space, receipt_id, capture_id):
+    """Consume a staged file only into its explicitly represented Space.
+
+    Space Assets owns the document/version and validates the bytes. Lock the
+    receipt and capture to serialize replay; receiving alone never publishes.
+    """
+    from space_assets.models import SpaceDocumentVisibility
+    from space_assets.services import can_manage_documents, create_document
+
+    if not can_manage_documents(actor, space) or space.lifecycle != "active":
+        raise PermissionDenied("Document inaccessible.")
+    receipt = InboundCaptureBundle.objects.select_for_update(of=("self",)).filter(
+        pk=receipt_id, created_by=actor, space=space,
+    ).first()
+    if receipt is None or receipt.is_expired:
+        raise PermissionDenied("Capture inaccessible.")
+    capture = InboundCapture.objects.select_for_update(of=("self",)).filter(
+        pk=capture_id, created_by=actor, bundles=receipt,
+    ).first()
+    if capture is None or capture.bundles.exclude(space=space).exists():
+        raise PermissionDenied("Capture inaccessible.")
+    # Recheck the direct mandate in the current transaction, including replay.
+    if not can_manage_documents(actor, space):
+        raise PermissionDenied("Document inaccessible.")
+    if capture.status == InboundCaptureStatus.ABSORBED:
+        document = capture.absorbed_space_document
+        if document is None or document.space_id != space.pk:
+            raise ValidationError("Cette Capture a déjà une destination.")
+        return document
+    max_size = int(getattr(settings, "DATA_UPLOAD_MAX_MEMORY_SIZE", 12 * 1024 * 1024))
+    if (
+        capture.source_kind != InboundCaptureSourceKind.FILE
+        or capture.status != InboundCaptureStatus.PENDING
+        or capture.is_expired or not capture.file
+        or capture.mime_type not in SAFE_MIME_TYPES
+        or not 0 < capture.size <= max_size
+    ):
+        raise ValidationError("Cette pièce ne peut pas être conservée.")
+    with capture.file.open("rb") as stream:
+        data = stream.read(max_size + 1)
+    if len(data) != capture.size:
+        raise ValidationError("La taille réelle de la pièce ne correspond pas à sa réception.")
+    upload = SimpleUploadedFile(capture.original_filename, data, content_type=capture.mime_type)
+    document, version = create_document(
+        actor=actor, space=space, title=(capture.original_filename or "Document importé")[:220],
+        uploaded_file=upload, visibility=SpaceDocumentVisibility.RESTRICTED,
+    )
+    try:
+        capture.absorbed_space_document = document
+        capture.status = InboundCaptureStatus.ABSORBED
+        capture.absorbed_at = timezone.now()
+        capture.source_url = ""
+        capture.text = ""
+        staged_name, staged_storage = capture.file.name, capture.file.storage
+        capture.file = ""
+        capture.save()
+        emit_capture_event(
+            event_type=DomainEventType.CAPTURE_ABSORBED, capture=capture,
+            idempotency_suffix="absorbed", resulting_type="space_document",
+            resulting_id=document.pk,
+        )
+        transaction.on_commit(lambda: staged_storage.delete(staged_name))
+    except Exception:
+        version.file.storage.delete(version.file.name)
+        raise
+    return document
 
 
 @transaction.atomic

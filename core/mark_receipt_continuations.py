@@ -16,6 +16,7 @@ from core.api.now_media_views import DOCX_MIME, _docx_readable_text
 from journeys.collaboration_services import SAFE_MIME_TYPES
 from journeys.models import Journey, TERMINAL_JOURNEY_STATUSES
 from sharing.inbound_models import InboundCaptureSourceKind, InboundCaptureStatus
+from space_assets.services import can_manage_documents
 
 MAX_PREVIEW_CHARS = 600
 MAX_JOURNEYS = 25
@@ -87,6 +88,14 @@ def inspect_receipt(bundle):
             "mime_type": capture.mime_type,
             "size": capture.size,
             "can_attach": can_attach_capture(capture, space=space),
+            "can_save_space_document": bool(
+                space is not None and space.lifecycle == "active"
+                and can_manage_documents(bundle.created_by, space)
+                and capture.status == InboundCaptureStatus.PENDING and not capture.is_expired
+                and capture.source_kind == InboundCaptureSourceKind.FILE
+                and capture.mime_type in SAFE_MIME_TYPES and capture.file
+                and 0 < capture.size <= int(getattr(settings, "DATA_UPLOAD_MAX_MEMORY_SIZE", 12 * 1024 * 1024))
+            ),
         }
         if capture.status == InboundCaptureStatus.PENDING and not capture.is_expired:
             if capture.source_kind == InboundCaptureSourceKind.TEXT:
@@ -119,6 +128,13 @@ def inspect_receipt(bundle):
             if target and target.journey.beneficiary_id == bundle.created_by_id:
                 item["journey_id"] = str(target.journey_id)
                 item["journey_web"] = reverse("core:participant-journey-detail", kwargs={"pk": target.journey_id})
+        elif capture.status == InboundCaptureStatus.ABSORBED and space is not None:
+            document = capture.absorbed_space_document
+            if document and document.space_id == space.pk and can_manage_documents(bundle.created_by, space):
+                item["space_document_id"] = str(document.pk)
+                item["space_document_web"] = reverse("organizations:space-document-detail", kwargs={
+                    "slug": space.slug, "document_id": document.pk,
+                })
         pending.append(item)
 
     journeys = []

@@ -16,8 +16,9 @@ from django.utils.crypto import constant_time_compare
 
 from .merge_consents import _actor_id, _check_open, _eligible, _fingerprint, _locked_request
 from .merge_inventory import account_merge_inventory
+from .merge_personal_review import review_personal_declarations
 
-PREFLIGHT_VERSION = 2
+PREFLIGHT_VERSION = 3
 
 # These are independent gates. Direct candidates do not prove owner-approved
 # policies; an empty source database does not resolve indirect references.
@@ -32,7 +33,7 @@ EXECUTION_BLOCKERS = (
 
 @transaction.atomic
 def build_merge_preflight(*, actor, request_id):
-    """Return an internal, advisory count inventory of touched relationships.
+    """Return an internal advisory inventory and limited exact-key review.
 
     The actor must belong to the open request, all accounts must be eligible,
     and each account must independently have consented to preparation in its
@@ -92,12 +93,17 @@ def build_merge_preflight(*, actor, request_id):
         direct.append(entry)
         counts_by_owner[entry["owner"]] += count
 
+    personal_review = review_personal_declarations(source_ids=source_ids, target_id=request.target_id)
+    if any(entry["status"] != "complete_for_exact_keys" for entry in personal_review):
+        blockers.add("personal_collision_review_incomplete")
+
     advisory = {
         "version": PREFLIGHT_VERSION,
         "request_id": str(request.pk),
         "participant_count": len(ids),
         "source_count": len(source_ids),
         "direct": direct,
+        "personal_collision_review": personal_review,
         "references_by_owner": dict(sorted(counts_by_owner.items())),
         "indirect_review": inventory["indirect_review"],
         "indirect_candidates_by_category": inventory["indirect_candidates_by_category"],
@@ -108,8 +114,8 @@ def build_merge_preflight(*, actor, request_id):
         "blockers": sorted(blockers),
         "execution_available": False,
     }
-    # A fingerprint of this advisory inventory helps detect changes in counts
-    # and the registry. It is deliberately *not* a final plan digest: neither
+    # A fingerprint of this advisory inventory helps detect changes in counts,
+    # the registry and reviewed exact-key rows. It is deliberately *not* a final plan digest: neither
     # changes to row contents nor concurrent writes are comprehensively bound.
     advisory["inventory_fingerprint"] = sha256(
         json.dumps(advisory, sort_keys=True, separators=(",", ":")).encode()

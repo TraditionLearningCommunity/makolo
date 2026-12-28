@@ -99,6 +99,7 @@ void main() {
         sync: null,
       );
       final actor = actors.value as SpaceActorContext;
+      expect(actor.perspective.isAll, isTrue);
       final source = owner.workSource(space, actor.perspective);
       await store.putProjection(
         kind: source.projectionKind,
@@ -106,7 +107,7 @@ void main() {
         schemaVersion: 1,
         payload: {
           'space': {'id': 'space-a', 'slug': 'atelier'},
-          'responsibility': 'mandate:viewer',
+          'responsibility': 'all',
           'primary_business_label': 'Créations',
           'archetype': 'generic',
           'presentation': {'empty_message': 'Aucune réalisation.'},
@@ -114,6 +115,7 @@ void main() {
             'preparation': {
               'representation': 'À préparer',
               'role': 'continuity',
+              'has_more': true,
               'items': [
                 {
                   'title': 'Œuvre déjà connue',
@@ -132,6 +134,7 @@ void main() {
           profileId: 'viewer',
         ),
       );
+      var offline = true;
       final runtime = AppRuntime(
         tokens: tokens,
         session: const AuthSession(
@@ -147,9 +150,33 @@ void main() {
         api: MakoloApiClient(
           baseUri: Uri.parse('https://makolo.invalid/'),
           tokenStore: tokens,
-          dio: MockClient(
-            (_) async => const MockResponse('{"detail":"offline"}', 503),
-          ).dio,
+          dio: MockClient((request) async {
+            expect(request.url.queryParameters['responsibility'], isNull);
+            expect(request.url.queryParameters['offset'], '0');
+            if (offline) return const MockResponse('{"detail":"offline"}', 503);
+            return MockResponse(
+              jsonEncode({
+                'space': {'id': 'space-a', 'slug': 'atelier'},
+                'responsibility': 'all',
+                'primary_business_label': 'Créations',
+                'page': {'offset': 0, 'limit': 20},
+                'sections': {
+                  'preparation': {
+                    'representation': 'À préparer',
+                    'has_more': false,
+                    'items': [
+                      {
+                        'title': 'Œuvre actuelle',
+                        'source': {'kind': 'activity', 'id': 'current-1'},
+                        'capabilities': ['view'],
+                      },
+                    ],
+                  },
+                },
+              }),
+              200,
+            );
+          }).dio,
         ),
       );
       await tester.pumpWidget(
@@ -164,11 +191,16 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Œuvre déjà connue'), findsOneWidget);
-      expect(find.textContaining('dernière lecture réussie'), findsOneWidget);
+      expect(find.text('Réessayer la liste'), findsNothing);
+      offline = false;
+      await tester.tap(find.text('Afficher la suite'));
+      await tester.pumpAndSettle();
+      expect(find.text('Œuvre déjà connue'), findsNothing);
+      expect(find.text('Œuvre actuelle'), findsOneWidget);
 
       await actors.selectPersonal();
       await tester.pumpAndSettle();
-      expect(find.text('Œuvre déjà connue'), findsNothing);
+      expect(find.text('Œuvre actuelle'), findsNothing);
       expect(find.textContaining('n’est plus accessible'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       runtime.api?.close();
@@ -191,7 +223,7 @@ void main() {
       var attempts = 0;
       var revoked = false;
       final client = MockClient((request) async {
-        expect(request.url.queryParameters['responsibility'], 'mandate:viewer');
+        expect(request.url.queryParameters['responsibility'], isNull);
         final offset = int.parse(request.url.queryParameters['offset']!);
         if (offset == 20 && ++attempts == 1) {
           return const MockResponse('{"detail":"Unavailable"}', 503);
@@ -200,7 +232,7 @@ void main() {
         return MockResponse(
           jsonEncode({
             'space': {'id': 'space-a', 'slug': 'atelier'},
-            'responsibility': 'mandate:viewer',
+            'responsibility': 'all',
             'primary_business_label': 'Créations',
             'page': {'offset': offset, 'limit': 20},
             'sections': {
@@ -258,9 +290,9 @@ void main() {
       expect(find.text('Œuvre A'), findsOneWidget);
       await tester.tap(find.text('Afficher la suite'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('La suite est indisponible'), findsOneWidget);
+      expect(find.text('Réessayer la liste'), findsOneWidget);
       expect(find.text('Œuvre A'), findsOneWidget);
-      await tester.tap(find.text('Réessayer'));
+      await tester.tap(find.text('Réessayer la liste'));
       await tester.pumpAndSettle();
       expect(find.text('Œuvre A'), findsOneWidget);
       expect(find.text('Œuvre B'), findsOneWidget);
@@ -488,7 +520,8 @@ void main() {
         expect(request.url.queryParameters['id'], 'a-1');
         return MockResponse(
           jsonEncode({
-            'space': {'id': 'space-a'},
+            'space': {'id': 'space-a', 'slug': 'atelier'},
+            'responsibility': 'all',
             'primary_business_label': 'Créations',
             'selection': {
               'source': {'kind': 'activity', 'id': 'a-1'},

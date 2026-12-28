@@ -92,6 +92,31 @@ class PreparationResourceM2Tests(TestCase):
         self.assertEqual(replacement.version, 2)
         self.assertEqual(replacement.supersedes_id, resource.pk)
 
+    def test_occurrence_replacement_keeps_scope_and_rechecks_owner(self):
+        resource = create_resource(
+            activity=self.activity,
+            occurrence=self.occurrence,
+            actor=self.operator,
+            key="departure-guide",
+            title="Guide du départ",
+            kind=ResourceKind.TEXT,
+            text_content="Version 1",
+        )
+        publish_resource(resource=resource, actor=self.operator)
+        with self.assertRaises(PermissionDenied):
+            replace_resource(resource=resource, actor=self.other, text_content="Interdit")
+        replacement = replace_resource(
+            resource=resource, actor=self.operator, text_content="Version 2",
+        )
+        self.assertEqual(replacement.occurrence_id, self.occurrence.pk)
+        self.assertEqual(replacement.activity_id, self.activity.pk)
+        self.assertEqual(replacement.supersedes_id, resource.pk)
+        self.assertIn(replacement.pk, {item.pk for item in resources_for_journey(
+            journey=self.journey, actor=self.participant,
+        )})
+        resource.refresh_from_db()
+        self.assertEqual(resource.status, ResourceStatus.SUPERSEDED)
+
     def test_file_resource_uses_private_storage_and_authorized_download(self):
         upload = SimpleUploadedFile("guide.pdf", b"%PDF-1.4\n%%EOF\n", content_type="application/pdf")
         resource = create_resource(
@@ -114,6 +139,8 @@ class PreparationResourceM2Tests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["X-Content-Type-Options"], "nosniff")
         self.assertEqual(response["Cache-Control"], "private, no-store")
+        self.assertEqual(b"".join(response.streaming_content), b"%PDF-1.4\n%%EOF\n")
+        self.assertTrue(response.closed)
 
     def test_missing_public_file_returns_404_without_storage_error(self):
         upload = SimpleUploadedFile(
@@ -250,4 +277,13 @@ class PreparationResourceM2Tests(TestCase):
         self.assertEqual(response["Content-Type"], "text/csv")
         self.assertIn(".csv", response["Content-Disposition"])
         self.assertTrue(response["Content-Disposition"].startswith("attachment;"))
-        response.close()
+        # Exhaust the test client's streaming iterator, which closes the
+        # response without closing the enclosing TestCase transaction.
+        # Calling response.close() directly fires request_finished outside
+        # that wrapper and can close a file-backed test database connection.
+        self.assertEqual(
+            b"".join(response.streaming_content),
+            b"date,place\n2026-12-01,Kinshasa\n",
+        )
+        self.assertTrue(response.closed)
+        self.assertTrue(ActivityResource.objects.filter(pk=resource.pk).exists())

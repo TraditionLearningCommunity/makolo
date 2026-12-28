@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
@@ -42,6 +45,26 @@ Map<String, dynamic> payload({
     ],
     'page': {'count': 1, 'offset': 0, 'limit': 24, 'has_more': false},
   };
+}
+
+class _PendingAccessRepository extends AccessRepository {
+  _PendingAccessRepository({
+    required super.database,
+    required super.store,
+    required super.profileId,
+  });
+
+  final requests = <String>[];
+  final pending = Completer<void>();
+  @override
+  Future<void> refreshCollectionPage({
+    required String relationship,
+    required int offset,
+    int limit = AccessRepository.defaultCollectionLimit,
+  }) async {
+    requests.add('$relationship:$offset');
+    if (relationship == 'beneficiary') await pending.future;
+  }
 }
 
 void main() {
@@ -135,4 +158,115 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
   });
+  testWidgets(
+    'a different relationship refreshes while the old request is pending',
+    (tester) async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      final store = ProfileStore(db, 'profile-a');
+      final repo = _PendingAccessRepository(
+        database: db,
+        store: store,
+        profileId: 'profile-a',
+      );
+      for (final relationship in ['beneficiary', 'purchased_for_other']) {
+        await store.putProjection(
+          kind: AccessRepository.collectionProjectionKind,
+          resourceKey: repo.collectionResourceKey(
+            relationship: relationship,
+            offset: 0,
+          ),
+          schemaVersion: 1,
+          payload: payload(relationship: relationship, title: relationship),
+        );
+      }
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMakoloTheme(),
+          home: AccessCollectionScreen(repository: repo, onOpenAccess: (_) {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(repo.requests, ['beneficiary:0']);
+      expect(find.text('beneficiary'), findsOneWidget);
+      await tester.tap(find.text('Pour une autre personne'));
+      await tester.pumpAndSettle();
+      expect(repo.requests, ['beneficiary:0', 'purchased_for_other:0']);
+      expect(find.text('purchased_for_other'), findsOneWidget);
+      repo.pending.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('beneficiary'), findsNothing);
+      expect(find.text('purchased_for_other'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+    },
+  );
+
+  testWidgets(
+    'withdrawn relationship does not trap user or expose previous Profile',
+    (tester) async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      final a = AccessRepository(
+        database: db,
+        store: ProfileStore(db, 'profile-a'),
+        profileId: 'profile-a',
+      );
+      final b = AccessRepository(
+        database: db,
+        store: ProfileStore(db, 'profile-b'),
+        profileId: 'profile-b',
+      );
+      for (final repo in [a, b]) {
+        for (final relation in ['beneficiary', 'purchased_for_other']) {
+          await repo.store.putProjection(
+            kind: AccessRepository.collectionProjectionKind,
+            resourceKey: repo.collectionResourceKey(
+              relationship: relation,
+              offset: 0,
+            ),
+            schemaVersion: 1,
+            payload: payload(
+              relationship: relation,
+              title: '${repo.profileId}-$relation',
+            ),
+          );
+        }
+      }
+      await db
+          .into(db.syncSources)
+          .insert(
+            SyncSourcesCompanion.insert(
+              profileId: a.profileId,
+              sourceKey: a.collectionSourceKey(
+                relationship: 'beneficiary',
+                offset: 24,
+              ),
+              route: 'api/v1/me/accesses/',
+              invalidated: const Value(true),
+              lastErrorCode: const Value('permission_denied'),
+            ),
+          );
+      Widget screen(AccessRepository repository) => MaterialApp(
+        theme: buildMakoloTheme(),
+        home: AccessCollectionScreen(
+          repository: repository,
+          onOpenAccess: (_) {},
+        ),
+      );
+      await tester.pumpWidget(screen(a));
+      await tester.pumpAndSettle();
+      expect(find.text('profile-a-beneficiary'), findsNothing);
+      expect(find.textContaining('autorité actuelle'), findsOneWidget);
+      await tester.tap(find.text('Pour une autre personne'));
+      await tester.pumpAndSettle();
+      expect(find.text('profile-a-purchased_for_other'), findsOneWidget);
+      await tester.pumpWidget(screen(b));
+      expect(find.text('profile-a-purchased_for_other'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('profile-b-purchased_for_other'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+    },
+  );
 }

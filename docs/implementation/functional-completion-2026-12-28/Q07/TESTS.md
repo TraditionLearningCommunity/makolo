@@ -46,3 +46,10 @@ python manage.py test accounts.test_account_merge_preparation accounts.test_acco
 - Le registre enrichi peut être régénéré en lançant le script export_indirect.py depuis la racine, avec PYTHONPATH égal au dépôt et les réglages Django locaux. Il inspecte seulement les déclarations installées.
 
 Verdict : orientation/régression qualifiée, aucune fermeture sémantique automatique et aucune fusion réelle.
+
+## Simulation des conflits personnels, base 3aa0e88
+
+- Suite Accounts : 32/32 tests réussis en 53,812 s sur SQLite isolé (copie de la base de tests synthétique dont le nombre de comptes, avant exécution, est zéro). Pas de migrations à appliquer, aucun problème de configuration signalé par Django.
+- Trois tests nouveaux : favoris privés anciens, groupes multicomptes et exclusion des lignes non participantes/non pertinentes ; intérêts et préférences de sollicitation, conflit des booléens explicites, doublon interne de topic NULL et empreinte de changement à effectif constant ; cap de traitement et maintien du blocage. Les comparaisons avant/après des lignes concernées confirment la non-mutation.
+- Dernière réexécution ciblée 2/2 en 4,334 s : cap atteint sur la source et sur la destination, et préparation Web réelle suivie de consultation/arrêt par API, sans données du préflight interne dans la réponse client. Aucune fusion réelle.
+- Verdict : diagnostic I3 partiel qualifié dans ce périmètre, pas un plan définitif ni une autorisation d'exécution. PostgreSQL/concurrence et Flutter sur appareil ne sont pas requalifiés par ces tests. Aucun développement de l'intelligence.

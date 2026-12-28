@@ -1106,8 +1106,9 @@ class _MarkScreenState extends State<MarkScreen> {
       throw StateError('File unavailable');
     }
     final captureId = item['capture_id']?.toString();
-    if (captureId == null || captureId.isEmpty)
+    if (captureId == null || captureId.isEmpty) {
       throw StateError('File unavailable');
+    }
     final fileName = item['filename']?.toString() ?? 'Document';
     final fileId =
         'mark-receipt:${coordinator.store.profileId}:$receiptId:$captureId';
@@ -1116,8 +1117,9 @@ class _MarkScreenState extends State<MarkScreen> {
     if (!mounted ||
         revision != _draftRevision ||
         actor != _actor ||
-        runtime != widget.runtime)
+        runtime != widget.runtime) {
       return;
+    }
     final path =
         '${repository.receiptPath(actor, receiptId)}?download_capture=${Uri.encodeComponent(captureId)}';
     final file = await FileDownloadCoordinator(coordinator.store).download(
@@ -1134,8 +1136,9 @@ class _MarkScreenState extends State<MarkScreen> {
       if (!mounted ||
           revision != _draftRevision ||
           actor != _actor ||
-          runtime != widget.runtime)
+          runtime != widget.runtime) {
         return;
+      }
       if (export) {
         final saved = await const AndroidDeviceDownloads().save(
           source: File(file.path),
@@ -2369,6 +2372,19 @@ class _MarkScreenState extends State<MarkScreen> {
                                       capture,
                                       journey,
                                     ),
+                                onSaveSpaceDocument: actor is SpaceActorContext
+                                    ? (capture) =>
+                                          receiptRepository.saveSpaceDocument(
+                                            actor,
+                                            receiptId,
+                                            capture,
+                                          )
+                                    : null,
+                                onOpenSpaceDocument: actor is SpaceActorContext
+                                    ? (id) => context.push(
+                                        '/space/${Uri.encodeComponent(actor.space.slug)}/us/documents/${Uri.encodeComponent(id)}',
+                                      )
+                                    : null,
                                 onOpenJourney: (id) {
                                   if (actor is PersonalActorContext) {
                                     context.push(
@@ -2419,8 +2435,9 @@ class _MarkScreenState extends State<MarkScreen> {
                                   );
                                   setState(() {
                                     _currentReceiptId = null;
-                                    if (_result?.state == 'received')
+                                    if (_result?.state == 'received') {
                                       _result = null;
+                                    }
                                   });
                                 },
                               ),

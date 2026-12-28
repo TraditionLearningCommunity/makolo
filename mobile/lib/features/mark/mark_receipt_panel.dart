@@ -7,6 +7,8 @@ class MarkReceiptPanel extends StatefulWidget {
     required this.inspect,
     required this.onAttach,
     required this.onOpenJourney,
+    this.onSaveSpaceDocument,
+    this.onOpenSpaceDocument,
     required this.onOpenDiscovery,
     required this.onOpenFile,
     this.onDownloadFile,
@@ -17,6 +19,8 @@ class MarkReceiptPanel extends StatefulWidget {
   final Future<Map<String, dynamic>> Function() inspect;
   final Future<void> Function(String capture, String journey) onAttach;
   final ValueChanged<String> onOpenJourney;
+  final Future<void> Function(String capture)? onSaveSpaceDocument;
+  final ValueChanged<String>? onOpenSpaceDocument;
   final void Function(String family, String id) onOpenDiscovery;
   final Future<void> Function(Map<String, dynamic> item) onOpenFile;
   final Future<void> Function(Map<String, dynamic> item)? onDownloadFile;
@@ -96,6 +100,7 @@ class _MarkReceiptPanelState extends State<MarkReceiptPanel> {
     final url = item['url'];
     final discovery = item['discovery'];
     final journey = item['journey_id'];
+    final spaceDocument = item['space_document_id'];
     final choices = [
       for (final raw in journeys)
         if (raw is Map && raw['id'] is String && raw['label'] is String)
@@ -161,6 +166,26 @@ class _MarkReceiptPanelState extends State<MarkReceiptPanel> {
             TextButton(
               onPressed: _busy ? null : () => widget.onOpenJourney(journey),
               child: const Text('Voir la démarche'),
+            ),
+          if (spaceDocument is String && widget.onOpenSpaceDocument != null)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => widget.onOpenSpaceDocument!(spaceDocument),
+              child: const Text('Voir le document de cet Espace'),
+            ),
+          if (item['can_save_space_document'] == true &&
+              widget.onSaveSpaceDocument != null)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => _run(() async {
+                      await widget.onSaveSpaceDocument!(id);
+                      await _load();
+                    }),
+              child: const Text(
+                'Conserver dans les documents confidentiels de cet Espace',
+              ),
             ),
           if (item['can_attach'] == true && choices.isNotEmpty) ...[
             DropdownButton<String>(

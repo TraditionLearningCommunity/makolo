@@ -128,8 +128,9 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
         // The owner's network check will establish the visible final state.
       }
     }
-    if (mounted && generation == _generation)
+    if (mounted && generation == _generation) {
       unawaited(_load(reset: true, background: true));
+    }
   }
 
   Future<void> _load({bool reset = false, bool background = false}) async {

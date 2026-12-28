@@ -41,6 +41,11 @@ class SpaceWorkSurface extends StatelessWidget {
         _string(payload['responsibility']) == 'all' &&
         _map(payload['capabilities'])?['create_activity'] == true &&
         spaceSlug != null;
+    final canPrepareCommerce =
+        archetype == 'commerce' &&
+        _string(payload['responsibility']) == 'all' &&
+        _map(payload['capabilities'])?['create_activity'] == true &&
+        spaceSlug != null;
     final canCreateG2 =
         (archetype == 'education' || archetype == 'service_provider') &&
         _string(payload['responsibility']) == 'all' &&
@@ -91,6 +96,15 @@ class SpaceWorkSurface extends StatelessWidget {
                 label: 'Planifier dans Transport',
                 onPressed: () => context.push(
                   '/space/${Uri.encodeComponent(spaceSlug)}/work/g3/transport/new',
+                ),
+              ),
+            if (canPrepareCommerce)
+              MakoloActionButton(
+                appearance: MakoloActionAppearance.primary,
+                icon: Icons.add,
+                label: 'Préparer une activité commerciale',
+                onPressed: () => context.push(
+                  '/space/${Uri.encodeComponent(spaceSlug)}/work/activities/new?archetype=commerce',
                 ),
               ),
             if (canCreateG2)

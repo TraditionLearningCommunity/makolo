@@ -306,3 +306,25 @@ test('received TXT can be inspected and attached to an actual personal Journey w
   await expect(current.getByRole('link', {name: 'Voir la démarche'})).toBeVisible();
   await expect(current.getByRole('button', {name: 'Ajouter à cette démarche'})).toHaveCount(0);
 });
+
+test('Space Mark can explicitly conserve a private file in its institutional documents', async ({ page }) => {
+  await login(page, 'owner@e2e.makolo.test');
+  await page.goto('/spaces/makolo-e2e-events/mark/');
+  const name = 'Qualification-Mark-Space-Q03.txt';
+  await page.locator('[data-mk-mark-files]').setInputFiles({
+    name, mimeType: 'text/plain', buffer: Buffer.from('Archive institutionnelle synthétique'),
+  });
+  await expect(page.locator('[data-mk-mark-references] .mk-mark-file-tile')).toHaveCount(1);
+  await page.locator('[data-mk-mark-send]').click();
+  await page.getByRole('button', {name: 'Consulter et continuer'}).click();
+  await expect(page.getByText('Archive institutionnelle synthétique')).toBeVisible();
+  await page.getByRole('button', {name: 'Conserver dans les documents confidentiels de cet Espace'}).click();
+  const link = page.getByRole('link', {name: 'Voir le document de cet Espace'});
+  await expect(link).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', {name: 'Consulter et continuer'}).click();
+  await expect(link).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Conserver dans les documents confidentiels de cet Espace'})).toHaveCount(0);
+  await link.click();
+  await expect(page.getByRole('heading', {name, exact: true})).toBeVisible();
+});

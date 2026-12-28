@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from activities.models import Activity
 from authorization.constants import PermissionCode
-from authorization.selectors import has_direct_space_permission
+from authorization.selectors import has_direct_activity_permission, has_direct_space_permission
 from authorization.services import can
 from organizations.models import SpaceArchetype
 
@@ -99,9 +99,8 @@ class SpaceWorkG3DepthView(SpaceWebMixin):
             if activity_id else None
         )
         if kind == "offer":
-            if activity and can(
-                self.request.user, PermissionCode.ACTIVITY_COMMERCE_MANAGE,
-                activity=activity,
+            if activity and has_direct_activity_permission(
+                self.request.user, activity, PermissionCode.ACTIVITY_COMMERCE_MANAGE,
             ):
                 actions.append({
                     "label": "Modifier cette offre",
@@ -113,9 +112,8 @@ class SpaceWorkG3DepthView(SpaceWebMixin):
                     ) + "?" + urlencode({"responsibility": responsibility}),
                 })
         elif kind == "activity" and is_commerce and activity:
-            if can(
-                self.request.user, PermissionCode.ACTIVITY_COMMERCE_MANAGE,
-                activity=activity,
+            if has_direct_activity_permission(
+                self.request.user, activity, PermissionCode.ACTIVITY_COMMERCE_MANAGE,
             ):
                 actions.append({
                     "label": "Créer une offre",
@@ -125,6 +123,13 @@ class SpaceWorkG3DepthView(SpaceWebMixin):
                             "slug": self.space.slug, "activity_id": activity.pk,
                         },
                     ) + "?" + urlencode({"responsibility": responsibility}),
+                })
+            elif responsibility == "all" and has_direct_space_permission(
+                self.request.user, self.space, PermissionCode.SPACE_TEAM_MANAGE,
+            ):
+                actions.append({
+                    "label": "Attribuer une responsabilité commerciale",
+                    "url": reverse("organizations:console-team", kwargs={"slug": self.space.slug}),
                 })
         elif kind == "commerce_order":
             if (

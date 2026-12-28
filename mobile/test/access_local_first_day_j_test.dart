@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:makolo_mobile/design/makolo_theme.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/access/access_collection_screen.dart';
@@ -59,6 +60,7 @@ void main() {
       String? openedCredential;
       await tester.pumpWidget(
         MaterialApp(
+          theme: buildMakoloTheme(),
           home: AccessDetailScreen(
             accessId: 'access-1',
             repository: repo,
@@ -132,6 +134,7 @@ void main() {
         );
     await tester.pumpWidget(
       MaterialApp(
+        theme: buildMakoloTheme(),
         home: AccessCollectionScreen(repository: repo, onOpenAccess: (_) {}),
       ),
     );

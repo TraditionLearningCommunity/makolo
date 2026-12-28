@@ -106,6 +106,89 @@ class MT5CommerceTransportTests(TestCase):
             "kind": kind, "id": str(pk), **query,
         })
 
+    def test_empty_commerce_can_prepare_then_assign_and_create_offer(self):
+        from organizations.models import Team, TeamMembership, TeamMembershipStatus
+        from authorization.constants import PermissionCode
+        from authorization.services import can
+
+        root = self.client.get(reverse("organizations:space-work", kwargs={"slug": self.space.slug}))
+        self.assertContains(root, "Préparer une activité commerciale")
+        create_url = root.context["work_create_url"]
+        form = self.client.get(create_url)
+        self.assertEqual(form.status_code, 200)
+        self.assertTrue(form.context["form"].fields["organization"].widget.is_hidden)
+        payload = {
+            "title": "Fournitures scolaires", "organization": str(self.space.pk),
+            "visibility": "private", "short_description": "", "description": "",
+        }
+        denied = self.client.post(create_url, {**payload, "organization": ""})
+        self.assertEqual(denied.status_code, 403)
+        self.assertFalse(Activity.objects.filter(title=payload["title"]).exists())
+        created = self.client.post(create_url, payload, follow=True)
+        self.assertEqual(created.status_code, 200)
+        draft = Activity.objects.get(space=self.space, title=payload["title"])
+        self.assertEqual(draft.status, ActivityStatus.DRAFT)
+        self.assertIsNone(draft.owner_profile)
+        self.assertContains(created, draft.title)
+        self.assertContains(created, "Attribuer une responsabilité commerciale")
+        self.assertNotContains(created, "Créer une offre")
+        self.assertFalse(can(self.owner, PermissionCode.ACTIVITY_COMMERCE_MANAGE, activity=draft))
+
+        # Use the existing team responsibility owner explicitly; no authority
+        # is silently minted by preparing a commercial draft.
+        team = Team.objects.create(organization=self.space, name="Équipe commerciale", is_default=True)
+        member = TeamMembership.objects.create(team=team, user=self.owner, status=TeamMembershipStatus.ACTIVE)
+        team_page = self.client.get(reverse("organizations:console-team", kwargs={"slug": self.space.slug}))
+        role_url = reverse("organizations:member-responsibilities", kwargs={"slug": self.space.slug, "membership_id": member.pk})
+        self.assertContains(team_page, role_url)
+        granted = self.client.post(role_url, {
+            "action": "activity-add", "activity": str(draft.pk),
+            "role": SystemRoleCode.ACTIVITY_LOCAL_MANAGER,
+        })
+        self.assertEqual(granted.status_code, 302, granted.content)
+        self.assertTrue(can(self.owner, PermissionCode.ACTIVITY_COMMERCE_MANAGE, activity=draft))
+
+        depth = self.client.get(self.depth("activity", draft.pk, **{"from": "preparation"}))
+        self.assertContains(depth, "Créer une offre")
+        offer_url = reverse("organizations:space-work-g3-offer-create", kwargs={"slug": self.space.slug, "activity_id": draft.pk})
+        offer = self.client.post(offer_url, {
+            "name": "Kit scolaire", "description": "", "unit_price": "12.50",
+            "currency": "USD", "payment_mode": "upfront", "min_quantity": 1,
+        }, follow=True)
+        self.assertEqual(offer.status_code, 200)
+        self.assertContains(offer, "Kit scolaire")
+        self.assertEqual(Offer.objects.get(activity=draft, name="Kit scolaire").status, OfferStatus.DRAFT)
+
+    def test_native_commerce_preparation_and_offer_scope_do_not_inherit_platform(self):
+        from authorization.platform_services import grant_platform_role
+        from authorization.constants import PermissionCode
+        from authorization.services import can
+        native_url = reverse("organizations_api:workspace-work-activity-create", kwargs={"slug": self.space.slug})
+        body = {"title": "Commerce natif", "visibility": "private"}
+        result = self.client.post(native_url, body, content_type="application/json")
+        self.assertEqual(result.status_code, 201, result.content)
+        self.assertEqual(result.json()["archetype"], "commerce")
+        draft = Activity.objects.get(pk=result.json()["activity"]["id"])
+        self.assertEqual(draft.space, self.space)
+        self.assertEqual(draft.status, ActivityStatus.DRAFT)
+        self.assertFalse(can(self.owner, PermissionCode.ACTIVITY_COMMERCE_MANAGE, activity=draft))
+        self.assertEqual(self.client.post(native_url + "?responsibility=mandate:invalid", body, content_type="application/json").status_code, 404)
+        grant_platform_role(profile=self.outsider, role=SystemRoleCode.PLATFORM_ADMIN, granted_by=self.outsider)
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.post(native_url, body, content_type="application/json").status_code, 404)
+        self.assertEqual(self.client.get(reverse("activities:create") + "?space=" + self.space.slug).status_code, 404)
+        # A Platform supervisor with a direct Space reader becomes eligible
+        # to inspect Work; the distinct Activity Commerce permission remains absent.
+        grant_space_role(profile=self.outsider, space=self.space, role=SystemRoleCode.MARKETING, granted_by=self.owner)
+        offer_api = reverse("organizations_api:workspace-work-g3-offer-create", kwargs={"slug": self.space.slug, "activity_id": draft.pk})
+        self.assertEqual(self.client.get(offer_api).status_code, 404)
+        grant_space_role(profile=self.outsider, space=self.space, role=SystemRoleCode.ACTIVITY_MANAGER, granted_by=self.owner)
+        depth = self.selected("activity", draft.pk)
+        self.assertEqual(depth.status_code, 200)
+        self.assertFalse(depth.json()["selection"]["owner_depth"]["facts"]["can_manage_offer"])
+        self.assertEqual(self.client.get(offer_api).status_code, 404)
+        self.assertNotContains(self.client.get(self.depth("activity", draft.pk)), "Créer une offre")
+
     def test_commerce_offer_n1_to_n2_owner_price_and_true_availability(self):
         activity = self.activity()
         offer = self.offer(activity)

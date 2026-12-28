@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../design/makolo_theme.dart';
+import '../../presentation/contracts/space_presentation.dart';
 
 /// G1 creation uses Activity's server owner, not an offline/local new model.
 /// Once sent, an ambiguous network result must not silently issue a duplicate.
@@ -58,6 +59,7 @@ class _SpaceWorkCreateActivityScreenState
     'service_provider' => 'prestation',
     'creative' => 'création',
     'media' => 'production',
+    'commerce' => 'activité commerciale',
     _ => 'activité',
   };
 
@@ -116,7 +118,17 @@ class _SpaceWorkCreateActivityScreenState
       if (!mounted || !_actorValid) return;
       setState(() => _confirmed = true);
       await _refreshOwnerWork();
-      if (mounted && _actorValid) context.go('/space/work');
+      if (mounted && _actorValid) {
+        final commerceRoute = data['archetype'] == 'commerce'
+            ? spaceWorkOwnerRoute(
+                slug: widget.actor.space.slug,
+                kind: 'activity',
+                id: activity['id'] as String,
+                section: 'preparation',
+              )
+            : null;
+        context.go(commerceRoute ?? '/space/work');
+      }
     } on Object {
       if (mounted && _actorValid) {
         setState(() {
@@ -164,7 +176,9 @@ class _SpaceWorkCreateActivityScreenState
 
   @override
   Widget build(BuildContext context) {
-    final label = 'Nouveau${_subject == 'programme' ? '' : 'lle'} $_subject';
+    final label = _archetype == 'commerce'
+        ? 'Préparer une activité commerciale'
+        : 'Nouveau${_subject == 'programme' ? '' : 'lle'} $_subject';
     return Scaffold(
       appBar: AppBar(title: Text(label)),
       body: !_actorValid
@@ -181,8 +195,10 @@ class _SpaceWorkCreateActivityScreenState
                     ),
                     const SizedBox(height: MakoloSpacing.sm),
                     Text(
-                      'Un brouillon sera créé pour cet Espace uniquement '
-                      'si vos droits et ses capacités le permettent encore.',
+                      _archetype == 'commerce'
+                          ? 'Préparez ce que vous souhaitez proposer. Les offres et leurs conditions seront ajoutées par les responsables autorisés.'
+                          : 'Un brouillon sera créé pour cet Espace uniquement '
+                                'si vos droits et ses capacités le permettent encore.',
                     ),
                     const SizedBox(height: MakoloSpacing.lg),
                     TextFormField(

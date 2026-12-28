@@ -65,3 +65,5 @@ Aucun statut de consentement ne constitue une décision de fusion.
 Voir [Q07 / R13](functional-completion-2026-12-28/Q07/README.md). Le registre direct est désormais intégralement orienté vers des catégories candidates conservatoires ; cela ne clôt pas les références indirectes ni les décisions propriétaires. Le préflight serveur est une simulation de comptage non exécutable. La préparation consentie Web et sa consultation/annulation mobile ne déclenchent aucun transfert et ne constituent pas une fusion finale.
 
 Complément Q07 : [registres et décisions indirectes](functional-completion-2026-12-28/Q07/INDIRECT-REVIEW.md). Le contrôle séparé des classifications indirectes porte uniquement sur leur couverture candidate, y compris le type du champ. Les 97 champs sont orientés, mais jamais traités comme fermés ; le préflight interne v2 maintient les verrous d'exécution.
+
+Complément I3 : [diagnostic exact des quatre déclarations personnelles](functional-completion-2026-12-28/Q07/PERSONAL-COLLISION-REVIEW.md). Préflight v3, groupes de clés effectivement constatées et divergences de préférences explicites, aucun plan final ni opération de fusion.

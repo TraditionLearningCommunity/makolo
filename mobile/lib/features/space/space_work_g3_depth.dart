@@ -47,6 +47,12 @@ class SpaceWorkG3Depth extends StatelessWidget {
             ),
           ),
         );
+      } else if (facts['can_manage_offer'] == false) {
+        widgets.add(
+          const Text(
+            'La création d’une offre exige une responsabilité commerciale sur cette activité.',
+          ),
+        );
       }
     } else if (kind == 'offer') {
       widgets.add(_heading(context, 'Conditions de cette offre'));

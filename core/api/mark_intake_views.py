@@ -28,7 +28,7 @@ from sharing.inbound_bundle_services import bundle_receipt, receive_inbound_bund
 from sharing.inbound_models import (
     InboundCaptureBundle, InboundCaptureSourceKind, InboundCaptureStatus,
 )
-from sharing.document_services import absorb_capture_into_journey
+from sharing.document_services import absorb_capture_into_journey, absorb_capture_into_space_document
 from core.mark_receipt_continuations import (
     can_attach_capture, eligible_journeys, inspect_receipt,
 )
@@ -294,9 +294,42 @@ class SpaceMarkIntakeAPIView(APIView):
 
 
 class SpaceMarkReceiptAPIView(SpaceMarkIntakeAPIView):
+    parser_classes = [JSONParser, FormParser]
+
     def get(self, request, slug, receipt_id):
         space = self._space(request, slug)
         return _receipt(
             request, space=space, receipt_id=receipt_id,
             projection="space.mark.intake",
         )
+
+
+    def post(self, request, slug, receipt_id):
+        space = self._space(request, slug)
+        if (
+            not isinstance(request.data, Mapping)
+            or set(request.data) != {"action", "capture_id"}
+            or request.data["action"] != "save_space_document"
+        ):
+            raise ValidationError("Action non autorisée.")
+        receipt = _owned_receipt(request, space=space, receipt_id=receipt_id)
+        capture = _receipt_item(receipt, request.data["capture_id"])
+        try:
+            document = absorb_capture_into_space_document(
+                actor=request.user, space=space, receipt_id=receipt.pk, capture_id=capture.pk,
+            )
+        except DomainPermissionDenied as exc:
+            raise NotFound() from exc
+        except DomainValidationError as exc:
+            raise ValidationError({"request": exc.messages}) from exc
+        except (OSError, ValueError) as exc:
+            raise ValidationError("La pièce n’est plus disponible.") from exc
+        response = Response(projection_envelope(
+            projection="space.mark.intake", scope="space", generated_at=timezone.now(),
+            data={
+                "state": "completed", "action_confirmed": True,
+                "capture_id": str(capture.pk), "space_document_id": str(document.pk),
+            },
+        ))
+        response["Cache-Control"] = "private, no-store"
+        return response

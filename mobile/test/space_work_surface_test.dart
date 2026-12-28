@@ -4,6 +4,40 @@ import 'package:makolo_mobile/features/space/space_work_surface.dart';
 
 void main() {
   testWidgets(
+    'Commerce preparation is visible only with direct owner capability and all lens',
+    (tester) async {
+      Future<void> render(
+        String archetype,
+        bool allowed,
+        String responsibility,
+      ) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SpaceWorkSurface(
+              payload: {
+                'primary_business_label': 'Commerce',
+                'archetype': archetype,
+                'responsibility': responsibility,
+                'space': {'slug': 'commercial'},
+                'capabilities': {'create_activity': allowed},
+                'sections': <String, dynamic>{},
+              },
+            ),
+          ),
+        ),
+      );
+      await render('commerce', true, 'all');
+      expect(find.text('Préparer une activité commerciale'), findsOneWidget);
+      await render('commerce', false, 'all');
+      expect(find.text('Préparer une activité commerciale'), findsNothing);
+      await render('commerce', true, 'mandate:limited');
+      expect(find.text('Préparer une activité commerciale'), findsNothing);
+      await render('generic', true, 'all');
+      expect(find.text('Préparer une activité commerciale'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'MT5 Transport creator requires direct owner capability and all lens',
     (tester) async {
       Future<void> render({

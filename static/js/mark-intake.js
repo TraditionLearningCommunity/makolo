@@ -984,6 +984,34 @@
             const link = receiptLink('Voir la démarche', item.journey_web);
             if (link) row.append(link);
           }
+          if (item.space_document_web) {
+            const link = receiptLink('Voir le document de cet Espace', item.space_document_web);
+            if (link) row.append(link);
+          }
+          if (item.can_save_space_document) {
+            const action = receiptButton('Conserver dans les documents confidentiels de cet Espace', async () => {
+              if (action.disabled || id !== currentReceiptId) return;
+              action.disabled = true;
+              const token = form.elements.namedItem('csrfmiddlewaretoken')?.value;
+              try {
+                const reply = await fetch(url, {
+                  method: 'POST', credentials: 'same-origin',
+                  headers: {'Content-Type': 'application/json', Accept: 'application/json',
+                    ...(token ? {'X-CSRFToken': token} : {})},
+                  body: JSON.stringify({action: 'save_space_document', capture_id: item.capture_id}),
+                });
+                const outcome = reply.ok && (await reply.json()).data;
+                if (!outcome || outcome.action_confirmed !== true ||
+                    outcome.capture_id !== item.capture_id || !outcome.space_document_id) {
+                  throw new Error('Not confirmed');
+                }
+                await inspectCurrentReceipt(id);
+              } catch (_) {
+                announce('Document non confirmé. Vérifiez vos droits ou réessayez.');
+              } finally { action.disabled = false; }
+            });
+            row.append(action);
+          }
           if (item.can_attach && payload.inspection.journeys?.length) {
             const select = document.createElement('select');
             select.className = 'mk-interaction-field';

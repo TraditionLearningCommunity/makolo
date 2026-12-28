@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from activities.models import Activity, Occurrence
 from authorization.constants import PermissionCode
-from authorization.selectors import has_direct_space_permission
+from authorization.selectors import has_direct_activity_permission, has_direct_space_permission
 from authorization.services import can
 from commerce.models import CommerceOrder, Offer
 from transport.models import TransportDeparture, TransportRoute, TransportService, Vehicle
@@ -96,9 +96,8 @@ def g3_owner_depth(*, space, selection, profile, visible_ids,
             return {
                 "kind": "commerce_activity",
                 "facts": {
-                    "can_manage_offer": can(
-                        profile, PermissionCode.ACTIVITY_COMMERCE_MANAGE,
-                        activity=activity,
+                    "can_manage_offer": has_direct_activity_permission(
+                        profile, activity, PermissionCode.ACTIVITY_COMMERCE_MANAGE,
                     ),
                 },
                 "offers": _page(
@@ -134,9 +133,8 @@ def g3_owner_depth(*, space, selection, profile, visible_ids,
                     "available_from": offer.available_from,
                     "available_until": offer.available_until,
                     "currently_available": offer.is_currently_available,
-                    "can_manage_offer": can(
-                        profile, PermissionCode.ACTIVITY_COMMERCE_MANAGE,
-                        activity=offer.activity,
+                    "can_manage_offer": has_direct_activity_permission(
+                        profile, offer.activity, PermissionCode.ACTIVITY_COMMERCE_MANAGE,
                     ),
                     "capacity_pool_bound": bool(offer.capacity_pool_id),
                     "occurrence": (

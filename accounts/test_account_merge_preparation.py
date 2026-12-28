@@ -72,6 +72,8 @@ class AccountMergePreparationTests(TestCase):
         self.assertFalse(item["execution_available"])
         self.assertNotIn("source_names", item)
         self.assertNotIn("destination", item)
+        self.assertNotIn("personal_collision_review", item)
+        self.assertNotIn("indirect_review", item)
         self.assertEqual(api.post(f"{API_ROOT}{row.pk}/withdraw/", {}, HTTP_X_MAKOLO_PROFILE=str(self.target.pk)).status_code, 403)
         result = api.post(f"{API_ROOT}{row.pk}/withdraw/", {}, format="json", HTTP_X_MAKOLO_PROFILE=str(self.source.pk))
         self.assertEqual(result.status_code, 200)

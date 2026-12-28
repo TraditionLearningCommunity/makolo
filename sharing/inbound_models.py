@@ -71,6 +71,13 @@ class InboundCapture(models.Model):
         null=True,
         blank=True,
     )
+    absorbed_space_document = models.OneToOneField(
+        "space_assets.SpaceDocument",
+        on_delete=models.PROTECT,
+        related_name="inbound_capture_origin",
+        null=True,
+        blank=True,
+    )
     absorbed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -96,9 +103,9 @@ class InboundCapture(models.Model):
             elif self.source_kind == InboundCaptureSourceKind.FILE and not has_file:
                 errors["file"] = "Un fichier est obligatoire."
         if self.status == InboundCaptureStatus.ABSORBED:
-            if not self.absorbed_at or bool(self.absorbed_artifact_id) == bool(self.absorbed_note_id):
+            if not self.absorbed_at or sum(map(bool, (self.absorbed_artifact_id, self.absorbed_note_id, self.absorbed_space_document_id))) != 1:
                 errors["status"] = "Une Capture absorbée doit pointer vers exactement un résultat canonique."
-        elif self.absorbed_at or self.absorbed_artifact_id or self.absorbed_note_id:
+        elif self.absorbed_at or self.absorbed_artifact_id or self.absorbed_note_id or self.absorbed_space_document_id:
             errors["status"] = "Seule une Capture absorbée peut conserver un résultat canonique."
         if errors:
             raise ValidationError(errors)

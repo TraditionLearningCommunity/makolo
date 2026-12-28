@@ -130,11 +130,11 @@ class _SpaceWorkCollectionScreenState extends State<SpaceWorkCollectionScreen> {
       }
     }
     if (mounted && revision == version && actorValid) {
-      await loadPage();
+      await loadPage(passive: true);
     }
   }
 
-  Future<void> loadPage() async {
+  Future<void> loadPage({bool passive = false}) async {
     if (loading || !actorValid) return;
     final currentVersion = ++version;
     final offset = nextOffset;
@@ -175,7 +175,7 @@ class _SpaceWorkCollectionScreenState extends State<SpaceWorkCollectionScreen> {
       );
       final items = <String, Map<String, dynamic>>{};
       for (final row in [
-        ...?previous?['items'] as List?,
+        if (offset != 0) ...?previous?['items'] as List?,
         ...section['items'] as List,
       ]) {
         final item = spaceMap(row);
@@ -199,10 +199,13 @@ class _SpaceWorkCollectionScreenState extends State<SpaceWorkCollectionScreen> {
     } on Object catch (error) {
       if (!mounted || currentVersion != version) return;
       setState(() {
-        pageFailed = true;
         denied =
             error is MakoloApiError &&
             const {401, 403, 404}.contains(error.statusCode);
+        // Keep usable cached content silently after a passive refresh failure.
+        // An explicit page request still exposes the retry action. Revocation
+        // always clears protected data regardless of the acquisition mode.
+        pageFailed = !passive || payload == null || denied;
         if (denied) payload = null;
       });
     } finally {

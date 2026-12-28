@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../design/action_controls.dart';
+import '../../design/behavior_states.dart';
 
 import '../../data/local/profile_store.dart';
 import '../../design/makolo_components.dart';
@@ -26,11 +27,13 @@ class AccessCollectionScreen extends StatefulWidget {
   State<AccessCollectionScreen> createState() => _AccessCollectionScreenState();
 }
 
-class _AccessCollectionScreenState extends State<AccessCollectionScreen> {
+class _AccessCollectionScreenState extends State<AccessCollectionScreen>
+    with WidgetsBindingObserver {
   static const _mine = 'beneficiary';
   static const _forOther = 'purchased_for_other';
 
   String _relationship = _mine;
+  int _epoch = 0;
   bool _refreshing = false;
   bool _loadingMore = false;
   bool _loadFailed = false;
@@ -40,11 +43,14 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen> {
   final ScrollController _scroll = ScrollController();
   late Stream<List<StoredProjection>> _pages;
   late Stream<AccessSourceState> _source;
+  late Stream<Set<String>> _revoked;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_checkEnd);
+    _revoked = widget.repository.watchRevokedCollectionRelationships();
     _pages = widget.repository.watchCollectionPages();
     _source = widget.repository.watchCollectionSource(
       relationship: _relationship,
@@ -56,7 +62,9 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen> {
   void didUpdateWidget(covariant AccessCollectionScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository != widget.repository) {
+      _resetRequests();
       _pages = widget.repository.watchCollectionPages();
+      _revoked = widget.repository.watchRevokedCollectionRelationships();
       _source = widget.repository.watchCollectionSource(
         relationship: _relationship,
       );
@@ -66,9 +74,28 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen> {
 
   @override
   void dispose() {
+    _epoch++;
+    WidgetsBinding.instance.removeObserver(this);
     _scroll.dispose();
     super.dispose();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refreshFirst());
+  }
+
+  void _resetRequests() {
+    _epoch++;
+    _refreshing = false;
+    _loadingMore = false;
+    _loadFailed = false;
+    _canLoadNext = false;
+    _completedRequest = null;
+    _visibleView = null;
+  }
+
+  bool _isCurrent(int epoch) => mounted && epoch == _epoch;
 
   void _checkEnd() {
     final view = _visibleView;
@@ -76,6 +103,7 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen> {
         _scroll.position.extentAfter >= 480 ||
         !_canLoadNext ||
         _loadFailed ||
+        _refreshing ||
         _loadingMore ||
         view == null ||
         !view.hasMore) {
@@ -84,40 +112,44 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen> {
     unawaited(_loadMore(view));
   }
 
-  Future<void> _ensureFirstPage() async {
-    final cached = await widget.repository.readCollectionPage(
-      relationship: _relationship,
-      offset: 0,
-    );
-    if (cached == null && mounted) {
-      await _refreshFirst();
-    }
-  }
+  Future<void> _ensureFirstPage() => _refreshFirst();
 
   Future<void> _refreshFirst() async {
     if (_refreshing) return;
+    final epoch = _epoch;
+    final repository = widget.repository;
+    final relationship = _relationship;
     setState(() {
       _refreshing = true;
       _loadFailed = false;
       _completedRequest = null;
     });
     try {
-      final relationship = _relationship;
-      await widget.repository.refreshCollectionPage(
+      // Cached information remains readable while the owner is rechecked.
+      await repository.refreshCollectionPage(
         relationship: relationship,
         offset: 0,
       );
-      if (mounted && relationship == _relationship) {
-        unawaited(_warmPage(relationship: relationship, offset: 0));
+      if (_isCurrent(epoch)) {
+        unawaited(
+          _warmPage(
+            repository: repository,
+            relationship: relationship,
+            offset: 0,
+            epoch: epoch,
+          ),
+        );
       }
     } on Object {
       // Keep any cached owner projection readable.
     } finally {
-      if (mounted) setState(() => _refreshing = false);
+      if (_isCurrent(epoch)) setState(() => _refreshing = false);
     }
   }
 
   Future<void> _loadMore(_AccessCollectionView view) async {
+    final epoch = _epoch;
+    final repository = widget.repository;
     final relationship = _relationship;
     final requestKey = '$relationship:${view.nextOffset}';
     if (_loadingMore ||
@@ -129,15 +161,15 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen> {
     }
     setState(() => _loadingMore = true);
     try {
-      await widget.repository.refreshCollectionPage(
+      await repository.refreshCollectionPage(
         relationship: relationship,
         offset: view.nextOffset,
       );
-      final source = await widget.repository.readCollectionSource(
+      final source = await repository.readCollectionSource(
         relationship: relationship,
         offset: view.nextOffset,
       );
-      final received = await widget.repository.readCollectionPage(
+      final received = await repository.readCollectionPage(
         relationship: relationship,
         offset: view.nextOffset,
       );
@@ -147,15 +179,22 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen> {
           received == null) {
         throw StateError('Access continuation unavailable');
       }
-      if (!mounted || relationship != _relationship) return;
+      if (!_isCurrent(epoch)) return;
       _completedRequest = requestKey;
-      unawaited(_warmPage(relationship: relationship, offset: view.nextOffset));
+      unawaited(
+        _warmPage(
+          repository: repository,
+          relationship: relationship,
+          offset: view.nextOffset,
+          epoch: epoch,
+        ),
+      );
     } on Object {
-      if (mounted && relationship == _relationship) {
+      if (_isCurrent(epoch)) {
         setState(() => _loadFailed = true);
       }
     } finally {
-      if (mounted && relationship == _relationship) {
+      if (_isCurrent(epoch)) {
         setState(() => _loadingMore = false);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _checkEnd();
@@ -165,10 +204,12 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen> {
   }
 
   Future<void> _warmPage({
+    required AccessRepository repository,
     required String relationship,
     required int offset,
+    required int epoch,
   }) async {
-    final source = await widget.repository.readCollectionSource(
+    final source = await repository.readCollectionSource(
       relationship: relationship,
       offset: offset,
     );
@@ -177,12 +218,12 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen> {
         source.lastSuccessAt == null) {
       return;
     }
-    final page = await widget.repository.readCollectionPage(
+    final page = await repository.readCollectionPage(
       relationship: relationship,
       offset: offset,
     );
     final rows = page?.payload['items'];
-    if (rows is! List) return;
+    if (rows is! List || !_isCurrent(epoch)) return;
     final ids = <String>[];
     for (final raw in rows) {
       final entry = _map(raw);
@@ -190,15 +231,14 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen> {
       final id = _string(identity['id']);
       if (id != null) ids.add(id);
     }
-    await widget.repository.warmKnownDetails(ids);
+    await repository.warmKnownDetails(ids);
   }
 
   void _selectRelationship(String relationship) {
     if (_relationship == relationship) return;
     setState(() {
+      _resetRequests();
       _relationship = relationship;
-      _completedRequest = null;
-      _loadFailed = false;
       _source = widget.repository.watchCollectionSource(
         relationship: _relationship,
       );
@@ -220,6 +260,7 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen> {
         ],
       ),
       body: StreamBuilder<List<StoredProjection>>(
+        key: ObjectKey(widget.repository),
         stream: _pages,
         initialData: const [],
         builder: (context, pagesSnapshot) {
@@ -237,162 +278,188 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen> {
                       offset: 0,
                     ),
           );
-          return StreamBuilder<AccessSourceState>(
-            stream: _source,
-            initialData: AccessSourceState.unknown,
-            builder: (context, sourceSnapshot) {
-              final source = sourceSnapshot.data ?? AccessSourceState.unknown;
-              _visibleView = view;
-              _canLoadNext =
-                  hasKnownFirstPage &&
-                  !source.invalidated &&
-                  source.reachability != ReachabilityState.unreachable;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _checkEnd();
-              });
-              if (source.invalidated) {
-                return const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(MakoloSpacing.inner),
-                    child: Text(
-                      'Ces accès ne sont plus disponibles avec '
-                      'l’autorité actuelle. Actualisez après reconnexion.',
-                    ),
-                  ),
-                );
-              }
-              return RefreshIndicator(
-                onRefresh: _refreshFirst,
-                child: ListView(
-                  controller: _scroll,
-                  key: PageStorageKey<String>(
-                    'personal-accesses-$_relationship',
-                  ),
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(MakoloSpacing.inner),
-                  children: [
-                    Text(
-                      'Mes billets, invitations et droits disponibles.',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+          return StreamBuilder<Set<String>>(
+            stream: _revoked,
+            builder: (context, revokedSnapshot) {
+              // Do not show another page while waiting for the authority state.
+              if (!revokedSnapshot.hasData) return const MakoloLoadingState();
+              final revoked = revokedSnapshot.data!.contains(_relationship);
+              return StreamBuilder<AccessSourceState>(
+                key: ValueKey(_relationship),
+                stream: _source,
+                initialData: AccessSourceState.unknown,
+                builder: (context, sourceSnapshot) {
+                  final source =
+                      sourceSnapshot.data ?? AccessSourceState.unknown;
+                  _visibleView = view;
+                  _canLoadNext =
+                      hasKnownFirstPage &&
+                      !source.invalidated &&
+                      !revoked &&
+                      source.reachability != ReachabilityState.unreachable;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _checkEnd();
+                  });
+                  return RefreshIndicator(
+                    onRefresh: _refreshFirst,
+                    child: ListView(
+                      controller: _scroll,
+                      key: PageStorageKey<String>(
+                        'personal-accesses-$_relationship',
                       ),
-                    ),
-                    const SizedBox(height: MakoloSpacing.md),
-                    Wrap(
-                      spacing: MakoloSpacing.sm,
-                      runSpacing: MakoloSpacing.sm,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(MakoloSpacing.inner),
                       children: [
-                        ChoiceChip(
-                          label: const Text('Pour moi'),
-                          selected: _relationship == _mine,
-                          onSelected: (_) => _selectRelationship(_mine),
+                        Text(
+                          'Mes billets, invitations et droits disponibles.',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
                         ),
-                        ChoiceChip(
-                          label: const Text('Pour une autre personne'),
-                          selected: _relationship == _forOther,
-                          onSelected: (_) => _selectRelationship(_forOther),
+                        const SizedBox(height: MakoloSpacing.md),
+                        Wrap(
+                          spacing: MakoloSpacing.sm,
+                          runSpacing: MakoloSpacing.sm,
+                          children: [
+                            ChoiceChip(
+                              label: const Text('Pour moi'),
+                              selected: _relationship == _mine,
+                              onSelected: (_) => _selectRelationship(_mine),
+                            ),
+                            ChoiceChip(
+                              label: const Text('Pour une autre personne'),
+                              selected: _relationship == _forOther,
+                              onSelected: (_) => _selectRelationship(_forOther),
+                            ),
+                          ],
                         ),
+                        if (revoked || source.invalidated) ...[
+                          const SizedBox(height: MakoloSpacing.lg),
+                          const Text(
+                            'Ces accès ne sont plus disponibles avec l’autorité actuelle. Actualisez après reconnexion.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ] else ...[
+                          if (source.reachability ==
+                                  ReachabilityState.unreachable &&
+                              hasKnownFirstPage) ...[
+                            const SizedBox(height: MakoloSpacing.md),
+                            Text(
+                              'Dernières informations disponibles. '
+                              'Votre droit sera vérifié à l’entrée.',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                          const SizedBox(height: MakoloSpacing.lg),
+                          if (view.items.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: MakoloSpacing.xl,
+                              ),
+                              child: _refreshing
+                                  ? const Center(
+                                      child:
+                                          CircularProgressIndicator.adaptive(),
+                                    )
+                                  : Column(
+                                      children: [
+                                        Text(
+                                          !hasKnownFirstPage ||
+                                                  source.reachability ==
+                                                      ReachabilityState
+                                                          .unreachable
+                                              ? 'Vos accès ne sont pas encore '
+                                                    'disponibles sur cet appareil.'
+                                              : _relationship == _mine
+                                              ? 'Aucun accès disponible pour le moment.'
+                                              : 'Aucun accès obtenu pour une autre personne.',
+                                          textAlign: TextAlign.center,
+                                        ),
+                                        if (!hasKnownFirstPage ||
+                                            source.reachability ==
+                                                ReachabilityState
+                                                    .unreachable) ...[
+                                          const SizedBox(
+                                            height: MakoloSpacing.sm,
+                                          ),
+                                          MakoloActionButton(
+                                            label: 'Réessayer',
+                                            onPressed: _refreshFirst,
+                                            icon: Icons.refresh_rounded,
+                                            appearance:
+                                                MakoloActionAppearance.quiet,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                            )
+                          else
+                            for (
+                              var index = 0;
+                              index < view.items.length;
+                              index++
+                            ) ...[
+                              _AccessCollectionCard(
+                                item: view.items[index],
+                                onOpen: () =>
+                                    widget.onOpenAccess(view.items[index].id),
+                              ),
+                              if (index < view.items.length - 1)
+                                const SizedBox(height: MakoloSpacing.sm),
+                            ],
+                          if (_loadingMore && view.hasMore)
+                            const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(MakoloSpacing.md),
+                                child: CircularProgressIndicator.adaptive(),
+                              ),
+                            ),
+                          if (_loadFailed && view.hasMore)
+                            Center(
+                              child: MakoloActionButton(
+                                label: 'Réessayer',
+                                onPressed: () {
+                                  setState(() => _loadFailed = false);
+                                  unawaited(_loadMore(view));
+                                },
+                                appearance: MakoloActionAppearance.quiet,
+                              ),
+                            ),
+                          if (!view.hasMore &&
+                              hasKnownFirstPage &&
+                              view.items.isNotEmpty &&
+                              source.lastErrorCode == null &&
+                              source.reachability !=
+                                  ReachabilityState.unreachable)
+                            const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(MakoloSpacing.md),
+                                child: Text('Vous avez tout vu'),
+                              ),
+                            ),
+                        ],
+                        if (_relationship == _mine &&
+                            widget.onOpenHistory != null) ...[
+                          const SizedBox(height: MakoloSpacing.lg),
+                          MakoloActionButton(
+                            label: 'Voir les accès terminés',
+                            onPressed: widget.onOpenHistory,
+                            icon: Icons.history_rounded,
+                            appearance: MakoloActionAppearance.quiet,
+                          ),
+                        ],
                       ],
                     ),
-                    if (source.reachability == ReachabilityState.unreachable &&
-                        hasKnownFirstPage) ...[
-                      const SizedBox(height: MakoloSpacing.md),
-                      Text(
-                        'Dernières informations disponibles. '
-                        'Votre droit sera vérifié à l’entrée.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: MakoloSpacing.lg),
-                    if (view.items.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: MakoloSpacing.xl,
-                        ),
-                        child: _refreshing
-                            ? const Center(
-                                child: CircularProgressIndicator.adaptive(),
-                              )
-                            : Column(
-                                children: [
-                                  Text(
-                                    !hasKnownFirstPage
-                                        ? 'Vos accès ne sont pas encore '
-                                              'disponibles sur cet appareil.'
-                                        : _relationship == _mine
-                                        ? 'Aucun accès disponible pour le moment.'
-                                        : 'Aucun accès obtenu pour une autre personne.',
-                                    textAlign: TextAlign.center,
-                                  ),
-                                  if (!hasKnownFirstPage) ...[
-                                    const SizedBox(height: MakoloSpacing.sm),
-                                    MakoloActionButton(
-                                      label: 'Réessayer',
-                                      onPressed: _refreshFirst,
-                                      icon: Icons.refresh_rounded,
-                                      appearance: MakoloActionAppearance.quiet,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                      )
-                    else
-                      for (
-                        var index = 0;
-                        index < view.items.length;
-                        index++
-                      ) ...[
-                        _AccessCollectionCard(
-                          item: view.items[index],
-                          onOpen: () =>
-                              widget.onOpenAccess(view.items[index].id),
-                        ),
-                        if (index < view.items.length - 1)
-                          const SizedBox(height: MakoloSpacing.sm),
-                      ],
-                    if (_loadingMore && view.hasMore)
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(MakoloSpacing.md),
-                          child: CircularProgressIndicator.adaptive(),
-                        ),
-                      ),
-                    if (_loadFailed && view.hasMore)
-                      Center(
-                        child: MakoloActionButton(
-                          label: 'Réessayer',
-                          onPressed: () {
-                            setState(() => _loadFailed = false);
-                            unawaited(_loadMore(view));
-                          },
-                          appearance: MakoloActionAppearance.quiet,
-                        ),
-                      ),
-                    if (!view.hasMore &&
-                        hasKnownFirstPage &&
-                        view.items.isNotEmpty &&
-                        source.lastErrorCode == null &&
-                        source.reachability != ReachabilityState.unreachable)
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(MakoloSpacing.md),
-                          child: Text('Vous avez tout vu'),
-                        ),
-                      ),
-                    if (_relationship == _mine &&
-                        widget.onOpenHistory != null) ...[
-                      const SizedBox(height: MakoloSpacing.lg),
-                      MakoloActionButton(
-                        label: 'Voir les accès terminés',
-                        onPressed: widget.onOpenHistory,
-                        icon: Icons.history_rounded,
-                        appearance: MakoloActionAppearance.quiet,
-                      ),
-                    ],
-                  ],
-                ),
+                  );
+                },
               );
             },
           );

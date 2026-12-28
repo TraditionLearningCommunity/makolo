@@ -2,10 +2,13 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect
+from django.http import Http404
+from django import forms
 from django.views.generic import FormView
 
 from authorization.constants import PermissionCode
 from authorization.services import can
+from authorization.selectors import has_direct_space_permission
 from organizations.models import Organization, SpaceArchetype
 from subscriptions.ux_continuation import action_subscription_handoff, is_subscription_denial
 
@@ -24,15 +27,29 @@ class ActivityCreateView(LoginRequiredMixin, FormView):
         kwargs["user"] = self.request.user
         return kwargs
 
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        space = self._context_space()
+        if space is not None and space.archetype == SpaceArchetype.COMMERCE:
+            form.fields["organization"].queryset = Organization.objects.filter(pk=space.pk)
+            form.fields["organization"].widget = forms.HiddenInput()
+        return form
+
     def _context_space(self):
         """Contextual creation is a suggestion, never a Mandate."""
         slug = (self.request.GET.get("space") or "").strip()
         if not slug:
             return None
         space = Organization.objects.filter(slug=slug).first()
-        if space is None or not can(
-            self.request.user, PermissionCode.SPACE_ACTIVITIES_MANAGE, space
-        ):
+        if space is None:
+            return None
+        if space.archetype == SpaceArchetype.COMMERCE:
+            if not has_direct_space_permission(
+                self.request.user, space, PermissionCode.SPACE_ACTIVITIES_MANAGE,
+            ) or self.request.GET.get("responsibility", "all") != "all":
+                raise Http404
+            return space
+        if not can(self.request.user, PermissionCode.SPACE_ACTIVITIES_MANAGE, space):
             return None
         if space.archetype not in {
             SpaceArchetype.GENERIC, SpaceArchetype.COMMUNITY,
@@ -60,9 +77,12 @@ class ActivityCreateView(LoginRequiredMixin, FormView):
                 if space.archetype == SpaceArchetype.CREATIVE
                 else "Nouvelle production"
                 if space.archetype == SpaceArchetype.MEDIA
+                else "Préparer une activité commerciale"
+                if space.archetype == SpaceArchetype.COMMERCE
                 else "Nouvelle activité"
             )
             context["create_space_return"] = True
+            context["create_commerce"] = space.archetype == SpaceArchetype.COMMERCE
         if getattr(self, "_subscription_handoff", None):
             context["subscription_handoff"] = self._subscription_handoff
         return context
@@ -72,6 +92,13 @@ class ActivityCreateView(LoginRequiredMixin, FormView):
         # generic invalid choice. The submitted identifier is never trusted as
         # proof of authority.
         raw_space_id = (request.POST.get("organization") or "").strip()
+        context_space = self._context_space()
+        if (
+            context_space is not None
+            and context_space.archetype == SpaceArchetype.COMMERCE
+            and raw_space_id != str(context_space.pk)
+        ):
+            raise PermissionDenied("L’Espace propriétaire ne peut pas être modifié.")
         if raw_space_id:
             space = get_object_or_404(Organization, pk=raw_space_id)
             if not can(request.user, PermissionCode.SPACE_ACTIVITIES_MANAGE, space):
@@ -117,5 +144,12 @@ class ActivityCreateView(LoginRequiredMixin, FormView):
         )
         context_space = self._context_space()
         if context_space is not None and space == context_space:
+            if context_space.archetype == SpaceArchetype.COMMERCE:
+                from organizations.space_work_g3_web import g3_depth_url
+
+                return redirect(g3_depth_url(
+                    context_space, "activity", activity.pk,
+                    responsibility="all", origin_section="preparation",
+                ))
             return redirect("organizations:space-work", slug=context_space.slug)
         return redirect("core:participant-home")

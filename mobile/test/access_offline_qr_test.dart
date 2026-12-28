@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:makolo_mobile/design/makolo_theme.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/access/access_credential_screen.dart';
@@ -339,6 +341,7 @@ void main() {
     api.offline = true;
     await tester.pumpWidget(
       MaterialApp(
+        theme: buildMakoloTheme(),
         home: AccessCredentialScreen(
           accessId: 'access-1',
           credentialPath: null,
@@ -349,6 +352,61 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Copie protégée reçue'), findsOneWidget);
     expect(find.textContaining('ne prouve pas la validité'), findsOneWidget);
+    expect(find.text('signed-secret-only-in-vault'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+  testWidgets('owner denial while QR is visible withdraws it immediately', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final db = MakoloDatabase.memory();
+    addTearDown(db.close);
+    final store = ProfileStore(db, 'profile-a');
+    final vault = _Vault();
+    final owner = _OwnerApi();
+    final engine = SyncEngine(
+      api: owner,
+      database: db,
+      store: store,
+      profileId: 'profile-a',
+    );
+    final repo = AccessRepository(
+      database: db,
+      store: store,
+      profileId: 'profile-a',
+      api: owner,
+      sync: engine,
+      credentialVault: vault,
+    );
+    await repo.fetchCredential(accessId: 'access-1', path: credentialPath);
+    owner.offline = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: AccessCredentialScreen(
+          accessId: 'access-1',
+          credentialPath: null,
+          repository: repo,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Copie protégée reçue'), findsOneWidget);
+    await tester.runAsync(
+      () => engine.revoke(
+        repo.collectionSourceFor(
+          relationship: 'purchased_for_other',
+          offset: 0,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Copie protégée reçue'), findsOneWidget);
+    await tester.runAsync(() => engine.revoke(repo.sourceFor('access-1')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Copie protégée reçue'), findsNothing);
+    expect(find.text('QR non disponible'), findsOneWidget);
     expect(find.text('signed-secret-only-in-vault'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));

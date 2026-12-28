@@ -226,7 +226,14 @@ def publish_resource(*, resource, actor):
 @transaction.atomic
 def replace_resource(*, resource, actor, uploaded_file=None, **changes):
     _require_manage(actor, resource.activity)
-    resource = ActivityResource.objects.select_for_update().select_related("activity", "occurrence").get(pk=resource.pk)
+    # PostgreSQL cannot lock the nullable occurrence side of this join.
+    # Serialize resource versions and retain the lock on its mandatory Activity.
+    resource = (
+        ActivityResource.objects.select_related("activity", "occurrence")
+        .select_for_update(of=("self", "activity"))
+        .get(pk=resource.pk)
+    )
+    _require_manage(actor, resource.activity)
     if resource.status != ResourceStatus.PUBLISHED:
         raise ValidationError("Seule une Resource publiée peut être remplacée.")
     allowed = {"title", "description", "kind", "text_content", "external_url", "visibility", "significant_update"}

@@ -44,5 +44,5 @@ class JourneyShareAcceptanceAdmin(TechnicalSuperuserReadOnlyAdmin):
 @admin.register(InboundCapture)
 class InboundCaptureAdmin(TechnicalSuperuserReadOnlyAdmin):
     list_display = ("id", "source_kind", "status", "created_by", "created_at", "expires_at", "absorbed_at")
-    list_filter = ("source_kind", "status", "created_at"); readonly_fields = list_display + ("size", "mime_type", "absorbed_artifact", "absorbed_note")
+    list_filter = ("source_kind", "status", "created_at"); readonly_fields = list_display + ("size", "mime_type", "absorbed_artifact", "absorbed_note", "absorbed_space_document")
     fields = readonly_fields

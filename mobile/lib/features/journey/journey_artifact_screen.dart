@@ -255,8 +255,9 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
       final selected = await _picker.pick(
         allowedExtensions: ['pdf', 'docx', 'doc', 'txt', 'jpg', 'jpeg', 'png'],
       );
-      if (selected.isEmpty || !mounted || epoch != _epoch || !_correctActor)
+      if (selected.isEmpty || !mounted || epoch != _epoch || !_correctActor) {
         return;
+      }
       final file = selected.first;
       final store = await _files();
       if (!mounted || epoch != _epoch || !_correctActor || _denied) return;
@@ -295,8 +296,9 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
   Future<void> _send() async {
     final local = _staged;
     final api = widget.runtime.api;
-    if (_busy || !_correctActor || _denied || local == null || api == null)
+    if (_busy || !_correctActor || _denied || local == null || api == null) {
       return;
+    }
     if (_versionOf == null && _title.text.trim().isEmpty) {
       setState(() => _message = 'Donnez un nom à cette pièce.');
       return;
@@ -422,8 +424,9 @@ class _JourneyArtifactScreenState extends State<JourneyArtifactScreen> {
         epoch != _epoch ||
         _denied ||
         !_correctActor ||
-        confirmed != true)
+        confirmed != true) {
       return;
+    }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => JourneyOwnerFileReader(
@@ -709,8 +712,8 @@ class JourneyOwnerFileReaderState extends State<JourneyOwnerFileReader> {
   String? _error;
 
   bool get _validContext {
-    if (widget.space == null) return selected is! SpaceActorContext;
     final active = widget.actorContext?.value;
+    if (widget.space == null) return active is! SpaceActorContext;
     return active is SpaceActorContext && active.space == widget.space;
   }
 

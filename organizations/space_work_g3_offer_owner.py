@@ -6,7 +6,7 @@ from django.http import Http404
 
 from activities.models import Activity
 from authorization.constants import PermissionCode
-from authorization.services import can
+from authorization.selectors import has_direct_activity_permission
 from commerce.models import Offer, OfferStatus, PaymentMode
 from commerce.services import create_offer, update_offer
 
@@ -73,7 +73,7 @@ def offer_owner_scope(*, profile, space, responsibility, activity_id=None,
             raise Http404
         source_kind, source_id = "activity", activity.pk
 
-    if not can(profile, PermissionCode.ACTIVITY_COMMERCE_MANAGE, activity=activity):
+    if not has_direct_activity_permission(profile, activity, PermissionCode.ACTIVITY_COMMERCE_MANAGE):
         raise PermissionDenied("La gestion Commerce de cette Activity est nécessaire.")
     selection = build_space_work_projection(
         profile=profile, space=space, responsibility_key=responsibility,

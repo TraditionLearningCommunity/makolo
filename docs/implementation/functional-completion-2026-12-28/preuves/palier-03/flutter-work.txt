@@ -1,0 +1,29 @@
+00:00 +0: loading mobile/test/space_work_surface_test.dart
+00:00 +0: mobile/test/space_work_surface_test.dart: Commerce preparation is visible only with direct owner capability and all lens
+00:01 +1: mobile/test/space_work_surface_test.dart: Commerce preparation is visible only with direct owner capability and all lens
+00:01 +2: mobile/test/space_work_g2_depth_test.dart: MT4 Programme presents only real Sessions and Inscriptions
+00:01 +3: mobile/test/space_work_g2_depth_test.dart: MT4 Programme presents only real Sessions and Inscriptions
+00:02 +4: mobile/test/space_work_g2_depth_test.dart: MT4 Programme presents only real Sessions and Inscriptions
+00:02 +5: mobile/test/space_work_g2_depth_test.dart: MT4 Programme presents only real Sessions and Inscriptions
+00:02 +6: mobile/test/space_work_g2_depth_test.dart: MT4 Programme presents only real Sessions and Inscriptions
+00:02 +7: mobile/test/space_work_g2_depth_test.dart: MT4 Programme presents only real Sessions and Inscriptions
+00:02 +8: mobile/test/space_work_g2_depth_test.dart: MT4 Programme presents only real Sessions and Inscriptions
+00:02 +9: mobile/test/space_work_g2_depth_test.dart: MT4 Programme presents only real Sessions and Inscriptions
+00:02 +10: mobile/test/space_work_g2_depth_test.dart: MT4 Programme presents only real Sessions and Inscriptions
+00:02 +11: mobile/test/space_work_g3_depth_test.dart: MT5 Commerce order shows historical lines, not payment success
+00:03 +12: mobile/test/space_work_g3_depth_test.dart: MT5 Commerce order shows historical lines, not payment success
+00:03 +13: mobile/test/space_work_g3_depth_test.dart: MT5 Commerce order shows historical lines, not payment success
+00:03 +14: mobile/test/space_work_g4_depth_test.dart: MT6 Creative shows real dates but no fabricated action
+00:03 +15: mobile/test/space_work_g4_depth_test.dart: MT6 Creative shows real dates but no fabricated action
+00:04 +16: mobile/test/space_work_g3_depth_test.dart: MT5 Transport route opens a real departure but not an elapsed one
+00:04 +17: mobile/test/space_work_g4_depth_test.dart: MT6 Media paginates real owner dates and disables old links
+00:04 +18: mobile/test/space_work_g4_depth_test.dart: MT6 Media paginates real owner dates and disables old links
+00:04 +19: mobile/test/space_work_g4_depth_test.dart: MT6 Media paginates real owner dates and disables old links
+00:04 +20: mobile/test/space_work_g4_depth_test.dart: MT6 rejects a published image bound to a different owner
+00:04 +21: mobile/test/space_work_g4_depth_test.dart: MT6 create requires owner capability and global responsibility
+00:04 +22: mobile/test/space_work_g4_depth_test.dart: MT6 create requires owner capability and global responsibility
+00:04 +23: mobile/test/space_work_mt7_test.dart: MT7 respects server chapter and section order
+00:05 +24: mobile/test/space_work_mt7_test.dart: MT7 partial empty never pretends whole Space has no work
+00:05 +25: mobile/test/space_work_mt7_test.dart: MT7 Work N1 opens owner with chapter return context
+00:06 +26: mobile/test/space_work_mt7_test.dart: MT7 owner actions reject Web, foreign owners and fake links
+00:06 +27: All tests passed!

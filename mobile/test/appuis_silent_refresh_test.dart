@@ -53,6 +53,14 @@ Future<void> _mountAppuis(
     baseUri: Uri.parse('https://makolo.invalid/'),
     tokenStore: tokens,
     dio: MockClient((request) async {
+      if (responseStatus == 200) {
+        return MockResponse(
+          request.url.path.contains('/partners/')
+              ? '{"data":{"relationships":[]}}'
+              : '{}',
+          200,
+        );
+      }
       return MockResponse('{"detail":"unavailable"}', responseStatus);
     }).dio,
   );
@@ -78,6 +86,10 @@ void main() {
     tester,
   ) async {
     await _mountAppuis(tester, responseStatus: 503, cached: true);
+    expect(find.text('Mes avantages'), findsOneWidget);
+    expect(find.text('Club connu'), findsNothing);
+    await tester.tap(find.text('Mes avantages'));
+    await tester.pumpAndSettle();
     expect(find.text('Club connu'), findsOneWidget);
     expect(find.textContaining('Actualisation impossible'), findsNothing);
     expect(find.textContaining('informations connues'), findsNothing);
@@ -92,6 +104,15 @@ void main() {
     expect(find.textContaining('Aucun appui'), findsNothing);
     expect(find.textContaining('Actualisation impossible'), findsNothing);
   });
+
+  testWidgets(
+    'Appuis distinguishes a confirmed empty owner response from outage',
+    (tester) async {
+      await _mountAppuis(tester, responseStatus: 200);
+      expect(find.text('Aucun appui à afficher.'), findsOneWidget);
+      expect(find.text('Appuis indisponibles.'), findsNothing);
+    },
+  );
 
   testWidgets('Appuis refresh is not locked by a former profile request', (
     tester,
@@ -159,11 +180,18 @@ void main() {
       MaterialApp(home: MeSupportScreen(runtime: current)),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Nouveau club'), findsOneWidget);
-    slow.complete(MockResponse('{"summary":{"available_credits":99}}', 200));
+    expect(find.text('Mes avantages'), findsOneWidget);
+    await tester.tap(find.text('Mes avantages'));
     await tester.pumpAndSettle();
     expect(find.text('Nouveau club'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    slow.complete(MockResponse('{"summary":{"available_credits":99}}', 200));
+    await tester.pumpAndSettle();
     expect(find.text('99'), findsNothing);
+    await tester.tap(find.text('Mes avantages'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nouveau club'), findsOneWidget);
   });
 
   testWidgets('Appuis reports revoked access once, not for each family', (

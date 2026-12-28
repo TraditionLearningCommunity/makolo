@@ -1,0 +1,22 @@
+# Q05 — Qualification Flutter effective
+
+Suite du lot Commerce, WS4 et Appuis. Flutter SDK opérationnel ; `flutter pub get --offline` réussi. Les deux sorties de génération Drift/JSON nécessaires ont été récupérées depuis le chantier Live qui les avait générées avec succès ; elles ne sont pas ajoutées aux modifications suivies.
+
+## Corrections issues de l'exécution
+
+- **Appuis** : sur un échec complet de la première lecture sans données acquises ni refus explicite, l'écran était blanc. Il affiche maintenant un état unique « Appuis indisponibles. ». Une réponse vide connue des trois propriétaires donne toujours « Aucun appui à afficher. ». Une actualisation automatique échouée reste silencieuse lorsque des données utiles sont déjà acquises. Le contrôle actuel des refus reste inchangé.
+- Deux tests Appuis historiques cherchaient directement le nom du programme en N1. Le contrat N1 agrégé « Mes avantages » et N2 catalogue, déjà vérifié par `appuis_dashboard_test.dart`, demeure intact. Les assertions ouvrent désormais la vraie profondeur et y vérifient le nom du programme, y compris après changement de profil et retour tardif de l'ancienne requête. Un contrôle supplémentaire sépare absence confirmée et indisponibilité.
+- **Métier collection** : un échec automatique après acquisition locale valide ne bloque plus silencieusement la continuation ni n'ajoute un message de relance redondant. Une page demandée explicitement qui échoue garde l'action « Réessayer la liste ». Une page 0 réussie remplace l'ancien aperçu local au lieu de fusionner les éventuelles lignes devenues inaccessibles ; les pages suivantes continuent de dédupliquer et compléter. Un refus 401/403/404 efface toujours les données protégées.
+- Trois tests Mature conservaient une perspective individuelle historique alors que la sélection active normalise les autorisations à la perspective cumulative `all`, ou fournissaient une réponse owner incomplète. Les fixtures correspondent maintenant au contrat actuel ; leur contrôle de retrait des données après changement d'acteur est conservé. Le test de continuation vérifie aussi le silence d'un échec passif, la nouvelle page propriétaire et la disparition de l'ancienne ligne, puis le retrait de l'acteur. Un test distinct maintient l'échec/retry de page explicite et la révocation.
+- Nouveau test de navigation Commerce : saisie du brouillon, requête unique vers le véritable chemin owner prévu (transport simulé), réponse avec Espace/id/état/archétype confirmé, demande de rafraîchissement de la source Work et ouverture de la profondeur exacte avec origine `preparation`. Le test repose sur un doublon réseau et un point d'observation de la demande de synchronisation, non sur une mutation backend réelle. Cette mutation a été couverte séparément par les tests Django.
+
+Une erreur de compilation indépendante Q05 dans JourneyOwnerFileReader (variable `selected` inexistante) a été corrigée par le coordinateur. Sa correction a été copiée dans l'environnement isolé pour permettre la qualification de l'import du router ; elle n'est pas incluse dans le patch Q05.
+
+## Résultats d'exécution
+
+1. `flutter test --no-pub test/space_work_surface_test.dart test/space_work_g1_realizations_test.dart test/space_work_g2_depth_test.dart test/space_work_g3_depth_test.dart test/space_work_g4_depth_test.dart test/space_work_mt7_test.dart` : **27/27 réussites**.
+2. `flutter test --no-pub test/space_mature_composition_test.dart test/appuis_silent_refresh_test.dart test/space_work_commerce_create_test.dart test/appuis_dashboard_test.dart` : **38/38 réussites** après corrections. Les échecs intermédiaires sont conservés dans les journaux d'exécution : ancien libellé/profondeur Appuis, état d'échec initial absent, fixture de perspective obsolète, réponse owner incomplète, problème de visibilité du bouton de soumission dans le test et l'erreur externe Journey. Aucun test fonctionnel supprimé.
+3. **65/65 tests Flutter ciblés** sur les deux suites finales, y compris ouverture des destinations de chacun des huit archétypes, qualification Appuis/Piloter et intégrité de la continuation. Les tests Django 103/103 documentés précédemment restent séparés.
+4. Formatage Dart appliqué aux fichiers modifiés ; `git diff --check` réussi.
+
+Ce sont des tests Flutter widget/unitaires et d'intégration simulée avec le SDK réel, pas une recette Android sur appareil, des paiements réels ni une certification PostgreSQL. Pas de migration, production, IA ou déploiement.

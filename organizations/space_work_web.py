@@ -380,6 +380,8 @@ class SpaceWorkView(SpaceWebMixin):
                     if self.space.archetype == SpaceArchetype.CREATIVE
                     else "Nouvelle production"
                     if self.space.archetype == SpaceArchetype.MEDIA
+                    else "Préparer une activité commerciale"
+                    if self.space.archetype == SpaceArchetype.COMMERCE
                     else None
                 ) if (
                     projection["capabilities"].get("create_activity")
@@ -391,7 +393,7 @@ class SpaceWorkView(SpaceWebMixin):
                 ) if (
                     self.space.archetype in {
                         SpaceArchetype.GENERIC, SpaceArchetype.COMMUNITY,
-                        SpaceArchetype.CREATIVE, SpaceArchetype.MEDIA,
+                        SpaceArchetype.CREATIVE, SpaceArchetype.MEDIA, SpaceArchetype.COMMERCE,
                     }
                     and projection["capabilities"].get("create_activity")
                     and self.selected_responsibility["key"] == "all"

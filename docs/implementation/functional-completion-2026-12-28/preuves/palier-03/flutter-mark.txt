@@ -1,0 +1,50 @@
+00:00 +0: loading mobile/test/makolo_mark_test.dart
+00:00 +0: mobile/test/makolo_mark_test.dart: Makolo Mark remains informative by default
+00:01 +1: mobile/test/makolo_mark_test.dart: Makolo Mark remains informative by default
+00:01 +2: mobile/test/makolo_mark_test.dart: structural Mark keeps a single Makolo semantic node
+00:01 +3: mobile/test/makolo_mark_test.dart: decorative Mark is excluded from semantics
+00:02 +4: mobile/test/mark_mature_test.dart: offline submission remains an honest local draft
+00:02 +5: mobile/test/mark_mature_test.dart: a local document is never represented as a server submission
+00:02 +6: mobile/test/mark_mature_test.dart: newest Mark draft wins when autosaves overlap
+00:02 +7: mobile/test/mark_mature_test.dart: newest Mark draft wins when autosaves overlap
+00:02 +8: mobile/test/mark_multimodal_intake_test.dart: confidential Space document confirmation is collective and explicit
+00:02 +9: mobile/test/mark_mature_test.dart: multiple Mark drafts preserve media and actor scope
+00:02 +10: mobile/test/mark_multimodal_intake_test.dart: audio-only receives server receipt and never claims a business action
+00:02 +11: mobile/test/mark_multimodal_intake_test.dart: audio-only receives server receipt and never claims a business action
+00:02 +12: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:02 +13: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:02 +14: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:02 +15: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:02 +16: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:02 +17: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:02 +18: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:02 +19: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:03 +20: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:03 +21: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:03 +22: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:03 +23: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:03 +24: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:03 +25: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:03 +26: mobile/test/mark_mature_test.dart: initial Mark keeps input dominant and exposes native intake actions
+00:03 +27: mobile/test/mark_mature_test.dart: long voice transcripts remain editable as drafts
+00:04 +28: mobile/test/mark_mature_test.dart: microphone is never presented as a successful capture without storage
+00:04 +29: mobile/test/mark_mature_test.dart: microphone is never presented as a successful capture without storage
+00:04 +30: mobile/test/mark_mature_test.dart: microphone is never presented as a successful capture without storage
+00:04 +31: mobile/test/mark_mature_test.dart: microphone is never presented as a successful capture without storage
+00:04 +32: mobile/test/mark_mature_test.dart: single add button reveals three native media sources
+00:05 +33: mobile/test/mark_mature_test.dart: typed safe URL is recognized without a link tool
+00:05 +34: mobile/test/mark_mature_test.dart: Mark runtime switch does not display another Profile draft
+00:05 +35: mobile/test/mark_screen_test.dart: Makolo Mark placeholder stays product-facing
+00:06 +36: mobile/test/mark_screen_test.dart: Makolo Mark placeholder stays product-facing
+00:06 +37: mobile/test/mark_screen_test.dart: Makolo Mark placeholder stays product-facing
+00:07 +38: mobile/test/mark_share_ingress_test.dart: a share bound to one Profile cannot be consumed by another
+00:07 +39: mobile/test/mark_share_ingress_test.dart: an unauthenticated Android share can be claimed after login
+00:07 +40: mobile/test/mark_share_ingress_test.dart: temporary share queue stays bounded and leaves no background owner
+00:07 +41: mobile/test/mark_space_document_panel_test.dart: collective receipt requires explicit save and opens confirmed document
+00:08 +42: mobile/test/mark_team_member_clarification_test.dart: Space team details are explicit inputs, not implicit authority
+00:10 +43: mobile/test/mark_transcript_composition_test.dart: recognized speech follows existing Mark text without replacement
+00:10 +44: mobile/test/mark_transcript_composition_test.dart: a new transcription does not remove the previous transcription
+00:10 +45: mobile/test/mark_transcript_composition_test.dart: blank recognition preserves the exact draft
+00:10 +46: mobile/test/mark_transcript_composition_test.dart: long recognition is not silently truncated to the send limit
+00:10 +47: mobile/test/mark_transcript_composition_test.dart: existing whitespace is preserved without inserting extra separator
+00:10 +48: All tests passed!

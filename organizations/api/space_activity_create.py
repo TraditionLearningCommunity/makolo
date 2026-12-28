@@ -15,6 +15,7 @@ from activities.models import ActivityStatus
 from activities.services import create_activity
 from authorization.constants import PermissionCode
 from authorization.services import can
+from authorization.selectors import has_direct_space_permission
 from organizations.models import SpaceArchetype
 
 from .workspace_projection import workspace_spaces
@@ -29,9 +30,17 @@ class SpaceG1ActivityCreateAPIView(APIView):
             space is None
             or space.archetype not in {
                 SpaceArchetype.GENERIC, SpaceArchetype.COMMUNITY,
-                SpaceArchetype.CREATIVE, SpaceArchetype.MEDIA,
+                SpaceArchetype.CREATIVE, SpaceArchetype.MEDIA, SpaceArchetype.COMMERCE,
             }
             or not can(request.user, PermissionCode.SPACE_ACTIVITIES_MANAGE, space)
+        ):
+            raise NotFound()
+
+        if space.archetype == SpaceArchetype.COMMERCE and (
+            request.query_params.get("responsibility", "all") != "all"
+            or not has_direct_space_permission(
+                request.user, space, PermissionCode.SPACE_ACTIVITIES_MANAGE,
+            )
         ):
             raise NotFound()
 
@@ -71,6 +80,7 @@ class SpaceG1ActivityCreateAPIView(APIView):
 
         response = Response({
             "space": {"id": str(space.pk), "slug": space.slug},
+            "archetype": space.archetype,
             "activity": {
                 "id": str(activity.pk),
                 "title": activity.title,

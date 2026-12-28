@@ -36,15 +36,30 @@ class AccessDetailScreen extends StatefulWidget {
   State<AccessDetailScreen> createState() => _AccessDetailScreenState();
 }
 
-class _AccessDetailScreenState extends State<AccessDetailScreen> {
+class _AccessDetailScreenState extends State<AccessDetailScreen>
+    with WidgetsBindingObserver {
   static const _selector = AccessDetailSelector();
   static const _surfaceAdapter = ProjectionSurfaceAdapter();
 
   bool _refreshing = false;
+  int _epoch = 0;
+  late Stream<List<StoredProjection>> _pages;
+  late Stream<Set<String>> _revoked;
+  late Stream<StoredProjection?> _detail;
+  late Stream<AccessSourceState> _source;
+
+  void _bind() {
+    _pages = widget.repository.watchCollectionPages();
+    _revoked = widget.repository.watchRevokedCollectionRelationships();
+    _detail = widget.repository.watchDetail(widget.accessId);
+    _source = widget.repository.watchSource(widget.accessId);
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _bind();
     unawaited(_refresh());
   }
 
@@ -53,44 +68,65 @@ class _AccessDetailScreenState extends State<AccessDetailScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.accessId != widget.accessId ||
         oldWidget.repository != widget.repository) {
+      _epoch++;
+      _refreshing = false;
+      _bind();
       unawaited(_refresh());
     }
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refresh());
+  }
+
+  @override
+  void dispose() {
+    _epoch++;
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   Future<void> _refresh() async {
     if (_refreshing) return;
+    final epoch = _epoch;
+    final repository = widget.repository;
+    final accessId = widget.accessId;
     setState(() => _refreshing = true);
     try {
-      await widget.repository.refreshDetail(widget.accessId);
+      await repository.refreshDetail(accessId);
     } on Object {
       // SyncSource records the owner failure and preserves usable local data.
     } finally {
-      if (mounted) setState(() => _refreshing = false);
+      if (mounted && epoch == _epoch) setState(() => _refreshing = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder(
-      stream: widget.repository.watchCollectionPages(),
+      key: ValueKey((widget.repository, widget.accessId)),
+      stream: _pages,
       builder: (context, knownPagesSnapshot) => StreamBuilder<Set<String>>(
-        stream: widget.repository.watchRevokedCollectionRelationships(),
-        initialData: const <String>{},
+        stream: _revoked,
         builder: (context, revokedSnapshot) => StreamBuilder(
-          stream: widget.repository.watchDetail(widget.accessId),
+          stream: _detail,
           builder: (context, projectionSnapshot) {
             return StreamBuilder<AccessSourceState>(
-              stream: widget.repository.watchSource(widget.accessId),
-              initialData: AccessSourceState.unknown,
+              stream: _source,
               builder: (context, sourceSnapshot) {
-                final projection = projectionSnapshot.data;
+                final canReadAuthority =
+                    revokedSnapshot.hasData && sourceSnapshot.hasData;
+                final projection = canReadAuthority
+                    ? projectionSnapshot.data
+                    : null;
                 final source = sourceSnapshot.data ?? AccessSourceState.unknown;
                 final detail = _selector.select(
                   projection: source.invalidated ? null : projection,
                   source: source,
                   now: DateTime.now(),
                 );
-                final known = source.invalidated
+                final known = !canReadAuthority || source.invalidated
                     ? null
                     : _selector.knownFromCollection(
                         pages:
@@ -112,7 +148,9 @@ class _AccessDetailScreenState extends State<AccessDetailScreen> {
                     : (known ?? detail);
                 final revoked = revokedSnapshot.data ?? const <String>{};
                 final credentialPath =
-                    source.invalidated || revoked.contains('beneficiary')
+                    !canReadAuthority ||
+                        source.invalidated ||
+                        revoked.contains('beneficiary')
                     ? null
                     : AccessRepository.credentialPathFromKnownPages(
                         knownPagesSnapshot.data ?? const <StoredProjection>[],
@@ -120,7 +158,9 @@ class _AccessDetailScreenState extends State<AccessDetailScreen> {
                       );
                 final available = presentation.available;
                 final unavailableWithoutContent =
-                    !available && source.invalidated && !_refreshing;
+                    !available &&
+                    (source.invalidated || source.lastErrorCode != null) &&
+                    !_refreshing;
                 final surface = _surfaceAdapter.adapt(
                   projection: ProjectionPresentationModel(
                     available: available,
@@ -132,14 +172,12 @@ class _AccessDetailScreenState extends State<AccessDetailScreen> {
                   ),
                   availability: available
                       ? MakoloAvailabilityCue.content
-                      : _refreshing
+                      : _refreshing || !canReadAuthority
                       ? MakoloAvailabilityCue.loading
                       : MakoloAvailabilityCue.initial,
                   reachability: source.reachability,
                   failure: unavailableWithoutContent
                       ? MakoloFailureCue.blocking
-                      : source.lastErrorCode != null && available
-                      ? MakoloFailureCue.recoverable
                       : MakoloFailureCue.none,
                   refreshing: _refreshing && available,
                 );

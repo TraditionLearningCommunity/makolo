@@ -149,6 +149,64 @@ class MarkReceiptContinuationTests(TestCase):
         self.assertIn(self.client.get(path, {"inspect": 1}).status_code, (403, 404))
         self.assertIn(self.client.get(path, {"download_capture": capture_id}).status_code, (403, 404))
 
+    def test_space_document_absorption_is_owner_backed_and_idempotent(self):
+        from sharing.inbound_models import InboundCapture, InboundCaptureStatus
+        from space_assets.models import SpaceDocument, SpaceDocumentVisibility
+
+        path, receipt = self.intake(space=self.space)
+        inspection = self.client.get(path, {"inspect": 1}).data["data"]["inspection"]
+        item = next(i for i in inspection["items"] if i["filename"] == "notes.txt")
+        audio = next(i for i in inspection["items"] if i["mime_type"].startswith("audio/"))
+        self.assertTrue(item["can_save_space_document"])
+        self.assertFalse(item["can_attach"])
+        self.assertFalse(audio["can_save_space_document"])
+        self.assertFalse(SpaceDocument.objects.filter(space=self.space).exists())
+        payload = {"action": "save_space_document", "capture_id": item["capture_id"]}
+        rejected = self.client.post(path, {**payload, "capture_id": audio["capture_id"]}, format="json")
+        self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(self.client.post(path, {**payload, "space": "other"}, format="json").status_code, 400)
+        first = self.client.post(path, payload, format="json")
+        self.assertEqual(first.status_code, 200, first.data)
+        second = self.client.post(path, payload, format="json")
+        self.assertEqual(second.status_code, 200, second.data)
+        self.assertEqual(first.data["data"], second.data["data"])
+        doc = SpaceDocument.objects.get(space=self.space)
+        self.assertEqual(doc.visibility, SpaceDocumentVisibility.RESTRICTED)
+        self.assertEqual(doc.created_by_id, self.profile.pk)
+        self.assertEqual(doc.versions.count(), 1)
+        version = doc.versions.get()
+        with version.file.open("rb") as file:
+            self.assertEqual(file.read(), b"Contenu de test")
+        capture = InboundCapture.objects.get(pk=item["capture_id"])
+        self.assertEqual(capture.status, InboundCaptureStatus.ABSORBED)
+        self.assertEqual(capture.absorbed_space_document_id, doc.pk)
+        self.assertFalse(capture.file)
+        updated = self.client.get(path, {"inspect": 1}).data["data"]["inspection"]
+        final = next(i for i in updated["items"] if i["capture_id"] == item["capture_id"])
+        self.assertEqual(final["space_document_id"], str(doc.pk))
+        self.assertFalse(final["can_save_space_document"])
+        self.assertFalse(final.get("can_download", False))
+        self.client.force_authenticate(None)
+        self.client.force_login(self.profile)
+        detail = self.client.get(final["space_document_web"])
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "notes.txt")
+        self.client.force_authenticate(self.other)
+        self.assertIn(self.client.post(path, payload, format="json").status_code, (403, 404))
+        grant_space_role(profile=self.other, space=self.space,
+                         role=SystemRoleCode.SPACE_OWNER, granted_by=self.profile)
+        # Even another authorized manager cannot inspect another actor's private staging.
+        self.assertEqual(self.client.post(path, payload, format="json").status_code, 404)
+        revoke_all_space_mandates(profile=self.profile, space=self.space, actor=self.profile)
+        self.client.force_authenticate(self.profile)
+        self.assertIn(self.client.post(path, payload, format="json").status_code, (403, 404))
+        # The original receipt can expire without making a collective capture personal.
+        capture.bundles.all().delete()
+        self.client.force_authenticate(None)
+        self.client.force_login(self.profile)
+        self.assertEqual(self.client.get(reverse("sharing:inbound-detail", kwargs={"capture_id": capture.pk})).status_code, 404)
+        self.assertEqual(SpaceDocument.objects.filter(space=self.space).count(), 1)
+
     def test_malformed_mark_api_input_does_not_raise_500(self):
         path = reverse("personal-mark:mark")
         response = self.client.post(path, {"input": {"kind": "text", "value": ""}}, format="json")

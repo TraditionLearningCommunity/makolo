@@ -800,6 +800,9 @@ class SyncEngine {
           ),
           approved,
         );
+        if (source.projectionKind == 'personal.accesses') {
+          await _clearRevalidatedAccessCollectionTombstones(source);
+        }
         await database
             .into(database.syncSources)
             .insertOnConflictUpdate(
@@ -1294,6 +1297,44 @@ class SyncEngine {
       freshUntil: acquired.freshUntil,
       expiresAt: acquired.expiresAt,
     );
+  }
+
+  /// An accepted owner response to the canonical first page revalidates
+  /// collection authority for that relationship. Other withdrawn pages were
+  /// deleted and must be fetched again; their tombstones must not make the
+  /// revalidated collection permanently unusable. Keyed Access denials and
+  /// the independent relationship are not touched.
+  Future<void> _clearRevalidatedAccessCollectionTombstones(
+    SyncSourceDefinition source,
+  ) async {
+    final parts = source.resourceKey.split(':');
+    if (parts.length != 3 ||
+        parts[1] != '0' ||
+        (parts[0] != 'beneficiary' && parts[0] != 'purchased_for_other')) {
+      return;
+    }
+    final prefix = 'accesses:${parts[0]}:';
+    final rows =
+        await (database.select(database.syncSources)..where(
+              (row) =>
+                  row.profileId.equals(profileId) &
+                  row.sourceKey.like('$prefix%') &
+                  row.invalidated.equals(true),
+            ))
+            .get();
+    for (final row in rows) {
+      if (row.sourceKey == source.sourceKey ||
+          !row.sourceKey.startsWith(prefix) ||
+          !_deniedOwnerState(row.lastErrorCode)) {
+        continue;
+      }
+      await (database.delete(database.syncSources)..where(
+            (item) =>
+                item.profileId.equals(profileId) &
+                item.sourceKey.equals(row.sourceKey),
+          ))
+          .go();
+    }
   }
 
   /// A collection 403/404 is scoped to the relationship, not every Access.

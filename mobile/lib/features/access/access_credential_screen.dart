@@ -34,6 +34,54 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
   bool _loading = false;
   int _generation = 0;
   Timer? _expiryTimer;
+  StreamSubscription<AccessSourceState>? _detailAuthority;
+  StreamSubscription<Set<String>>? _collectionAuthority;
+  int _authorityScope = 0;
+  bool _detailDenied = false;
+  bool _collectionDenied = false;
+
+  void _bindAuthority() {
+    final scope = ++_authorityScope;
+    _detailDenied = false;
+    _collectionDenied = false;
+    unawaited(_detailAuthority?.cancel());
+    unawaited(_collectionAuthority?.cancel());
+    void withdraw() {
+      if (!mounted ||
+          scope != _authorityScope ||
+          (!_detailDenied && !_collectionDenied)) {
+        return;
+      }
+      // A denial received elsewhere in the installed client must also
+      // remove a QR already being displayed. Do not wait for its lease.
+      _generation++;
+      _expiryTimer?.cancel();
+      setState(() {
+        _loading = false;
+        _credential = null;
+        _error = StateError('Access authority withdrawn');
+      });
+    }
+
+    _detailAuthority = widget.repository.watchSource(widget.accessId).listen((
+      source,
+    ) {
+      if (scope != _authorityScope) return;
+      final wasDenied = _detailDenied;
+      _detailDenied = source.invalidated;
+      if (wasDenied && !_detailDenied && mounted) setState(() {});
+      withdraw();
+    });
+    _collectionAuthority = widget.repository
+        .watchRevokedCollectionRelationships()
+        .listen((relationships) {
+          if (scope != _authorityScope) return;
+          final wasDenied = _collectionDenied;
+          _collectionDenied = relationships.contains('beneficiary');
+          if (wasDenied && !_collectionDenied && mounted) setState(() {});
+          withdraw();
+        });
+  }
 
   void _setCredential(AccessCredentialData? next) {
     _expiryTimer?.cancel();
@@ -64,6 +112,7 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _bindAuthority();
     unawaited(_load());
   }
 
@@ -78,6 +127,7 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
       _loading = false;
       _credential = null;
       _error = null;
+      _bindAuthority();
       unawaited(_load());
     }
   }
@@ -103,6 +153,9 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _authorityScope++;
+    unawaited(_detailAuthority?.cancel());
+    unawaited(_collectionAuthority?.cancel());
     _generation++;
     _expiryTimer?.cancel();
     _credential = null;
@@ -110,9 +163,11 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
   }
 
   Future<void> _load() async {
-    if (_loading) return;
+    if (_loading || _detailDenied || _collectionDenied) return;
     final generation = ++_generation;
     final requestedAccess = widget.accessId;
+    final repository = widget.repository;
+    final requestedPath = widget.credentialPath;
     setState(() {
       _loading = true;
       _error = null;
@@ -122,9 +177,7 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
       // show a previously granted, not-yet-expired display permission.
       AccessCredentialData? retained;
       try {
-        retained = await widget.repository.readRetainedCredential(
-          requestedAccess,
-        );
+        retained = await repository.readRetainedCredential(requestedAccess);
       } on Object {
         // A missing/unavailable OS vault must not block an online-only QR.
         // The secret is never copied to an unprotected alternative store.
@@ -138,15 +191,20 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
         _setCredential(retained);
       }
       final path =
-          widget.credentialPath ??
-          await widget.repository.readKnownCredentialPath(requestedAccess);
+          requestedPath ??
+          await repository.readKnownCredentialPath(requestedAccess);
+      if (!mounted ||
+          _generation != generation ||
+          widget.accessId != requestedAccess) {
+        return;
+      }
       if (path == null) {
         if (retained == null) {
           throw StateError('No owner credential link on this device');
         }
         return;
       }
-      final fresh = await widget.repository.fetchCredential(
+      final fresh = await repository.fetchCredential(
         accessId: requestedAccess,
         path: path,
       );
@@ -190,7 +248,9 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
           MakoloIconActionButton(
             tooltip: 'Actualiser',
             icon: Icons.refresh_rounded,
-            onPressed: _loading ? null : _load,
+            onPressed: _loading || _detailDenied || _collectionDenied
+                ? null
+                : _load,
             phase: _loading
                 ? MakoloActionPhase.processing
                 : _error != null
@@ -204,6 +264,12 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
           (null, true, _) => const MakoloLoadingState(
             label: 'Chargement du QR…',
           ),
+          (null, false, _) when _detailDenied || _collectionDenied =>
+            const MakoloEmptyState(
+              title: 'QR non disponible',
+              body: 'Vérifiez votre accès dans Mes accès.',
+              icon: Icons.lock_outline,
+            ),
           (null, false, _) when _error != null => MakoloErrorState(
             message:
                 'Le QR ne peut pas être chargé. '

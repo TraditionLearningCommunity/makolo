@@ -1,0 +1,4 @@
+00:00 +0: loading mobile/test/journey_artifact_silent_refresh_test.dart
+00:00 +0: private pieces are usable during timeout, hidden on owner refusal
+00:02 +1: All tests passed!
+rc=0

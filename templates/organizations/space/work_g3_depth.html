@@ -126,6 +126,9 @@
     </section>
   {% endif %}
 
+  {% if work_g3.kind == 'activity' and work_g3.is_commerce and not work_g3.facts.can_manage_offer %}
+    <p class="text-sm" style="color:var(--mk-muted)">La création d’une offre exige une responsabilité commerciale sur cette activité.</p>
+  {% endif %}
   {% for group in work_g3.collections %}
     <section class="space-y-3" aria-labelledby="mt5-collection-{{ group.key }}">
       <h3 id="mt5-collection-{{ group.key }}" class="text-xl font-extrabold">{{ group.label }}</h3>

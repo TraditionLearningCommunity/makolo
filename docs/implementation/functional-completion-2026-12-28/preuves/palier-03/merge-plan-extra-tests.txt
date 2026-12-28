@@ -1,0 +1,6 @@
+test_personal_review_cap_never_reports_partial_set_as_complete (accounts.test_account_merge_preflight.AccountMergePreflightTests.test_personal_review_cap_never_reports_partial_set_as_complete) ... ok
+test_real_web_preparation_then_native_withdrawal (accounts.test_account_merge_preparation.AccountMergePreparationTests.test_real_web_preparation_then_native_withdrawal) ... WARNING django.request: Forbidden: /api/v1/accounts/account/merge/preparation/72ead99b-a178-4d7e-869a-72dfae4bd046/withdraw/
+Ran 2 tests in 4.334s
+OK
+Found 2 test(s).
+System check identified no issues (0 silenced).

@@ -488,6 +488,27 @@ class MarkRepository {
     }
   }
 
+  Future<void> saveSpaceDocument(
+    ActorContext actor,
+    String receiptId,
+    String captureId,
+  ) async {
+    final api = runtime.api;
+    if (api == null || actor is! SpaceActorContext) {
+      throw StateError('Action unavailable');
+    }
+    final reply = await api.post(
+      receiptPath(actor, receiptId),
+      body: {'action': 'save_space_document', 'capture_id': captureId},
+    );
+    final data = _map(reply.jsonObject()['data']);
+    if (data?['action_confirmed'] != true ||
+        data?['capture_id'] != captureId ||
+        data?['space_document_id'] is! String) {
+      throw StateError('Action unconfirmed');
+    }
+  }
+
   Future<MarkResult?> _verifyIntakeReceipt({
     required MakoloApiClient api,
     required ActorContext actor,

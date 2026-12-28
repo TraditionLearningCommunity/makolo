@@ -25,3 +25,7 @@ Risques explicitement classés : 193 références historiques à préserver, 27 
 ## Complément sur les références indirectes (base 398cf5a)
 
 Le [rapport complémentaire](INDIRECT-REVIEW.md) et le registre indirect actualisé couvrent désormais les 97 champs par des dispositions **candidates** explicites et des références aux déclarations installées. Le contrôle distinct --require-indirect-classified et le préflight v2 détectent les dérives du registre indirect sans lire ni réécrire ses valeurs. Les 97 champs restent soumis à fermeture propriétaire ; les références en texte/hors registre restent à qualifier. Aucun exécuteur ni aucun transfert implicite ajouté.
+
+## Complément de simulation I3 (base 3aa0e88)
+
+Le [diagnostic exact des déclarations personnelles](PERSONAL-COLLISION-REVIEW.md) ajoute au préflight interne v3 quatre relations de clés métier établies (favoris, opportunités sauvegardées, intérêts et préférences de sollicitation). Il distingue la présence de la cible, les mêmes clés entre sources, les conflits de visibilité/consentement et les doublons internes. Aucune donnée métier n'est déplacée ; les contacts, pouvoirs, droits, obligations, preuves et données privées ne sont jamais réaffectés par ce diagnostic. Les décisions individuelles restent nécessaires ; aucune étape d'exécution n'est disponible.
