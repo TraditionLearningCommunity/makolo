@@ -25,6 +25,9 @@ class _IntakeApi extends MakoloApiClient {
   List<MakoloUploadFile> lastFiles = const [];
   bool shouldTimeout = false;
   bool receiptExists = false;
+  bool confirmAttach = true;
+  String? lastInspection;
+  Map<String, dynamic>? lastAction;
   bool cancelOnUpload = false;
   int? serverErrorStatus;
   MakoloCancelHandle? lastCancel;
@@ -35,12 +38,38 @@ class _IntakeApi extends MakoloApiClient {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
   }) async {
+    if (path.endsWith('?inspect=1')) {
+      lastInspection = path;
+      return ApiResponse(
+        200,
+        '{"data":{"state":"received","inspection":{"items":[{"capture_id":"file-1","kind":"file"}],"journeys":[{"id":"journey-1","label":"Test"}]}}}',
+        const {},
+      );
+    }
     expect(path, contains('request_key='));
     if (!receiptExists) throw TimeoutException('server unavailable');
     return ApiResponse(
       200,
       '{"data":{"state":"received","receipt_id":"test-receipt-1",'
       '"action_confirmed":false,"message":"Demande reçue."}}',
+      const {},
+    );
+  }
+
+  @override
+  Future<ApiResponse> post(
+    String path, {
+    Map<String, dynamic>? body,
+    Map<String, String>? headers,
+    MakoloCancelHandle? cancel,
+  }) async {
+    lastAction = body;
+    expect(path, equals('api/v1/me/mark/intake/test-receipt-1/'));
+    return ApiResponse(
+      200,
+      confirmAttach
+          ? '{"data":{"action_confirmed":true,"capture_id":"file-1","journey_id":"journey-1"}}'
+          : '{"data":{"action_confirmed":false}}',
       const {},
     );
   }
@@ -105,6 +134,39 @@ void main() {
         api: api,
         drafts: drafts,
       ),
+    );
+  });
+
+  test('explicit receipt inspection and owner-confirmed attachment', () async {
+    final data = await repository.inspectReceipt(
+      const PersonalActorContext(),
+      'test-receipt-1',
+    );
+    expect(
+      api.lastInspection,
+      'api/v1/me/mark/intake/test-receipt-1/?inspect=1',
+    );
+    expect(data['items'], hasLength(1));
+    await repository.attachReceiptItem(
+      const PersonalActorContext(),
+      'test-receipt-1',
+      'file-1',
+      'journey-1',
+    );
+    expect(api.lastAction, {
+      'action': 'add_to_journey',
+      'capture_id': 'file-1',
+      'journey_id': 'journey-1',
+    });
+    api.confirmAttach = false;
+    await expectLater(
+      repository.attachReceiptItem(
+        const PersonalActorContext(),
+        'test-receipt-1',
+        'file-1',
+        'journey-1',
+      ),
+      throwsStateError,
     );
   });
 

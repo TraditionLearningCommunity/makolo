@@ -1,0 +1,68 @@
+{% extends 'base/app.html' %}
+{% block title %}Préparer une fusion de comptes | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-2xl space-y-6">
+  <header>
+    <a href="{% url 'account:home' %}" class="mk-action-button" data-variant="ghost">Compte et sécurité</a>
+    <h1 class="mk-page-title mt-3">Préparer une fusion de comptes</h1>
+    <p class="mk-page-copy mt-2">Choisissez le compte à conserver. Aucun compte, droit ni patrimoine ne sera modifié à cette étape.</p>
+  </header>
+  {% if error %}<p role="alert" class="mk-panel p-4">{{ error }}</p>{% endif %}
+  {% for item in preparations %}
+    <section class="mk-panel p-5 space-y-3">
+      <h2 class="text-lg font-bold">Préparation en cours</h2>
+      {% if item.known %}
+        <p>Compte à conserver : @{{ item.destination }}</p>
+        <p>Autres comptes : {% for username in item.source_names %}@{{ username }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+      {% endif %}
+      <p>{{ item.current_consent_count }} consentement{{ item.current_consent_count|pluralize }} sur {{ item.participant_count }}.</p>
+      {% if item.all_consents_current %}
+        <p>Tous les comptes ont confirmé leur préparation. La fusion elle-même n’est pas encore disponible.</p>
+      {% elif not item.known %}
+        <p>Retrouvez tous les comptes concernés sur cet appareil pour confirmer.</p>
+      {% endif %}
+      {% if item.known and not item.all_consents_current %}
+        <form method="post" class="space-y-3">
+          {% csrf_token %}
+          <input type="hidden" name="profile" value="{{ request.user.pk }}">
+          <input type="hidden" name="request_id" value="{{ item.request_id }}">
+          <label for="password-{{ item.request_id }}" class="block font-bold">Mot de passe actuel</label>
+          <input type="password" id="password-{{ item.request_id }}" name="password" autocomplete="current-password" required maxlength="4096" class="mk-input w-full">
+          <button type="submit" name="action" value="consent" class="mk-action-button" data-variant="primary">Confirmer la préparation</button>
+        </form>
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}
+          <input type="hidden" name="profile" value="{{ request.user.pk }}">
+        <input type="hidden" name="request_id" value="{{ item.request_id }}">
+        <button type="submit" name="action" value="withdraw" class="mk-action-button" data-variant="secondary">Arrêter la préparation</button>
+      </form>
+    </section>
+  {% empty %}
+    <section class="mk-panel p-5 space-y-4">
+      <h2 class="text-lg font-bold">Conserver @{{ request.user.username }}</h2>
+      {% if remembered_sources %}
+        <form method="post" class="space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="profile" value="{{ request.user.pk }}">
+          <fieldset class="space-y-2">
+            <legend class="font-bold">Comptes concernés</legend>
+            {% for source in remembered_sources %}
+              <label class="flex min-h-11 items-center gap-3">
+                <input type="checkbox" name="source" value="{{ source.pk }}"> @{{ source.username }}
+              </label>
+            {% endfor %}
+          </fieldset>
+          <label for="merge-password" class="block font-bold">Mot de passe actuel</label>
+          <input type="password" id="merge-password" name="password" autocomplete="current-password" required maxlength="4096" class="mk-input w-full">
+          <button type="submit" name="action" value="create" class="mk-action-button" data-variant="primary">Préparer</button>
+        </form>
+      {% else %}
+        <p>Connectez les autres comptes à cet appareil avant de commencer.</p>
+      {% endif %}
+      <a href="{% url 'account:switcher' %}" class="mk-action-button" data-variant="secondary">Comptes mémorisés</a>
+    </section>
+  {% endfor %}
+  {% if preparations %}<a href="{% url 'account:switcher' %}" class="mk-action-button" data-variant="secondary">Changer de compte</a>{% endif %}
+</div>
+{% endblock %}

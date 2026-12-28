@@ -33,6 +33,9 @@
     let draftWrites = Promise.resolve();
     let draftBusy = false;
     const intakeUrl = root.dataset.mkMarkIntakeUrl;
+    const currentReceiptKey = 'mk:mark:current-receipt:' + draftScope;
+    let currentReceiptId = null;
+    const receiptPanel = $('[data-mk-mark-receipt]');
     let requestKey = null;
     let requestFingerprint = null;
     let received = false;
@@ -886,7 +889,152 @@
       }
       return result;
     }
-    function acknowledgeReceipt(revision) {
+    function receiptUrl(id) {
+      if (!intakeUrl || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+      return intakeUrl + encodeURIComponent(id) + '/';
+    }
+
+    function receiptButton(label, handler) {
+      const node = document.createElement('button');
+      node.type = 'button';
+      node.className = 'mk-action-button';
+      node.dataset.variant = 'secondary';
+      node.textContent = label;
+      node.addEventListener('click', handler);
+      return node;
+    }
+
+    function receiptLink(label, path) {
+      // A receipt never supplies a new navigation origin.
+      if (typeof path !== 'string' || !path.startsWith('/') ||
+          path.startsWith('//') || path.includes('\\')) return null;
+      const node = document.createElement('a');
+      node.className = 'mk-action-button';
+      node.dataset.variant = 'secondary';
+      node.textContent = label;
+      node.href = path;
+      return node;
+    }
+
+    function showCurrentReceipt(id) {
+      const url = receiptUrl(id);
+      if (!receiptPanel || !url) return;
+      currentReceiptId = id;
+      try { sessionStorage.setItem(currentReceiptKey, id); } catch (_) {}
+      receiptPanel.replaceChildren();
+      receiptPanel.hidden = false;
+      receiptPanel.append(receiptButton('Consulter et continuer', () => inspectCurrentReceipt(id)));
+      receiptPanel.append(receiptButton('Fermer', () => {
+        currentReceiptId = null;
+        try { sessionStorage.removeItem(currentReceiptKey); } catch (_) {}
+        receiptPanel.hidden = true;
+        receiptPanel.replaceChildren();
+      }));
+    }
+
+    async function inspectCurrentReceipt(id) {
+      const url = receiptUrl(id);
+      if (!url || id !== currentReceiptId) return;
+      try {
+        const response = await fetch(url + '?inspect=1', {
+          credentials: 'same-origin', headers: {Accept: 'application/json'},
+        });
+        if (!response.ok) throw new Error('Receipt unavailable');
+        const payload = (await response.json()).data;
+        if (id !== currentReceiptId || !root.isConnected) return;
+        showCurrentReceipt(id);
+        if (payload.state !== 'received' || !payload.inspection) {
+          receiptPanel.append(document.createTextNode(' Cette demande n’est plus disponible.'));
+          return;
+        }
+        const list = document.createElement('div');
+        list.className = 'mk-mark-starts';
+        for (const item of payload.inspection.items || []) {
+          const row = document.createElement('div');
+          row.className = 'mk-panel p-3';
+          const title = document.createElement('strong');
+          title.textContent = item.filename || (item.kind === 'url' ? 'Lien' : 'Texte');
+          row.append(title);
+          const preview = typeof item.text === 'string' ? item.text : item.url;
+          if (preview) {
+            const body = document.createElement('p');
+            body.textContent = preview + (item.truncated ? '…' : '');
+            row.append(body);
+            if (typeof item.text === 'string') {
+              row.append(receiptButton('Utiliser ce texte', () => {
+                if (input.value.trim() && input.value !== preview) {
+                  announce('Enregistrez ou effacez votre brouillon avant de reprendre ce texte.');
+                  return;
+                }
+                input.value = preview;
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+                input.focus();
+              }));
+            }
+          }
+          if (item.can_download) {
+            const link = receiptLink('Télécharger', url + '?download_capture=' + encodeURIComponent(item.capture_id));
+            if (link) row.append(link);
+          }
+          if (item.discovery) {
+            const link = receiptLink('Voir cette possibilité', item.discovery.web);
+            if (link) row.append(link);
+          }
+          if (item.journey_web) {
+            const link = receiptLink('Voir la démarche', item.journey_web);
+            if (link) row.append(link);
+          }
+          if (item.can_attach && payload.inspection.journeys?.length) {
+            const select = document.createElement('select');
+            select.className = 'mk-interaction-field';
+            select.setAttribute('aria-label', 'Démarche de destination');
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = 'Choisir une démarche';
+            select.append(placeholder);
+            for (const journey of payload.inspection.journeys) {
+              const option = document.createElement('option');
+              option.value = journey.id;
+              option.textContent = journey.label;
+              select.append(option);
+            }
+            const action = receiptButton('Ajouter à cette démarche', async () => {
+              if (!select.value || action.disabled || id !== currentReceiptId) return;
+              action.disabled = true;
+              const token = form.elements.namedItem('csrfmiddlewaretoken')?.value;
+              try {
+                const reply = await fetch(url, {
+                  method: 'POST', credentials: 'same-origin',
+                  headers: {'Content-Type': 'application/json', Accept: 'application/json',
+                    ...(token ? {'X-CSRFToken': token} : {})},
+                  body: JSON.stringify({action: 'add_to_journey',
+                    capture_id: item.capture_id, journey_id: select.value}),
+                });
+                const outcome = reply.ok && (await reply.json()).data;
+                if (!outcome || outcome.action_confirmed !== true) throw new Error('Not confirmed');
+                await inspectCurrentReceipt(id);
+              } catch (_) {
+                announce('Ajout non confirmé. Vérifiez la démarche ou réessayez.');
+              } finally { action.disabled = false; }
+            });
+            const consequence = document.createElement('small');
+            consequence.textContent = 'L’élément sera visible selon les droits de la démarche.';
+            row.append(select, consequence, action);
+          }
+          list.append(row);
+        }
+        receiptPanel.append(list);
+      } catch (_) {
+        if (id === currentReceiptId) announce('Impossible de consulter cette demande. Réessayez.');
+      }
+    }
+
+    try {
+      const existing = sessionStorage.getItem(currentReceiptKey);
+      if (existing) showCurrentReceipt(existing);
+    } catch (_) { /* Current receipt remains accessible after another verified send. */ }
+
+    function acknowledgeReceipt(revision, receipt) {
       // This key belongs to a complete, confirmed batch, never to a new
       // intention. A concurrent edit keeps its draft and its private files.
       requestKey = null;
@@ -895,6 +1043,7 @@
       if (revision !== editRevision) {
         received = false;
         announce('La demande précédente a été reçue. Votre modification reste à envoyer.', 'receipt');
+        showCurrentReceipt(receipt.receipt_id);
         updateComposer();
         return;
       }
@@ -917,6 +1066,7 @@
       if (panel) panel.hidden = true;
       renderReferences();
       announce('Demande reçue.', 'receipt');
+      showCurrentReceipt(receipt.receipt_id);
       try { window.sessionStorage.removeItem(draftKey); } catch (_) {}
       setSaved(false);
       updateComposer();
@@ -975,7 +1125,7 @@
         if (payload?.data?.state !== 'received' || !payload?.data?.receipt_id) {
           throw new Error('Receipt missing');
         }
-        acknowledgeReceipt(revision);
+        acknowledgeReceipt(revision, payload.data);
       } catch (error) {
         const status = error?.status;
         const uncertain = !status || status >= 500 ||
@@ -989,7 +1139,7 @@
             if (verify.ok) {
               const payload = await verify.json();
               if (payload?.data?.state === 'received' && payload?.data?.receipt_id) {
-                acknowledgeReceipt(revision);
+                acknowledgeReceipt(revision, payload.data);
                 return;
               }
             }

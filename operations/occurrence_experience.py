@@ -144,7 +144,7 @@ def resolve_occurrence_experience(*, occurrence, viewer, surface, observed_at, a
     if operator is not None and operator.get("perspective") not in {"space", "operator"}:
         operator = None
 
-    scanner_allowed = same_operator_space and user_can_scan_activity(
+    scanner_allowed = phase != "cancelled" and same_operator_space and user_can_scan_activity(
         viewer, occurrence.activity, occurrence=occurrence,
     )
     # These are independent owner permissions; no fictitious finance/logistics

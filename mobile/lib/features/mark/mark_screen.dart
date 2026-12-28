@@ -14,6 +14,7 @@ import '../../navigation/primary_navigation.dart';
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../data/files/profile_file_store.dart';
+import '../../data/files/file_download_coordinator.dart';
 import '../../data/local/profile_store.dart';
 import '../../network/makolo_api_client.dart';
 import '../../design/action_controls.dart';
@@ -27,6 +28,7 @@ import '../../platform/camera/system_media_picker.dart';
 import '../../platform/files/native_file_acquisition.dart';
 import '../../platform/files/system_file_picker.dart';
 import '../../platform/media/private_media_views.dart';
+import '../../platform/downloads/device_downloads.dart';
 import '../../platform/permissions/permission_gateway.dart';
 import '../../platform/sharing/shared_payload_coordinator.dart';
 import '../../platform/sharing/system_share_receiver.dart';
@@ -35,6 +37,7 @@ import '../../runtime/runtime_providers.dart';
 import 'mark_dictation_capture.dart';
 import 'mark_navigation.dart';
 import 'mark_repository.dart';
+import 'mark_receipt_panel.dart';
 import 'mark_drafts_screen.dart';
 import 'mark_recorded_audio_transcriber.dart';
 import 'mark_team_member_clarification.dart';
@@ -65,6 +68,7 @@ class _MarkScreenState extends State<MarkScreen> {
   int _draftRevision = 0;
   ActorContext _actor = const PersonalActorContext();
   MarkResult? _result;
+  String? _currentReceiptId;
   bool _busy = false;
   MakoloCancelHandle? _transferCancel;
   bool _cancellingTransfer = false;
@@ -153,6 +157,7 @@ class _MarkScreenState extends State<MarkScreen> {
       _actor =
           widget.runtime.actorContext?.value ?? const PersonalActorContext();
       _result = null;
+      _currentReceiptId = null;
       _attachments = const [];
       _links = const [];
       _textOnlyConsent = false;
@@ -207,6 +212,7 @@ class _MarkScreenState extends State<MarkScreen> {
     setState(() {
       _actor = actor;
       _result = null;
+      _currentReceiptId = null;
       _attachments = const [];
       _links = const [];
       _textOnlyConsent = false;
@@ -304,6 +310,12 @@ class _MarkScreenState extends State<MarkScreen> {
     final actor = _actor;
     final repository = _repository;
     final draft = await repository.readDraft(actor);
+    MarkResult? priorReceipt;
+    try {
+      priorReceipt = await repository.currentReceipt(actor);
+    } on Object {
+      // A local receipt pointer is optional and never supplies authority.
+    }
     if (!mounted ||
         revision != _draftRevision ||
         repository != _repository ||
@@ -354,6 +366,7 @@ class _MarkScreenState extends State<MarkScreen> {
     }
     setState(() {
       _restoring = false;
+      _currentReceiptId ??= priorReceipt?.raw['receipt_id']?.toString();
       _draftSaved =
           draft != null &&
           (_input.text.trim().isNotEmpty ||
@@ -949,7 +962,10 @@ class _MarkScreenState extends State<MarkScreen> {
     }
   }
 
-  Future<void> _previewAttachment(Map<String, dynamic> item) async {
+  Future<void> _previewAttachment(
+    Map<String, dynamic> item, {
+    bool received = false,
+  }) async {
     final id = item['file_id']?.toString();
     if (id == null || id.isEmpty) return;
     final revision = _draftRevision;
@@ -959,7 +975,10 @@ class _MarkScreenState extends State<MarkScreen> {
       if (!mounted || revision != _draftRevision || actor != _actor) return;
       final file = await coordinator?.store.read(id);
       if (!mounted || revision != _draftRevision || actor != _actor) return;
-      if (file == null || !await File(file.path).exists()) {
+      if (file == null ||
+          file.owner != _owner ||
+          file.purpose != (received ? 'mark_receipt' : 'mark_intake') ||
+          !await File(file.path).exists()) {
         _show('Cette pièce locale n’est plus disponible.');
         return;
       }
@@ -967,6 +986,7 @@ class _MarkScreenState extends State<MarkScreen> {
       // changed while awaiting the platform filesystem.
       if (!mounted || revision != _draftRevision || actor != _actor) return;
       final canConserve =
+          !received &&
           actor is PersonalActorContext &&
           widget.runtime.resources != null &&
           item['kind'] != 'audio' &&
@@ -987,7 +1007,8 @@ class _MarkScreenState extends State<MarkScreen> {
                   onPressed: () => unawaited(player.play()),
                   label: const Text('Écouter'),
                 ),
-                if (_canTranscribeAudio &&
+                if (!received &&
+                    _canTranscribeAudio &&
                     actor is PersonalActorContext &&
                     item['transcribed'] != true)
                   TextButton.icon(
@@ -1062,6 +1083,82 @@ class _MarkScreenState extends State<MarkScreen> {
       }
     } on Object {
       if (mounted) _show('Impossible d’ouvrir cette pièce locale.');
+    }
+  }
+
+  Future<void> _openReceiptFile(
+    ActorContext actor,
+    String receiptId,
+    Map<String, dynamic> item, {
+    bool export = false,
+  }) async {
+    final revision = _draftRevision;
+    final runtime = widget.runtime;
+    final owner = _owner;
+    final repository = _repository;
+    final coordinator = await _fileCoordinator();
+    final api = runtime.api;
+    if (coordinator == null ||
+        api == null ||
+        !mounted ||
+        revision != _draftRevision ||
+        actor != _actor) {
+      throw StateError('File unavailable');
+    }
+    final captureId = item['capture_id']?.toString();
+    if (captureId == null || captureId.isEmpty)
+      throw StateError('File unavailable');
+    final fileName = item['filename']?.toString() ?? 'Document';
+    final fileId =
+        'mark-receipt:${coordinator.store.profileId}:$receiptId:$captureId';
+    // Never reuse a stale private preview in place of current server authority.
+    await coordinator.store.remove(fileId);
+    if (!mounted ||
+        revision != _draftRevision ||
+        actor != _actor ||
+        runtime != widget.runtime)
+      return;
+    final path =
+        '${repository.receiptPath(actor, receiptId)}?download_capture=${Uri.encodeComponent(captureId)}';
+    final file = await FileDownloadCoordinator(coordinator.store).download(
+      fileId: fileId,
+      owner: owner,
+      sourceFilename: fileName,
+      purpose: 'mark_receipt',
+      sensitivity: 'private',
+      downloadTo: (target) async {
+        await api.download(path, destinationPath: target);
+      },
+    );
+    try {
+      if (!mounted ||
+          revision != _draftRevision ||
+          actor != _actor ||
+          runtime != widget.runtime)
+        return;
+      if (export) {
+        final saved = await const AndroidDeviceDownloads().save(
+          source: File(file.path),
+          fileName: makoloDownloadName(
+            p.basenameWithoutExtension(fileName),
+            p.extension(fileName),
+          ),
+          mimeType: item['mime_type']?.toString() ?? 'application/octet-stream',
+        );
+        if (mounted && actor == _actor && revision == _draftRevision) {
+          _show('Enregistré : $saved');
+        }
+        return;
+      }
+      await _previewAttachment({
+        'file_id': file.fileId,
+        'name': fileName,
+        'kind': item['mime_type'].toString().startsWith('audio/')
+            ? 'audio'
+            : 'document',
+      }, received: true);
+    } finally {
+      await coordinator.store.remove(file.fileId);
     }
   }
 
@@ -1662,6 +1759,7 @@ class _MarkScreenState extends State<MarkScreen> {
       _cancellingTransfer = false;
       _result = result;
       if (result.state == 'received') {
+        _currentReceiptId = result.raw['receipt_id']?.toString();
         // Sharing confirmed receipt of this exact bundle, not execution of
         // any Mark business action. Reset the composer for a new intention.
         // Do not remove private staged files: a receipt does not authorize
@@ -1752,6 +1850,8 @@ class _MarkScreenState extends State<MarkScreen> {
   @override
   Widget build(BuildContext context) {
     final actor = _actor;
+    final receiptId = _currentReceiptId;
+    final receiptRepository = _repository;
     final useRail = MakoloLayout.useNavigationRail(MediaQuery.sizeOf(context));
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
@@ -2255,33 +2355,74 @@ class _MarkScreenState extends State<MarkScreen> {
                                 onClose: _cancelDictation,
                               ),
                             ],
-                            if (_result?.state == 'received')
-                              Padding(
-                                padding: const EdgeInsets.only(top: 10),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: [
-                                    Icon(
-                                      Icons.check_circle_outline_rounded,
-                                      size: 18,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .primary,
+                            if (receiptId != null)
+                              MarkReceiptPanel(
+                                key: ValueKey('$_owner:$receiptId'),
+                                inspect: () => receiptRepository.inspectReceipt(
+                                  actor,
+                                  receiptId,
+                                ),
+                                onAttach: (capture, journey) =>
+                                    receiptRepository.attachReceiptItem(
+                                      actor,
+                                      receiptId,
+                                      capture,
+                                      journey,
                                     ),
-                                    const SizedBox(width: 6),
-                                    const Text('Demande reçue'),
-                                  ],
-                                ),
-                              ),
-                            if (_result?.state == 'received' &&
-                                _result?.raw['action_confirmed'] == false)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  'Aucune action encore confirmée.',
-                                  textAlign: TextAlign.end,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
+                                onOpenJourney: (id) {
+                                  if (actor is PersonalActorContext) {
+                                    context.push(
+                                      '/journeys/${Uri.encodeComponent(id)}',
+                                    );
+                                  }
+                                },
+                                onOpenDiscovery: (family, id) {
+                                  context.push(
+                                    Uri(
+                                      path:
+                                          '/discover/items/${Uri.encodeComponent(family)}/${Uri.encodeComponent(id)}',
+                                      queryParameters:
+                                          actor is SpaceActorContext
+                                          ? {
+                                              'context': 'space',
+                                              'space': actor.space.slug,
+                                            }
+                                          : null,
+                                    ).toString(),
+                                  );
+                                },
+                                onOpenFile: (item) =>
+                                    _openReceiptFile(actor, receiptId, item),
+                                onDownloadFile: Platform.isAndroid
+                                    ? (item) => _openReceiptFile(
+                                        actor,
+                                        receiptId,
+                                        item,
+                                        export: true,
+                                      )
+                                    : null,
+                                onReuseText: (text) {
+                                  if (_input.text.trim().isNotEmpty &&
+                                      _input.text != text) {
+                                    _show(
+                                      'Enregistrez ou effacez votre brouillon avant de reprendre ce texte.',
+                                    );
+                                  } else {
+                                    _input.text = text;
+                                    _inputFocus.requestFocus();
+                                    unawaited(_saveDraft());
+                                  }
+                                },
+                                onDismiss: () {
+                                  unawaited(
+                                    receiptRepository.dismissReceipt(actor),
+                                  );
+                                  setState(() {
+                                    _currentReceiptId = null;
+                                    if (_result?.state == 'received')
+                                      _result = null;
+                                  });
+                                },
                               ),
                             if (const {
                               'offline_draft',

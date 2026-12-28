@@ -67,7 +67,10 @@ class _PersonalOccurrenceExperienceView(LoginRequiredMixin, TemplateView):
                 ))
             ),
             "space_work_url": None,
-            "scanner_url": None,
+            "scanner_url": (
+                reverse("core:participant-occurrence-scanner", kwargs={"pk": occurrence.pk})
+                if "scanner" in projection["capabilities"] else None
+            ),
         })
         return context
 

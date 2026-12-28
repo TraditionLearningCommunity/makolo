@@ -66,6 +66,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
   Map<String, dynamic>? _edit;
   String? _editReference;
   String? _error;
+  String? _readError;
   String? _ephemeral;
   String? _cursor;
   bool _loading = false;
@@ -123,6 +124,8 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
         setState(() {
           _revoked = true;
           _rows = [];
+          _searchRows.clear();
+          _focusedContext = null;
         });
         return;
       }
@@ -179,7 +182,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
         .watchExchange(widget.pointId, limit: _limit)
         .listen(
           (rows) {
-            if (!mounted) return;
+            if (!mounted || _revoked) return;
             final latest = _rows.isEmpty ? 0 : _rows.last['sequence'] as int;
             setState(() {
               if (_scroll.hasClients &&
@@ -278,20 +281,26 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     if (_revoked || !_foreground || !_localReadDone) return;
     try {
       await widget.repository.refreshExchange(widget.pointId);
-      if (mounted) setState(() => _error = null);
+      if (mounted && _readError != null) setState(() => _readError = null);
     } on MakoloApiError catch (error) {
       if (!mounted) return;
       setState(() {
-        if ({401, 403, 404}.contains(error.statusCode)) {
+        if ({401, 403, 404, 409}.contains(error.statusCode)) {
           _revoked = true;
           _rows = [];
+          _searchRows.clear();
+          _focusedContext = null;
+          _readError = null;
+        } else if (_rows.isEmpty) {
+          _readError = 'Connectez-vous pour retrouver les messages.';
         }
-        _error = _revoked
-            ? 'Cette Discussion n’est plus accessible.'
-            : 'Actualisation impossible.';
       });
     } on Object {
-      if (mounted) setState(() => _error = 'Actualisation impossible.');
+      if (mounted && _rows.isEmpty) {
+        setState(
+          () => _readError = 'Connectez-vous pour retrouver les messages.',
+        );
+      }
     }
   }
 
@@ -323,9 +332,24 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
       });
       _observe();
       await _refresh();
+    } on MakoloApiError catch (error) {
+      if (!mounted) return;
+      setState(() {
+        if ({401, 403, 404}.contains(error.statusCode)) {
+          _revoked = true;
+          _rows.clear();
+          _searchRows.clear();
+          _focusedContext = null;
+          _readError = null;
+        } else if (_rows.isEmpty) {
+          _readError = 'Connectez-vous pour retrouver les messages.';
+        }
+      });
     } on Object {
-      if (mounted) {
-        setState(() => _error = 'Impossible d’actualiser les messages.');
+      if (mounted && _rows.isEmpty) {
+        setState(
+          () => _readError = 'Connectez-vous pour retrouver les messages.',
+        );
       }
     } finally {
       if (mounted) {
@@ -1049,7 +1073,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
                   ),
                 ),
               ),
-              if (_search.text.trim().isNotEmpty) ...[
+              if (!_revoked && _search.text.trim().isNotEmpty) ...[
                 if (_searchFreshness != null)
                   Text(
                     _searchFreshness!,
@@ -1273,6 +1297,11 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
                     });
                   },
                   child: const Text('Nouveaux messages ↓'),
+                ),
+              if (!_revoked && _rows.isEmpty && _readError != null)
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(_readError!),
                 ),
               if (_error != null)
                 Padding(

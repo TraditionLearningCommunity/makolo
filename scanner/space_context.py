@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from django.utils import timezone
 
+from activities.models import OccurrenceStatus
 from events.models import Event
 from scanner.permissions import get_active_assignment, user_can_scan_activity
 
@@ -21,8 +22,9 @@ def build_scanner_context(*, occurrence, actor, observed_at=None):
         return None
 
     event = Event.objects.filter(activity=activity).first()
-    capabilities = ["scan"]
-    links = {
+    cancelled = occurrence.status == OccurrenceStatus.CANCELLED
+    capabilities = [] if cancelled else ["scan"]
+    links = {} if cancelled else {
         "scan": f"/api/v1/scanner/occurrences/{occurrence.pk}/control/",
     }
 
@@ -66,8 +68,8 @@ def build_scanner_context(*, occurrence, actor, observed_at=None):
             "legacy_event_adapter": event is not None,
         },
         "next_scan": {
-            "state": "available",
-            "reason": "canonical_access_control",
+            "state": "unavailable" if cancelled else "available",
+            "reason": "occurrence_cancelled" if cancelled else "canonical_access_control",
         },
         "capabilities": capabilities,
         "links": {

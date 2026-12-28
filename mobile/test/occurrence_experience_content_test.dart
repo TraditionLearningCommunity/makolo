@@ -3,6 +3,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/features/occurrence/occurrence_experience_content.dart';
 
 void main() {
+  testWidgets('Jour J does not fabricate a time or hide place instructions', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OccurrenceExperienceContent(
+            payload: const {
+              'phase': 'before',
+              'context': {
+                'activity': {'title': 'Formation'},
+                'occurrence': {'label': 'Session'},
+              },
+              'sections': {
+                'participant': {
+                  'timing': {'start_date': '2026-12-29', 'start_time': null},
+                  'spatial': {
+                    'destination': {
+                      'name': 'Maison Makolo',
+                      'access_instructions': 'Présentez-vous à l’accueil.',
+                    },
+                  },
+                },
+              },
+            },
+            live: false,
+          ),
+        ),
+      ),
+    );
+    expect(find.textContaining('Heure à confirmer'), findsOneWidget);
+    expect(find.textContaining('Maison Makolo'), findsOneWidget);
+    expect(find.text('Présentez-vous à l’accueil.'), findsOneWidget);
+    expect(find.textContaining('00:00'), findsNothing);
+  });
+
   testWidgets('Jour J can show participant and organizer moves together', (
     tester,
   ) async {

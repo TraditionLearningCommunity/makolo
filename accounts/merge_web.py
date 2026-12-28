@@ -1,0 +1,112 @@
+"""Restricted preparation surface, not an account-merge executor."""
+from uuid import UUID
+
+from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.shortcuts import redirect, render
+from django.utils.decorators import method_decorator
+from django.views import View
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
+
+from core.web_throttling import (
+    RATE_LIMIT_MESSAGE, allow_web_request, client_rate_identity, value_rate_identity,
+)
+
+from .device_accounts import remembered_accounts_for_request
+from .merge_consents import (
+    MAX_PARTICIPANTS, accept_merge_request, create_merge_request,
+    withdraw_merge_request,
+)
+from .merge_preparation import open_merge_requests, participant_preparation_status
+
+
+@method_decorator(never_cache, name="dispatch")
+@method_decorator(sensitive_post_parameters("password"), name="dispatch")
+class AccountMergePreparationView(LoginRequiredMixin, View):
+    login_url = "core:login"
+    template_name = "accounts/merge_preparation.html"
+
+    def _known_accounts(self, request):
+        return {row.user_id: row.user for row in remembered_accounts_for_request(request)}
+
+    def _render(self, request, *, error=None, status=200):
+        known = self._known_accounts(request)
+        preparations = []
+        for row in open_merge_requests(request.user):
+            participants = list(row.participants.order_by("user_id").values_list("user_id", flat=True))
+            # Never unveil an account merely because its UUID is in a request.
+            # The existing account switcher has already established the
+            # browser's authorized remembered-account list.
+            all_known = set(participants) <= set(known)
+            preparations.append({
+                **participant_preparation_status(request.user, row),
+                "known": all_known,
+                "destination": known[row.target_id].username if all_known else None,
+                "source_names": [
+                    known[value].username for value in participants if value != row.target_id
+                ] if all_known else [],
+            })
+        return render(request, self.template_name, {
+            "remembered_sources": [
+                user for account_id, user in known.items() if account_id != request.user.pk
+            ],
+            "preparations": preparations,
+            "error": error,
+        }, status=status)
+
+    def get(self, request):
+        return self._render(request)
+
+    def post(self, request):
+        if request.POST.get("profile") != str(request.user.pk):
+            raise PermissionDenied("Le profil actif a changé.")
+        action = request.POST.get("action")
+        if action not in {"create", "consent", "withdraw"}:
+            return self._render(request, error="Action indisponible.", status=400)
+        # The password attempt budget must not prevent a participant from
+        # stopping a preparation (including on a shared connection).
+        withdrawal = action == "withdraw"
+        identities = [value_rate_identity("user", str(request.user.pk))]
+        if not withdrawal:
+            identities.append(client_rate_identity(request))
+        if not allow_web_request(
+            request, scope="account-merge-withdraw-web" if withdrawal else "account-merge-preparation",
+            limit=20 if withdrawal else 10, window_seconds=3600, identities=identities,
+        ):
+            return self._render(request, error=RATE_LIMIT_MESSAGE, status=429)
+
+        known = self._known_accounts(request)
+        password = request.POST.get("password", "")
+        try:
+            if action in {"create", "consent"} and (not password or len(password) > 4096):
+                raise ValidationError("Confirmez le mot de passe actuel de votre compte.")
+            if action == "create":
+                sources = request.POST.getlist("source")
+                if not 1 <= len(sources) < MAX_PARTICIPANTS:
+                    raise ValidationError("Sélectionnez de un à neuf autres comptes.")
+                ids = [UUID(value) for value in sources]
+                if request.user.pk not in known or not set(ids) <= set(known):
+                    raise PermissionDenied
+                create_merge_request(actor=request.user, source_user_ids=ids, password=password)
+                messages.success(request, "Préparation ouverte. Chaque compte doit confirmer.")
+            else:
+                request_id = UUID(request.POST.get("request_id", ""))
+                row = open_merge_requests(request.user).filter(pk=request_id).first()
+                if row is None:
+                    raise PermissionDenied
+                if action == "consent":
+                    ids = set(row.participants.values_list("user_id", flat=True))
+                    if not ids <= set(known):
+                        raise ValidationError("Retrouvez les comptes concernés sur cet appareil avant de confirmer.")
+                    accept_merge_request(actor=request.user, request_id=request_id, password=password)
+                    messages.success(request, "Consentement à la préparation enregistré.")
+                else:
+                    withdraw_merge_request(actor=request.user, request_id=request_id)
+                    messages.success(request, "Préparation arrêtée.")
+        except ValueError:
+            return self._render(request, error="Référence invalide.", status=400)
+        except ValidationError as exc:
+            return self._render(request, error=exc.messages[0], status=400)
+        return redirect("account:merge-preparation")

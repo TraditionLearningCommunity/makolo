@@ -437,7 +437,8 @@ class MakoloMarkView(LoginRequiredMixin, TemplateView):
         return context
 
     def post(self, request, *args, **kwargs):
-        text = (request.POST.get("intent") or "").strip()
+        submitted_text = request.POST.get("intent") or ""
+        text = submitted_text.strip()
         if not text:
             context = self.get_context_data(
                 mark_error="Dites simplement ce que vous voulez faire.",
@@ -447,7 +448,7 @@ class MakoloMarkView(LoginRequiredMixin, TemplateView):
         if len(text) > MARK_TEXT_MAX_LENGTH:
             context = self.get_context_data(
                 mark_error=f"Votre demande doit contenir au maximum {MARK_TEXT_MAX_LENGTH} caractères.",
-                mark_text=text,
+                mark_text=submitted_text,
             )
             return self.render_to_response(context, status=400)
         if request.POST.get("cancel_confirmation"):
@@ -477,7 +478,7 @@ class MakoloMarkView(LoginRequiredMixin, TemplateView):
         ):
             mark_context["confirmation"] = {
                 "code": "redeem_recognition",
-                "target_id": selected_id,
+                "target_id": selected["id"],
             }
             mark_context["idempotency_key"] = key
 

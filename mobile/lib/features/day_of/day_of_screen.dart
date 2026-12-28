@@ -192,7 +192,7 @@ class _DayOfScreenState extends State<DayOfScreen> with WidgetsBindingObserver {
                 ? null
                 : source.reachability != ReachabilityState.reachable || offline
                 ? 'Pour effectuer une action, rétablissez la connexion.'
-                : 'Vérifiez les informations avant d'agir.';
+                : 'Vérifiez les informations avant d’agir.';
             final unavailableWithoutContent =
                 !available &&
                 (source.invalidated ||

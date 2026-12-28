@@ -5,9 +5,9 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
-from access.models import AccessUse, AccessUseResult, CredentialStatus
+from access.models import AccessStatus, AccessUse, AccessUseResult, CredentialStatus
 from access.services import issue_access, render_access_credential
-from activities.models import Activity, Occurrence
+from activities.models import Activity, Occurrence, OccurrenceStatus
 from authorization.constants import SystemRoleCode
 from authorization.services import grant_activity_role, revoke_mandate
 from operations.models import CheckpointStatus, OccurrenceCheckpoint, CheckpointObservation
@@ -131,5 +131,40 @@ class OccurrenceControlL5Tests(TestCase):
         response = self.client.post(
             self.scan_url, {"token": "invalid-secret"},
         )
-        self.assertEqual(response.status_code, 400)
+        # A syntactically valid presentation is adjudicated by Access.
+        # HTTP 200 reports that adjudication, not that entry is authorized.
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["accepted"])
+        self.assertEqual(response.json()["result"], AccessUseResult.INVALID_CREDENTIAL)
+        self.assertFalse(response.json()["checkpoint_observed"])
+        self.assertIsNone(response.json()["controlled_at"])
         self.assertNotIn("invalid-secret", response.content.decode())
+        self.assertEqual(AccessUse.objects.count(), 0)
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+
+    def test_missing_code_is_structural_error_not_access_decision(self):
+        self.client.force_login(self.agent)
+        response = self.client.post(self.scan_url, {"token": ""})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(AccessUse.objects.count(), 0)
+
+    def test_cancelled_occurrence_rejects_scan_without_consuming_active_access(self):
+        self.occurrence.status = OccurrenceStatus.CANCELLED
+        self.occurrence.save(update_fields=["status", "updated_at"])
+        self.client.force_login(self.agent)
+        context = self.client.get(self.context_url)
+        self.assertEqual(context.status_code, 200)
+        self.assertNotIn("scan", context.json()["data"]["capabilities"])
+        self.assertNotIn("scan", context.json()["data"]["links"])
+        self.assertEqual(context.json()["data"]["next_scan"]["reason"], "occurrence_cancelled")
+        response = self.client.post(
+            self.scan_url, {"token": self.token, "client_reference": "cancelled-occ"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["accepted"])
+        self.assertEqual(response.json()["result"], AccessUseResult.CANCELLED)
+        self.assertFalse(response.json()["checkpoint_observed"])
+        self.access.refresh_from_db()
+        self.assertEqual(self.access.status, AccessStatus.VALID)
+        self.assertEqual(self.access.uses.get().result, AccessUseResult.CANCELLED)
+        self.assertNotIn(self.token, response.content.decode())

@@ -5,6 +5,7 @@ import '../../auth/token_store.dart';
 import '../../design/makolo_theme.dart';
 import '../../platform/links/legal_page_links.dart';
 import 'email_verification_screen.dart';
+import 'account_merge_preparation_screen.dart';
 
 class AccountScreen extends StatelessWidget {
   const AccountScreen({
@@ -83,6 +84,22 @@ class AccountScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: onChangePassword,
           ),
+          if (runtime.api != null && runtime.session?.profileId != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.manage_accounts_outlined),
+              title: const Text('Préparation de fusion'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => AccountMergePreparationScreen(
+                    api: runtime.api!,
+                    tokens: runtime.tokens,
+                    profileId: runtime.session!.profileId!,
+                  ),
+                ),
+              ),
+            ),
           const Divider(),
           Text('Appareil', style: Theme.of(context).textTheme.titleMedium),
           ListTile(

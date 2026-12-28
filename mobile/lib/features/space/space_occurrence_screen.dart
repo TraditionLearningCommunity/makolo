@@ -218,7 +218,7 @@ class _SpaceOccurrenceScreenState extends State<SpaceOccurrenceScreen>
               ? null
               : state.reachability != ReachabilityState.reachable || offline
               ? 'Pour agir, rétablissez la connexion.'
-              : 'Vérifiez les informations avant d'agir.';
+              : 'Vérifiez les informations avant d’agir.';
           final surface = const ProjectionSurfaceAdapter().adapt(
             projection: ProjectionPresentationModel(
               available: available,

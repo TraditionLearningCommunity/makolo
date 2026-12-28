@@ -5,6 +5,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from .public_profile_views import PublicProfileAPIView
 from accounts.email_api import EmailVerificationAPIView
+from accounts.merge_api import AccountMergePreparationAPIView, WithdrawMergePreparationAPIView
 from .google_native import GoogleChallengeView, GoogleExchangeView, GoogleCompleteView
 from .views import (
     AccountDeleteAPIView,
@@ -62,6 +63,8 @@ urlpatterns = [
         NotificationPreferencesAPIView.as_view(),
         name="notification-preferences",
     ),
+    path("account/merge/preparation/", AccountMergePreparationAPIView.as_view(), name="merge-preparation"),
+    path("account/merge/preparation/<uuid:request_id>/withdraw/", WithdrawMergePreparationAPIView.as_view(), name="merge-preparation-withdraw"),
     path("account/delete/", AccountDeleteAPIView.as_view(), name="account-delete"),
     path("", include(router.urls)),
 ]

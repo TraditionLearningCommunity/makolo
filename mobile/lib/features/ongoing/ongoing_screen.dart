@@ -143,11 +143,25 @@ class _OngoingScreenState extends State<OngoingScreen> {
   @override
   Widget build(BuildContext context) => MakoloRefreshBoundary(
     child: StreamBuilder<OwnerSourceState>(
+      key: ObjectKey(_sourceStream),
       stream: _sourceStream,
       initialData: OwnerSourceState.unknown,
       builder: (context, sourceSnapshot) => StreamBuilder<StoredProjection?>(
+        key: ObjectKey(_projectionStream),
         stream: _projectionStream,
         builder: (context, snapshot) {
+          final source = sourceSnapshot.data ?? OwnerSourceState.unknown;
+          if (source.invalidated &&
+              const {
+                'permission_denied',
+                'not_found',
+              }.contains(source.lastErrorCode)) {
+            _lastProjection = null;
+            return const MakoloEmptyState(
+              title: 'Ces démarches ne sont plus accessibles.',
+              icon: Icons.lock_outline,
+            );
+          }
           if (!snapshot.hasError &&
               snapshot.connectionState == ConnectionState.active) {
             _lastProjection = snapshot.data;
@@ -184,7 +198,7 @@ class _OngoingScreenState extends State<OngoingScreen> {
                 availability: MakoloAvailabilityCue.empty,
               ),
               empty: MakoloEmptyState(
-                title: 'Impossible d’afficher ce qui est en cours.',
+                title: 'Vos démarches ne sont pas encore disponibles.',
                 body: 'Actualisez pour retrouver vos démarches.',
               ),
               content: SizedBox.shrink(),
@@ -197,14 +211,14 @@ class _OngoingScreenState extends State<OngoingScreen> {
             return MakoloSurfaceStateView(
               state: MakoloSurfacePresentation(
                 availability: MakoloAvailabilityCue.empty,
-                failure: sourceSnapshot.data?.lastErrorCode == null
-                    ? MakoloFailureCue.none
-                    : MakoloFailureCue.recoverable,
               ),
-              recoverableErrorMessage: 'Actualisation impossible.',
-              preservedMessage: '',
-              onRetry: () => SyncRefreshScope.maybeOf(context)?.refresh(),
-              empty: const MakoloEmptyState(title: 'Rien en cours.'),
+              // An old empty projection is not evidence of current absence.
+              // Avoid a repetitive refresh warning on an otherwise usable list.
+              empty: MakoloEmptyState(
+                title: source.lastErrorCode != null || snapshot.hasError
+                    ? 'Vos démarches restent à vérifier.'
+                    : 'Rien en cours pour le moment.',
+              ),
               content: const SizedBox.shrink(),
             );
           }

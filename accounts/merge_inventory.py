@@ -35,7 +35,7 @@ _CANDIDATES = {
     """,
     "reassign_review": """
         discovery.discoverywatch.owner goals.personalgoal.profile
-        personal_assets.personalasset.controller personal_assets.personalasset.subject_profile
+        personal_assets.personalasset.controller
         activities.activity.owner_profile
         objectives.dossier.owner_profile objectives.project.owner_profile
         groups.group.owner_profile
@@ -60,7 +60,7 @@ _CANDIDATES = {
     "continuity_review": """
         access.access.beneficiary journeys.journey.beneficiary journeys.journey.initiated_by
         journeys.journeyrequest.requester
-        trust.proof.subject_profile questionnaires.formrequest.target_profile
+        trust.proof.subject_profile personal_assets.personalasset.subject_profile questionnaires.formrequest.target_profile
         commerce.commerceorderitem.beneficiary
         tickets.ticket.owner tickets.ticketwaitlistentry.user
     """,
@@ -92,8 +92,133 @@ _CANDIDATES = {
         analytics_app.analyticsfact.profile
     """,
 }
+# Explicit candidates for the December 2026 owner review. These are
+# non-executable dispositions: classification never authorizes a field move.
+_REVIEW_ADDITIONS = {
+    "technical_review": """
+        account.emailaddress.user accounts.user.groups accounts.user.user_permissions accounts.user_groups.user
+        accounts.user_user_permissions.user socialaccount.socialaccount.user token_blacklist.outstandingtoken.user
+    """,
+    "identity_review": """
+        sharing.publicidentifier.profile
+    """,
+    "privacy_review": """
+        accounts.privacyrequest.requester conversations.additionalcommunicationendpoint.profile
+        conversations.conversationentrymention.profile conversations.conversationentryreceipt.profile
+        conversations.conversationinvitation.invitee conversations.conversationjoinrequest.requester
+        conversations.conversationpointformrequest.target_profile conversations.conversationpointuserstate.profile
+        conversations.conversationuserstate.profile crm.audiencemember.profile crm.campaignrecipient.user
+        crm.crmcontact.user notifications.notification.recipient organizations.profilefollow.organizer_profile
+        organizations.profilefollow.user social.actionneed.owner_profile social.actionproposal.candidate_profile
+        trust.report.reporter
+    """,
+    "authority_review": """
+        groups.group.members groups.groupinvitation.profile groups.groupjoinrequest.profile
+        journeys.journeyartifactreview.reviewer journeys.journeyblocker.responsible_profile
+        objectives.projectinvitation.invitee operations.moderationcase.assigned_to
+        operations.operationsincident.assigned_to
+    """,
+    "continuity_review": """
+        trust.credential.issuer_profile trust.credential.subject_profile trust.dispute.claimant
+        trust.dispute.respondent_profile trust.verificationclaim.subject_profile
+    """,
+    "financial_review": """
+        loyalty.loyaltyrewardredemption.user promotions.commercepromotionredemption.buyer
+        promotions.promotionredemption.buyer tickets.ticketorder.buyer tickets.tickettransfer.recipient
+        tickets.tickettransfer.sender
+    """,
+    "deduplicate_review": """
+        organizations.organizationfollow.user
+    """,
+    "rebuild_review": """
+        automation.proactivepreparationcursor.recipient
+    """,
+    "historical": """
+        activities.activityinvolvement.confirmed_by activities.activityinvolvement.recorded_by
+        activities.activityinvolvement.removed_by activities.occurrenceschedule.created_by admin.logentry.user
+        analytics_app.growthspend.created_by automation.automationrule.created_by automation.crmworkflow.created_by
+        conversations.additionalcommunicationendpoint.created_by conversations.communicationroute.created_by
+        conversations.conversation.created_by conversations.conversationaudienceset.created_by
+        conversations.conversationcollectiveaccess.created_by
+        conversations.conversationcollectiveaccess.responded_by conversations.conversationentryreaction.actor
+        conversations.conversationentryreference.created_by conversations.conversationinvitation.created_by
+        conversations.conversationjoinrequest.created_by conversations.conversationparticipation.created_by
+        conversations.conversationpoint.published_by conversations.conversationpoint.shared_pinned_by
+        conversations.conversationpointattachment.uploaded_by conversations.conversationpointresolution.resolved_by
+        conversations.conversationpointresponse.actor conversations.pointexchangeentry.removed_by
+        crm.audience.created_by crm.audiencesegment.created_by crm.campaigntemplate.created_by
+        crm.communicationcampaign.created_by crm.crmcontactfieldvalue.updated_by crm.crmcontactnote.author
+        crm.crmcontacttag.assigned_by crm.crmcustomfield.created_by crm.crmtag.created_by
+        geography.place.created_by geography.zone.created_by groups.activitygroupeligibility.decided_by
+        groups.activitygroupeligibility.requested_by groups.group.created_by groups.groupinvitation.invited_by
+        groups.groupjoinrequest.decided_by groups.groupsnapshot.created_by groups.groupsnapshotmember.profile
+        growth.eventfeedback.user growth.marketinglink.created_by growth.marketinglinkvisit.user
+        journeys.externalbeneficiary.created_by journeys.journeyartifactreview.requested_by
+        journeys.journeyassignment.assigned_by journeys.journeyblocker.detected_by
+        journeys.journeyblocker.resolved_by journeys.journeyplantemplate.created_by
+        journeys.journeyrequest.decided_by journeys.journeystep.created_by journeys.journeystep.status_changed_by
+        journeys.journeystepassignment.assigned_by loyalty.loyaltyledgerentry.created_by
+        loyalty.loyaltyprogram.created_by loyalty.loyaltyreward.created_by loyalty.membershipplan.created_by
+        loyalty.membershipsubscription.activated_by objectives.dossier.created_by
+        objectives.dossierassignment.assigned_by objectives.dossierassignment.removed_by
+        objectives.dossierjourneydependency.closed_by objectives.dossierjourneydependency.created_by
+        objectives.dossierjourneylink.linked_by objectives.dossierjourneylink.unlinked_by
+        objectives.project.created_by objectives.projectdossierlink.linked_by
+        objectives.projectdossierlink.removed_by objectives.projectinvitation.invited_by
+        obtention.obtentionconfiguration.created_by obtention.obtentiontargetreceipt.operator_confirmed_by
+        obtention.obtentiontargetreceipt.updated_by operations.checkpointassignment.assigned_by
+        operations.checkpointobservation.observed_by operations.checkpointobservation.profile
+        operations.moderationcase.opened_by operations.operationalcontrol.changed_by
+        operations.operationsincident.opened_by operations.placementassignment.assigned_by
+        operations.queueentry.called_by operations.queueentry.ended_by operations.queueentry.entered_by
+        operations.queueentry.served_by opportunities.opportunity.created_by
+        opportunities.opportunityrevision.created_by opportunities.opportunitysource.verified_by
+        opportunities.opportunitysourcecheck.checked_by opportunities.opportunitysubmission.reviewed_by
+        opportunities.opportunitysubmission.submitted_by organizations.organizationmembership.invited_by
+        organizations.teammembership.invited_by partners.affiliatecampaign.created_by partners.partner.created_by
+        partners.partnerpayout.created_by partners.partnerpayout.paid_by payments.financialdestination.created_by
+        payments.financialdestination.disabled_by payments.fundflowconfiguration.configured_by
+        payments.paymentevidence.submitted_by payments.paymentevidence.verified_by
+        payments.paymentobligation.created_by payments.payout.created_by payments.refund.requested_by
+        payments.settlement.created_by preparation.activityresource.created_by
+        presentations.activitypresentation.created_by presentations.presentationasset.uploaded_by
+        presentations.presentationmediause.created_by presentations.presentationtemplate.created_by
+        presentations.presentationtemplatemoderation.reviewed_by
+        presentations.presentationtemplatemoderation.submitted_by
+        presentations.presentationtemplateversion.created_by presentations.presentationtheme.created_by
+        presentations.presentationthemeversion.created_by presentations.spacepresentationdefault.updated_by
+        promotions.promotion.created_by promotions.promotioncode.created_by questionnaires.form.created_by
+        questionnaires.formrequest.created_by questionnaires.formresponse.reopened_by
+        questionnaires.formresponse.respondent questionnaires.formversion.created_by
+        questionnaires.questionnairemedia.uploaded_by recognition.recognitionledgerentry.actor_profile
+        requirements.journeyrequirementassessment.assessed_by requirements.requirementdefinition.created_by
+        requirements.requirementreuseapplication.applied_by scanner.eventaccessgate.created_by
+        scanner.scannerassignment.assigned_by services.serviceintakeanswer.answered_by
+        services.serviceopportunityrevisionadoption.adopted_by services.serviceoutcomeevent.recorded_by
+        services.serviceplantemplate.created_by services.servicerequirementassessment.assessed_by
+        services.servicerequirementevidence.reviewed_by services.servicerequirementevidence.submitted_by
+        services.servicerequirementpaymentobligation.created_by services.servicerequirementsteplink.created_by
+        services.servicesubmission.submitted_by sharing.passportsnapshot.profile sharing.shareenvelope.created_by
+        social.actionneed.created_by social.actionnetworkblock.created_by social.actionproposal.cancelled_by
+        social.actionproposal.initiated_by social.actionproposal.responded_by social.contribution.author_profile
+        social.contribution.moderated_by space_assets.spacedocument.archived_by
+        space_assets.spacedocumentuse.used_by subscriptions.entitlementgrant.granted_by
+        subscriptions.entitlementgrant.revoked_by subscriptions.planversion.created_by
+        subscriptions.subscriptioncoverage.created_by subscriptions.subscriptioncoverageallocation.created_by
+        subscriptions.subscriptionplan.created_by subscriptions.subscriptionrequirementassessment.assessed_by
+        subscriptions.subscriptionrequirementassessmentevent.assessed_by
+        subscriptions.subscriptiontransition.requested_by
+        subscriptions.subscriptiontransitionpaymentobligation.created_by trust.credential.issued_by
+        trust.credential.revoked_by trust.dispute.decided_by trust.feedback.author trust.feedback.moderated_by
+        trust.report.resolved_by trust.report.triaged_by trust.verificationclaim.requested_by
+        trust.verificationclaim.reviewed_by
+    """,
+}
 CANDIDATE_RULES = {
-    key: rule for rule, keys in _CANDIDATES.items() for key in keys.split()
+    key: rule
+    for registry in (_CANDIDATES, _REVIEW_ADDITIONS)
+    for rule, keys in registry.items()
+    for key in keys.split()
 }
 
 

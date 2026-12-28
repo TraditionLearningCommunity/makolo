@@ -16,7 +16,7 @@ class OccurrenceExperienceCompositionTests(SimpleTestCase):
     def setUp(self):
         self.now = timezone.now()
         self.viewer = SimpleNamespace(is_authenticated=True, pk="viewer")
-        self.activity = SimpleNamespace(pk="activity", space_id=None)
+        self.activity = SimpleNamespace(pk="activity", space_id=None, title="Activité")
         self.occurrence = SimpleNamespace(
             pk="occurrence",
             activity_id="activity",
@@ -49,6 +49,10 @@ class OccurrenceExperienceCompositionTests(SimpleTestCase):
             patch("operations.occurrence_experience.user_can_view_activity_operations", return_value=operator is not None),
             patch("operations.occurrence_experience.resolve_occurrence_live", return_value=operator),
             patch("operations.occurrence_experience._owner_permission", side_effect=owner_permission),
+            # Insight depths consult the same owner permissions. This pure
+            # composition fixture supplies the identical grant set to both
+            # collaborators; real-mandate coverage remains in API tests.
+            patch("operations.experience_insights._authorized", side_effect=owner_permission),
             patch("operations.occurrence_experience.user_can_manage_activity_operations", return_value=False),
             patch("operations.occurrence_experience.user_can_scan_activity", return_value=scanner),
             patch("operations.occurrence_experience.has_platform_authority", return_value=platform),

@@ -271,6 +271,18 @@ class Z6PersonalAccessAPIContractTests(TestCase):
         )
         self.assertEqual(response.status_code, 404)
 
+    def test_cancelled_occurrence_cannot_release_still_active_credential(self):
+        self.occurrence.status = OccurrenceStatus.CANCELLED
+        self.occurrence.save(update_fields=["status", "updated_at"])
+        self.client.force_authenticate(self.owner)
+        token = render_access_credential(self.mine.credentials.get())
+        self.assertEqual(self.mine.status, AccessStatus.VALID)
+        response = self.client.get(
+            f"/api/v1/me/accesses/{self.mine.pk}/credential/"
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn(token, response.content.decode())
+
     def test_future_validity_window_does_not_hide_beneficiary_credential(self):
         future = issue_access(
             beneficiary=self.owner,

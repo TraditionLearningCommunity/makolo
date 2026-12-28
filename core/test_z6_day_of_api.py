@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.test import TestCase
 from django.utils import timezone
@@ -203,8 +203,8 @@ class Z6PersonalDayOfAPIContractTests(TestCase):
         self.assertEqual(policy["scope"], "display_only")
         self.assertTrue(policy["allowed"])
         self.assertEqual(
-            policy["expires_at"],
-            min(self.access.valid_until, self.occurrence.end_at).isoformat(),
+            datetime.fromisoformat(policy["expires_at"]),
+            min(self.access.valid_until, self.occurrence.end_at),
         )
         self.assertNotIn("payload", policy)
         self.client.force_authenticate(self.outsider)

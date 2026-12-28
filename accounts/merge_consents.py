@@ -50,6 +50,7 @@ def _eligible(user, now):
     return bool(
         user.is_active and user.username_configured and user.has_usable_password()
         and not user.is_staff and not user.is_superuser and not user.require_2fa
+        and not user.groups.exists() and not user.user_permissions.exists()
         and (user.account_locked_until is None or user.account_locked_until <= now)
     )
 
@@ -142,7 +143,7 @@ def _locked_request(actor_id, request_id):
     # accounts first, then the request; this also serializes overlapping creates.
     row = _request_for_actor(actor_id, request_id)
     ids = list(row.participants.values_list("user_id", flat=True))
-    if len(ids) < 2 or row.target_id not in ids or actor_id not in ids:
+    if not 2 <= len(ids) <= MAX_PARTICIPANTS or row.target_id not in ids or actor_id not in ids:
         raise ValidationError("La composition de cette demande est invalide.")
     users = _lock_users(ids)
     request = AccountMergeRequest.objects.select_for_update().get(pk=row.pk)

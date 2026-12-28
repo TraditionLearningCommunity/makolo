@@ -14,6 +14,7 @@ import 'package:makolo_mobile/network/makolo_api_client.dart';
 import 'package:makolo_mobile/presentation/humanization.dart';
 import 'package:makolo_mobile/presentation/possibilities/discovery_reader.dart';
 import 'package:makolo_mobile/repositories/personal_repository.dart';
+import 'package:makolo_mobile/sync/owner_source_state.dart';
 
 import 'support/presentation_harness.dart';
 
@@ -51,6 +52,20 @@ StoredProjection _projection({
 
 class _UnusedRepository extends PersonalRepository {
   _UnusedRepository() : super(_NeverUsedStore());
+}
+
+class _ControlledRepository extends PersonalRepository {
+  _ControlledRepository(this.projections, this.sources)
+    : super(_NeverUsedStore());
+
+  final Stream<StoredProjection?> projections;
+  final Stream<OwnerSourceState> sources;
+
+  @override
+  Stream<StoredProjection?> watchOngoing() => projections;
+
+  @override
+  Stream<OwnerSourceState> watchOngoingSource() => sources;
 }
 
 class _NeverUsedStore implements ProfileStore {
@@ -650,6 +665,48 @@ void main() {
 
     await controller.close();
   });
+
+  testWidgets(
+    'background refresh retains content, but denial hides it immediately',
+    (tester) async {
+      final projections = StreamController<StoredProjection?>.broadcast();
+      final sources = StreamController<OwnerSourceState>.broadcast();
+      final repo = _ControlledRepository(projections.stream, sources.stream);
+      await PresentationHarness.pump(
+        tester,
+        child: OngoingScreen(repository: repo),
+      );
+      projections.add(_projection());
+      sources.add(OwnerSourceState(lastSuccessAt: DateTime.now()));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Visa Canada'), findsOneWidget);
+
+      sources.add(const OwnerSourceState(lastErrorCode: 'timeout'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Visa Canada'), findsOneWidget);
+      expect(find.text('Actualisation impossible.'), findsNothing);
+
+      // A security tombstone is significant even before the projection stream
+      // has delivered the deletion event.
+      sources.add(
+        const OwnerSourceState(
+          invalidated: true,
+          lastErrorCode: 'permission_denied',
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Visa Canada'), findsNothing);
+      expect(
+        find.text('Ces démarches ne sont plus accessibles.'),
+        findsOneWidget,
+      );
+      await projections.close();
+      await sources.close();
+    },
+  );
 
   testWidgets('confirmation echo becomes a distinct calm status', (
     tester,

@@ -393,6 +393,101 @@ class MarkRepository {
     }
   }
 
+  static const _receiptProjection = 'mark.current_receipt';
+
+  Future<void> rememberReceipt(
+    ActorContext actor,
+    Map<String, dynamic> receipt,
+  ) async {
+    final id = receipt['receipt_id'];
+    if (id is! String || id.isEmpty) return;
+    try {
+      await runtime.store?.putProjection(
+        kind: _receiptProjection,
+        resourceKey: _owner(actor),
+        schemaVersion: 1,
+        payload: {'receipt_id': id},
+        expiresAt: DateTime.tryParse(receipt['expires_at']?.toString() ?? ''),
+      );
+    } on Object {
+      // The receipt still exists; a local write failure is not a failed send.
+    }
+  }
+
+  Future<MarkResult?> currentReceipt(ActorContext actor) async {
+    final saved = await runtime.store?.readProjection(
+      _receiptProjection,
+      resourceKey: _owner(actor),
+    );
+    if (saved == null ||
+        (saved.expiresAt != null &&
+            !saved.expiresAt!.isAfter(DateTime.now()))) {
+      return null;
+    }
+    return MarkResult(
+      state: 'received',
+      message: 'Demande reçue.',
+      raw: saved.payload,
+    );
+  }
+
+  Future<void> dismissReceipt(ActorContext actor) async {
+    await runtime.store?.deleteProjection(
+      _receiptProjection,
+      resourceKey: _owner(actor),
+    );
+  }
+
+  String receiptPath(ActorContext actor, String receiptId) {
+    final id = Uri.encodeComponent(receiptId);
+    return switch (actor) {
+      PersonalActorContext() => 'api/v1/me/mark/intake/$id/',
+      SpaceActorContext(:final space) =>
+        'api/v1/organizations/workspaces/${Uri.encodeComponent(space.slug)}/mark/intake/$id/',
+    };
+  }
+
+  Future<Map<String, dynamic>> inspectReceipt(
+    ActorContext actor,
+    String receiptId,
+  ) async {
+    final api = runtime.api;
+    if (api == null) throw StateError('Receipt unavailable');
+    final reply = await api.get('${receiptPath(actor, receiptId)}?inspect=1');
+    final result = _map(reply.jsonObject()['data']);
+    final inspection = _map(result?['inspection']);
+    if (result?['state'] != 'received' || inspection == null) {
+      throw StateError('Receipt unavailable');
+    }
+    return inspection;
+  }
+
+  Future<void> attachReceiptItem(
+    ActorContext actor,
+    String receiptId,
+    String captureId,
+    String journeyId,
+  ) async {
+    final api = runtime.api;
+    if (api == null || actor is! PersonalActorContext) {
+      throw StateError('Action unavailable');
+    }
+    final reply = await api.post(
+      receiptPath(actor, receiptId),
+      body: {
+        'action': 'add_to_journey',
+        'capture_id': captureId,
+        'journey_id': journeyId,
+      },
+    );
+    final data = _map(reply.jsonObject()['data']);
+    if (data?['action_confirmed'] != true ||
+        data?['capture_id'] != captureId ||
+        data?['journey_id'] != journeyId) {
+      throw StateError('Action unconfirmed');
+    }
+  }
+
   Future<MarkResult?> _verifyIntakeReceipt({
     required MakoloApiClient api,
     required ActorContext actor,
@@ -410,6 +505,7 @@ class MarkRepository {
           data['receipt_id'] is! String) {
         return null;
       }
+      await rememberReceipt(actor, Map<String, dynamic>.from(data));
       try {
         await clearDraft(actor);
       } on Object {
@@ -510,6 +606,7 @@ class MarkRepository {
       }
       // Only an authoritative receipt allows clearing the local intent.
       // Physical private file copies are not destroyed here.
+      await rememberReceipt(actor, data);
       try {
         await clearDraft(actor);
       } on Object {

@@ -18,7 +18,7 @@ from journeys.collaboration_models import (
     JourneyNoteVisibility, JourneyStep,
 )
 from journeys.collaboration_services import create_artifact, create_note, validate_artifact_upload
-from journeys.models import Journey
+from journeys.models import Journey, TERMINAL_JOURNEY_STATUSES
 
 from .analytics import emit_capture_event
 from .inbound_models import InboundCapture, InboundCaptureBundle, InboundCaptureSourceKind, InboundCaptureStatus
@@ -109,7 +109,9 @@ def create_inbound_capture(*, actor, source_kind, source_url="", text="", upload
 def capture_for_actor(*, actor, capture_id, for_update=False):
     qs = InboundCapture.objects
     if for_update: qs = qs.select_for_update(of=("self",)).order_by()
-    capture = qs.filter(pk=capture_id, created_by=actor).first()
+    capture = qs.filter(pk=capture_id, created_by=actor).exclude(
+        bundles__space__isnull=False,
+    ).first()
     if capture is None: raise PermissionDenied("Capture inaccessible.")
     return capture
 
@@ -130,12 +132,21 @@ def _mark_expired(capture):
 
 
 @transaction.atomic
-def absorb_capture_into_journey(*, actor, capture_id, journey_id, step_id=None, kind=JourneyArtifactKind.OTHER, sensitivity=JourneyArtifactSensitivity.SENSITIVE, title=""):
+def absorb_capture_into_journey(*, actor, capture_id, journey_id, step_id=None, kind=JourneyArtifactKind.OTHER, sensitivity=JourneyArtifactSensitivity.SENSITIVE, title="", active_only=False):
     capture = capture_for_actor(actor=actor, capture_id=capture_id, for_update=True)
-    if capture.status == InboundCaptureStatus.ABSORBED: return capture.absorbed_artifact or capture.absorbed_note
+    if capture.status == InboundCaptureStatus.ABSORBED:
+        result = capture.absorbed_artifact or capture.absorbed_note
+        _lock_owned_journey(actor, journey_id)
+        if str(result.journey_id) != str(journey_id) or (
+            str(result.step_id or "") != str(step_id or "")
+        ):
+            raise ValidationError("Cette Capture a déjà été ajoutée à une autre destination.")
+        return result
     if capture.status != InboundCaptureStatus.PENDING: raise ValidationError("Cette Capture ne peut plus être utilisée.")
     if capture.expires_at <= timezone.now(): _mark_expired(capture); raise ValidationError("Cette Capture a expiré.")
     journey = _lock_owned_journey(actor, journey_id); step = None
+    if active_only and journey.status in TERMINAL_JOURNEY_STATUSES:
+        raise ValidationError("Cette démarche est terminée.")
     if step_id:
         step = JourneyStep.objects.select_for_update(of=("self",)).filter(pk=step_id, journey=journey).first()
         if step is None: raise ValidationError("L’étape sélectionnée n’appartient pas à cette démarche.")

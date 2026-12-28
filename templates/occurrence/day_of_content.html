@@ -52,6 +52,26 @@
   <section class="mk-panel p-5 sm:p-6" aria-labelledby="day-of-my-progress">
     <h3 id="day-of-my-progress" class="text-xl font-bold">Mon accomplissement</h3>
     {% if mine.situation.next.label %}<p class="mt-2">{{ mine.situation.next.label }}</p>{% endif %}
+    {% if mine.timing.start_date or mine.spatial.destination %}
+    <div class="mt-4 grid gap-3 md:grid-cols-2">
+      {% if mine.timing.start_date %}
+      <div class="rounded-2xl border p-4" style="border-color:var(--mk-border)">
+        <h4 class="font-bold">Horaire prévu</h4>
+        <p class="mt-1">{{ mine.timing.start_date }}{% if mine.timing.start_time %} · {{ mine.timing.start_time }}{% else %} · Heure à confirmer{% endif %}</p>
+        {% if mine.timing.timezone %}<p class="text-xs" style="color:var(--mk-muted)">{{ mine.timing.timezone }}</p>{% endif %}
+      </div>
+      {% endif %}
+      {% if mine.spatial.destination %}
+      {% with destination=mine.spatial.destination %}
+      <div class="rounded-2xl border p-4" style="border-color:var(--mk-border)">
+        <h4 class="font-bold">Destination prévue</h4>
+        <p class="mt-1">{{ destination.name }}{% if destination.address_line %} · {{ destination.address_line }}{% endif %}{% if destination.locality %} · {{ destination.locality }}{% endif %}</p>
+        {% if destination.access_instructions %}<p class="mt-2 text-sm">{{ destination.access_instructions }}</p>{% endif %}
+      </div>
+      {% endwith %}
+      {% endif %}
+    </div>
+    {% endif %}
     <div class="mt-4 grid gap-3 md:grid-cols-2">
       {% for access in mine.access %}
       <div class="rounded-2xl border p-4" style="border-color:var(--mk-border)">
@@ -155,7 +175,7 @@
   </section>
   {% endif %}
 
-  {% if projection.phase == "after" %}
+  {% if projection.phase == "after" or projection.phase == "cancelled" %}
   <nav class="mk-panel p-5" aria-label="Suites et historique">
     {% if projection.context.actor_space_id %}
     <a class="mk-action-button" data-variant="secondary" href="{% url 'organizations:space-history' space.slug %}">Historique de l'Espace</a>

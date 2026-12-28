@@ -7,6 +7,7 @@ from .public_views import PublicProfileView
 from core.legal_views import AccountDeletionInfoView
 from .privacy_web import PrivacyRequestView
 from .email_web import EmailSettingsView, EmailConfirmView
+from .merge_web import AccountMergePreparationView
 from .web_views import (
     AccountDeleteView, AccountHomeView, AccountPasswordChangeView, AccountProfileView, AccountRegistrationView,
     AccountSettingsView,
@@ -29,6 +30,7 @@ urlpatterns = [
     path("interests/prompt/dismiss/", DismissProfileInterestPromptView.as_view(), name="interest-prompt-dismiss"),
     path("open-to/", ProfileOpenToSettingsView.as_view(), name="open-to"),
     path("people/<uuid:profile_id>/", PublicProfileView.as_view(), name="public-profile"),
+    path("merge/preparation/", AccountMergePreparationView.as_view(), name="merge-preparation"),
     path("switch/", AccountSwitcherView.as_view(), name="switcher"),
     path("switch/add/", AddAccountView.as_view(), name="add-account"),
     path("switch/<uuid:user_id>/", SwitchRememberedAccountView.as_view(), name="switch-account"),

@@ -4,11 +4,16 @@ A receipt only confirms intake into sharing.InboundCapture. It does not
 execute the request or transfer any Permission, Access or Proof.
 """
 import json
+from collections.abc import Mapping
+from uuid import UUID
+
+from django.core.exceptions import PermissionDenied as DomainPermissionDenied
+from django.http import FileResponse
 
 from django.core.exceptions import ValidationError as DomainValidationError
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
-from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
@@ -20,7 +25,13 @@ from core.api.me_views import PersonalProjectionAPIView
 from core.api.projections import projection_envelope
 from organizations.api.workspace_projection import workspace_spaces
 from sharing.inbound_bundle_services import bundle_receipt, receive_inbound_bundle
-from sharing.inbound_models import InboundCaptureBundle
+from sharing.inbound_models import (
+    InboundCaptureBundle, InboundCaptureSourceKind, InboundCaptureStatus,
+)
+from sharing.document_services import absorb_capture_into_journey
+from core.mark_receipt_continuations import (
+    can_attach_capture, eligible_journeys, inspect_receipt,
+)
 
 
 class MarkIntakeThrottle(UserRateThrottle):
@@ -71,14 +82,53 @@ def _receive(request, *, space, projection):
     return result
 
 
-def _receipt(request, *, space, receipt_id, projection):
+def _owned_receipt(request, *, space, receipt_id):
     receipt = InboundCaptureBundle.objects.filter(
         pk=receipt_id, created_by=request.user, space=space,
     ).select_related("space").first()
     if receipt is None:
         raise NotFound()
+    return receipt
+
+
+def _receipt_item(receipt, capture_id):
+    try:
+        identifier = UUID(str(capture_id))
+    except (ValueError, TypeError, AttributeError):
+        raise NotFound()
+    capture = receipt.captures.filter(pk=identifier, created_by=receipt.created_by).first()
+    if capture is None or receipt.is_expired:
+        raise NotFound()
+    return capture
+
+
+def _receipt(request, *, space, receipt_id, projection):
+    receipt = _owned_receipt(request, space=space, receipt_id=receipt_id)
+    download = request.query_params.get("download_capture")
+    if download:
+        capture = _receipt_item(receipt, download)
+        if (
+            capture.source_kind != InboundCaptureSourceKind.FILE
+            or capture.status != InboundCaptureStatus.PENDING
+            or capture.is_expired or not capture.file
+        ):
+            raise NotFound()
+        try:
+            stream = capture.file.open("rb")
+        except (OSError, ValueError) as exc:
+            raise NotFound() from exc
+        response = FileResponse(
+            stream, as_attachment=True, filename=capture.original_filename,
+            content_type="application/octet-stream",
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+    data = bundle_receipt(receipt)
+    if request.query_params.get("inspect") == "1" and not receipt.is_expired:
+        data["inspection"] = inspect_receipt(receipt)
     result = Response(projection_envelope(
-        projection=projection, data=bundle_receipt(receipt),
+        projection=projection, data=data,
         generated_at=timezone.now(),
         **({"scope": "space"} if space is not None else {}),
     ))
@@ -152,6 +202,45 @@ class PersonalMarkIntakeAPIView(PersonalProjectionAPIView):
 
 class PersonalMarkReceiptAPIView(PersonalProjectionAPIView):
     projection_code = "personal.mark.intake"
+    parser_classes = [JSONParser, FormParser]
+
+    def post(self, request, receipt_id):
+        self._guard_personal_scope(request, include_body=True)
+        if (not isinstance(request.data, Mapping)
+                or set(request.data) != {"action", "capture_id", "journey_id"}
+                or request.data["action"] != "add_to_journey"):
+            raise ValidationError("Action non autorisée.")
+        receipt = _owned_receipt(request, space=None, receipt_id=receipt_id)
+        capture = _receipt_item(receipt, request.data["capture_id"])
+        try:
+            journey_id = UUID(str(request.data["journey_id"]))
+        except (TypeError, ValueError, AttributeError):
+            raise NotFound()
+        # Scope, current state and file contract are checked again, not inferred
+        # from the client-side inspection or its displayed choices.
+        if capture.status == InboundCaptureStatus.ABSORBED:
+            destination = capture.absorbed_artifact or capture.absorbed_note
+            if destination.journey_id != journey_id or destination.journey.beneficiary_id != request.user.pk:
+                raise ValidationError("Cet élément a déjà été ajouté à une autre démarche.")
+        else:
+            if not can_attach_capture(capture, space=None):
+                raise ValidationError("Cet élément ne peut pas être ajouté à une démarche.")
+            if not eligible_journeys(request.user).filter(pk=journey_id).exists():
+                raise NotFound()
+        try:
+            result = absorb_capture_into_journey(
+                actor=request.user, capture_id=capture.pk, journey_id=journey_id, active_only=True,
+            )
+        except DomainPermissionDenied as exc:
+            raise NotFound() from exc
+        except DomainValidationError as exc:
+            raise ValidationError({"request": exc.messages}) from exc
+        return self._response({
+            "state": "completed",
+            "action_confirmed": True,
+            "capture_id": str(capture.pk),
+            "journey_id": str(result.journey_id),
+        }, observed_at=timezone.now())
 
     def get(self, request, receipt_id):
         self._guard_personal_scope(request)

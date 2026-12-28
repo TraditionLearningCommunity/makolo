@@ -1,0 +1,38 @@
+# Preuves de qualification Q07
+
+- Django 5.2, SQLite isolé, sans clés ni services externes, jeu synthétique. Migration complète du schéma et 19/19 tests inventaire/consentement/preflight réussis sur une base créée pour la recette.
+- Rejeu consolidé sur une copie isolée du schéma SQLite de recette Q08 (0 utilisateur au moment du snapshot, migrations restantes appliquées avant exécution), 24/24 méthodes réussies. Vérification des refus 400/403/405/429, CSRF, comptage et absence de transfert, consentement courant et retrait même après épuisement du quota de mot de passe.
+- audit_account_merge --format=json --require-classified : retour 0 pour la classification directe ; 316/316 candidats, 0 obsolète, 97 indirects ouverts.
+- Dart SDK 3.13.3 : format des trois fichiers touchés, puis contrôle --output=none --set-exit-if-changed : retour 0, 0 changement. Dépendance flutter_lints non résolue dans cet environnement ; Flutter analyze/test et appareil non exécutés. Un test widget est fourni ; il ne constitue pas une preuve d’exécution.
+- PostgreSQL, concurrence multi-processus et recette graphique non qualifiés par ce lot.
+
+## Méthodes réellement exécutées dans le dernier rejeu
+
+- test_creation_requires_device_association_password_and_csrf (accounts.test_account_merge_preparation.AccountMergePreparationTests.test_creation_requires_device_association_password_and_csrf) : OK
+- test_different_device_can_withdraw_but_not_confirm_unknown_scope (accounts.test_account_merge_preparation.AccountMergePreparationTests.test_different_device_can_withdraw_but_not_confirm_unknown_scope) : OK
+- test_outsider_cannot_list_or_withdraw_or_confirm (accounts.test_account_merge_preparation.AccountMergePreparationTests.test_outsider_cannot_list_or_withdraw_or_confirm) : OK
+- test_real_web_preparation_then_native_withdrawal (accounts.test_account_merge_preparation.AccountMergePreparationTests.test_real_web_preparation_then_native_withdrawal) : OK
+- test_withdrawal_not_blocked_by_shared_password_attempt_budget (accounts.test_account_merge_preparation.AccountMergePreparationTests.test_withdrawal_not_blocked_by_shared_password_attempt_budget) : OK
+- test_all_consents_required_and_non_member_denied (accounts.test_account_merge_preflight.AccountMergePreflightTests.test_all_consents_required_and_non_member_denied) : OK
+- test_direct_django_privilege_blocks_preparation_even_without_staff (accounts.test_account_merge_preflight.AccountMergePreflightTests.test_direct_django_privilege_blocks_preparation_even_without_staff) : OK
+- test_exact_direct_counts_are_advisory_without_any_transfer (accounts.test_account_merge_preflight.AccountMergePreflightTests.test_exact_direct_counts_are_advisory_without_any_transfer) : OK
+- test_security_change_invalidates_preflight (accounts.test_account_merge_preflight.AccountMergePreflightTests.test_security_change_invalidates_preflight) : OK
+- test_withdrawal_blocks_preflight (accounts.test_account_merge_preflight.AccountMergePreflightTests.test_withdrawal_blocks_preflight) : OK
+- test_expiry_stops_consent_and_releases_overlap (accounts.test_account_merge_consents.AccountMergeConsentTests.test_expiry_stops_consent_and_releases_overlap) : OK
+- test_ineligible_accounts_are_not_accepted_by_password_only (accounts.test_account_merge_consents.AccountMergeConsentTests.test_ineligible_accounts_are_not_accepted_by_password_only) : OK
+- test_invalid_creation_has_no_side_effect (accounts.test_account_merge_consents.AccountMergeConsentTests.test_invalid_creation_has_no_side_effect) : OK
+- test_outsider_cannot_read_accept_or_withdraw (accounts.test_account_merge_consents.AccountMergeConsentTests.test_outsider_cannot_read_accept_or_withdraw) : OK
+- test_overlapping_open_requests_are_rejected (accounts.test_account_merge_consents.AccountMergeConsentTests.test_overlapping_open_requests_are_rejected) : OK
+- test_security_change_invalidates_previous_consent (accounts.test_account_merge_consents.AccountMergeConsentTests.test_security_change_invalidates_previous_consent) : OK
+- test_three_accounts_consent_independently_without_verified_contacts (accounts.test_account_merge_consents.AccountMergeConsentTests.test_three_accounts_consent_independently_without_verified_contacts) : OK
+- test_withdrawal_is_terminal_and_releases_overlap (accounts.test_account_merge_consents.AccountMergeConsentTests.test_withdrawal_is_terminal_and_releases_overlap) : OK
+- test_wrong_password_does_not_record_consent (accounts.test_account_merge_consents.AccountMergeConsentTests.test_wrong_password_does_not_record_consent) : OK
+- test_command_json_is_schema_only_and_stable (accounts.test_account_merge_inventory.AccountMergeInventoryTests.test_command_json_is_schema_only_and_stable) : OK
+- test_protected_references_are_not_reassignment_candidates (accounts.test_account_merge_inventory.AccountMergeInventoryTests.test_protected_references_are_not_reassignment_candidates) : OK
+- test_runtime_inventory_contains_owner_and_historical_references (accounts.test_account_merge_inventory.AccountMergeInventoryTests.test_runtime_inventory_contains_owner_and_historical_references) : OK
+- test_strict_command_direct_classification_passes (accounts.test_account_merge_inventory.AccountMergeInventoryTests.test_strict_command_direct_classification_passes) : OK
+- test_strict_command_reports_incomplete_classification (accounts.test_account_merge_inventory.AccountMergeInventoryTests.test_strict_command_reports_incomplete_classification) : OK
+
+## Commande
+
+python manage.py test accounts.test_account_merge_preparation accounts.test_account_merge_preflight accounts.test_account_merge_consents accounts.test_account_merge_inventory --keepdb --verbosity=2

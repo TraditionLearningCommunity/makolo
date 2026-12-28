@@ -39,6 +39,7 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
   bool _confirming = false;
   bool _needsReview = false;
   bool _denied = false;
+  String? _unavailable;
   int _epoch = 0;
   int _attempt = 0;
 
@@ -116,6 +117,7 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
       _confirming = false;
       _needsReview = false;
       _denied = false;
+      _unavailable = null;
     });
     if (_actorValid) unawaited(_load());
   }
@@ -135,6 +137,7 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
     setState(() {
       _checking = true;
       _denied = false;
+      _unavailable = null;
       _context = null;
       _camera = false;
     });
@@ -148,18 +151,25 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
       final identity = data['identity'];
       final links = data['links'];
       final space = data['space'];
+      if (!mounted || epoch != _epoch || !_actorValid) return;
       if (identity is! Map ||
           identity['id']?.toString() != widget.occurrenceId ||
-          links is! Map ||
-          links['scan'] != '/$_controlPath' ||
-          !(data['capabilities'] is List &&
-              (data['capabilities'] as List).contains('scan')) ||
           (widget.actorSpaceId != null &&
               (space is! Map ||
                   space['id']?.toString() != widget.actorSpaceId))) {
         throw const FormatException('Contexte Scanner incohérent');
       }
-      if (!mounted || epoch != _epoch || !_actorValid) return;
+      final next = data['next_scan'];
+      if (next is Map && next['reason'] == 'occurrence_cancelled') {
+        setState(() => _unavailable = 'Cette activité est annulée.');
+        return;
+      }
+      if (links is! Map ||
+          links['scan'] != '/$_controlPath' ||
+          !(data['capabilities'] is List &&
+              (data['capabilities'] as List).contains('scan'))) {
+        throw const FormatException('Contexte Scanner incohérent');
+      }
       setState(() {
         _context = data;
         _needsReview = false;
@@ -222,6 +232,10 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
 
   Future<void> _submit(String token) async {
     final currentEpoch = _epoch;
+    final occurrenceId = widget.occurrenceId;
+    final actorSpaceId = widget.actorSpaceId;
+    final contextPath = _contextPath;
+    final controlPath = _controlPath;
     if (_busy ||
         _checking ||
         _needsReview ||
@@ -238,23 +252,26 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
       // Reconfirm owner authority immediately before every sensitive mutation.
       final api = widget.runtime.api;
       if (api == null) throw StateError('Service Scanner indisponible');
-      final verified = (await api.get(_contextPath)).jsonObject()['data'];
+      final verified = (await api.get(contextPath)).jsonObject()['data'];
+      // A context check is asynchronous. Never dispatch a previously confirmed
+      // mutation after the user has switched actor, occurrence or screen.
+      if (!mounted || _epoch != currentEpoch || !_actorValid) return;
       if (verified is! Map ||
           (verified['identity'] is! Map ||
               (verified['identity'] as Map)['id']?.toString() !=
-                  widget.occurrenceId) ||
+                  occurrenceId) ||
           (verified['capabilities'] is! List ||
               !(verified['capabilities'] as List).contains('scan')) ||
           (verified['links'] is! Map ||
-              (verified['links'] as Map)['scan'] != '/$_controlPath') ||
-          (widget.actorSpaceId != null &&
+              (verified['links'] as Map)['scan'] != '/$controlPath') ||
+          (actorSpaceId != null &&
               (verified['space'] is! Map ||
                   (verified['space'] as Map)['id']?.toString() !=
-                      widget.actorSpaceId))) {
+                      actorSpaceId))) {
         throw StateError('Mandat Scanner à renouveler');
       }
       final result = (await api.post(
-        _controlPath,
+        controlPath,
         body: {
           'token': token,
           'client_reference':
@@ -282,8 +299,10 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
         }
       });
     } finally {
-      _code.clear();
-      if (mounted && _epoch == currentEpoch) setState(() => _busy = false);
+      if (mounted && _epoch == currentEpoch) {
+        _code.clear();
+        setState(() => _busy = false);
+      }
     }
   }
 
@@ -315,6 +334,8 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
           ? Center(
               child: _checking
                   ? const CircularProgressIndicator()
+                  : _unavailable != null
+                  ? Text(_unavailable!)
                   : TextButton(
                       onPressed: _load,
                       child: const Text('Réessayer'),

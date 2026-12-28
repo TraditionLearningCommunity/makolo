@@ -59,3 +59,7 @@ Réviser également les UUID stockés en JSON/texte, caches, fichiers, URLs,
 
 Les modèles/services du présent checkpoint ne déplacent aucun patrimoine.
 Aucun statut de consentement ne constitue une décision de fusion.
+
+## Qualification complémentaire du 28 décembre 2026
+
+Voir [Q07 / R13](functional-completion-2026-12-28/Q07/README.md). Le registre direct est désormais intégralement orienté vers des catégories candidates conservatoires ; cela ne clôt pas les références indirectes ni les décisions propriétaires. Le préflight serveur est une simulation de comptage non exécutable. La préparation consentie Web et sa consultation/annulation mobile ne déclenchent aucun transfert et ne constituent pas une fusion finale.

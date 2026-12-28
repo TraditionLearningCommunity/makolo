@@ -1,11 +1,12 @@
 import json
 from io import StringIO
+from unittest.mock import patch
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import SimpleTestCase
 
-from accounts.merge_inventory import account_merge_inventory
+from accounts.merge_inventory import CANDIDATE_RULES, account_merge_inventory
 
 
 class AccountMergeInventoryTests(SimpleTestCase):
@@ -26,8 +27,26 @@ class AccountMergeInventoryTests(SimpleTestCase):
         call_command("audit_account_merge", "--format=json", stdout=output)
         report = json.loads(output.getvalue())
         self.assertEqual(report, account_merge_inventory())
-        self.assertTrue(report["unclassified"])
+        self.assertEqual(report["unclassified"], [])
+        self.assertEqual(report["stale_candidates"], [])
+        self.assertTrue(report["indirect_review"])
+
+    def test_strict_command_direct_classification_passes(self):
+        call_command("audit_account_merge", "--require-classified", stdout=StringIO())
 
     def test_strict_command_reports_incomplete_classification(self):
-        with self.assertRaises(CommandError):
-            call_command("audit_account_merge", "--require-classified", stdout=StringIO())
+        changed = dict(CANDIDATE_RULES)
+        changed.pop("accounts.userprofile.user")
+        with patch.dict(CANDIDATE_RULES, changed, clear=True):
+            with self.assertRaises(CommandError):
+                call_command("audit_account_merge", "--require-classified", stdout=StringIO())
+
+    def test_protected_references_are_not_reassignment_candidates(self):
+        rows = CANDIDATE_RULES
+        self.assertEqual(rows["personal_assets.personalasset.subject_profile"], "continuity_review")
+        self.assertEqual(rows["accounts.user.user_permissions"], "technical_review")
+        self.assertEqual(rows["sharing.passportsnapshot.profile"], "historical")
+        self.assertEqual(rows["groups.groupsnapshotmember.profile"], "historical")
+        self.assertEqual(rows["crm.crmcontact.user"], "privacy_review")
+        self.assertEqual(rows["payments.paymentobligation.payer_profile"], "financial_review")
+        self.assertEqual(rows["authorization.mandate.profile"], "authority_review")

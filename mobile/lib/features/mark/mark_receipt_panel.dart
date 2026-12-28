@@ -1,0 +1,198 @@
+import 'package:flutter/material.dart';
+
+/// One submitted composition, not an inbox or an inferred business result.
+class MarkReceiptPanel extends StatefulWidget {
+  const MarkReceiptPanel({
+    super.key,
+    required this.inspect,
+    required this.onAttach,
+    required this.onOpenJourney,
+    required this.onOpenDiscovery,
+    required this.onOpenFile,
+    this.onDownloadFile,
+    required this.onReuseText,
+    required this.onDismiss,
+  });
+
+  final Future<Map<String, dynamic>> Function() inspect;
+  final Future<void> Function(String capture, String journey) onAttach;
+  final ValueChanged<String> onOpenJourney;
+  final void Function(String family, String id) onOpenDiscovery;
+  final Future<void> Function(Map<String, dynamic> item) onOpenFile;
+  final Future<void> Function(Map<String, dynamic> item)? onDownloadFile;
+  final ValueChanged<String> onReuseText;
+  final VoidCallback onDismiss;
+
+  @override
+  State<MarkReceiptPanel> createState() => _MarkReceiptPanelState();
+}
+
+class _MarkReceiptPanelState extends State<MarkReceiptPanel> {
+  Map<String, dynamic>? _inspection;
+  final _selected = <String, String>{};
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _run(Future<void> Function() operation) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await operation();
+    } on Object {
+      if (mounted) {
+        setState(() => _error = 'Résultat non confirmé. Réessayez.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await widget.inspect();
+      if (mounted) setState(() => _inspection = data);
+    } on Object {
+      if (mounted) setState(() => _inspection = null);
+      rethrow;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _inspection?['items'] as List? ?? const [];
+    final journeys = _inspection?['journeys'] as List? ?? const [];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Demande reçue'),
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton(
+              onPressed: _busy ? null : () => _run(_load),
+              child: const Text('Consulter et continuer'),
+            ),
+            TextButton(
+              onPressed: _busy ? null : widget.onDismiss,
+              child: const Text('Fermer'),
+            ),
+          ],
+        ),
+        if (_busy) const LinearProgressIndicator(),
+        if (_error != null) Text(_error!),
+        for (final raw in items)
+          if (raw is Map) _item(Map<String, dynamic>.from(raw), journeys),
+      ],
+    );
+  }
+
+  Widget _item(Map<String, dynamic> item, List journeys) {
+    final id = item['capture_id']?.toString() ?? '';
+    final filename = item['filename']?.toString() ?? '';
+    final text = item['text'];
+    final url = item['url'];
+    final discovery = item['discovery'];
+    final journey = item['journey_id'];
+    final choices = [
+      for (final raw in journeys)
+        if (raw is Map && raw['id'] is String && raw['label'] is String)
+          DropdownMenuItem<String>(
+            value: raw['id'] as String,
+            child: Text(
+              raw['label'] as String,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            filename.isNotEmpty
+                ? filename
+                : item['kind'] == 'url'
+                ? 'Lien'
+                : 'Texte',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          if (text is String)
+            Text(text + (item['truncated'] == true ? '…' : '')),
+          if (url is String) SelectableText(url),
+          if (text is String)
+            TextButton(
+              onPressed: _busy ? null : () => widget.onReuseText(text),
+              child: const Text('Utiliser ce texte'),
+            ),
+          if (item['can_download'] == true &&
+              (item['mime_type'] == 'application/pdf' ||
+                  item['mime_type'].toString().startsWith('audio/') ||
+                  item['mime_type'].toString().startsWith('image/')))
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => _run(() => widget.onOpenFile(item)),
+              child: const Text('Ouvrir cette pièce'),
+            ),
+          if (item['can_download'] == true && widget.onDownloadFile != null)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => _run(() => widget.onDownloadFile!(item)),
+              child: const Text('Télécharger'),
+            ),
+          if (discovery is Map &&
+              discovery['family'] is String &&
+              discovery['id'] is String)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => widget.onOpenDiscovery(
+                      discovery['family'] as String,
+                      discovery['id'] as String,
+                    ),
+              child: const Text('Voir cette possibilité'),
+            ),
+          if (journey is String)
+            TextButton(
+              onPressed: _busy ? null : () => widget.onOpenJourney(journey),
+              child: const Text('Voir la démarche'),
+            ),
+          if (item['can_attach'] == true && choices.isNotEmpty) ...[
+            DropdownButton<String>(
+              isExpanded: true,
+              hint: const Text('Choisir une démarche'),
+              value: choices.any((choice) => choice.value == _selected[id])
+                  ? _selected[id]
+                  : null,
+              items: choices,
+              onChanged: _busy
+                  ? null
+                  : (value) {
+                      if (value != null) setState(() => _selected[id] = value);
+                    },
+            ),
+            const Text(
+              'L’élément sera visible selon les droits de la démarche.',
+            ),
+            TextButton(
+              onPressed:
+                  _busy ||
+                      !choices.any((choice) => choice.value == _selected[id])
+                  ? null
+                  : () => _run(() async {
+                      await widget.onAttach(id, _selected[id]!);
+                      await _load();
+                    }),
+              child: const Text('Ajouter à cette démarche'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

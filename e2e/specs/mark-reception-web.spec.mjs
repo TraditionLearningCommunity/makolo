@@ -268,3 +268,41 @@ test('Web Mark stores multiple local drafts and resumes attachments after reload
   await expect(list.locator('.mk-mark-draft-row')).toHaveCount(1);
   expect(posts).toBe(0);
 });
+
+test('received TXT can be inspected and attached to an actual personal Journey without AI', async ({ page }) => {
+  await login(page, 'participant@e2e.makolo.test');
+  await page.goto('/mark/');
+  const file = {
+    name: 'mark-continuation.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Document de recette déterministe.'),
+  };
+  await page.locator('[data-mk-mark-files]').setInputFiles(file);
+  const receiptResponse = page.waitForResponse(response =>
+    intakeEndpoint.test(response.url()) && response.request().method() === 'POST');
+  await page.locator('[data-mk-mark-send]').click();
+  const receipt = (await (await receiptResponse).json()).data;
+  expect(receipt.state).toBe('received');
+  expect(receipt.action_confirmed).toBe(false);
+  const current = page.locator('[data-mk-mark-receipt]');
+  await current.getByRole('button', { name: 'Consulter et continuer' }).click();
+  await expect(current.getByText('Document de recette déterministe.')).toBeVisible();
+  // Continue inside the same Mark composition after reload; no receipt inbox.
+  await page.reload();
+  await current.getByRole('button', { name: 'Consulter et continuer' }).click();
+  await expect(current.getByText('Document de recette déterministe.')).toBeVisible();
+  const destination = current.getByLabel('Démarche de destination');
+  await expect(destination).toBeVisible();
+  const journey = await destination.locator('option').nth(1).getAttribute('value');
+  expect(journey).toBeTruthy();
+  await destination.selectOption(journey);
+  const attached = page.waitForResponse(response =>
+    response.url().includes('/mark/intake/' + receipt.receipt_id + '/') &&
+    response.request().method() === 'POST');
+  await current.getByRole('button', {name: 'Ajouter à cette démarche'}).click();
+  const action = (await (await attached).json()).data;
+  expect(action.action_confirmed).toBe(true);
+  expect(action.journey_id).toBe(journey);
+  await expect(current.getByRole('link', {name: 'Voir la démarche'})).toBeVisible();
+  await expect(current.getByRole('button', {name: 'Ajouter à cette démarche'})).toHaveCount(0);
+});

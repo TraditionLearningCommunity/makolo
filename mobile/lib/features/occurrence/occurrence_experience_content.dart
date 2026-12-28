@@ -113,9 +113,11 @@ class OccurrenceExperienceContent extends StatelessWidget {
         _text(occurrence['label']) ?? _text(activity['title']) ?? 'Occurrence';
     final previouslyLive = _map(payload['live'])['available'] == true;
     final livePhaseExpired = previouslyLive && liveWindowEnded;
-    final hasRemoteWork = live ||
+    final hasRemoteWork =
+        live ||
         _rows(payload['depths']).isNotEmpty ||
-        _rows(payload['actions']).any((item) => item['kind'] == 'owner_handoff') ||
+        _rows(payload['actions'])
+            .any((item) => item['kind'] == 'owner_handoff') ||
         _map(_map(payload['sections'])['participant'])['access'] != null ||
         _map(payload['live'])['available'] == true;
     return ListView(
@@ -148,11 +150,11 @@ class OccurrenceExperienceContent extends StatelessWidget {
         if (readOnlyReason != null && hasRemoteWork) ...[
           Semantics(
             liveRegion: live,
-            label: live ? 'Fraîcheur de la situation' : 'Disponibilité des actions',
+            label: live
+                ? 'Fraîcheur de la situation'
+                : 'Disponibilité des actions',
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                vertical: MakoloSpacing.xs,
-              ),
+              padding: const EdgeInsets.symmetric(vertical: MakoloSpacing.xs),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -330,7 +332,8 @@ class OccurrenceExperienceContent extends StatelessWidget {
         _depthSection(context),
         const SizedBox(height: MakoloSpacing.lg),
       ],
-      if (_text(payload['phase']) == 'after' && onOpenHistory != null)
+      if (const {'after', 'cancelled'}.contains(_text(payload['phase'])) &&
+          onOpenHistory != null)
         MakoloSection(
           title: 'La suite',
           child: OutlinedButton.icon(
@@ -426,10 +429,27 @@ class OccurrenceExperienceContent extends StatelessWidget {
     final queue = _rows(participant['queue']);
     final placements = _rows(participant['placement']);
     final spatial = _map(participant['spatial']);
+    final timing = _map(participant['timing']);
     final destination = _map(spatial['destination']);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_text(timing['start_date']) != null)
+          MakoloCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Horaire prévu'),
+                Text(
+                  [
+                    _text(timing['start_date']),
+                    _text(timing['start_time']) ?? 'Heure à confirmer',
+                    _text(timing['timezone']),
+                  ].whereType<String>().join(' · '),
+                ),
+              ],
+            ),
+          ),
         if (destination.isNotEmpty)
           MakoloCard(
             child: Column(
@@ -443,6 +463,8 @@ class OccurrenceExperienceContent extends StatelessWidget {
                     _text(destination['locality']),
                   ].whereType<String>().join(' · '),
                 ),
+                if (_text(destination['access_instructions']) != null)
+                  Text(_text(destination['access_instructions'])!),
               ],
             ),
           ),

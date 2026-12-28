@@ -1,6 +1,5 @@
-from django.core.exceptions import ValidationError
 from django.utils import timezone
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from core.api.me_views import PersonalProjectionAPIView
 from core.mark_orchestration import (

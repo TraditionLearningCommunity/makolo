@@ -217,15 +217,22 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
               ),
             ],
           ),
+          bottomNavigationBar:
+              unavailable && _actorValid && widget.onBackToDayOf != null
+              ? SafeArea(
+                  child: TextButton(
+                    onPressed: widget.onBackToDayOf,
+                    child: const Text('Retour au Jour J'),
+                  ),
+                )
+              : null,
           body: MakoloNetworkContextFrame(
             child: MakoloSurfaceStateView(
               state: surface,
               initialLoading: const MakoloLoadingState(
                 label: 'Actualisation de la situation…',
               ),
-              blockingErrorMessage: source.invalidated
-                  ? 'Cette Occurrence n’est plus dans sa fenêtre Live. Retrouvez ses conséquences dans Jour J et Historique.'
-                  : 'Makolo Live n’est pas activé ou accessible pour cette Occurrence. Jour J reste disponible.',
+              blockingErrorMessage: 'Makolo Live n’est pas accessible ici.',
               onRetry: _refresh,
               content: available && projection.payload['surface'] == 'live'
                   ? OccurrenceExperienceContent(

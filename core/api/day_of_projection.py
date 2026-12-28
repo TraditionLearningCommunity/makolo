@@ -60,6 +60,7 @@ def _access_rows(*, profile, occurrence, live_payload):
             credential is not None
             and access.status == AccessStatus.VALID
             and bool(live_row.get("usable"))
+            and live_payload.get("phase") not in {"cancelled", "after"}
         )
         links = {
             "detail": reverse(
@@ -78,7 +79,7 @@ def _access_rows(*, profile, occurrence, live_payload):
             {
                 "identity": {"kind": "access", "id": str(access.pk)},
                 "state": access.status,
-                "usable": bool(live_row.get("usable")),
+                "usable": bool(live_row.get("usable")) and live_payload.get("phase") not in {"cancelled", "after"},
                 "truth": "observed",
                 "validity": {
                     "from": _iso(access.valid_from),

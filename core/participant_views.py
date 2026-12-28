@@ -21,7 +21,10 @@ from activities.selectors import activities_owned_by
 from commerce.models import PaymentMode
 from journeys.models import JourneyStatus, RequestStatus, WorkflowKind
 from operations.occurrence_live import resolve_occurrence_live
-from operations.participant_occurrence_live import participant_occurrence_live_available
+from operations.participant_occurrence_live import (
+    participant_occurrence_live_available,
+    resolve_participant_occurrence_live,
+)
 from readiness import ReadinessStatus, resolve_journey_readiness, resolve_many
 from readiness.presentation import readiness_next_action_label, readiness_status_label
 from readiness.selectors import participant_readiness_queryset, readiness_queryset
@@ -84,7 +87,11 @@ def _primary_place(occurrence):
 
 def _journey_card(journey, *, readiness=None):
     order = next(iter(journey.commerce_orders.all()), None)
-    access = next(iter(journey.accesses.all()), None)
+    accesses = list(journey.accesses.all())
+    access = next(
+        (item for item in accesses if item.status in {AccessStatus.VALID, AccessStatus.PENDING}),
+        accesses[0] if accesses else None,
+    )
     next_action = (
         readiness_next_action_label(readiness)
         if readiness is not None
@@ -433,9 +440,18 @@ class ParticipantJourneyDetailView(LoginRequiredMixin, TemplateView):
             )
         except (NotFound, ValueError, TypeError):
             conversation_available = False
-        live = resolve_occurrence_live(occurrence=journey.occurrence, actor=self.request.user) if journey.occurrence else None
-        if live and live.get("perspective") != "participant":
-            live = None
+        live = (
+            resolve_participant_occurrence_live(
+                occurrence=journey.occurrence, actor=self.request.user,
+            )
+            if journey.occurrence else None
+        )
+        # This internal participant context also supports Jour J preparation.
+        # It does not imply Live publication or admission into its time window.
+        live_available = bool(
+            live and journey.occurrence.live_enabled
+            and live["phase"] in {"arrival", "live"}
+        )
         mature = journey_action_presentation(journey=journey, readiness=readiness, live=live)
         pending_request = next((request for request in journey.requests.all() if request.status == RequestStatus.PENDING), None)
         rejected_request = next((request for request in journey.requests.all() if request.status == RequestStatus.REJECTED), None)
@@ -470,7 +486,7 @@ class ParticipantJourneyDetailView(LoginRequiredMixin, TemplateView):
                 "journey_additional_address": additional_place_details(place),
                 "journey_access_instructions": place.access_instructions if place else None,
                 "live": live,
-                "live_url": reverse("core:participant-occurrence-live", kwargs={"pk": journey.occurrence_id}) if live else None,
+                "live_url": reverse("core:participant-occurrence-live", kwargs={"pk": journey.occurrence_id}) if live_available else None,
                 "journey_steps": list(journey.steps.all().order_by("position", "created_at", "id")),
                 "journey_form_requests": list(
                     journey.form_requests.select_related("form_version").order_by("created_at", "id")

@@ -9,6 +9,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone
 
+from activities.models import Occurrence, OccurrenceStatus
 from authorization.constants import PermissionCode
 from authorization.services import can
 from domain_events.contracts import DomainEventType
@@ -549,6 +550,35 @@ def validate_access(
             client_reference=client_reference,
         )
         return _outcome(result=AccessUseResult.WRONG_OCCURRENCE, message=_result_message(AccessUseResult.WRONG_OCCURRENCE), access=access, credential=locked_credential, use=use)
+
+    # A cancelled occurrence cannot admit another presentation even when
+    # the corresponding Access is still valid (e.g. cancellation and access
+    # reconciliation are separate owner operations). Preserve historical
+    # idempotent uses above and do not change an Activity-wide right itself.
+    control_occurrence_id = (
+        expected_occurrence.pk if expected_occurrence is not None
+        else access.occurrence_id
+    )
+    if control_occurrence_id is not None:
+        control_occurrence = Occurrence.objects.select_for_update(of=("self",)).get(
+            pk=control_occurrence_id,
+        )
+        if control_occurrence.status == OccurrenceStatus.CANCELLED:
+            use = _record_use(
+                access=access,
+                credential=locked_credential,
+                controller=controller,
+                occurrence=control_occurrence,
+                result=AccessUseResult.CANCELLED,
+                source=source,
+                now=now,
+                client_reference=client_reference,
+            )
+            return _outcome(
+                result=AccessUseResult.CANCELLED,
+                message="Occurrence annulée.",
+                access=access, credential=locked_credential, use=use,
+            )
 
     status_result = {
         AccessStatus.USED: AccessUseResult.ALREADY_USED,
