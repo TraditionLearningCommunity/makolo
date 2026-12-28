@@ -1,0 +1,11 @@
+/workspace/shared/makolo-completion/push-permission-evidence/baseline.log:  Actual: _TextContainingWidgetFinder:<Found 0 widgets with text containing autorisation est
+/workspace/shared/makolo-completion/push-permission-evidence/baseline.log:00:00 +0 -1: /workspace/shared/makolo-completion/push-permission/mobile/test/behavior_primitives_test.dart: permission explainer supports denied state without OS prompt [E]
+/workspace/shared/makolo-completion/push-permission-evidence/baseline.log:  Actual: <0>
+/workspace/shared/makolo-completion/push-permission-evidence/baseline.log:00:12 +0 -2: /workspace/shared/makolo-completion/push-permission/mobile/test/c6_push_device_controls_test.dart: owned push device can be revoked only through owner DELETE [E]
+/workspace/shared/makolo-completion/push-permission-evidence/baseline.log:00:12 +0 -3: /workspace/shared/makolo-completion/push-permission/mobile/test/c6_push_device_controls_test.dart: stale projection has read-only device actions [E]
+/workspace/shared/makolo-completion/push-permission-evidence/security-before.log:  Actual: [Instance of 'MockRequest']
+/workspace/shared/makolo-completion/push-permission-evidence/security-before.log:00:01 +0 -1: account change during confirmation prevents DELETE (rebuild=false) [E]
+/workspace/shared/makolo-completion/push-permission-evidence/security-before.log:  Actual: [Instance of 'MockRequest']
+/workspace/shared/makolo-completion/push-permission-evidence/security-before.log:00:02 +0 -2: account change during confirmation prevents DELETE (rebuild=true) [E]
+/workspace/shared/makolo-completion/push-permission-evidence/final.log:00:08 +43: All tests passed!
+/workspace/shared/makolo-completion/push-permission-evidence/push-final.log:00:01 +6: All tests passed!

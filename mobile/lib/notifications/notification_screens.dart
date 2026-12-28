@@ -43,30 +43,66 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
   bool _loadingMore = false;
   bool _pageFailed = false;
   bool _onlyUnread = false;
-  bool _requestedUnread = false;
+  int _epoch = 0;
+  late Stream<StoredProjection?> _list;
+  late Stream<OwnerSourceState> _source;
   int? _previousUnreadCount;
   bool _newNotificationsAvailable = false;
+
+  bool _isCurrent(int epoch) => mounted && epoch == _epoch;
+
+  void _bindList() {
+    _list = widget.repository.watchList(onlyUnread: _onlyUnread);
+    _source = widget.repository.watchListSource(onlyUnread: _onlyUnread);
+  }
+
+  void _resetScope() {
+    _epoch++;
+    _refreshing = false;
+    _attempted = false;
+    _loadFailed = false;
+    _loadingMore = false;
+    _pageFailed = false;
+    _previousUnreadCount = null;
+    _newNotificationsAvailable = false;
+    _bindList();
+  }
 
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_maybeLoadMore);
+    _bindList();
     unawaited(_acquire());
   }
 
   @override
+  void didUpdateWidget(covariant NotificationInboxScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repository != widget.repository) {
+      _resetScope();
+      final epoch = _epoch;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_isCurrent(epoch)) unawaited(_acquire());
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    _epoch++;
     _scroll.dispose();
     super.dispose();
   }
 
   Future<void> _acquire() async {
+    final epoch = _epoch;
+    final repository = widget.repository;
+    final unread = _onlyUnread;
     try {
-      final local = await widget.repository.readList(onlyUnread: _onlyUnread);
-      final source = await widget.repository.readListSource(
-        onlyUnread: _onlyUnread,
-      );
-      if (!mounted) return;
+      final local = await repository.readList(onlyUnread: unread);
+      final source = await repository.readListSource(onlyUnread: unread);
+      if (!_isCurrent(epoch)) return;
       if (local == null ||
           NotificationRepository.listFreshness.evaluate(
                 local,
@@ -83,7 +119,7 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
         unawaited(_refresh());
       }
     } on Object {
-      if (mounted) {
+      if (_isCurrent(epoch)) {
         setState(() {
           _attempted = true;
           _loadFailed = true;
@@ -94,23 +130,24 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
 
   Future<void> _refresh() async {
     if (_refreshing) return;
-    _requestedUnread = _onlyUnread;
+    final epoch = _epoch;
+    final repository = widget.repository;
+    final unread = _onlyUnread;
     setState(() {
       _refreshing = true;
       _pageFailed = false;
       _loadFailed = false;
     });
     try {
-      await widget.repository.refreshList(onlyUnread: _requestedUnread);
+      await repository.refreshList(onlyUnread: unread);
     } on Object {
-      if (mounted) setState(() => _loadFailed = true);
+      if (_isCurrent(epoch)) setState(() => _loadFailed = true);
     } finally {
-      if (mounted) {
+      if (_isCurrent(epoch)) {
         setState(() {
           _attempted = true;
           _refreshing = false;
         });
-        if (_requestedUnread != _onlyUnread) unawaited(_acquire());
       }
     }
   }
@@ -127,8 +164,9 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
         _newNotificationsAvailable) {
       return;
     }
+    final epoch = _epoch;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_newNotificationsAvailable) {
+      if (_isCurrent(epoch) && !_newNotificationsAvailable) {
         setState(() => _newNotificationsAvailable = true);
       }
     });
@@ -153,24 +191,37 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
 
   Future<void> _loadMore() async {
     if (_loadingMore || _refreshing) return;
+    final epoch = _epoch;
+    final repository = widget.repository;
     final requestedUnread = _onlyUnread;
-    final snapshot = await widget.repository.readList(
+    final snapshot = await repository.readList(onlyUnread: requestedUnread);
+    final authority = await repository.readListSource(
       onlyUnread: requestedUnread,
     );
-    if (!mounted || snapshot?.payload['next'] is! String) return;
+    if (!_isCurrent(epoch) ||
+        _loadingMore ||
+        _refreshing ||
+        (authority.invalidated &&
+            const {
+              'permission_denied',
+              'not_found',
+            }.contains(authority.lastErrorCode)) ||
+        snapshot?.payload['next'] is! String) {
+      return;
+    }
     if (requestedUnread && snapshot?.payload['unread_count'] == 0) return;
     setState(() {
       _loadingMore = true;
       _pageFailed = false;
     });
     try {
-      await widget.repository.loadMore(onlyUnread: requestedUnread);
+      await repository.loadMore(onlyUnread: requestedUnread);
     } on Object {
-      if (mounted && requestedUnread == _onlyUnread) {
+      if (_isCurrent(epoch)) {
         setState(() => _pageFailed = true);
       }
     } finally {
-      if (mounted) setState(() => _loadingMore = false);
+      if (_isCurrent(epoch)) setState(() => _loadingMore = false);
     }
   }
 
@@ -179,20 +230,18 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
       _onlyUnread = unreadOnly;
-      _previousUnreadCount = null;
-      _newNotificationsAvailable = false;
-      _pageFailed = false;
-      _loadFailed = false;
-      _attempted = false;
+      _resetScope();
     });
     unawaited(_acquire());
   }
 
   Future<void> _markAllRead() async {
+    final epoch = _epoch;
+    final repository = widget.repository;
     try {
-      await widget.repository.markAllRead();
+      await repository.markAllRead();
     } on Object {
-      if (!mounted) return;
+      if (!mounted || epoch != _epoch) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Lecture non confirmée. Réessayez.')),
       );
@@ -218,16 +267,23 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<StoredProjection?>(
-      key: ValueKey<bool>(_onlyUnread),
-      stream: widget.repository.watchList(onlyUnread: _onlyUnread),
+      key: ValueKey((widget.repository, _onlyUnread)),
+      stream: _list,
       builder: (context, projectionSnapshot) {
         return StreamBuilder<OwnerSourceState>(
           key: ValueKey<String>('source-$_onlyUnread'),
-          stream: widget.repository.watchListSource(onlyUnread: _onlyUnread),
-          initialData: OwnerSourceState.unknown,
+          stream: _source,
           builder: (context, sourceSnapshot) {
-            final projection = projectionSnapshot.data;
             final source = sourceSnapshot.data ?? OwnerSourceState.unknown;
+            final denied =
+                source.invalidated &&
+                const {
+                  'permission_denied',
+                  'not_found',
+                }.contains(source.lastErrorCode);
+            final projection = denied || !sourceSnapshot.hasData
+                ? null
+                : projectionSnapshot.data;
             final syncStatus = SyncStatusScope.maybeOf(context);
             final connectionUnavailable =
                 syncStatus?.state == SyncVisualState.offline;
@@ -259,7 +315,9 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
                   ? MakoloAvailabilityCue.loading
                   : MakoloAvailabilityCue.initial,
               reachability: source.reachability,
-              failure: available
+              failure: denied
+                  ? MakoloFailureCue.permissionDenied
+                  : available
                   // Cached content remains usable; the thin network cue
                   // already communicates a disconnected device.
                   ? (connectionUnavailable
@@ -280,9 +338,10 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
                 filteredCount is num && filteredCount.toInt() > rows.length
                 ? filteredCount.toInt() - rows.length
                 : 0;
-            WidgetsBinding.instance.addPostFrameCallback(
-              (_) => _maybeLoadMore(),
-            );
+            final epoch = _epoch;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (_isCurrent(epoch) && !denied) _maybeLoadMore();
+            });
 
             return Scaffold(
               appBar: AppBar(

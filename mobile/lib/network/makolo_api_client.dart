@@ -233,11 +233,14 @@ class MakoloApiClient {
     );
   }
 
+  /// [expectedProfileId] binds sensitive user gestures to their original
+  /// Profile even if the active token store changes before transport.
   Future<ApiResponse> delete(
     String path, {
     Map<String, dynamic>? body,
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
+    String? expectedProfileId,
   }) {
     return _authorized(
       'DELETE',
@@ -245,6 +248,7 @@ class MakoloApiClient {
       bodyFactory: body == null ? null : () => body,
       extraHeaders: headers,
       cancel: cancel,
+      expectedProfileId: expectedProfileId,
     );
   }
 
@@ -453,8 +457,12 @@ class MakoloApiClient {
     MakoloCancelHandle? cancel,
     TransferProgress? onSendProgress,
     Duration? transferTimeout,
+    String? expectedProfileId,
   }) async {
     var session = await _requireSession();
+    if (expectedProfileId != null && session.profileId != expectedProfileId) {
+      throw const MakoloRequestCancelled();
+    }
     var response = await _send(
       method,
       path,

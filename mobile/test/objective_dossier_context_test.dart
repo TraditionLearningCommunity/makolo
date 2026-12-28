@@ -46,9 +46,14 @@ void main() {
       ObjectiveRepository.contextQuery('space-a'),
       '?context=space&space=space-a',
     );
-    expect(
-      ObjectiveRepository.contextQuery('espace test'),
-      '?context=space&space=espace%20test',
-    );
+    // Query encoding permits either + or %20 for a space. The owner
+    // must receive the exact value and no extra injected parameters.
+    for (final slug in ['espace test', 'espace+test&role=owner']) {
+      final query = ObjectiveRepository.contextQuery(slug);
+      expect(Uri.parse('/objectives/$query').queryParameters, {
+        'context': 'space',
+        'space': slug,
+      });
+    }
   });
 }

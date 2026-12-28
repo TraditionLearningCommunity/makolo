@@ -384,7 +384,9 @@ void main() {
       status: const SyncStatus(state: SyncVisualState.offline),
     );
     expect(find.text('Now content'), findsOneWidget);
-    expect(find.byKey(const Key('network-state-cue')), findsOneWidget);
+    // Passive sync state stays silent at the global shell; sensitive
+    // surfaces still own their contextual warning and action denial.
+    expect(find.byKey(const Key('network-state-cue')), findsNothing);
     expect(find.textContaining('Hors connexion'), findsNothing);
 
     await _pumpRouter(
@@ -392,7 +394,9 @@ void main() {
       status: const SyncStatus(state: SyncVisualState.failed),
     );
     expect(find.text('Now content'), findsOneWidget);
-    expect(find.byKey(const Key('network-state-cue')), findsOneWidget);
+    // Passive sync state stays silent at the global shell; sensitive
+    // surfaces still own their contextual warning and action denial.
+    expect(find.byKey(const Key('network-state-cue')), findsNothing);
     expect(
       find.text('Impossible de mettre à jour pour le moment.'),
       findsNothing,

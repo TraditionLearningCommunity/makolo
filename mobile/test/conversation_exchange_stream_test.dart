@@ -322,7 +322,8 @@ void main() {
       expect(find.text('Message reçu'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
+      // Drift closes its query subscriptions on a zero-duration timer.
+      await tester.pump(const Duration(milliseconds: 1));
     },
   );
 }

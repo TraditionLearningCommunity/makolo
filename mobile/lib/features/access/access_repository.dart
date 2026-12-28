@@ -343,7 +343,13 @@ class AccessRepository {
     }
     await engine.refreshSource(sourceFor(accessId));
     if ((await readSource(accessId)).invalidated) {
-      await credentialVault.delete(profileId, accessId);
+      try {
+        await credentialVault.delete(profileId, accessId);
+      } on Object {
+        // The owner tombstone is already durable. A temporarily unavailable
+        // Keychain/Keystore cannot undo that denial or block the rest of the
+        // refresh. Retained reads recheck the tombstone and retry cleanup.
+      }
     }
   }
 

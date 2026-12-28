@@ -52,16 +52,25 @@ void main() {
         onOpenDestination: (_) async {},
       ),
     );
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-    });
-    await tester.pump();
-    await tester.pump();
+    // Wait for the actual owner call and the UI decision, not an arbitrary
+    // 150ms wall-clock assumption during parallel suite compilation.
+    // The bounded loop still fails if the spinner does not clear.
+    for (
+      var attempt = 0;
+      attempt < 40 && find.byType(MakoloErrorState).evaluate().isEmpty;
+      attempt++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(find.byType(MakoloLoadingState), findsNothing);
     expect(find.byType(MakoloErrorState), findsOneWidget);
     expect(find.text('Réessayer'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
     api.close();
     await database.close();
   });

@@ -1,0 +1,4 @@
+00:00 +0: loading mobile/test/launch_gate_test.dart
+00:00 +0: priority login route survives native branded launch
+00:01 +1: authenticated launch remains local-first on network failure
+00:02 +2: All tests passed!

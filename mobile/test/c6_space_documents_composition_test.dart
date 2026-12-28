@@ -118,19 +118,50 @@ void main() {
     await tester.pump();
 
     expect(find.text('Nos ressources'), findsOneWidget);
-    expect(find.byType(ResourceHubEntry), findsNWidgets(6));
-    expect(find.text('Nos documents'), findsOneWidget);
-    expect(find.text('Nos médias'), findsOneWidget);
-    expect(find.text('Nos modèles'), findsOneWidget);
-    expect(find.text('Nos thèmes'), findsOneWidget);
-    expect(find.text('Passeports émis'), findsNothing);
-    expect(find.text('Titres émis'), findsOneWidget);
-    expect(find.text('Titres reçus'), findsOneWidget);
-    expect(find.text('0'), findsNothing);
+    // The shared Resources hub is a lazy ListView: the sixth entry may not
+    // be mounted at the default 800x600 viewport. Verify the complete
+    // presentation contract, then traverse every actual, scrollable entry.
+    final hub = tester.widget<ResourceHubScaffold>(
+      find.byType(ResourceHubScaffold),
+    );
+    final expected = <String, int?>{
+      'Nos documents': 2,
+      'Nos médias': null,
+      'Nos modèles': 2,
+      'Nos thèmes': 1,
+      'Titres émis': null,
+      'Titres reçus': null,
+    };
+    expect(
+      hub.entries.map((entry) => entry.title).toList(),
+      expected.keys.toList(),
+    );
+    expect(hub.entries.length, 6);
+    for (final entry in hub.entries) {
+      expect(entry.count, expected[entry.title]);
+      expect(entry.onTap, isNotNull);
+    }
+    for (final title in expected.keys) {
+      final label = find.text(title);
+      await tester.scrollUntilVisible(
+        label,
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(label, findsOneWidget);
+      expect(
+        find.ancestor(of: label, matching: find.byType(ResourceHubEntry)),
+        findsOneWidget,
+      );
+      expect(find.text('0'), findsNothing);
+      expect(find.text('Passeports émis'), findsNothing);
+    }
     expect(find.text('Ressources de cet Espace'), findsNothing);
     expect(find.byType(ChoiceChip), findsNothing);
     expect(find.byTooltip('Actualiser'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
+    // Let Drift release StreamBuilder subscriptions before closing the DB.
+    await tester.pumpAndSettle();
   });
 
   testWidgets('Space resource rows expose a detail action and detail screen', (
@@ -246,6 +277,8 @@ void main() {
     expect(find.text('Informations du fichier'), findsOneWidget);
     expect(find.text('image/png'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
+    // Let Drift release StreamBuilder subscriptions before closing the DB.
+    await tester.pumpAndSettle();
   });
 
   testWidgets(
@@ -333,6 +366,8 @@ void main() {
       expect(find.byTooltip('Historique des versions'), findsNothing);
       expect(find.text('Nouvelle version'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
+      // Let Drift release StreamBuilder subscriptions before closing the DB.
+      await tester.pumpAndSettle();
     },
   );
 
@@ -453,6 +488,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Document déjà connu'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
+      // Let Drift release StreamBuilder subscriptions before closing the DB.
+      await tester.pumpAndSettle();
     },
   );
   testWidgets(
@@ -543,6 +580,8 @@ void main() {
       expect(find.textContaining('dernière consultation'), findsNothing);
       expect(find.text('0'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
+      // Let Drift release StreamBuilder subscriptions before closing the DB.
+      await tester.pumpAndSettle();
     },
   );
 }

@@ -1,0 +1,89 @@
+00:00 +0: loading mobile/test/app_shell_test.dart
+00:00 +0: mobile/test/app_shell_test.dart: Space header uses avatar without two global context selectors
+00:01 +1: mobile/test/app_shell_test.dart: bottom navigation exposes four destinations plus Makolo Mark
+00:02 +2: mobile/test/app_shell_test.dart: central Makolo Mark uses the enlarged visual size
+00:02 +3: mobile/test/app_shell_test.dart: Avatar exposes the personal Connexions entry
+00:02 +4: mobile/test/app_shell_test.dart: touching a tab restores it without requesting refresh
+00:02 +5: mobile/test/app_shell_test.dart: pull-to-refresh requests latest data without hiding content
+00:02 +6: mobile/test/app_shell_test.dart: tab local state survives branch changes
+00:03 +7: mobile/test/app_shell_test.dart: tab scroll position survives branch changes
+00:03 +8: mobile/test/app_shell_test.dart: Mark is pushed and system back returns to the real origin
+00:03 +9: mobile/test/app_shell_test.dart: main headers expose only tools for their current context
+00:04 +10: mobile/test/app_shell_test.dart: Mark header is minimal
+00:04 +11: mobile/test/app_shell_test.dart: background syncing stays silent when content is available
+00:04 +12: mobile/test/app_shell_test.dart: offline and failed sync never replace existing content
+00:05 +12 -1: mobile/test/app_shell_test.dart: offline and failed sync never replace existing content [E]
+00:05 +12 -1: mobile/test/app_shell_test.dart: shell remains usable with large text
+00:05 +13 -1: loading mobile/test/appuis_credits_use_screen_test.dart
+00:06 +13 -1: mobile/test/appuis_credits_use_screen_test.dart: the single page shows credits and configured monetary value
+00:07 +14 -1: mobile/test/appuis_credits_use_screen_test.dart: unconfigured equivalence is wholly absent
+00:07 +15 -1: mobile/test/appuis_credits_use_screen_test.dart: each real feature is directly actionable with one confirmation
+00:08 +16 -1: mobile/test/appuis_credits_use_screen_test.dart: canceling does not invoke the owner
+00:08 +17 -1: mobile/test/appuis_credits_use_screen_test.dart: Space without spending authority sees disabled actions
+00:08 +18 -1: mobile/test/appuis_credits_use_screen_test.dart: refused or uncertain action preserves the known credits
+00:08 +19 -1: mobile/test/appuis_credits_use_screen_test.dart: no second spend against stale amount after confirmed action
+00:09 +20 -1: mobile/test/appuis_credits_use_screen_test.dart: switching Profile or Space closes the private spending page
+00:09 +21 -1: mobile/test/appuis_credits_use_screen_test.dart: fresh owner confirmation is required before showing cash value
+00:09 +22 -1: mobile/test/appuis_credits_use_screen_test.dart: pending credits cannot pay for a reward
+00:09 +23 -1: loading mobile/test/ar_access_real_world_action_test.dart
+00:10 +23 -1: mobile/test/ar_access_real_world_action_test.dart: Access detail is stored as a Profile-scoped keyed owner snapshot
+00:11 +24 -1: mobile/test/ar_access_real_world_action_test.dart: buyer visibility never becomes beneficiary action authority locally
+00:11 +25 -1: mobile/test/ar_access_real_world_action_test.dart: credential is fetched directly and never persisted in the general store
+00:11 +26 -1: mobile/test/ar_access_real_world_action_test.dart: Day-of keeps owner-provided operational facts without local inference
+00:11 +26 -2: mobile/test/ar_access_real_world_action_test.dart: Day-of keeps owner-provided operational facts without local inference [E]
+00:11 +26 -2: mobile/test/ar_access_real_world_action_test.dart: Day Of keeps remote live action visible but disabled offline
+00:12 +27 -2: mobile/test/ar_access_real_world_action_test.dart: credential presentation requires the owner capability even when summary says presentable
+00:12 +28 -2: mobile/test/ar_access_real_world_action_test.dart: owner 404 invalidates only the keyed Access snapshot
+00:12 +28 -3: mobile/test/ar_access_real_world_action_test.dart: owner 404 invalidates only the keyed Access snapshot [E]
+00:12 +28 -3: loading mobile/test/architecture_guard_test.dart
+00:12 +28 -3: mobile/test/architecture_guard_test.dart: features respect Makolo infrastructure and app boundaries
+00:13 +29 -3: loading mobile/test/auth_components_test.dart
+00:14 +29 -3: mobile/test/auth_components_test.dart: violet Auth labels and field semantics in light mode
+00:15 +29 -4: mobile/test/auth_components_test.dart: violet Auth labels and field semantics in light mode [E]
+00:15 +29 -4: mobile/test/auth_components_test.dart: violet Auth labels and field semantics in dark mode
+00:15 +29 -5: mobile/test/auth_components_test.dart: violet Auth labels and field semantics in dark mode [E]
+00:15 +29 -5: mobile/test/auth_components_test.dart: busy primary action exposes progress and blocks duplicates
+00:15 +29 -6: mobile/test/auth_components_test.dart: busy primary action exposes progress and blocks duplicates [E]
+00:15 +29 -6: mobile/test/auth_components_test.dart: Auth placeholders wrap without truncation on a small screen
+00:16 +30 -6: mobile/test/auth_components_test.dart: frame scrolls with keyboard and large text and keeps back usable
+00:16 +31 -6: loading mobile/test/background_coordinator_test.dart
+00:17 +31 -6: mobile/test/background_coordinator_test.dart: background registry executes only registered work
+00:17 +32 -6: mobile/test/background_coordinator_test.dart: coordinator delegates OS scheduling without claiming execution
+00:17 +33 -6: loading mobile/test/behavior_primitives_test.dart
+00:18 +33 -6: mobile/test/behavior_primitives_test.dart: success feedback distinguishes local pending and confirmed
+00:18 +34 -6: mobile/test/behavior_primitives_test.dart: transient toast uses the Makolo notice foundation
+00:19 +35 -6: mobile/test/behavior_primitives_test.dart: persistent notice stays dismissible with an explicit close
+00:19 +36 -6: mobile/test/behavior_primitives_test.dart: notice meaning never depends on color alone
+00:19 +37 -6: mobile/test/behavior_primitives_test.dart: notice motion collapses under Reduce Motion
+00:19 +38 -6: mobile/test/behavior_primitives_test.dart: blocking errors remain persistent and actionable
+00:19 +39 -6: mobile/test/behavior_primitives_test.dart: bottom sheet foundation opens and closes with back
+00:19 +40 -6: mobile/test/behavior_primitives_test.dart: permission explainer supports denied state without OS prompt
+00:19 +40 -7: mobile/test/behavior_primitives_test.dart: permission explainer supports denied state without OS prompt [E]
+00:19 +40 -7: mobile/test/behavior_primitives_test.dart: network states remain textual and use semantic notice icons
+00:19 +41 -7: mobile/test/behavior_primitives_test.dart: skeleton respects Reduce Motion and large text context
+00:19 +42 -7: mobile/test/behavior_primitives_test.dart: refresh preserves usable content
+00:19 +43 -7: mobile/test/behavior_primitives_test.dart: pending differs from confirmed
+00:19 +44 -7: mobile/test/behavior_primitives_test.dart: blocking error stays recoverable
+00:19 +45 -7: mobile/test/behavior_primitives_test.dart: components support large text
+00:20 +46 -7: mobile/test/behavior_primitives_test.dart: patterns expose semantics
+00:20 +47 -7: mobile/test/behavior_primitives_test.dart: state transition respects Reduce Motion
+00:20 +48 -7: loading mobile/test/billing_terms_test.dart
+00:21 +48 -7: mobile/test/billing_terms_test.dart: Unknown billing terms are not confused with free
+00:21 +49 -7: mobile/test/billing_terms_test.dart: Existing canonical terms display period and currency
+00:21 +50 -7: loading mobile/test/brand_moment_test.dart
+00:21 +50 -7: mobile/test/brand_moment_test.dart: brand moment uses footsteps then the canonical Mark
+00:22 +51 -7: mobile/test/brand_moment_test.dart: Reduce Motion uses a short static Mark variant
+00:23 +52 -7: loading mobile/test/c6_push_device_controls_test.dart
+00:24 +52 -7: mobile/test/c6_push_device_controls_test.dart: FCM registration, inventory and Z16 have distinct confirmations
+00:24 +53 -7: mobile/test/c6_push_device_controls_test.dart: owned push device can be revoked only through owner DELETE
+00:25 +53 -8: mobile/test/c6_push_device_controls_test.dart: owned push device can be revoked only through owner DELETE [E]
+00:25 +53 -8: mobile/test/c6_push_device_controls_test.dart: stale projection has read-only device actions
+Bad state: No element
+00:25 +53 -9: mobile/test/c6_push_device_controls_test.dart: stale projection has read-only device actions [E]
+00:25 +53 -9: Some tests failed.
+Failing tests:
+  mobile/test/app_shell_test.dart: offline and failed sync never replace existing content
+  mobile/test/ar_access_real_world_action_test.dart: Day-of keeps owner-provided operational facts without local inference
+  mobile/test/ar_access_real_world_action_test.dart: owner 404 invalidates only the keyed Access snapshot
+  mobile/test/auth_components_test.dart: busy primary action exposes progress and blocks duplicates
+rc=1

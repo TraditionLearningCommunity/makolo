@@ -30,6 +30,22 @@ class _EphemeralAccessVault implements AccessCredentialVault {
   Future<void> clearProfile(String profileId) async {}
 }
 
+class _UnavailableAccessVault extends _EphemeralAccessVault {
+  int deletionAttempts = 0;
+  int reads = 0;
+  @override
+  Future<RetainedAccessQr?> read(String profileId, String accessId) async {
+    reads++;
+    throw StateError('Unavailable protected storage');
+  }
+
+  @override
+  Future<void> delete(String profileId, String accessId) async {
+    deletionAttempts++;
+    throw StateError('Unavailable protected storage');
+  }
+}
+
 Map<String, dynamic> envelope(String projection, Map<String, dynamic> data) {
   return {
     'meta': {
@@ -82,7 +98,13 @@ Map<String, dynamic> accessPayload({
 
 Map<String, dynamic> dayOfPayload({bool presentCredentialCapability = true}) {
   return {
-    'identity': {'kind': 'occurrence_day_of', 'occurrence_id': 'occurrence-1'},
+    'identity': {'kind': 'occurrence', 'id': 'occurrence-1'},
+    'context': {
+      'viewer_profile_id': 'profile-a',
+      'actor_space_id': null,
+      'occurrence': {'id': 'occurrence-1'},
+    },
+    'surface': 'day_of',
     'activity': {
       'kind': 'activity',
       'id': 'activity-1',
@@ -237,12 +259,12 @@ Map<String, dynamic> dayOfPayload({bool presentCredentialCapability = true}) {
       if (presentCredentialCapability) 'present_credential',
     ],
     'links': {
-      'self': '/api/v1/me/occurrences/occurrence-1/day-of/',
+      'self': '/api/v1/operations/occurrences/occurrence-1/experience/day-of/',
       'occurrence': '/api/v1/occurrences/occurrence-1/',
       'activity': '/api/v1/activities/activity-1/',
       'operational_readiness':
           '/api/v1/operations/occurrences/occurrence-1/readiness/',
-      'live': '/api/v1/operations/occurrences/occurrence-1/live/',
+      'live': '/api/v1/operations/occurrences/occurrence-1/experience/live/',
     },
   };
 }
@@ -414,7 +436,10 @@ void main() {
         ),
       );
       final client = MockClient((request) async {
-        expect(request.url.path, '/api/v1/me/occurrences/occurrence-1/day-of/');
+        expect(
+          request.url.path,
+          '/api/v1/operations/occurrences/occurrence-1/experience/day-of/',
+        );
         return MockResponse(
           jsonEncode(envelope(DayOfRepository.projectionKind, dayOfPayload())),
           200,
@@ -441,6 +466,10 @@ void main() {
       );
 
       await repository.refreshDetail('occurrence-1');
+      final source = await repository.readSource('occurrence-1');
+      expect(source.lastSuccessAt, isNotNull);
+      expect(source.lastErrorCode, isNull);
+      expect(source.invalidated, isFalse);
 
       final presentation = const DayOfSelector().select(
         projection: await repository.readDetail('occurrence-1'),
@@ -454,6 +483,10 @@ void main() {
       expect(presentation.nextCheckpoint?.label, 'Contrôle billet');
       expect(presentation.accesses.single.canPresentCredential, isTrue);
       expect(presentation.canOpenLive, isTrue);
+      expect(
+        presentation.livePath,
+        '/api/v1/operations/occurrences/occurrence-1/experience/live/',
+      );
     },
   );
 
@@ -523,7 +556,10 @@ void main() {
       kind: AccessRepository.projectionKind,
       resourceKey: 'access-2',
       schemaVersion: 1,
-      payload: accessPayload(),
+      payload: {
+        ...accessPayload(),
+        'identity': {'kind': 'access', 'id': 'access-2'},
+      },
     );
     final sync = SyncEngine(
       api: MakoloApiClient(
@@ -537,7 +573,9 @@ void main() {
       database: database,
       profileId: 'profile-a',
     );
+    final vault = _UnavailableAccessVault();
     final repository = AccessRepository(
+      credentialVault: vault,
       database: database,
       store: store,
       profileId: 'profile-a',
@@ -554,6 +592,17 @@ void main() {
       ),
       isNotNull,
     );
-    expect((await repository.readSource('access-1')).invalidated, isTrue);
+    final source = await repository.readSource('access-1');
+    expect(source.invalidated, isTrue);
+    expect(source.lastErrorCode, 'not_found');
+    expect(vault.deletionAttempts, 1);
+    expect(await repository.readRetainedCredential('access-1'), isNull);
+    expect(vault.deletionAttempts, 2);
+    expect(
+      vault.reads,
+      0,
+      reason:
+          'Owner tombstone denies local presentation even when cleanup fails.',
+    );
   });
 }

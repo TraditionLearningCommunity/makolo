@@ -103,6 +103,10 @@ void main() {
       await tester.pump();
       expect(find.text('Démarche deux'), findsOneWidget);
       expect(find.text('Démarche une'), findsNothing);
+      // Leave the workspace explicitly; allow Drift's deferred unsubscribe
+      // cleanup to run while the widget test's fake clock is still active.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     },
   );
 
@@ -152,6 +156,9 @@ void main() {
     );
     expect(find.text('Aucune démarche visible.'), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
+    // Drain Drift unsubscribe timers before widget-test teardown.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('Empty Dossier avoids invented progress and keeps simple state', (
@@ -198,5 +205,8 @@ void main() {
     expect(find.text('Aucune démarche visible.'), findsOneWidget);
     expect(find.textContaining('sur 0 démarches'), findsNothing);
     expect(find.text('Personnes et responsabilités'), findsNothing);
+    // Drain Drift unsubscribe timers before widget-test teardown.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 }

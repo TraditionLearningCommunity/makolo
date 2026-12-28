@@ -1,0 +1,8 @@
+00:00 +0: loading mobile/test/account_screen_test.dart
+00:00 +0: mobile/test/account_screen_test.dart: account exposes supported access capabilities only
+00:01 +1: mobile/test/account_screen_test.dart: account recovery address comes from its server owner
+00:01 +2: loading mobile/test/auth_components_test.dart
+00:02 +2: mobile/test/auth_components_test.dart: editorial Auth labels and field semantics in light mode
+00:04 +3: mobile/test/auth_components_test.dart: editorial Auth labels and field semantics in dark mode
+00:04 +4: mobile/test/auth_components_test.dart: busy primary action exposes progress and blocks duplicates
+00:04 +5: All tests passed!

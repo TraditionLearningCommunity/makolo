@@ -1,0 +1,8 @@
+00:00 +0: loading mobile/test/c6_push_device_controls_test.dart
+00:00 +0: FCM registration, inventory and Z16 have distinct confirmations
+00:00 +1: owned push device can be revoked only through owner DELETE
+00:01 +2: owner denial does not confirm device removal
+00:01 +3: stale projection has read-only device actions
+00:01 +4: account change during confirmation prevents DELETE (rebuild=false)
+00:01 +5: account change during confirmation prevents DELETE (rebuild=true)
+00:01 +6: All tests passed!

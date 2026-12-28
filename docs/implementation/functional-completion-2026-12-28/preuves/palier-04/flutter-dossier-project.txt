@@ -1,0 +1,23 @@
+00:00 +0: loading mobile/test/dossier_compact_layout_test.dart
+00:00 +0: mobile/test/dossier_compact_layout_test.dart: Dossier title, compact actions and views fit a small phone
+00:02 +1: mobile/test/dossier_compact_layout_test.dart: View controls are adjacent to journeys, not a footer
+00:03 +2: loading mobile/test/dossier_2027_overview_test.dart
+00:05 +2: mobile/test/dossier_2027_overview_test.dart: Dossier overview shows real people, a next action and linked Journeys
+00:07 +3: mobile/test/dossier_2027_overview_test.dart: Partial local data is not presented as an empty Dossier
+00:08 +4: mobile/test/dossier_2027_overview_test.dart: Empty Dossier avoids invented progress and keeps simple state
+00:08 +5: loading mobile/test/dossier_2027_contextual_test.dart
+00:09 +5: mobile/test/dossier_2027_contextual_test.dart: Visible people overflow opens the owner-backed full list
+00:11 +6: mobile/test/dossier_2027_contextual_test.dart: Waived Dossier dependency is not labeled unsatisfied
+00:11 +7: mobile/test/dossier_2027_contextual_test.dart: Empty dependencies are quiet and timeline dates are French
+00:12 +8: loading mobile/test/dossier_people_screen_test.dart
+00:14 +8: mobile/test/dossier_people_screen_test.dart: Dossier people only shows projected responsibilities and mandates
+00:17 +9: mobile/test/dossier_people_screen_test.dart: Read-only projection does not invent hidden colleagues
+00:18 +10: mobile/test/dossier_people_screen_test.dart: Own Dossier responsibility opens personal Passport, not public view
+00:18 +11: loading mobile/test/objective_dossier_context_test.dart
+00:19 +11: mobile/test/objective_dossier_context_test.dart: Dossier identity is stable but Space local snapshots are isolated
+00:19 +12: loading mobile/test/project_description_test.dart
+00:20 +12: mobile/test/project_description_test.dart: short Project description has no disclosure control
+00:21 +13: mobile/test/project_description_test.dart: empty description disappears instead of inventing a label
+00:21 +14: mobile/test/project_description_test.dart: long description expands and can be folded again
+00:22 +15: mobile/test/project_description_test.dart: new description resets the expanded state
+00:22 +16: All tests passed!

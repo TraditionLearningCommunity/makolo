@@ -5,7 +5,14 @@ import 'package:makolo_mobile/features/continuity/project_description.dart';
 void main() {
   Widget harness(String? text) => MaterialApp(
     home: Scaffold(
-      body: SizedBox(width: 320, child: ProjectDescription(description: text)),
+      // The actual ProjectWorkspace places this content in a ListView.
+      // Test it with the same ability to grow and scroll when expanded.
+      body: SingleChildScrollView(
+        child: SizedBox(
+          width: 320,
+          child: ProjectDescription(description: text),
+        ),
+      ),
     ),
   );
 
@@ -45,6 +52,8 @@ void main() {
     expect(tester.widget<Text>(description).maxLines, isNull);
     expect(find.byTooltip('Replier les informations'), findsOneWidget);
 
+    await tester.ensureVisible(find.byTooltip('Replier les informations'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Replier les informations'));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(description).maxLines, 3);
@@ -55,9 +64,11 @@ void main() {
     final second = List.filled(20, 'Nouvel horizon collectif.').join(' ');
     Widget build(String text) => MaterialApp(
       home: Scaffold(
-        body: SizedBox(
-          width: 320,
-          child: ProjectDescription(description: text),
+        body: SingleChildScrollView(
+          child: SizedBox(
+            width: 320,
+            child: ProjectDescription(description: text),
+          ),
         ),
       ),
     );

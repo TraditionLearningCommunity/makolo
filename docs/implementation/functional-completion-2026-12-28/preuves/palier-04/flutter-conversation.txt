@@ -1,0 +1,14 @@
+00:00 +0: loading mobile/test/conversation_exchange_stream_test.dart
+00:00 +0: local projection and watermark survive repository reconstruction
+00:00 +1: delta page and watermark commit atomically; malformed later row rolls back
+00:00 +2: historical acquisition cannot overwrite a newer edit or tombstone
+00:00 +3: same server identity reconciles without duplicated bubbles
+00:00 +4: Profile caches and revocation never touch another Profile
+00:00 +5: reconnection drains all delta pages before advancing to stream head
+00:00 +6: revocation purges local messages instead of rendering stale private history
+00:00 +7: new Profile response cannot be persisted in the old Profile store
+00:00 +8: remote search paginates through the owner and context navigation preserves its target
+00:00 +9: local search retains useful results when remote acquisition fails
+00:00 +10: a visible later bubble cannot acknowledge earlier unseen messages
+00:00 +11: offline screen renders useful Drift messages with no refresh skeleton
+00:04 +12: All tests passed!

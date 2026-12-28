@@ -132,6 +132,11 @@ class _PushDeviceControlsState extends State<PushDeviceControls> {
   }
 
   Future<void> _confirmRevoke(String id) async {
+    if (_busy || !widget.mutationsEnabled) return;
+    final ownerRuntime = widget.runtime;
+    final ownerGeneration = _ownerGeneration;
+    final profileId = ownerRuntime.session?.profileId;
+    if (profileId == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -152,10 +157,16 @@ class _PushDeviceControlsState extends State<PushDeviceControls> {
         ],
       ),
     );
-    if (confirmed == true && mounted) await _revoke(id);
+    if (confirmed != true ||
+        !mounted ||
+        !identical(widget.runtime, ownerRuntime) ||
+        ownerGeneration != _ownerGeneration) {
+      return;
+    }
+    await _revoke(id, profileId);
   }
 
-  Future<void> _revoke(String id) async {
+  Future<void> _revoke(String id, String profileId) async {
     if (_busy || !widget.mutationsEnabled || widget.runtime.api == null) return;
     final ownerRuntime = widget.runtime;
     final version = _ownerGeneration;
@@ -165,6 +176,7 @@ class _PushDeviceControlsState extends State<PushDeviceControls> {
     try {
       await ownerRuntime.api!.delete(
         'api/v1/notifications/push/endpoints/${Uri.encodeComponent(id)}/',
+        expectedProfileId: profileId,
       );
       committed = true;
       if (!mounted ||

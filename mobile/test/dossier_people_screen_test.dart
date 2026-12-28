@@ -69,6 +69,9 @@ void main() {
       await tester.ensureVisible(find.text('Bob'));
       await tester.tap(find.text('Bob'));
       expect(selected, isNull);
+      // Drain Drift unsubscribe timers before widget-test teardown.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     },
   );
 
@@ -114,6 +117,9 @@ void main() {
     expect(find.text('Autorisations'), findsNothing);
     expect(find.textContaining('actualisation indisponible'), findsNothing);
     expect(find.byType(CircleAvatar), findsNothing);
+    // Drain Drift unsubscribe timers before widget-test teardown.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 
   testWidgets(
@@ -165,6 +171,9 @@ void main() {
       await tester.tap(find.text('Vous'));
       expect(openedSelf, isTrue);
       expect(openedPublic, isNull);
+      // Drain Drift unsubscribe timers before widget-test teardown.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     },
   );
 }

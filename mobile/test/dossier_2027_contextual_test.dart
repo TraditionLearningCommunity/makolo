@@ -77,6 +77,9 @@ void main() {
     await tester.ensureVisible(find.byType(CircleAvatar).first);
     await tester.tap(find.byType(CircleAvatar).first);
     expect(personId, 'profile-0');
+    // Drain Drift unsubscribe timers before widget-test teardown.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('Waived Dossier dependency is not labeled unsatisfied', (
@@ -132,6 +135,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Condition levée'), findsOneWidget);
     expect(find.text('À satisfaire'), findsNothing);
+    // Drain Drift unsubscribe timers before widget-test teardown.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
   testWidgets('Empty dependencies are quiet and timeline dates are French', (
     tester,
@@ -192,5 +198,8 @@ void main() {
     await tester.pump();
     expect(find.text('novembre 2026'), findsOneWidget);
     expect(find.textContaining('Ce sont des faits temporels'), findsNothing);
+    // Drain Drift unsubscribe timers before widget-test teardown.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 }

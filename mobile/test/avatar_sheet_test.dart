@@ -76,7 +76,16 @@ void main() {
       expect(find.text('33 % renseigné'), findsOneWidget);
       expect(find.text('Compléter les informations'), findsOneWidget);
       expect(find.text('@amina'), findsOneWidget);
-      expect(find.text('Agir comme'), findsOneWidget);
+      expect(find.text('Agir en tant que'), findsOneWidget);
+      final actorTile = tester.widget<ListTile>(
+        find.ancestor(
+          of: find.text('Agir en tant que'),
+          matching: find.byType(ListTile),
+        ),
+      );
+      // This fixture contains identity only: no actor controller/repository.
+      // No live context change should be promised.
+      expect(actorTile.onTap, isNull);
       expect(find.text('Connexions'), findsOneWidget);
       expect(find.text('Abonnement & facturation'), findsOneWidget);
       expect(find.text('Compte'), findsNothing);

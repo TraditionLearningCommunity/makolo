@@ -212,7 +212,9 @@ void main() {
       ),
     );
 
-    expect(find.textContaining('autorisation est refusée'), findsOneWidget);
+    expect(find.textContaining('Autorisation refusée'), findsOneWidget);
+    expect(find.textContaining('Vérifiez les réglages'), findsOneWidget);
+    expect(continued, isFalse);
     await tester.tap(find.text('Continuer'));
     expect(continued, isTrue);
   });

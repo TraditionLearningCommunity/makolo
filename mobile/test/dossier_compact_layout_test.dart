@@ -79,6 +79,10 @@ void main() {
     expect(find.text('Créé le'), findsOneWidget);
     expect(find.text('Mis à jour le'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    // Unmount the route and its info sheet before Flutter checks fake timers.
+    // Drift defers query-stream disposal by one event turn on unsubscribe.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('View controls are adjacent to journeys, not a footer', (
@@ -142,5 +146,8 @@ void main() {
       lessThanOrEqualTo(44),
     );
     expect(tester.takeException(), isNull);
+    // Drain Drift unsubscribe timers before widget-test teardown.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 }
