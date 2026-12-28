@@ -126,8 +126,8 @@ def funding_accepts_contributions(funding: FundingDetails, *, at=None) -> bool:
     return True
 
 
-def public_fundings(*, at=None):
-    at = at or timezone.now()
+def public_funding_details():
+    """Public owner visibility independent of the contribution window."""
     return (
         FundingDetails.objects.filter(
             activity__status=ActivityStatus.PUBLISHED,
@@ -159,10 +159,26 @@ def public_fundings(*, at=None):
             )
         )
         .exclude(activity__space__verification_status="suspended")
-        .filter(models_window_q(at))
         .select_related("activity", "activity__space", "activity__owner_profile")
         .order_by("activity__title", "id")
     )
+
+
+def public_fundings(*, at=None):
+    return public_funding_details().filter(models_window_q(at or timezone.now()))
+
+
+def public_contribution_terms(funding):
+    """Read-only owner facts; no judgment about a contribution or payer."""
+    return {
+        "currency": funding.currency,
+        "minimum_contribution": str(funding.minimum_contribution) if funding.minimum_contribution is not None else None,
+        "maximum_contribution": str(funding.maximum_contribution) if funding.maximum_contribution is not None else None,
+        "opens_at": funding.opens_at.isoformat() if funding.opens_at else None,
+        "closes_at": funding.closes_at.isoformat() if funding.closes_at else None,
+        "opens_at_label": timezone.localtime(funding.opens_at).strftime("%d/%m/%Y %H:%M %z") if funding.opens_at else None,
+        "closes_at_label": timezone.localtime(funding.closes_at).strftime("%d/%m/%Y %H:%M %z") if funding.closes_at else None,
+    }
 
 
 def models_window_q(at):

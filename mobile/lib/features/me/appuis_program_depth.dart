@@ -268,134 +268,24 @@ class _AppuisProgramDepthState extends State<AppuisProgramDepth> {
         _map(_owner['links'])[action] is String;
   }
 
-  String _generatedCode(String name) {
-    final compact = name
-        .toUpperCase()
-        .replaceAll(RegExp(r'[^A-Z0-9]+'), '_')
-        .replaceAll(RegExp(r'^_|_$'), '');
-    final prefix = compact.isEmpty ? 'APPUI' : compact;
-    final stamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
-    final length = prefix.length > 25 ? 25 : prefix.length;
-    return '${prefix.substring(0, length)}_$stamp';
-  }
-
   Future<void> _add(String kind) async {
-    if (!_canCreate(kind) || !_canMutate) return;
-    final title = TextEditingController();
-    final value = TextEditingController();
-    final benefits = TextEditingController();
-    final label = switch (kind) {
-      'create_tier' => 'Ajouter un niveau',
-      'create_plan' => 'Ajouter une formule gratuite',
-      _ => 'Ajouter une récompense',
-    };
+    if (_saving || !_canCreate(kind) || !_canMutate) return;
+    final owner = _owner;
+    setState(() => _saving = true);
     try {
-      await showModalBottomSheet<void>(
+      final accepted = await showModalBottomSheet<bool>(
         context: context,
         isScrollControlled: true,
         showDragHandle: true,
-        builder: (sheet) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            8,
-            20,
-            MediaQuery.viewInsetsOf(sheet).bottom + 24,
-          ),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(label, style: Theme.of(sheet).textTheme.titleLarge),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: title,
-                  maxLength: 120,
-                  decoration: const InputDecoration(
-                    labelText: 'Nom',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (kind != 'create_plan') ...[
-                  TextField(
-                    controller: value,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: kind == 'create_tier'
-                          ? 'Points requis'
-                          : 'Coût en points',
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                TextField(
-                  controller: benefits,
-                  maxLines: 2,
-                  maxLength: 500,
-                  decoration: InputDecoration(
-                    labelText: kind == 'create_reward'
-                        ? 'Description (facultative)'
-                        : 'Avantages (facultatif)',
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                FilledButton(
-                  onPressed: _saving
-                      ? null
-                      : () async {
-                          final name = title.text.trim();
-                          final points = int.tryParse(value.text.trim());
-                          if (name.isEmpty ||
-                              (kind != 'create_plan' &&
-                                  (points == null ||
-                                      points <
-                                          (kind == 'create_tier' ? 0 : 1)))) {
-                            ScaffoldMessenger.of(sheet).showSnackBar(
-                              const SnackBar(
-                                content: Text('Vérifiez le nom et les points.'),
-                              ),
-                            );
-                            return;
-                          }
-                          final body = <String, dynamic>{
-                            'program_id': widget.programId,
-                            'name': name,
-                            'code': _generatedCode(name),
-                            if (kind == 'create_tier')
-                              'threshold_points': points,
-                            if (kind == 'create_plan') 'price': '0.00',
-                            if (kind == 'create_reward') 'points_cost': points,
-                            if (kind == 'create_reward')
-                              'description': benefits.text.trim(),
-                            if (kind != 'create_reward')
-                              'benefits': benefits.text.trim(),
-                          };
-                          setState(() => _saving = true);
-                          final accepted = await widget.onCreateSpaceItem(
-                            _owner,
-                            kind,
-                            body,
-                          );
-                          if (!mounted) return;
-                          setState(() => _saving = false);
-                          if (!accepted) return;
-                          if (sheet.mounted) Navigator.pop(sheet);
-                          await _load();
-                        },
-                  child: const Text('Ajouter'),
-                ),
-              ],
-            ),
-          ),
+        builder: (_) => _ProgramItemSheet(
+          kind: kind,
+          programId: widget.programId,
+          onSave: (body) => widget.onCreateSpaceItem(owner, kind, body),
         ),
       );
+      if (accepted == true && mounted) await _load();
     } finally {
-      title.dispose();
-      value.dispose();
-      benefits.dispose();
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -582,6 +472,218 @@ class _AppuisProgramDepthState extends State<AppuisProgramDepth> {
             ].join(' · '),
           ),
       ],
+    );
+  }
+}
+
+/// Owns its controllers through the complete route exit animation.
+class _ProgramItemSheet extends StatefulWidget {
+  const _ProgramItemSheet({
+    required this.kind,
+    required this.programId,
+    required this.onSave,
+  });
+  final String kind;
+  final String programId;
+  final Future<bool> Function(Map<String, dynamic>) onSave;
+  @override
+  State<_ProgramItemSheet> createState() => _ProgramItemSheetState();
+}
+
+class _ProgramItemSheetState extends State<_ProgramItemSheet> {
+  final title = TextEditingController();
+  final value = TextEditingController();
+  final benefits = TextEditingController();
+  final currency = TextEditingController(text: 'USD');
+  final duration = TextEditingController(text: '365');
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.kind == 'create_plan') value.text = '0.00';
+  }
+
+  @override
+  void dispose() {
+    title.dispose();
+    value.dispose();
+    benefits.dispose();
+    currency.dispose();
+    duration.dispose();
+    super.dispose();
+  }
+
+  String _generatedCode(String name) {
+    final compact = name
+        .toUpperCase()
+        .replaceAll(RegExp(r'[^A-Z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_|_$'), '');
+    final prefix = compact.isEmpty ? 'APPUI' : compact;
+    final stamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    final length = prefix.length > 25 ? 25 : prefix.length;
+    return '${prefix.substring(0, length)}_$stamp';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = widget.kind;
+    final label = switch (kind) {
+      'create_tier' => 'Ajouter un niveau',
+      'create_plan' => 'Ajouter une formule',
+      _ => 'Ajouter une récompense',
+    };
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        8,
+        20,
+        MediaQuery.viewInsetsOf(context).bottom + 24,
+      ),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(label, style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 16),
+              TextField(
+                controller: title,
+                maxLength: 120,
+                decoration: const InputDecoration(
+                  labelText: 'Nom',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (kind == 'create_plan') ...[
+                TextField(
+                  controller: value,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Prix (0 pour gratuit)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: currency,
+                  textCapitalization: TextCapitalization.characters,
+                  maxLength: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Devise',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                TextField(
+                  controller: duration,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Durée (jours)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const Text(
+                  'Une formule payante exige une validation Finance après demande.',
+                ),
+                const SizedBox(height: 8),
+              ] else ...[
+                TextField(
+                  controller: value,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: kind == 'create_tier'
+                        ? 'Points requis'
+                        : 'Coût en points',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              TextField(
+                controller: benefits,
+                maxLines: 2,
+                maxLength: 500,
+                decoration: InputDecoration(
+                  labelText: kind == 'create_reward'
+                      ? 'Description (facultative)'
+                      : 'Avantages (facultatif)',
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: _saving
+                    ? null
+                    : () async {
+                        if (_saving) return;
+                        final name = title.text.trim();
+                        final price = value.text.trim().replaceAll(',', '.');
+                        final days = int.tryParse(duration.text.trim());
+                        final code = currency.text.trim().toUpperCase();
+                        final points = int.tryParse(value.text.trim());
+                        if (name.isEmpty ||
+                            (kind == 'create_plan' &&
+                                (!RegExp(r'^\d{1,10}(\.\d{1,2})?$')
+                                        .hasMatch(price) ||
+                                    !RegExp(r'^[A-Z]{3}$').hasMatch(code) ||
+                                    days == null ||
+                                    days < 1 ||
+                                    days > 3650)) ||
+                            (kind != 'create_plan' &&
+                                (points == null ||
+                                    points <
+                                        (kind == 'create_tier' ? 0 : 1)))) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Vérifiez les informations saisies.',
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                        final body = <String, dynamic>{
+                          'program_id': widget.programId,
+                          'name': name,
+                          'code': _generatedCode(name),
+                          if (kind == 'create_tier') 'threshold_points': points,
+                          if (kind == 'create_plan') ...{
+                            'price': price,
+                            'currency': code,
+                            'duration_days': days,
+                          },
+                          if (kind == 'create_reward') 'points_cost': points,
+                          if (kind == 'create_reward')
+                            'description': benefits.text.trim(),
+                          if (kind != 'create_reward')
+                            'benefits': benefits.text.trim(),
+                        };
+                        setState(() => _saving = true);
+                        final accepted = await widget.onSave(body);
+                        if (!mounted || !context.mounted) return;
+                        setState(() => _saving = false);
+                        if (!accepted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Ajout non confirmé. Vérifiez avant de réessayer.',
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                        Navigator.pop(context, true);
+                      },
+                child: const Text('Ajouter'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

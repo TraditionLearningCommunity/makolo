@@ -44,7 +44,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
   bool get _space => _actor is SpaceActorContext;
   String _familyScope(String family, ActorContext actor) =>
       actor is SpaceActorContext
-      ? 'space:${actor.space.id}${family == 'partners' ? ':owner' : ''}'
+      ? 'space:${actor.space.id}${{'partners', 'loyalty'}.contains(family) ? ':owner' : ''}'
       : 'personal';
 
   @override
@@ -148,7 +148,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       return switch (family) {
         'recognition' => 'api/v1/recognition/spaces/${space.id}/',
         'loyalty' =>
-          'api/v1/loyalty/organizations/${Uri.encodeComponent(space.slug)}/',
+          'api/v1/loyalty/organizations/${Uri.encodeComponent(space.slug)}/?scope=space',
         'partners' =>
           'api/v1/partners/partners/?organization=${Uri.encodeQueryComponent(space.id)}&scope=space',
         _ => throw ArgumentError.value(family),
@@ -809,15 +809,24 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     final actor = _actor;
     final generation = _generation;
     final api = widget.runtime.api;
-    if (api == null || programId.isEmpty || _denied) return null;
+    final profileId = widget.runtime.session?.profileId;
+    if (api == null || programId.isEmpty || _denied || profileId == null) {
+      return null;
+    }
     final path = actor is SpaceActorContext
         ? _path('loyalty', actor)
         : 'api/v1/loyalty/me/programs/${Uri.encodeComponent(programId)}/';
     try {
-      final response = await api.get(path);
-      if (!_current(generation, actor)) return null;
-      final decoded = jsonDecode(response.body);
-      return decoded is Map ? _map(decoded) : null;
+      final response = await api.get(path, expectedProfileId: profileId);
+      if (!await _profileCurrent(profileId, generation, actor)) return null;
+      final decoded = response.jsonObject();
+      final program = _map(decoded['program']);
+      if (_text(program['id']) != programId ||
+          (actor is SpaceActorContext &&
+              _text(program['organization_id']) != actor.space.id)) {
+        return null;
+      }
+      return decoded;
     } on Object {
       // The owner's last known personal or Space projection stays usable.
       return null;
@@ -839,23 +848,51 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         SyncStatusScope.maybeOf(context)?.state == SyncVisualState.offline) {
       return false;
     }
+    final profileId = widget.runtime.session?.profileId;
+    if (profileId == null || profileId.isEmpty) return false;
     final path = _text(_map(owner['links'])[action]);
     final capabilities = owner['capabilities'];
+    final suffix =
+        '?organization=${Uri.encodeQueryComponent(actor.space.id)}&scope=space';
     final allowed = <String, String>{
-      'create_tier': '/api/v1/loyalty/tiers/',
-      'create_plan': '/api/v1/loyalty/plans/',
-      'create_reward': '/api/v1/loyalty/rewards/',
+      'create_tier': '/api/v1/loyalty/tiers/$suffix',
+      'create_plan': '/api/v1/loyalty/plans/$suffix',
+      'create_reward': '/api/v1/loyalty/rewards/$suffix',
     };
     if (capabilities is! List ||
         !capabilities.contains(action) ||
         path != allowed[action] ||
-        _text(body['program_id']) != _text(_map(owner['program'])['id'])) {
+        _text(body['program_id']) != _text(_map(owner['program'])['id']) ||
+        _text(_map(owner['program'])['organization_id']) != actor.space.id) {
       return false;
     }
     setState(() => _busy = true);
     try {
-      await api.post(path.substring(1), body: body);
-      if (!mounted || !_current(generation, actor)) return false;
+      if (!await _profileCurrent(profileId, generation, actor)) return false;
+      final fresh = await _readProgram(_text(body['program_id']));
+      if (fresh == null ||
+          fresh['capabilities'] is! List ||
+          !(fresh['capabilities'] as List).contains(action) ||
+          _text(_map(fresh['links'])[action]) != path ||
+          !await _profileCurrent(profileId, generation, actor)) {
+        return false;
+      }
+      final response = await api.postForProfile(
+        path.substring(1),
+        expectedProfileId: profileId,
+        body: body,
+      );
+      if (!mounted || !await _profileCurrent(profileId, generation, actor)) {
+        return false;
+      }
+      final row = response.jsonObject();
+      if (response.statusCode != 201 ||
+          _text(row['id']).isEmpty ||
+          row['program_id'] != body['program_id'] ||
+          row['name'] != body['name']) {
+        throw const FormatException('Création non confirmée');
+      }
+      if (!mounted) return false;
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Ajout confirmé.')));
       return true;
@@ -995,8 +1032,17 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
   ) async {
     final path = _action(row, family, action);
     if (path == null || _busy) return;
+    if (family == 'loyalty' &&
+        action == 'join' &&
+        (row['price'] == null ||
+            row['currency'] == null ||
+            row['duration_days'] == null)) {
+      return;
+    }
     final generation = _generation;
     final actor = _actor;
+    final profileId = widget.runtime.session?.profileId;
+    if (profileId == null || profileId.isEmpty) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -1012,6 +1058,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         content: Text(
           action == 'cancel'
               ? '${_label(row)}\nLes avantages liés à cette adhésion peuvent cesser immédiatement.'
+              : action == 'join' && row['is_free'] == false
+              ? '${_label(row)}\n${row['price']} ${row['currency']} · ${row['duration_days']} jours.\nVotre demande restera en attente de validation Finance. Aucun paiement automatique.'
               : _label(row),
         ),
         actions: [
@@ -1026,7 +1074,11 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         ],
       ),
     );
-    if (confirmed != true || !_current(generation, actor)) return;
+    if (confirmed != true ||
+        !await _profileCurrent(profileId, generation, actor) ||
+        !mounted) {
+      return;
+    }
     final api = widget.runtime.api;
     if (api == null) return;
     final operation = '$family:${_text(row['id'])}:$action';
@@ -1039,19 +1091,39 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     });
     setState(() => _busy = true);
     try {
-      await api.post(
+      final response = await api.postForProfile(
         path,
+        expectedProfileId: profileId,
         body: action == 'redeem'
             ? {'idempotency_key': key}
             : action == 'join'
-            ? {'plan_id': row['id']}
+            ? {
+                'plan_id': row['id'],
+                'expected_price': row['price'],
+                'expected_currency': row['currency'],
+                'expected_duration_days': row['duration_days'],
+              }
             : {},
       );
-      if (!mounted || !_current(generation, actor)) return;
+      if (!await _profileCurrent(profileId, generation, actor) || !mounted) {
+        return;
+      }
+      var message = 'Réponse confirmée par le serveur.';
+      if (family == 'loyalty' && action == 'join') {
+        final result = response.jsonObject();
+        if (response.statusCode != 201 ||
+            result['plan'] != row['id'] ||
+            _text(result['id']).isEmpty ||
+            !{'active', 'pending'}.contains(result['status'])) {
+          throw const FormatException('Adhésion non confirmée');
+        }
+        message = result['status'] == 'pending'
+            ? 'Demande enregistrée, en attente de validation Finance.'
+            : 'Adhésion active.';
+      }
       _pendingKeys.remove(operation);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Réponse confirmée par le serveur.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     } on MakoloApiError catch (error) {
       if (mounted && _current(generation, actor)) {
         ScaffoldMessenger.of(context)
@@ -1083,6 +1155,13 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         SyncStatusScope.maybeOf(context)?.state == SyncVisualState.offline;
     final hasRows = AppuisViewData.available(_snapshots, _space).isNotEmpty;
     final currentScope = _scope;
+    final openingActor = _actor;
+    final openingGeneration = _generation;
+    final openingProfile = widget.runtime.session?.profileId;
+    bool currentOpening() =>
+        mounted &&
+        _current(openingGeneration, openingActor) &&
+        widget.runtime.session?.profileId == openingProfile;
     final canCreatePartner = _space && _partnerCreationPath != null && !offline;
     final canCreateLoyalty = _space && _loyaltyCreationPath != null && !offline;
     return Scaffold(
@@ -1111,9 +1190,15 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
                     space: _space,
                     actorKey: _scope,
                     busy: _busy,
-                    onAction: _execute,
-                    onReadProgram: _readProgram,
-                    onCreateSpaceItem: _createSpaceProgramItem,
+                    onAction: (row, family, action) async {
+                      if (currentOpening()) await _execute(row, family, action);
+                    },
+                    onReadProgram: (id) async =>
+                        currentOpening() ? _readProgram(id) : null,
+                    onCreateSpaceItem: (owner, action, body) async =>
+                        currentOpening()
+                        ? _createSpaceProgramItem(owner, action, body)
+                        : false,
                     canMutate: !offline && !_denied && !_busy,
                     canSpendRecognition: () =>
                         !_denied &&

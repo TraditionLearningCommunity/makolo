@@ -2113,6 +2113,18 @@ def detail_projection(family, item_id, *, profile=None, space=None) -> dict | No
         if context is None:
             return None
         projection["opportunity_context"] = context
+    if family == "funding_activity":
+        from funding.selectors import public_contribution_terms, funding_accepts_contributions
+        funding = item["funding"]
+        context = {
+            "activity_id": str(funding.activity_id),
+            "funding_id": str(funding.pk),
+            **public_contribution_terms(funding),
+            "accepts_contributions": funding_accepts_contributions(funding),
+        }
+        if space is None and context["accepts_contributions"]:
+            context["links"] = {"web": reverse("funding:detail", kwargs={"pk": funding.pk})}
+        projection["funding_context"] = context
     if family == "activity":
         context = _obtention_detail_context(item_id)
         if context is not None:

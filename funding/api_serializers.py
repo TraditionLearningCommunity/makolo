@@ -50,5 +50,6 @@ class FundingUpdateSerializer(FundingCreateSerializer):
 
 
 class FundingContributionSerializer(serializers.Serializer):
+    expected_currency = serializers.CharField(min_length=3, max_length=3, required=False)
     amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
     client_reference = serializers.CharField(max_length=120, required=False, allow_blank=True)

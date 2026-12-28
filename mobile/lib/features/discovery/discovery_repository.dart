@@ -1444,6 +1444,10 @@ class DiscoveryRepository {
       final body = item.payload['item'];
       if (body is! Map || body['opportunity_context'] is! Map) return false;
     }
+    if (family == 'funding_activity') {
+      final body = item.payload['item'];
+      if (body is! Map || body['funding_context'] is! Map) return false;
+    }
     if (family == 'activity') {
       final body = item.payload['item'];
       final engagement = body is Map ? body['engagement'] : null;

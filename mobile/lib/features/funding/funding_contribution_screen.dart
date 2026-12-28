@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/runtime/app_runtime.dart';
+import '../../network/api_error.dart';
 
 /// Funding owns contribution validation and its PaymentObligation.
 /// This native view never constructs a financial obligation locally.
@@ -33,6 +34,7 @@ class _FundingContributionScreenState extends State<FundingContributionScreen> {
   String? _error;
   String? _obligationId;
   String? _attemptedAmount;
+  String? _attemptedCurrency;
 
   static String _newReference() {
     final random = Random.secure();
@@ -58,6 +60,9 @@ class _FundingContributionScreenState extends State<FundingContributionScreen> {
             amount.isNotEmpty) {
           _reference = reference;
           _attemptedAmount = amount;
+          _attemptedCurrency = saved['currency'] is String
+              ? saved['currency'] as String
+              : null;
           _amount.text = amount;
         }
       } on Object {
@@ -82,15 +87,20 @@ class _FundingContributionScreenState extends State<FundingContributionScreen> {
   Future<void> _load() async {
     setState(() {
       _loading = true;
+      _funding = null;
       _error = null;
     });
     try {
       final api = widget.runtime.api;
       if (api == null) throw StateError('API unavailable');
       final id = Uri.encodeComponent(widget.fundingId);
-      final response = await api.publicGet('api/v1/funding/public/$id/');
+      final response = widget.runtime.isAuthenticated
+          ? await api.get('api/v1/funding/public/$id/')
+          : await api.publicGet('api/v1/funding/public/$id/');
       final data = response.jsonObject();
-      if (data['id'] != widget.fundingId) {
+      if (data['id'] != widget.fundingId ||
+          data['currency'] is! String ||
+          (data['currency'] as String).isEmpty) {
         throw const FormatException('Funding identity mismatch');
       }
       if (!mounted) return;
@@ -108,13 +118,18 @@ class _FundingContributionScreenState extends State<FundingContributionScreen> {
         _error = 'Ce financement n’est pas disponible.';
         _loading = false;
       });
+      // A previously created personal obligation is independent of the
+      // now-closed contribution window. Try only its recorded owner key.
+      if (_attemptedAmount != null) await _recoverContribution();
     }
   }
 
-  Future<void> _recoverContribution() async {
-    if (!widget.runtime.isAuthenticated) return;
+  // true = exact existing owner contribution, false = explicit absence,
+  // null = unverified; absence is never inferred from a transport error.
+  Future<bool?> _recoverContribution() async {
+    if (!widget.runtime.isAuthenticated) return null;
     final api = widget.runtime.api;
-    if (api == null) return;
+    if (api == null) return null;
     try {
       final id = Uri.encodeComponent(widget.fundingId);
       final key = Uri.encodeQueryComponent(_reference);
@@ -123,10 +138,19 @@ class _FundingContributionScreenState extends State<FundingContributionScreen> {
       );
       final result = response.jsonObject();
       final contribution = result['contribution'];
-      if (contribution is Map) {
+      final attempted = num.tryParse(_attemptedAmount ?? '');
+      if (result.containsKey('contribution') && contribution == null) {
+        return false;
+      }
+      if (contribution is Map &&
+          contribution['funding_id'] == widget.fundingId &&
+          attempted != null &&
+          num.tryParse(contribution['amount']?.toString() ?? '') == attempted &&
+          (_attemptedCurrency == null ||
+              contribution['currency'] == _attemptedCurrency)) {
         final obligation = contribution['payment_obligation_id'];
         if (obligation is String && obligation.isNotEmpty && mounted) {
-          _obligationId = obligation;
+          setState(() => _obligationId = obligation);
           final store = widget.runtime.interactions;
           if (store != null) {
             unawaited(store.clear(_interactionId).catchError((Object _) {}));
@@ -134,11 +158,13 @@ class _FundingContributionScreenState extends State<FundingContributionScreen> {
           context.push(
             '/payments/obligations/${Uri.encodeComponent(obligation)}',
           );
+          return true;
         }
       }
     } on Object {
       // Unknown state: future attempts reuse the same client reference.
     }
+    return null;
   }
 
   Future<void> _contribute() async {
@@ -150,6 +176,8 @@ class _FundingContributionScreenState extends State<FundingContributionScreen> {
       context.push('/login');
       return;
     }
+    final currency = _funding?['currency'];
+    if (currency is! String || currency.isEmpty) return;
     final value = _amount.text.trim().replaceAll(',', '.');
     if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value) ||
         (num.tryParse(value) ?? 0) <= 0) {
@@ -163,9 +191,28 @@ class _FundingContributionScreenState extends State<FundingContributionScreen> {
       _funding?['maximum_contribution']?.toString() ?? '',
     );
     final amount = num.parse(value);
-    if ((minimum != null && amount < minimum) ||
-        (maximum != null && amount > maximum)) {
+    if (_attemptedAmount == null &&
+        ((minimum != null && amount < minimum) ||
+            (maximum != null && amount > maximum))) {
       setState(() => _error = 'Montant hors des limites du financement.');
+      return;
+    }
+    if (_attemptedCurrency != null && _attemptedCurrency != currency) {
+      final recovery = await _recoverContribution();
+      if (!mounted || recovery == true) return;
+      if (recovery == false) {
+        await _resetRejectedAttempt();
+        if (mounted) {
+          setState(
+            () => _error =
+                'La devise a changé. Vérifiez le montant avant de contribuer.',
+          );
+        }
+      } else {
+        setState(
+          () => _error = 'La contribution précédente doit être vérifiée avant de continuer.',
+        );
+      }
       return;
     }
     if (_attemptedAmount != null && _attemptedAmount != value) {
@@ -174,6 +221,7 @@ class _FundingContributionScreenState extends State<FundingContributionScreen> {
     }
     setState(() {
       _attemptedAmount = value;
+      _attemptedCurrency = currency;
       _submitting = true;
       _error = null;
     });
@@ -183,6 +231,7 @@ class _FundingContributionScreenState extends State<FundingContributionScreen> {
         await store.save(_interactionId, {
           'client_reference': _reference,
           'amount': value,
+          'currency': currency,
         });
       } on Object {
         // No financial success is inferred from a local write.
@@ -192,11 +241,19 @@ class _FundingContributionScreenState extends State<FundingContributionScreen> {
       final id = Uri.encodeComponent(widget.fundingId);
       final response = await widget.runtime.api!.post(
         'api/v1/funding/$id/contributions/',
-        body: {'amount': value, 'client_reference': _reference},
+        body: {
+          'amount': value,
+          'client_reference': _reference,
+          'expected_currency': currency,
+        },
       );
       final data = response.jsonObject();
       final obligation = data['payment_obligation_id'];
-      if (obligation is! String || obligation.isEmpty) {
+      if (obligation is! String ||
+          obligation.isEmpty ||
+          data['funding_id'] != widget.fundingId ||
+          data['currency'] != currency ||
+          num.tryParse(data['amount']?.toString() ?? '') != amount) {
         throw const FormatException('Obligation identity missing');
       }
       _obligationId = obligation;
@@ -205,15 +262,53 @@ class _FundingContributionScreenState extends State<FundingContributionScreen> {
         unawaited(store.clear(_interactionId).catchError((Object _) {}));
       }
       context.push('/payments/obligations/${Uri.encodeComponent(obligation)}');
-    } on Object {
-      await _recoverContribution();
+    } on Object catch (error) {
+      final recovery = await _recoverContribution();
       if (!mounted || _obligationId != null) return;
-      setState(() {
-        _error = 'Contribution à vérifier. Réessayez sans changer le montant.';
-      });
+      if (error is MakoloApiError &&
+          error.statusCode == 400 &&
+          recovery == false) {
+        await _resetRejectedAttempt();
+        if (!mounted) return;
+        await _load();
+        if (mounted) {
+          setState(
+            () => _error =
+                'Vérifiez les conditions et le montant avant de contribuer.',
+          );
+        }
+      } else if (error is MakoloApiError &&
+          const {401, 403, 404}.contains(error.statusCode)) {
+        setState(() {
+          _funding = null;
+          _error = 'Ce financement n’est plus disponible dans ce contexte.';
+        });
+      } else {
+        setState(() {
+          _error =
+              'Contribution à vérifier. Réessayez sans changer le montant.';
+        });
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  Future<void> _resetRejectedAttempt() async {
+    final store = widget.runtime.interactions;
+    if (store != null) {
+      try {
+        await store.clear(_interactionId);
+      } on Object {
+        /* no new success inferred */
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _reference = _newReference();
+      _attemptedAmount = null;
+      _attemptedCurrency = null;
+    });
   }
 
   @override
@@ -237,15 +332,39 @@ class _FundingContributionScreenState extends State<FundingContributionScreen> {
               const SizedBox(height: 12),
               Text(funding['description'].toString()),
             ],
+            if ((funding['operator_name']?.toString() ?? '').isNotEmpty)
+              Text('Porté par ${funding['operator_name']}'),
             const SizedBox(height: 20),
-            Text(
-              'Réuni : ${funding['raised_amount']?.toString() ?? '0'} ${funding['currency']?.toString() ?? ''}',
-            ),
+            if (funding['raised_amount'] != null)
+              Text(
+                'Réuni : ${funding['raised_amount']} ${funding['currency']}',
+              ),
             if (funding['target_amount'] != null)
               Text(
                 'Objectif : ${funding['target_amount']} ${funding['currency']?.toString() ?? ''}',
               ),
+            if (funding['exceeded_amount'] != null &&
+                (num.tryParse(funding['exceeded_amount'].toString()) ?? 0) > 0)
+              Text(
+                'Objectif dépassé de ${funding['exceeded_amount']} ${funding['currency']}',
+              )
+            else if (funding['target_reached'] == true)
+              const Text('Objectif atteint')
+            else if (funding['remaining_amount'] != null)
+              Text(
+                'Reste à réunir : ${funding['remaining_amount']} ${funding['currency']}',
+              ),
             const SizedBox(height: 20),
+            Text(
+              'Conditions de contribution',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Text('Devise : ${funding['currency']}'),
+            if (funding['opens_at_label'] is String)
+              Text('Ouverture : ${funding['opens_at_label']}'),
+            if (funding['closes_at_label'] is String)
+              Text('Clôture : ${funding['closes_at_label']}'),
+            const SizedBox(height: 12),
             if (funding['accepts_contributions'] == true) ...[
               TextField(
                 controller: _amount,

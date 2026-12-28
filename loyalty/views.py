@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views import View
@@ -194,16 +195,32 @@ class ProgramObjectEditView(LoginRequiredMixin, View):
     def post(self, request, slug, pk=None):
         from django.shortcuts import render
         organization, program, instance = self.setup_context(request, slug, pk)
-        form = self.form(request.POST, organization=organization, instance=instance)
+        # Model.clean() already runs during form.is_valid(): provide the owner
+        # before that, so a promotion's same-Space rule can be checked.
+        form = self.form(
+            request.POST, organization=organization,
+            instance=instance if instance is not None else self.model(program=program),
+        )
         if form.is_valid():
             obj = form.save(commit=False)
-            obj.program = program
             if hasattr(obj, "created_by_id") and not obj.created_by_id:
                 obj.created_by = request.user
-            obj.full_clean()
-            obj.save()
-            messages.success(request, f"{self.label} enregistré.")
-            return redirect("loyalty:workspace", slug=slug)
+            try:
+                with transaction.atomic():
+                    obj.full_clean()
+                    obj.save()
+            except ValidationError as exc:
+                if hasattr(exc, "message_dict"):
+                    for field, errors in exc.message_dict.items():
+                        for error in errors:
+                            form.add_error(field if field in form.fields else None, error)
+                else:
+                    form.add_error(None, exc)
+            except IntegrityError:
+                form.add_error(None, "Cet élément existe déjà ou n'est plus valide.")
+            else:
+                messages.success(request, f"{self.label} enregistré.")
+                return redirect("loyalty:workspace", slug=slug)
         return render(request, self.template_name, {"form": form, "title": self.label, "organization": organization})
 
 

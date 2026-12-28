@@ -1766,7 +1766,8 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
               widget.allowOwnerActions &&
               !widget.collectiveReadOnly &&
               _primaryNativePath != null &&
-              item.wire['obtention_context'] is! Map)
+              item.wire['obtention_context'] is! Map &&
+              item.wire['funding_context'] is! Map)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
               child: FilledButton.icon(
@@ -1833,7 +1834,8 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
               widget.allowOwnerActions &&
               !widget.collectiveReadOnly &&
               _primaryNativePath != null &&
-              item.wire['obtention_context'] is Map)
+              (item.wire['obtention_context'] is Map ||
+                  item.wire['funding_context'] is Map))
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
               child: FilledButton.icon(

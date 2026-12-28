@@ -35,3 +35,12 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R11 | Q04-CONDITION-CONTINUITY.md; Q04-OBTENTION-PREPARATION.md | Service + Obtention continuations exactes, conditions et ressources ; autres catégories et mobile appareil |
 | R13 | Q07/PARTIAL-OWNER-PLAN.md | Plan partiel non mutant ; politiques propriétaires, conflits, plan final/exécuteur indispensables |
 | R14 | Q08-RATTRAPAGE-MESSAGE.md; Q08-POSTGRES-OBJECTIFS-PALIER06.md | 86/86 PG et 44/44 Flutter intégrés, analyse 0; CI complète, autres cas, Android, qualification sécurité restante |
+
+## Actualisation palier 07
+
+| ID | Preuves | Reste |
+|---|---|---|
+| R03 | Q05-ADHESION-FIDELITE-PAYANTE.md; Q08-POSTGRES-FIDELITE.md | Adhésion payante, activation Finance et points qualifiés PG; autres reconnaissance/fidélité et Android |
+| R11 | Q04-FUNDING-PREPARATION.md | Service, Obtention et Funding jusque obligation pending; autres catégories et validation appareil |
+| R12 | Q04-FUNDING-PREPARATION.md; Q05-ADHESION-FIDELITE-PAYANTE.md | Raccordement Funding non-Journey et activation manuelle de la fidélité vérifiés ; paiements réels/externes non effectués |
+| R14 | Q08-PASSEPORT-RECUPERATION.md; Q08-POSTGRES-FIDELITE.md | 49/49 Flutter, 31/31 Fidélité PG et 18/18 Funding/Payment PG; CI, Android et intégration générale restantes |

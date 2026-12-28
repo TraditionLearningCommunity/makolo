@@ -14,12 +14,13 @@ from social.models import ActionNeed, ActionNeedIntakePolicy, ActionNeedStatus, 
 
 from .forms import FundingConfigurationForm, FundingContributionForm
 from .models import FundingDetails
-from .selectors import funding_accepts_contributions, funding_progress
+from .selectors import funding_accepts_contributions, funding_progress, public_funding_details
 from .services import can_manage_funding, create_funding, create_funding_contribution, update_funding
 
 
-def _public_funding(pk):
-    return get_object_or_404(FundingDetails.objects.select_related("activity", "activity__space", "activity__owner_profile"), pk=pk, activity__status=ActivityStatus.PUBLISHED, activity__visibility=ActivityVisibility.PUBLIC)
+def _public_funding(pk, actor):
+    from groups.selectors import filter_queryset_by_activity_group_eligibility
+    return get_object_or_404(filter_queryset_by_activity_group_eligibility(public_funding_details(), actor), pk=pk)
 
 
 def _open_public_needs(activity):
@@ -30,10 +31,15 @@ def _open_public_needs(activity):
 class FundingDetailView(TemplateView):
     template_name = "funding/detail.html"
 
+    def render_to_response(self, context, **response_kwargs):
+        response = super().render_to_response(context, **response_kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["surface_base_template"] = "base/app.html" if self.request.user.is_authenticated else "base/public.html"
-        funding = _public_funding(kwargs["pk"])
+        funding = _public_funding(kwargs["pk"], self.request.user)
         context.update({"funding": funding, "activity": funding.activity, "progress": funding_progress(funding), "accepts_contributions": funding_accepts_contributions(funding), "contribution_form": FundingContributionForm(funding=funding), "client_reference": uuid.uuid4().hex, "help_needs": list(_open_public_needs(funding.activity))})
         return context
 
@@ -110,13 +116,13 @@ class FundingContributeView(LoginRequiredMixin, View):
     login_url = "core:login"
 
     def post(self, request, pk):
-        funding = _public_funding(pk)
+        funding = _public_funding(pk, request.user)
         form = FundingContributionForm(request.POST, funding=funding)
         if not form.is_valid():
             messages.error(request, "; ".join(message for errors in form.errors.values() for message in errors))
             return redirect("funding:detail", pk=funding.pk)
         try:
-            contribution = create_funding_contribution(funding=funding, actor=request.user, amount=form.cleaned_data["amount"], client_reference=request.POST.get("client_reference") or None)
+            contribution = create_funding_contribution(funding=funding, actor=request.user, amount=form.cleaned_data["amount"], client_reference=request.POST.get("client_reference") or None, expected_currency=request.POST.get("expected_currency"))
         except (ValidationError, PermissionDenied) as exc:
             messages.error(request, "; ".join(getattr(exc, "messages", [str(exc)])))
             return redirect("funding:detail", pk=funding.pk)

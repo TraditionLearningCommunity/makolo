@@ -4,6 +4,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/features/me/me_passport_screen.dart';
+import 'package:makolo_mobile/data/local/makolo_database.dart';
+import 'package:makolo_mobile/data/local/profile_store.dart';
+import 'package:makolo_mobile/repositories/personal_repository.dart';
+import 'package:makolo_mobile/network/api_error.dart';
+import 'package:makolo_mobile/design/action_controls.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
 
 const _versionId = '11111111-1111-4111-8111-111111111111';
@@ -283,7 +288,141 @@ class _UnavailablePassportApi implements MakoloApiClient {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _DeferredOwnerPassportApi extends _DatedPassportApi {
+  final responses = <String, Completer<ApiResponse>>{};
+  final requestedProfiles = <String>[];
+  @override
+  Future<ApiResponse> get(
+    String path, {
+    Map<String, String>? headers,
+    MakoloCancelHandle? cancel,
+    String? expectedProfileId,
+  }) {
+    final id = expectedProfileId;
+    if (path.contains('variant=complete') && id != null) {
+      requestedProfiles.add(id);
+      return responses.putIfAbsent(id, Completer<ApiResponse>.new).future;
+    }
+    throw StateError('Unexpected Passport read');
+  }
+}
+
+Future<Map<String, dynamic>> _cachedOwnerPassport() async {
+  final result = await _OneShotPassportApi().get(
+    'api/v1/me/passport/?variant=complete',
+  );
+  return Map<String, dynamic>.from(result.jsonObject()['data'] as Map);
+}
+
 void main() {
+  testWidgets(
+    'owner refusal retires cached Passport even after a local variant change',
+    (tester) async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 1));
+      });
+      final store = ProfileStore(db, 'owner-profile');
+      await store.putProjection(
+        kind: 'personal.me.passport',
+        resourceKey: 'variant=complete',
+        schemaVersion: 1,
+        payload: await _cachedOwnerPassport(),
+      );
+      final api = _DeferredOwnerPassportApi();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MePassportScreen(api: api, personal: PersonalRepository(store)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Présentation privée'), findsOneWidget);
+      expect(api.requestedProfiles, ['owner-profile']);
+      await tester.tap(find.text('Public'));
+      await tester.pumpAndSettle();
+      expect(find.text('Présentation publique'), findsOneWidget);
+      expect(find.text('Présentation privée'), findsNothing);
+      api.responses['owner-profile']!.completeError(
+        const MakoloApiError(
+          statusCode: 403,
+          code: 'permission_denied',
+          message: 'Refus propriétaire',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Présentation publique'), findsNothing);
+      expect(find.text('Profil composé'), findsNothing);
+      expect(find.textContaining('Passeport indisponible'), findsOneWidget);
+      expect(
+        await store.readProjection(
+          'personal.me.passport',
+          resourceKey: 'variant=complete',
+        ),
+        isNull,
+      );
+      expect(
+        tester
+            .widget<MakoloIconActionButton>(
+              find.ancestor(
+                of: find.byTooltip('Partager le Passeport'),
+                matching: find.byType(MakoloIconActionButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'switching Profile never presents previous complete snapshot while new owner is pending',
+    (tester) async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 1));
+      });
+      final alice = ProfileStore(db, 'alice');
+      final bob = ProfileStore(db, 'bob');
+      final data = await _cachedOwnerPassport();
+      await alice.putProjection(
+        kind: 'personal.me.passport',
+        resourceKey: 'variant=complete',
+        schemaVersion: 1,
+        payload: data,
+      );
+      final api = _DeferredOwnerPassportApi();
+      Widget screen(ProfileStore store) => MaterialApp(
+        home: MePassportScreen(api: api, personal: PersonalRepository(store)),
+      );
+      await tester.pumpWidget(screen(alice));
+      await tester.pumpAndSettle();
+      expect(find.text('Présentation privée'), findsOneWidget);
+      await tester.pumpWidget(screen(bob));
+      await tester.pump();
+      expect(find.text('Présentation privée'), findsNothing);
+      expect(find.text('Profil composé'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(api.requestedProfiles, containsAll(['alice', 'bob']));
+      api.responses['alice']!.completeError(
+        const MakoloApiError(
+          statusCode: 403,
+          code: 'permission_denied',
+          message: 'ancien propriétaire',
+        ),
+      );
+      api.responses['bob']!.completeError(StateError('Offline'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Passeport indisponible'), findsOneWidget);
+      expect(find.text('Profil composé'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'dated Passport opens the issued content instead of live content',
     (tester) async {
@@ -359,6 +498,11 @@ void main() {
       await tester.tap(find.text('Réessayer'));
       await tester.pumpAndSettle();
       expect(find.text('Réessayer'), findsOneWidget);
+      await tester.tap(find.text('Public'));
+      await tester.pumpAndSettle();
+      expect(find.text('Réessayer'), findsOneWidget);
+      expect(find.textContaining('Passeport indisponible'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -469,8 +613,11 @@ void main() {
       expect(find.text('Partager le lien public'), findsOneWidget);
       expect(find.text('Copier le lien du Passeport'), findsOneWidget);
       expect(find.text('Partager une ancienne version'), findsNothing);
-      await tester.pageBack();
+      // This is a Material modal sheet, not a new navigation page. Dismiss
+      // through its actual modal barrier, then reach the separate history.
+      await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
+      expect(find.text('Partager le PDF'), findsNothing);
       await tester.tap(find.byTooltip('Versions datées'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Partager cette version'), findsOneWidget);

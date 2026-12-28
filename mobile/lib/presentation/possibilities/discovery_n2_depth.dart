@@ -111,6 +111,14 @@ class DiscoveryN2DepthSection extends StatelessWidget {
     final depth = DiscoveryN2Depth(item);
     final rawOpportunity = item.wire['opportunity_context'];
     final opportunity = rawOpportunity is Map ? rawOpportunity : null;
+    final rawFunding = item.wire['funding_context'];
+    final financing =
+        item.family == 'funding_activity' &&
+            rawFunding is Map &&
+            rawFunding['activity_id'] == item.id &&
+            rawFunding['currency'] is String
+        ? rawFunding
+        : null;
     final rawObtention = item.wire['obtention_context'];
     final obtaining =
         item.family == 'activity' &&
@@ -120,6 +128,7 @@ class DiscoveryN2DepthSection extends StatelessWidget {
         ? rawObtention
         : null;
     if (opportunity == null &&
+        financing == null &&
         obtaining == null &&
         depth.assessments.isEmpty &&
         depth.variants.isEmpty &&
@@ -136,6 +145,28 @@ class DiscoveryN2DepthSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (financing != null) ...[
+            Text(
+              'Conditions de contribution',
+              style: theme.textTheme.titleMedium,
+            ),
+            Text('Devise : ${financing['currency']}'),
+            if (financing['minimum_contribution'] != null)
+              Text(
+                'Minimum : ${financing['minimum_contribution']} ${financing['currency']}',
+              ),
+            if (financing['maximum_contribution'] != null)
+              Text(
+                'Maximum : ${financing['maximum_contribution']} ${financing['currency']}',
+              ),
+            if (financing['opens_at_label'] is String)
+              Text('Ouverture : ${financing['opens_at_label']}'),
+            if (financing['closes_at_label'] is String)
+              Text('Clôture : ${financing['closes_at_label']}'),
+            if (financing['accepts_contributions'] == false)
+              const Text('Contributions fermées.'),
+            const SizedBox(height: MakoloSpacing.sm),
+          ],
           if (obtaining != null) ...[
             if ((obtaining['result_label']?.toString() ?? '').isNotEmpty) ...[
               Text('Résultat attendu', style: theme.textTheme.titleMedium),

@@ -48,7 +48,7 @@
       <a href="{{ n2_item.journey_continuation.links.web }}" class="mk-action-button" data-variant="primary">{{ n2_item.journey_continuation.label }}</a>
     </div>
     {% endif %}
-    {% if not discovery_space and not n2_item.obtention_context and n2_item.links.web and n2_item.links.web != "#" %}
+    {% if not discovery_space and not n2_item.obtention_context and not n2_item.funding_context and n2_item.links.web and n2_item.links.web != "#" %}
     <div class="border-t pt-4" style="border-color:var(--mk-border)">
       <a href="{{ n2_item.links.web }}" class="mk-action-button" data-variant="secondary">{% if card.presentation_kind == "event" %}Voir l’événement{% elif card.presentation_kind == "transport" %}Voir le trajet{% elif card.presentation_kind == "service" %}Voir le service{% else %}Ouvrir la proposition{% endif %}<i data-lucide="arrow-up-right" class="ml-2 h-4 w-4" aria-hidden="true"></i></a>
     </div>
@@ -115,6 +115,20 @@
       {% endif %}
     </section>
     {% endif %}
+    {% endwith %}
+    {% endif %}
+
+    {% if n2_item.funding_context %}
+    {% with financing=n2_item.funding_context %}
+    <section aria-label="Conditions de contribution" class="space-y-2">
+      <h2 class="text-lg font-bold">Conditions de contribution</h2>
+      <p>Devise : {{ financing.currency }}</p>
+      {% if financing.minimum_contribution is not None %}<p>Minimum : {{ financing.minimum_contribution }} {{ financing.currency }}</p>{% endif %}
+      {% if financing.maximum_contribution is not None %}<p>Maximum : {{ financing.maximum_contribution }} {{ financing.currency }}</p>{% endif %}
+      {% if financing.opens_at_label %}<p>Ouverture : {{ financing.opens_at_label }}</p>{% endif %}
+      {% if financing.closes_at_label %}<p>Clôture : {{ financing.closes_at_label }}</p>{% endif %}
+      {% if not financing.accepts_contributions %}<p>Contributions fermées.</p>{% endif %}
+    </section>
     {% endwith %}
     {% endif %}
 
@@ -202,6 +216,11 @@
     </section>
     {% endif %}
 
+    {% if not discovery_space and n2_item.funding_context.links.web %}
+    <div class="border-t pt-4" style="border-color:var(--mk-border)">
+      <a href="{{ n2_item.funding_context.links.web }}" class="mk-action-button" data-variant="primary">Contribuer</a>
+    </div>
+    {% endif %}
     {% if not discovery_space and n2_item.obtention_context.links.web %}
     <div class="border-t pt-4" style="border-color:var(--mk-border)">
       <a href="{{ n2_item.obtention_context.links.web }}" class="mk-action-button" data-variant="primary">{% if n2_item.journey_continuation.state == "active" %}Voir les modes disponibles{% else %}Préparer ma démarche{% endif %}</a>

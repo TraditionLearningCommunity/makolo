@@ -183,6 +183,19 @@ void main() {
       schemaVersion: 1,
       payload: {
         'variant': 'complete',
+        // Reusable owner projection must carry the disclosure composition.
+        'composition': {
+          'schema_version': 1,
+          'public_identity': {'name': 'Profil hors ligne'},
+          'public_ids': {
+            'interests': const [],
+            'open_to': const [],
+            'activities': const [],
+            'experiences': const [],
+            'proofs': const [],
+            'credentials': const [],
+          },
+        },
         'identity': {
           'name': 'Profil hors ligne',
           'profession': 'Développeur',
@@ -225,7 +238,7 @@ void main() {
       tester
           .widget<IconButton>(
             find.ancestor(
-              of: find.byTooltip('Exporter le Passeport en PDF'),
+              of: find.byTooltip('PDF'),
               matching: find.byType(IconButton),
             ),
           )
@@ -436,7 +449,7 @@ void main() {
     expect(share.onPressed, isNull);
     final export = tester.widget<IconButton>(
       find.ancestor(
-        of: find.byTooltip('Exporter le Passeport en PDF'),
+        of: find.byTooltip('PDF'),
         matching: find.byType(IconButton),
       ),
     );

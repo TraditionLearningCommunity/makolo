@@ -172,6 +172,7 @@ final class DiscoveryWire {
         'detail',
         'opportunity_context',
         'obtention_context',
+        'funding_context',
       ]) {
         if (item[key] != null && item[key] is! Map) {
           throw FormatException('Invalid Discovery object: $key');

@@ -274,6 +274,8 @@ void main() {
         schemaVersion: 1,
         payload: const {
           'viewer': {'type': 'profile', 'id': 'profile-a'},
+          'surface': 'discover_me',
+          'actor': {'type': 'profile', 'id': 'profile-a'},
           'count': 1,
           'page': 1,
           'page_size': 24,

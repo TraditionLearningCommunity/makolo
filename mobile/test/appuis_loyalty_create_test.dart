@@ -40,6 +40,11 @@ class _Owner {
   int workspaceReads = 0;
   late MemoryTokenStore tokens;
   bool switchDuringCollectionRead = false;
+  bool switchDuringProgramRead = false;
+  int planPosts = 0;
+  int joinPosts = 0;
+  bool member = false;
+  Map<String, dynamic>? membership;
   static const foreignSession = AuthSession(
     accessToken: 'foreign-access',
     refreshToken: 'foreign-refresh',
@@ -116,15 +121,109 @@ class _Owner {
       rows.add(row);
       return reply(row, 201);
     }
+    if (path == '/api/v1/loyalty/me/') {
+      return reply({
+        'accounts': [
+          {
+            'id': 'account',
+            'program': 'program-confirmed',
+            'program_name': 'Club du Studio',
+            'organization_id': 'space-a',
+            'organization_name': 'Atelier',
+            'points_balance': 10,
+          },
+        ],
+        'memberships': [if (membership != null) membership],
+        'available_rewards': [],
+      });
+    }
+    if (path == '/api/v1/loyalty/me/programs/program-confirmed/') {
+      return reply({
+        'program': {
+          'id': 'program-confirmed',
+          'name': 'Club du Studio',
+          'organization_id': 'space-a',
+          'organization_name': 'Atelier',
+          'membership_plans': [
+            {
+              'id': 'plan-confirmed',
+              'name': 'Premium',
+              'is_free': false,
+              'price': '25.50',
+              'currency': 'CDF',
+              'duration_days': 30,
+              'is_active': true,
+              'capabilities': [if (membership == null) 'join'],
+              'links': {'join': '/api/v1/loyalty/memberships/join/'},
+            },
+          ],
+        },
+        'my_membership': membership,
+      });
+    }
+    if (path == '/api/v1/loyalty/memberships/join/') {
+      joinPosts++;
+      expect(request.headers['Authorization'], 'Bearer access');
+      expect(jsonDecode(request.body), {
+        'plan_id': 'plan-confirmed',
+        'expected_price': '25.50',
+        'expected_currency': 'CDF',
+        'expected_duration_days': 30,
+      });
+      membership = {
+        'id': 'membership-confirmed',
+        'plan': 'plan-confirmed',
+        'program': 'program-confirmed',
+        'plan_name': 'Premium',
+        'status': 'pending',
+        'price_amount': '25.50',
+        'currency': 'CDF',
+      };
+      return reply(membership!, 201);
+    }
+    if (path == '/api/v1/loyalty/plans/') {
+      planPosts++;
+      expect(request.url.queryParameters, {
+        'organization': 'space-a',
+        'scope': 'space',
+      });
+      expect(request.headers['Authorization'], 'Bearer access');
+      expect(manage, isTrue);
+      final body = jsonDecode(request.body) as Map;
+      expect(body['program_id'], 'program-confirmed');
+      expect(body['price'], '25.50');
+      expect(body['currency'], 'CDF');
+      expect(body['duration_days'], 30);
+      final row = {
+        ...Map<String, dynamic>.from(body),
+        'id': 'plan-confirmed',
+        'is_active': true,
+        'is_free': false,
+      };
+      (rows.first['membership_plans'] as List).add(row);
+      return reply(row, 201);
+    }
     if (path == '/api/v1/loyalty/organizations/atelier/') {
+      expect(request.url.queryParameters['scope'], 'space');
+      if (switchDuringProgramRead) {
+        await tokens.writeSession(foreignSession);
+      }
       if (rows.isNotEmpty && rows.first['is_active'] == true) {
         return reply({
           'program': rows.first,
-          'capabilities': ['create_tier', 'create_plan', 'create_reward'],
+          'capabilities': manage
+              ? ['create_tier', 'create_plan', 'create_reward']
+              : [],
           'links': {
-            'create_tier': '/api/v1/loyalty/tiers/',
-            'create_plan': '/api/v1/loyalty/plans/',
-            'create_reward': '/api/v1/loyalty/rewards/',
+            if (manage)
+              'create_tier':
+                  '/api/v1/loyalty/tiers/?organization=space-a&scope=space',
+            if (manage)
+              'create_plan':
+                  '/api/v1/loyalty/plans/?organization=space-a&scope=space',
+            if (manage)
+              'create_reward':
+                  '/api/v1/loyalty/rewards/?organization=space-a&scope=space',
           },
         });
       }
@@ -171,7 +270,9 @@ Future<void> _mount(WidgetTester tester, _Owner owner) async {
   );
   // Inventory acquisition is a real Drift + mock transport operation.
   await tester.runAsync(repository.refreshInventory);
-  await actor.selectSpace(SpaceActorIdentity(id: 'space-a', slug: 'atelier'));
+  if (!owner.member) {
+    await actor.selectSpace(SpaceActorIdentity(id: 'space-a', slug: 'atelier'));
+  }
   final runtime = AppRuntime(
     tokens: tokens,
     session: session,
@@ -210,7 +311,103 @@ Future<void> _unmount(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _paidForm(WidgetTester tester, _Owner owner) async {
+  owner.rows.add({
+    'id': 'program-confirmed',
+    'organization_id': 'space-a',
+    'name': 'Club du Studio',
+    'is_active': true,
+    'tiers': [],
+    'membership_plans': [],
+    'rewards': [],
+  });
+  await _mount(tester, owner);
+  await tester.tap(find.text('Notre programme de fidélité'));
+  await tester.pumpAndSettle();
+  final heading = find.text('Formules');
+  await tester.ensureVisible(heading);
+  final add = find.ancestor(of: heading, matching: find.byType(Row)).first;
+  await tester.tap(find.descendant(of: add, matching: find.text('Ajouter')));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.widgetWithText(TextField, 'Nom'), 'Premium');
+  await tester.enterText(
+    find.widgetWithText(TextField, 'Prix (0 pour gratuit)'),
+    '25.50',
+  );
+  await tester.enterText(find.widgetWithText(TextField, 'Devise'), 'CDF');
+  await tester.enterText(find.widgetWithText(TextField, 'Durée (jours)'), '30');
+  tester.testTextInput.hide();
+  await tester.pumpAndSettle();
+}
+
+Future<void> _submitPaid(WidgetTester tester) async {
+  final button = find.widgetWithText(FilledButton, 'Ajouter');
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets(
+    'Member requests paid membership, exact terms and pending status, no payment',
+    (tester) async {
+      final owner = _Owner()..member = true;
+      await _mount(tester, owner);
+      await tester.tap(find.text('Mes avantages'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Club du Studio').last);
+      await tester.pumpAndSettle();
+      final join = find.widgetWithText(TextButton, 'Rejoindre');
+      await tester.ensureVisible(join);
+      await tester.tap(join);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('25.50 CDF'), findsOneWidget);
+      expect(find.textContaining('Aucun paiement automatique'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirmer'));
+      await tester.pumpAndSettle();
+      expect(owner.joinPosts, 1);
+      expect(
+        find.text('Demande enregistrée, en attente de validation Finance.'),
+        findsOneWidget,
+      );
+      expect(owner.membership!['status'], 'pending');
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets('Space creates a paid plan and receives its actual terms', (
+    tester,
+  ) async {
+    final owner = _Owner();
+    await _paidForm(tester, owner);
+    await _submitPaid(tester);
+    expect(owner.planPosts, 1);
+    expect(find.text('Premium'), findsOneWidget);
+    expect(find.textContaining('25.50 CDF'), findsOneWidget);
+    expect(find.textContaining('30 jours'), findsOneWidget);
+    await _unmount(tester);
+  });
+
+  testWidgets('Fresh owner refusal prevents plan creation', (tester) async {
+    final owner = _Owner();
+    await _paidForm(tester, owner);
+    owner.manage = false;
+    await _submitPaid(tester);
+    expect(owner.planPosts, 0);
+    await _unmount(tester);
+  });
+
+  testWidgets('Plan creation cannot cross a Profile change during owner read', (
+    tester,
+  ) async {
+    final owner = _Owner();
+    await _paidForm(tester, owner);
+    owner.switchDuringProgramRead = true;
+    await _submitPaid(tester);
+    expect(owner.planPosts, 0);
+    await _unmount(tester);
+  });
+
   testWidgets(
     'Empty Space Appuis creates owner loyalty program then opens depth',
     (tester) async {

@@ -21,7 +21,7 @@ from .api_serializers import (
     FundingUpdateSerializer,
 )
 from .models import FundingDetails, FundingContribution
-from .selectors import funding_accepts_contributions, funding_progress, public_fundings
+from .selectors import funding_accepts_contributions, funding_progress, public_contribution_terms, public_fundings
 from .services import (
     can_manage_funding,
     create_funding,
@@ -151,12 +151,14 @@ class PublicFundingDetailAPIView(APIView):
         response = Response({
             "id": str(funding.pk),
             "title": funding.activity.title,
-            "description": funding.activity.short_description or "",
-            "currency": funding.currency,
-            "minimum_contribution": _decimal(funding.minimum_contribution),
-            "maximum_contribution": _decimal(funding.maximum_contribution),
+            "description": funding.activity.description or funding.activity.short_description or "",
+            "operator_name": funding.activity.operator_display_name,
+            **public_contribution_terms(funding),
             "target_amount": _decimal(funding.target_amount),
             "raised_amount": _decimal(progress.raised_amount),
+            "remaining_amount": _decimal(progress.remaining_amount),
+            "exceeded_amount": _decimal(progress.exceeded_amount),
+            "target_reached": progress.target_reached,
             "accepts_contributions": funding_accepts_contributions(funding),
             "capabilities": ["view", "contribute"] if funding_accepts_contributions(funding) else ["view"],
             "links": {
@@ -301,6 +303,7 @@ class FundingContributionAPIView(APIView):
                     "id": str(contribution.pk),
                     "funding_id": str(funding.pk),
                     "amount": str(contribution.amount),
+                    "currency": contribution.currency,
                     "payment_obligation_id": str(contribution.payment_obligation_id),
                 } if contribution is not None else None
             ),

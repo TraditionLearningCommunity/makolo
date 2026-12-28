@@ -6,11 +6,12 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
+from django.urls import reverse
 
 from .models import PaymentObligationProcessingMode, PaymentObligationStatus, PaymentStatus
 from .obligation_forms import ObligationPaymentStartForm
 from .selectors import obligations_visible_to
-from .services import initiate_obligation_payment
+from .services import _obligation_payment_actor_can_initiate, initiate_obligation_payment
 
 
 class ObligationPaymentStartView(LoginRequiredMixin, View):
@@ -25,12 +26,45 @@ class ObligationPaymentStartView(LoginRequiredMixin, View):
             raise Http404("Cette obligation n’est plus payable.")
         return obligation
 
+    def _context(self, request, obligation, form, idempotency_key):
+        # The obligation may have a direct payer (Funding, etc.) rather than
+        # a Journey. Follow the actual owner's relation, not a guessed slug
+        # or an untrusted return parameter.
+        return_url = reverse("core:participant-ongoing")
+        return_label = "Retour à En cours"
+        if obligation.journey_id is not None:
+            return_url = reverse("core:participant-journey-detail", args=[obligation.journey_id])
+            return_label = "Retour à la démarche"
+        else:
+            from funding.models import FundingContribution
+            from funding.selectors import public_funding_details
+            from groups.selectors import filter_queryset_by_activity_group_eligibility
+
+            funding_id = FundingContribution.objects.filter(
+                payment_obligation=obligation, contributor_profile=request.user,
+            ).values_list("funding_id", flat=True).first()
+            if funding_id and filter_queryset_by_activity_group_eligibility(
+                public_funding_details(), request.user,
+            ).filter(pk=funding_id).exists():
+                return_url = reverse("funding:detail", kwargs={"pk": funding_id})
+                return_label = "Retour au financement"
+        return {
+            "obligation": obligation,
+            "form": form,
+            "idempotency_key": idempotency_key,
+            "return_url": return_url,
+            "return_label": return_label,
+            "can_initiate": _obligation_payment_actor_can_initiate(request.user, obligation),
+            "has_provider": bool(form.fields["provider"].choices),
+        }
+
     def get(self, request, obligation_pk):
         obligation = self._obligation(request, obligation_pk)
         active_payment = obligation.payments.filter(status__in={PaymentStatus.PENDING, PaymentStatus.PROCESSING}).order_by("-created_at").first()
         if active_payment:
             return redirect("payments:detail", pk=active_payment.pk)
-        return render(request, self.template_name, {"obligation": obligation, "form": ObligationPaymentStartForm(obligation=obligation, user=request.user), "idempotency_key": uuid.uuid4().hex})
+        form = ObligationPaymentStartForm(obligation=obligation, user=request.user)
+        return render(request, self.template_name, self._context(request, obligation, form, uuid.uuid4().hex))
 
     def post(self, request, obligation_pk):
         obligation = self._obligation(request, obligation_pk)
@@ -52,4 +86,4 @@ class ObligationPaymentStartView(LoginRequiredMixin, View):
             else:
                 messages.success(request, "Paiement initialisé.")
                 return redirect("payments:detail", pk=payment.pk)
-        return render(request, self.template_name, {"obligation": obligation, "form": form, "idempotency_key": request.POST.get("idempotency_key") or uuid.uuid4().hex}, status=400)
+        return render(request, self.template_name, self._context(request, obligation, form, request.POST.get("idempotency_key") or uuid.uuid4().hex), status=400)

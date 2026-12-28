@@ -44,7 +44,10 @@ class _MePassportScreenState extends State<MePassportScreen> {
   Map<String, dynamic>? _full;
   bool _exporting = false;
   bool _onlineReady = false;
+  bool _ownerRefused = false;
+  int _avatarEpoch = 0;
   int _loadEpoch = 0;
+  int _ownerReadEpoch = 0;
   Map<String, dynamic>? _cachedPassport;
   String? _cachedVariantKey;
   Uint8List? _cachedAvatar;
@@ -54,7 +57,7 @@ class _MePassportScreenState extends State<MePassportScreen> {
   void initState() {
     super.initState();
     _restorePassport();
-    _future = _load();
+    _future = _beginLoad();
   }
 
   @override
@@ -64,6 +67,13 @@ class _MePassportScreenState extends State<MePassportScreen> {
             widget.personal?.store.profileId ||
         oldWidget.api != widget.api) {
       ++_loadEpoch;
+      ++_ownerReadEpoch;
+      ++_avatarEpoch;
+      _sections.clear();
+      _activities.clear();
+      _proofs.clear();
+      _credentials.clear();
+      _ownerRefused = false;
       _variant = 'complete';
       _topic = null;
       _full = null;
@@ -72,7 +82,7 @@ class _MePassportScreenState extends State<MePassportScreen> {
       _cachedVariantKey = null;
       _onlineReady = false;
       _restorePassport();
-      _future = _load();
+      _future = _beginLoad();
     }
   }
 
@@ -93,9 +103,14 @@ class _MePassportScreenState extends State<MePassportScreen> {
   }
 
   Future<void> _restorePassport() async {
+    final stamp = _avatarEpoch;
     try {
       final avatar = await _avatarFile();
-      if (avatar != null && await avatar.exists() && mounted) {
+      if (avatar != null &&
+          await avatar.exists() &&
+          mounted &&
+          stamp == _avatarEpoch &&
+          !_ownerRefused) {
         setState(() => _cachedAvatar = avatar.readAsBytesSync());
       }
     } on Object {
@@ -111,36 +126,41 @@ class _MePassportScreenState extends State<MePassportScreen> {
   }
 
   Future<void> _persistAvatar(Map<String, dynamic> data) async {
-    final avatar = _text(_map(data['identity'])['avatar_url']);
-    final local = await _avatarFile();
-    if (local == null) return;
-    if (avatar == null) {
-      // A disclosure-limited public/thematic/custom Passport can omit the
-      // portrait without deleting the owner's private offline image.
-      if (data['variant'] != 'complete') return;
-      if (await local.exists()) await local.delete();
-      if (mounted) setState(() => _cachedAvatar = null);
-      return;
-    }
-    final uri = Uri.tryParse(avatar);
-    if (uri == null) return;
-    final base = widget.api.baseUri;
-    if ((uri.hasAuthority || uri.hasScheme) &&
-        (uri.host != base.host ||
-            uri.scheme != base.scheme ||
-            uri.port != base.port)) {
-      return;
-    }
-    final path = uri.hasAuthority
-        ? uri.replace(scheme: '', host: '', port: null).toString()
-        : avatar;
-    if (!path.startsWith('/') || path.startsWith('//')) return;
+    final stamp = _avatarEpoch;
+    final api = widget.api;
+    bool current() => mounted && stamp == _avatarEpoch && !_ownerRefused;
     try {
-      final bytes = await widget.api.getPresentationImage(path);
-      if (bytes.length > 2 * 1024 * 1024) return;
+      final avatar = _text(_map(data['identity'])['avatar_url']);
+      final local = await _avatarFile();
+      if (local == null || !current()) return;
+      if (avatar == null) {
+        // A disclosure-limited public/thematic/custom Passport can omit the
+        // portrait without deleting the owner's private offline image.
+        if (data['variant'] != 'complete') return;
+        if (current()) setState(() => _cachedAvatar = null);
+        if (await local.exists() && current()) await local.delete();
+        return;
+      }
+      final uri = Uri.tryParse(avatar);
+      if (uri == null) return;
+      final base = api.baseUri;
+      if ((uri.hasAuthority || uri.hasScheme) &&
+          (uri.host != base.host ||
+              uri.scheme != base.scheme ||
+              uri.port != base.port)) {
+        return;
+      }
+      final path = uri.hasAuthority
+          ? uri.replace(scheme: '', host: '', port: null).toString()
+          : avatar;
+      if (!path.startsWith('/') || path.startsWith('//')) return;
+      if (!current()) return;
+      final bytes = await api.getPresentationImage(path);
+      if (bytes.length > 2 * 1024 * 1024 || !current()) return;
       await local.parent.create(recursive: true);
+      if (!current()) return;
       await local.writeAsBytes(bytes, flush: true);
-      if (mounted) setState(() => _cachedAvatar = bytes);
+      if (current()) setState(() => _cachedAvatar = bytes);
     } on Object {
       // Retain the previously authorized portrait while offline.
     }
@@ -327,33 +347,58 @@ class _MePassportScreenState extends State<MePassportScreen> {
     };
   }
 
+  Future<Map<String, dynamic>> _beginLoad({bool preferLocal = true}) =>
+      _observe(_load(preferLocal: preferLocal));
+
+  Future<Map<String, dynamic>> _observe(Future<Map<String, dynamic>> future) {
+    // A retry can fail before FutureBuilder subscribes on the next frame.
+    // Observe immediately, without replacing the failing future with success:
+    // the same future still delivers its real error to FutureBuilder.
+    unawaited(future.then<void>((_) {}, onError: (Object _, StackTrace _) {}));
+    return future;
+  }
+
+  static bool _isOwnerRefusal(Object error) =>
+      error is MakoloApiError &&
+      const {401, 403, 404}.contains(error.statusCode);
+
   Future<Map<String, dynamic>> _load({bool preferLocal = true}) async {
     final epoch = ++_loadEpoch;
     final requestedVariant = _variant;
     final resourceKey = _passportStorageKey();
+    final api = widget.api;
+    final store = widget.personal?.store;
+    final profile = store?.profileId;
+    bool sameOwner() =>
+        mounted &&
+        widget.api == api &&
+        widget.personal?.store.profileId == profile;
+    bool current() =>
+        sameOwner() &&
+        epoch == _loadEpoch &&
+        resourceKey == _passportStorageKey();
 
     void keep(Map<String, dynamic> data, {bool online = false}) {
-      if (!mounted ||
-          epoch != _loadEpoch ||
-          resourceKey != _passportStorageKey()) {
-        return;
-      }
+      if (!current()) return;
       setState(() {
         _cachedPassport = data;
         _cachedVariantKey = resourceKey;
-        if (online) _onlineReady = true;
+        if (online) {
+          _onlineReady = true;
+          _ownerRefused = false;
+        }
       });
     }
 
-    if (preferLocal && _hasLocalComposition) {
+    if (preferLocal && !_ownerRefused && _hasLocalComposition) {
       final result = _composePassport(_full!, variant: requestedVariant);
       keep(result);
       return result;
     }
 
-    if (preferLocal && widget.personal != null) {
+    if (preferLocal && !_ownerRefused && store != null) {
       try {
-        final stored = await widget.personal!.store.readProjection(
+        final stored = await store.readProjection(
           'personal.me.passport',
           resourceKey: _sourceKey,
         );
@@ -361,22 +406,39 @@ class _MePassportScreenState extends State<MePassportScreen> {
         if (source != null &&
             source['variant'] == 'complete' &&
             _map(source['composition'])['schema_version'] == 1 &&
-            epoch == _loadEpoch &&
-            resourceKey == _passportStorageKey()) {
+            current()) {
           _full = source;
           _onlineReady = false;
           final result = _composePassport(source, variant: requestedVariant);
           keep(result);
+          final refreshEpoch = _loadEpoch + 1;
+          bool refreshCurrent() =>
+              mounted &&
+              refreshEpoch == _loadEpoch &&
+              requestedVariant == _variant &&
+              resourceKey == _passportStorageKey() &&
+              widget.api == api &&
+              widget.personal?.store.profileId == profile;
           unawaited(
-            _load(preferLocal: false)
-                .then((fresh) {
-                  if (mounted &&
-                      requestedVariant == _variant &&
-                      resourceKey == _passportStorageKey()) {
-                    setState(() => _future = Future.value(fresh));
-                  }
-                })
-                .catchError((Object _) {}),
+            _load(preferLocal: false).then<void>(
+              (fresh) {
+                if (refreshCurrent()) {
+                  setState(() {
+                    _future = Future.value(fresh);
+                  });
+                }
+              },
+              onError: (Object error, StackTrace stack) {
+                // A failed transport refresh keeps the authorized cached view.
+                // An explicit owner refusal must retire even FutureBuilder's
+                // retained successful snapshot, not only the Drift/cache copy.
+                if (refreshCurrent() && _isOwnerRefusal(error)) {
+                  setState(() {
+                    _future = _observe(Future.error(error, stack));
+                  });
+                }
+              },
+            ),
           );
           return result;
         }
@@ -385,9 +447,11 @@ class _MePassportScreenState extends State<MePassportScreen> {
       }
     }
 
+    final ownerRead = ++_ownerReadEpoch;
     try {
-      final response = await widget.api.get(
+      final response = await api.get(
         'api/v1/me/passport/?variant=complete',
+        expectedProfileId: profile,
       );
       final complete = ProjectionEnvelope.parse(
         response.jsonObject(),
@@ -396,9 +460,7 @@ class _MePassportScreenState extends State<MePassportScreen> {
       if (complete['variant'] != 'complete') {
         throw const FormatException('Incomplete Passport source');
       }
-      if (epoch != _loadEpoch ||
-          requestedVariant != _variant ||
-          resourceKey != _passportStorageKey()) {
+      if (!current() || requestedVariant != _variant) {
         throw const FormatException('Obsolete Passport response');
       }
       final modern = _map(complete['composition'])['schema_version'] == 1;
@@ -407,26 +469,25 @@ class _MePassportScreenState extends State<MePassportScreen> {
         result = _composePassport(complete, variant: requestedVariant);
       } else if (requestedVariant != 'complete') {
         // Tolerate a backend not yet exposing the owner composition contract.
-        final legacyResponse = await widget.api.get(
+        final legacyResponse = await api.get(
           Uri(
             path: 'api/v1/me/passport/',
             queryParameters: _passportParams(),
           ).toString(),
+          expectedProfileId: profile,
         );
         result = ProjectionEnvelope.parse(
           legacyResponse.jsonObject(),
           expectedProjection: 'personal.me.passport',
         ).data;
       }
-      if (epoch != _loadEpoch ||
-          requestedVariant != _variant ||
-          resourceKey != _passportStorageKey()) {
+      if (!current() || requestedVariant != _variant) {
         throw const FormatException('Obsolete Passport selection');
       }
       _full = complete;
-      if (widget.personal != null && modern) {
+      if (store != null && modern) {
         try {
-          await widget.personal!.store.putProjection(
+          await store.putProjection(
             kind: 'personal.me.passport',
             resourceKey: _sourceKey,
             schemaVersion: 1,
@@ -436,44 +497,52 @@ class _MePassportScreenState extends State<MePassportScreen> {
           // A local persistence error must not discard authoritative facts.
         }
       }
+      if (!current()) {
+        throw const FormatException('Obsolete Passport selection');
+      }
       keep(result, online: true);
       unawaited(_persistAvatar(complete));
       return result;
     } on Object catch (error) {
-      if (epoch != _loadEpoch ||
-          requestedVariant != _variant ||
-          resourceKey != _passportStorageKey()) {
-        rethrow;
-      }
-      if (error is MakoloApiError &&
-          (error.statusCode == 403 || error.statusCode == 404)) {
-        _full = null;
-        if (widget.personal != null) {
+      if (_isOwnerRefusal(error) &&
+          sameOwner() &&
+          ownerRead == _ownerReadEpoch) {
+        ++_avatarEpoch;
+        setState(() {
+          _ownerRefused = true;
+          _full = null;
+          _cachedPassport = null;
+          _cachedVariantKey = null;
+          _cachedAvatar = null;
+          _onlineReady = false;
+        });
+        if (store != null) {
           try {
-            await widget.personal!.store.deleteProjection(
+            await store.deleteProjection(
               'personal.me.passport',
               resourceKey: _sourceKey,
             );
           } on Object {
-            // Refusal always clears the active projection despite local I/O.
+            // Refusal is effective in memory even if disk cleanup fails.
           }
         }
-        if (mounted) {
-          setState(() {
-            _cachedPassport = null;
-            _cachedVariantKey = null;
-            _onlineReady = false;
-          });
+        if (profile != null) {
+          try {
+            await ProfilePaths.removePortrait(profile);
+          } on Object {
+            // Media storage may be unavailable; memory is already retired.
+          }
         }
         rethrow;
       }
+      if (!current() || requestedVariant != _variant || _ownerRefused) rethrow;
       if (_hasLocalComposition) {
         _onlineReady = false;
         return _composePassport(_full!, variant: requestedVariant);
       }
       if (requestedVariant == 'complete') {
         final preview = await _rootPassportPreview();
-        if (preview != null) {
+        if (preview != null && current()) {
           _onlineReady = false;
           keep(preview);
           return preview;
@@ -509,7 +578,7 @@ class _MePassportScreenState extends State<MePassportScreen> {
         _onlineReady = false;
         _cachedPassport = null;
         _cachedVariantKey = null;
-        _future = _load();
+        _future = _beginLoad();
       }
     });
   }
@@ -1354,7 +1423,7 @@ class _MePassportScreenState extends State<MePassportScreen> {
       _cachedPassport = null;
       _cachedVariantKey = null;
       _onlineReady = false;
-      _future = _load(preferLocal: false);
+      _future = _beginLoad(preferLocal: false);
     });
   }
 
@@ -1370,7 +1439,7 @@ class _MePassportScreenState extends State<MePassportScreen> {
       _cachedPassport = null;
       _cachedVariantKey = null;
       _full = null;
-      _future = _load(preferLocal: false);
+      _future = _beginLoad(preferLocal: false);
     });
   }
 
@@ -1389,7 +1458,7 @@ class _MePassportScreenState extends State<MePassportScreen> {
         _future = Future.value(result);
       } else {
         _onlineReady = false;
-        _future = _load();
+        _future = _beginLoad();
       }
     });
   }
@@ -1453,7 +1522,7 @@ class _MePassportScreenState extends State<MePassportScreen> {
                     _future = Future.value(result);
                   } else {
                     _onlineReady = false;
-                    _future = _load();
+                    _future = _beginLoad();
                   }
                 });
               },
@@ -1561,7 +1630,11 @@ class _MePassportScreenState extends State<MePassportScreen> {
       ],
     ),
     body: FutureBuilder<Map<String, dynamic>>(
-      key: ValueKey(_passportStorageKey()),
+      key: ValueKey((
+        widget.api,
+        widget.personal?.store.profileId,
+        _passportStorageKey(),
+      )),
       future: _future,
       builder: (context, snapshot) {
         // FutureBuilder may retain the previous variant while a new request
@@ -1569,7 +1642,7 @@ class _MePassportScreenState extends State<MePassportScreen> {
         final stored = _cachedVariantKey == _passportStorageKey()
             ? _cachedPassport
             : null;
-        final futureData = snapshot.data;
+        final futureData = _ownerRefused ? null : snapshot.data;
         final exact = futureData != null && futureData['variant'] == _variant
             ? futureData
             : null;
@@ -1585,7 +1658,7 @@ class _MePassportScreenState extends State<MePassportScreen> {
               const Icon(Icons.cloud_off_outlined, size: 40),
               const SizedBox(height: 12),
               Text(
-                snapshot.hasError
+                snapshot.hasError || _ownerRefused
                     ? 'Passeport indisponible. Vos informations ne sont pas modifiées.'
                     : 'Aucun contenu à présenter dans cette sélection.',
                 textAlign: TextAlign.center,
@@ -1596,7 +1669,7 @@ class _MePassportScreenState extends State<MePassportScreen> {
                   label: 'Réessayer',
                   onPressed: () => setState(() {
                     _onlineReady = false;
-                    _future = _load(preferLocal: false);
+                    _future = _beginLoad(preferLocal: false);
                   }),
                   appearance: MakoloActionAppearance.secondary,
                 ),

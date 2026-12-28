@@ -115,6 +115,11 @@ def update_funding(
     )
     if not can_manage_funding(actor, funding):
         raise PermissionDenied("Vous n’avez pas l’autorité nécessaire pour modifier ce financement.")
+    next_currency = (currency or "USD").strip().upper()
+    # A contribution records money in an immutable currency. The existing
+    # progress sum is defined in that currency, not an implicit conversion.
+    if next_currency != funding.currency and funding.contributions.exists():
+        raise ValidationError({"currency": "La devise ne peut plus changer après une contribution."})
     activity_fields = {
         "title": title.strip(),
         "short_description": (short_description or "").strip(),
@@ -125,7 +130,7 @@ def update_funding(
     if visibility is not None:
         activity_fields["visibility"] = visibility
     update_activity_common(activity=funding.activity, **activity_fields)
-    funding.currency = (currency or "USD").strip().upper()
+    funding.currency = next_currency
     funding.target_amount = target_amount
     funding.minimum_contribution = minimum_contribution
     funding.maximum_contribution = maximum_contribution
@@ -136,14 +141,14 @@ def update_funding(
     return funding
 
 
-def _validate_existing_contribution(existing, *, funding, actor, amount):
-    if existing.funding_id != funding.pk or existing.contributor_profile_id != actor.pk or existing.amount != amount:
+def _validate_existing_contribution(existing, *, funding, actor, amount, expected_currency=None):
+    if existing.funding_id != funding.pk or existing.contributor_profile_id != actor.pk or existing.amount != amount or (expected_currency is not None and existing.currency != expected_currency):
         raise ValidationError("Cette référence client correspond à une autre contribution.")
     return existing
 
 
 @transaction.atomic
-def create_funding_contribution(*, funding, actor, amount, client_reference=""):
+def create_funding_contribution(*, funding, actor, amount, client_reference="", expected_currency=None):
     if not getattr(actor, "is_authenticated", False):
         raise PermissionDenied("Vous devez être connecté pour contribuer.")
     funding = (
@@ -151,8 +156,15 @@ def create_funding_contribution(*, funding, actor, amount, client_reference=""):
         .select_related("activity", "activity__space", "activity__owner_profile")
         .get(pk=funding.pk)
     )
+    from groups.selectors import eligible_activity_ids_for_profile
+    if funding.activity_id not in eligible_activity_ids_for_profile(actor, [funding.activity_id]):
+        raise PermissionDenied("Ce financement n’est pas accessible dans ce contexte.")
     if not funding_accepts_contributions(funding, at=timezone.now()):
         raise ValidationError("Ce financement n’accepte pas de contribution actuellement.")
+    if expected_currency is not None:
+        expected_currency = str(expected_currency).strip().upper()
+        if expected_currency != funding.currency:
+            raise ValidationError({"expected_currency": "La devise a changé. Vérifiez les conditions avant de contribuer."})
     amount = _decimal_amount(amount)
     reference = (client_reference or "").strip()
     if reference:
@@ -162,7 +174,7 @@ def create_funding_contribution(*, funding, actor, amount, client_reference=""):
             client_reference=reference,
         ).first()
         if existing:
-            return _validate_existing_contribution(existing, funding=funding, actor=actor, amount=amount)
+            return _validate_existing_contribution(existing, funding=funding, actor=actor, amount=amount, expected_currency=expected_currency)
     contribution = FundingContribution(
         funding=funding,
         contributor_profile=actor,
@@ -181,7 +193,7 @@ def create_funding_contribution(*, funding, actor, amount, client_reference=""):
                 client_reference=reference,
             ).first()
             if existing:
-                return _validate_existing_contribution(existing, funding=funding, actor=actor, amount=amount)
+                return _validate_existing_contribution(existing, funding=funding, actor=actor, amount=amount, expected_currency=expected_currency)
         raise ValidationError("Impossible de créer cette contribution de façon unique.") from exc
 
     payee_space = funding.activity.space

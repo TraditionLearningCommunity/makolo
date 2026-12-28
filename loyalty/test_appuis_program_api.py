@@ -241,3 +241,94 @@ class SpaceLoyaltyCreationTests(TestCase):
         self.assertEqual(LoyaltyProgram.objects.filter(organization=self.space).count(), 1)
         self.client.force_login(self.finance)
         self.assertEqual(self.client.get(edit).status_code, 403)
+
+    def test_paid_plan_scoped_owner_member_and_finance_continuity(self):
+        from django.urls import reverse
+        self.api.force_authenticate(self.marketing)
+        program = LoyaltyProgram.objects.create(organization=self.space, created_by=self.owner, name="Club")
+        url = f"/api/v1/loyalty/organizations/{self.space.slug}/?scope=space"
+        owner = self.api.get(url)
+        self.assertEqual(owner.status_code, 200)
+        self.assertNotIn("my_account", owner.data)
+        path = owner.data["links"]["create_plan"]
+        payload = {"program_id": str(program.pk), "name": "Premium", "code": "PREMIUM",
+                   "price": "25.50", "currency": "CDF", "duration_days": 30}
+        created = self.api.post(path, payload, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["program_id"], str(program.pk))
+        self.assertEqual(created.data["price"], "25.50")
+        self.assertFalse(created.data["is_free"])
+        self.assertEqual(self.api.post(path, payload, format="json").status_code, 400)
+        foreign = LoyaltyProgram.objects.create(organization=self.other_space, created_by=self.owner, name="Foreign")
+        self.assertEqual(self.api.post(path, {**payload, "program_id": str(foreign.pk)}, format="json").status_code, 404)
+        self.api.force_authenticate(self.finance)
+        self.assertEqual(self.api.get(url).data["capabilities"], [])
+        self.assertEqual(self.api.post(path, {**payload, "code": "DENIED"}, format="json").status_code, 404)
+        self.api.force_authenticate(self.platform)
+        self.assertEqual(self.api.get(url).status_code, 404)
+        self.api.force_authenticate(self.marketing)
+        self.space.public_profile = False
+        self.space.save(update_fields=["public_profile"])
+        member = get_user_model().objects.create_user(username="paid-private-member")
+        outsider = get_user_model().objects.create_user(username="paid-private-outsider")
+        LoyaltyAccount.objects.create(program=program, user=member)
+        self.api.force_authenticate(outsider)
+        join = "/api/v1/loyalty/memberships/join/"
+        self.assertEqual(self.api.post(join, {"plan_id": created.data["id"]}, format="json").status_code, 403)
+        self.assertFalse(MembershipSubscription.objects.filter(user=outsider).exists())
+        self.api.force_authenticate(member)
+        personal = self.api.get(f"/api/v1/loyalty/me/programs/{program.pk}/")
+        self.assertIn("join", personal.data["program"]["membership_plans"][0]["capabilities"])
+        terms = {"plan_id": created.data["id"], "expected_price": "25.50",
+                 "expected_currency": "CDF", "expected_duration_days": 30}
+        stale = self.api.post(join, {**terms, "expected_price": "10.00"}, format="json")
+        self.assertEqual(stale.status_code, 400)
+        self.assertFalse(MembershipSubscription.objects.filter(user=member).exists())
+        pending = self.api.post(join, terms, format="json")
+        self.assertEqual(pending.status_code, 201)
+        self.assertEqual(pending.data["status"], "pending")
+        self.assertEqual(pending.data["price_amount"], "25.50")
+        sub = MembershipSubscription.objects.get(pk=pending.data["id"])
+        self.assertIsNone(sub.activated_at)
+        self.client.force_login(self.marketing)
+        self.client.post(reverse("loyalty:membership-activate", args=[sub.pk]))
+        sub.refresh_from_db()
+        self.assertEqual(sub.status, MembershipStatus.PENDING)
+        self.client.force_login(self.finance)
+        workspace = self.client.get(reverse("loyalty:workspace", args=[self.space.slug]))
+        self.assertContains(workspace, reverse("loyalty:membership-activate", args=[sub.pk]))
+        self.client.post(reverse("loyalty:membership-activate", args=[sub.pk]))
+        sub.refresh_from_db()
+        self.assertEqual(sub.status, MembershipStatus.ACTIVE)
+        self.assertEqual(sub.activation_source, "manual")
+        self.assertEqual(sub.activated_by, self.finance)
+        self.assertEqual((sub.ends_at - sub.starts_at).days, 30)
+
+    def test_web_plan_create_with_owner_promotion_and_duplicate_is_form_error(self):
+        from django.urls import reverse
+        from promotions.models import Promotion, DiscountType
+        program = LoyaltyProgram.objects.create(organization=self.space, created_by=self.owner, name="Club")
+        promo = Promotion.objects.create(organization=self.space, created_by=self.owner,
+                                         name="Remise", discount_type=DiscountType.PERCENT, discount_value=10)
+        foreign = Promotion.objects.create(organization=self.other_space, created_by=self.owner,
+                                            name="Etranger", discount_type=DiscountType.PERCENT, discount_value=10)
+        path = reverse("loyalty:plan-create", args=[self.space.slug])
+        payload = {"name": "Premium", "code": "PREMIUM", "price": "25.50", "currency": "CDF",
+                   "duration_days": 30, "points_multiplier": "1.00", "join_bonus_points": 0,
+                   "benefit_promotion": str(promo.pk), "is_active": "on"}
+        self.client.force_login(self.marketing)
+        page = self.client.get(path)
+        self.assertEqual(page.status_code, 200)
+        posted = self.client.post(path, payload, follow=True)
+        self.assertEqual(posted.status_code, 200)
+        self.assertEqual(posted.redirect_chain[0][0], reverse("loyalty:workspace", args=[self.space.slug]))
+        plan = MembershipPlan.objects.get(program=program)
+        self.assertEqual(plan.created_by, self.marketing)
+        self.assertEqual(plan.benefit_promotion, promo)
+        duplicate = self.client.post(path, payload)
+        self.assertEqual(duplicate.status_code, 200)
+        self.assertTrue(duplicate.context["form"].errors)
+        denied = self.client.post(path, {**payload, "code": "FOREIGN", "benefit_promotion": str(foreign.pk)})
+        self.assertEqual(denied.status_code, 200)
+        self.assertIn("benefit_promotion", denied.context["form"].errors)
+        self.assertEqual(MembershipPlan.objects.filter(program=program).count(), 1)
