@@ -82,3 +82,7 @@ Prioriser les connecteurs, ligne de commande et tests existants sur le SHA ; auc
 
 Conserver les résultats sur la branche #522, dans `docs/qualification/` en Markdown ; ce fichier est le point d'entrée. Ajouter si nécessaire des annexes par domaine (sans dupliquer le registre) et preuves anonymisées. À la fin, produire un tableau consolidé **backend à coder / backend à compléter / Web à raccorder ou coder / mobile à raccorder ou coder / vérification seule**, une liste de lots d'implémentation avec dépendances, chemins précis, critères de fermeture et réserves. Recouper indépendamment les absences et les parcours déclarés complets. Ne pas déclarer l'audit exhaustif tant que les domaines non inspectés ou les inconnues ne sont pas explicitement réconciliés. Ne commencer aucune correction avant la décision du propriétaire.
 
+
+## 8. Recette isolée du 28 décembre 2026
+
+[Rapport consolidé](recette-2026-12-28/RAPPORT-QUALIFICATION.md) et [matrice des restes](recette-2026-12-28/MATRICE-CONSOLIDEE.md). Les résultats d’exécution complètent les constats historiques ci-dessus sans les écraser. Annexes backend, Web et Flutter, résultats testés et limites. Aucun changement applicatif ni déploiement.

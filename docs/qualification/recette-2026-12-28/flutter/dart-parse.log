@@ -1,0 +1,192 @@
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/app/app_shell.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/app/runtime/actor_context.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/auth/auth_repository.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/background/background_coordinator.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/data/files/cache_manager.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/data/local/conversation_entry_store.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/design/action_controls.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/dev/gallery/presentation_gallery.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/dev/main_presentation_gallery.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/dev/scenarios/now_scenarios.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/access/access_assembly.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/auth/account_actions.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/commerce/commerce_checkout_screen.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/continuity/continuity_assembly.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/day_of/day_of_assembly.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Could not format because the source could not be parsed:
+
+line 195, column 19 of lib/features/day_of/day_of_screen.dart: Expected to find ';'.
+    ╷
+195 │                 : 'Vérifiez les informations avant d'agir.';
+    │                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ╵
+line 195, column 59 of lib/features/day_of/day_of_screen.dart: Expected an identifier.
+    ╷
+195 │                 : 'Vérifiez les informations avant d'agir.';
+    │                                                           ^^
+    ╵
+line 195, column 59 of lib/features/day_of/day_of_screen.dart: Expected to find ';'.
+    ╷
+195 │                 : 'Vérifiez les informations avant d'agir.';
+    │                                                           ^^
+    ╵
+line 195, column 60 of lib/features/day_of/day_of_screen.dart: Unterminated string literal.
+    ╷
+195 │                 : 'Vérifiez les informations avant d'agir.';
+    │                                                            ^
+    ╵
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/discovery/detail_selector.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/funding/funding_contribution_screen.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/guest/guest_screen.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/interoperability/connection_detail_screen.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/journey/journey_artifact_repository.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/live/live_repository.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/mark/mark_dictation_capture.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/me/appuis_credits_use_screen.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/now/now_action_controller.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/obtention/obtention_choose_screen.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/occurrence/occurrence_continuity.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Changed lib/features/occurrence/occurrence_experience_content.dart
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/onboarding/onboarding_flow.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/ongoing/ongoing_calendar_screen.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/payments/payment_obligation_screen.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/personal/placeholder_screen.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/preparation/preparation_assembly.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/questionnaires/questionnaire_assembly.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/resources/document_form_screen.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/services/service_start_screen.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/settings/account_screen.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/space/space_assembly.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Could not format because the source could not be parsed:
+
+line 221, column 17 of lib/features/space/space_occurrence_screen.dart: Expected to find ';'.
+    ╷
+221 │               : 'Vérifiez les informations avant d'agir.';
+    │                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ╵
+line 221, column 57 of lib/features/space/space_occurrence_screen.dart: Expected an identifier.
+    ╷
+221 │               : 'Vérifiez les informations avant d'agir.';
+    │                                                         ^^
+    ╵
+line 221, column 57 of lib/features/space/space_occurrence_screen.dart: Expected to find ';'.
+    ╷
+221 │               : 'Vérifiez les informations avant d'agir.';
+    │                                                         ^^
+    ╵
+line 221, column 58 of lib/features/space/space_occurrence_screen.dart: Unterminated string literal.
+    ╷
+221 │               : 'Vérifiez les informations avant d'agir.';
+    │                                                          ^
+    ╵
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/features/splash/brand_moment.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/main.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/navigation/active_context_avatar.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/network/api_error.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/notifications/notification_repository.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/observability/observability.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/access/access_credential_vault.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/ambient/ambient_snapshot.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/biometrics/local_protection.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/camera/camera_capability.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/downloads/device_downloads.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/files/native_directories.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/links/external_url_opener.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/location/discovery_location_context.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/maps/discovery_map_controller.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/media/native_media_picker.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/network/device_connectivity.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/notifications/local_notification_scheduler.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/permissions/permission_gateway.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/preferences/secure_string_preferences.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/routing/open_route_service_gateway.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/scanner/code_scanner.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/platform/sharing/share_gateway.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/presentation/contracts/mark_presentation.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/presentation/fields/discovery_filter_fields.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/presentation/humanization.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/presentation/media/retained_public_discovery_image.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/presentation/mps/mps_access_presentation_screen.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/presentation/possibilities/discovery_n2_depth.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/presentation/search/load_more_on_scroll.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/repositories/conversation_local_delivery.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/runtime/firebase_runtime_bootstrap.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/selectors/projection_selector.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/sync/freshness.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/sync/outbox/outbox_processor.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "test/access_collection_local_first_test.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Warning: Package resolution error when reading "analysis_options.yaml" file for "test/support/presentation_harness.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/workspace/shared/makolo-qual/repo/mobile/analysis_options.yaml".
+Formatted 659 files (1 changed) in 6.67 seconds.
