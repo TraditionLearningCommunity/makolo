@@ -102,7 +102,15 @@ class ObjectiveWorkspaceReadModelsTests(TestCase):
         link_dossier_to_project(
             actor=self.owner, project=self.project, dossier=second
         )
-        extra = self._journey(self.owner, "Faire contrôler les pièces")
+        extra_activity = Activity.objects.create(
+            owner_profile=self.owner, created_by=self.owner,
+            title="Faire contrôler les pièces",
+        )
+        extra = Journey.objects.create(
+            initiated_by=self.owner, beneficiary=self.owner,
+            activity=extra_activity, workflow=WorkflowKind.SERVICE,
+            status=JourneyStatus.DRAFT,
+        )
         required = link_journey(
             actor=self.owner, dossier=second, journey=self.journey
         )
