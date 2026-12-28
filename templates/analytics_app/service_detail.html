@@ -4,8 +4,8 @@
 <div class="space-y-7">
     <section class="mk-panel p-6">
         <div class="flex flex-wrap items-start justify-between gap-4">
-            <div><span class="mk-kicker">Analytics Services</span><h1 class="mk-page-title mt-2">{{ activity.title }}</h1><p class="mk-page-copy mt-2">Mesures déterministes depuis Journey, Steps, Blockers, Submissions, Outcomes, Reviews et Payments canoniques.</p></div>
-            <a class="mk-btn mk-btn-secondary" href="{% url 'analytics:dashboard' %}">Retour Analytics</a>
+            <div><span class="mk-kicker">Analytics Services</span><h1 class="mk-page-title mt-2">{{ activity.title }}</h1><p class="mk-page-copy mt-2">Suivre les démarches de cette prestation, les obstacles et les résultats obtenus.</p></div>
+            <a class="mk-btn mk-btn-secondary" href="{% if analytics_return_url %}{{ analytics_return_url }}{% else %}{% url 'analytics:dashboard' %}{% endif %}">Retour aux analyses</a>
         </div>
         <p class="mt-4 text-xs" style="color:var(--mk-muted)">Le taux d’accomplissement Makolo mesure ce que Makolo a terminé. Le taux de succès externe mesure uniquement les décisions externes connues.</p>
     </section>

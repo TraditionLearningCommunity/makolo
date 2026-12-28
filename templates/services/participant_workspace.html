@@ -1,6 +1,9 @@
 {% load sharing_ui %}
 {% if is_service_workspace %}
 <div class="space-y-5">
+  {% if journey.status == 'draft' %}
+  <a class="mk-action-button" data-variant="primary" href="{% url 'services:intake' journey.pk %}">Compléter ma demande</a>
+  {% endif %}
   {% if service_context.objective or service_context.opportunity_revision_id %}
   <section class="mk-panel p-5 sm:p-6" aria-labelledby="service-request-context">
     <h2 id="service-request-context" class="text-lg font-extrabold">Votre demande</h2>

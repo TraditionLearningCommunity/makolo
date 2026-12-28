@@ -295,6 +295,49 @@ void main() {
     },
   );
 
+  testWidgets('Pilot supports service-only owner metrics without fake signal', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: const Scaffold(
+          body: SpacePilotSurface(
+            payload: {
+              'capabilities': {'view_financials': false},
+              'sections': {
+                'analytics': {
+                  'state': 'known',
+                  'signals': [],
+                  'coverage': {'kind': 'latest_visible_events', 'limit': 40},
+                  'activity_metrics': [
+                    {'key': 'services_count', 'state': 'known', 'value': 1},
+                    {
+                      'key': 'service_journeys_fulfilled',
+                      'state': 'known',
+                      'value': 0,
+                    },
+                  ],
+                  'activity_coverage': {'kind': 'all_space_activities'},
+                  'metrics': [
+                    {'key': 'events_count', 'state': 'known', 'value': 0},
+                  ],
+                },
+              },
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Activités et démarches de cet Espace'));
+    await tester.pumpAndSettle();
+    expect(find.text('Prestations'), findsOneWidget);
+    expect(find.text('Démarches de prestation réalisées'), findsOneWidget);
+    expect(find.text('Données insuffisantes'), findsNothing);
+    expect(find.text('Montants par devise'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final width in [360.0, 800.0, 1280.0]) {
     testWidgets('Pilot evidence remains readable at $width with large text', (
       tester,

@@ -78,6 +78,24 @@ List<RouteBase> journeyRoutes(AppRuntime runtime) => [
     },
   ),
   GoRoute(
+    path: '/journeys/:id/intake',
+    builder: (context, state) {
+      if (runtime.session?.profileId == null) {
+        return const MakoloSecondaryScreen(
+          title: 'Questions de la demande',
+          message: 'Connectez-vous pour reprendre votre demande.',
+        );
+      }
+      return SpaceBeneficiaryIntakeScreen(
+        key: ValueKey(
+          'profile-intake:${runtime.session!.profileId}:${state.pathParameters['id']}',
+        ),
+        runtime: runtime,
+        journeyId: state.pathParameters['id']!,
+      );
+    },
+  ),
+  GoRoute(
     path: '/journeys/:id/artifacts',
     builder: (context, state) {
       if (runtime.database == null ||
@@ -303,6 +321,9 @@ List<RouteBase> journeyRoutes(AppRuntime runtime) => [
         api: runtime.api,
         resourcesRepository: runtime.preparationResources,
         onOpenArtifacts: () => context.push('/journeys/$journeyId/artifacts'),
+        onOpenIntake: () async {
+          await context.push('/journeys/$journeyId/intake');
+        },
         onOpenPaymentObligation: (id) =>
             context.push('/payments/obligations/${Uri.encodeComponent(id)}'),
         onOpenCommerceOrder: (id) =>

@@ -8,6 +8,7 @@
         <p id="ongoing-calendar-empty">Aucune date à afficher pour le moment.</p>
       </div>
     </details>
+    <a href="{% url 'funding:create' %}" class="mk-action-button" data-variant="secondary">Créer un financement</a>
     {% if ongoing_page_offset %}<a href="?" class="mk-ongoing-back mk-action-button" data-variant="secondary">Tout ce qui est en cours</a>{% endif %}
   </header>
 

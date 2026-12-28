@@ -241,9 +241,17 @@ def answer_intake_question(*, journey, question, value, actor):
 
 
 def _validate_required_intake(context):
-    questions = _questions_for_context(context).filter(is_required=True)
-    answered_ids = set(ServiceIntakeAnswer.objects.filter(journey=context.journey, question__in=questions).values_list("question_id", flat=True))
-    missing = [question.key for question in questions if question.pk not in answered_ids]
+    questions = list(_questions_for_context(context).filter(is_required=True))
+    answers = dict(ServiceIntakeAnswer.objects.filter(
+        journey=context.journey, question__in=questions,
+    ).values_list("question_id", "value"))
+    missing = [
+        question.key for question in questions
+        if question.pk not in answers
+        or answers[question.pk] is None
+        or (isinstance(answers[question.pk], str) and not answers[question.pk].strip())
+        or (isinstance(answers[question.pk], list) and not answers[question.pk])
+    ]
     if missing:
         raise ValidationError("Questions Intake obligatoires manquantes: " + ", ".join(missing))
 

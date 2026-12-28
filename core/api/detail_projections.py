@@ -386,6 +386,16 @@ def build_journey_detail(
         links["live"] = f"/api/v1/me/occurrences/{journey.occurrence_id}/live/"
         capabilities.append("open_live")
 
+    if (
+        journey.workflow == WorkflowKind.SERVICE
+        and journey.status == JourneyStatus.DRAFT
+        and journey.beneficiary_id is not None
+        and journey.beneficiary_id == getattr(profile, "pk", None)
+        and getattr(journey, "service_context", None) is not None
+    ):
+        capabilities.append("answer_intake")
+        links["intake"] = reverse("services-api:personal-intake", kwargs={"pk": journey.pk})
+
     actionable_form_ids = {
         check.key.removeprefix("form_request.")
         for check in readiness.action_items

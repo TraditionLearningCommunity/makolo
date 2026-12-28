@@ -25,6 +25,9 @@ class SpacePilotSurface extends StatelessWidget {
     final metrics = analytics['metrics'] is List
         ? analytics['metrics'] as List
         : const [];
+    final activityMetrics = analytics['activity_metrics'] is List
+        ? analytics['activity_metrics'] as List
+        : const [];
     final coverage = spaceMap(analytics['coverage']);
     final generated = spaceText(analytics['generated_at']);
     final period = spaceText(analytics['period']);
@@ -48,7 +51,7 @@ class SpacePilotSurface extends StatelessWidget {
         if (coverage?['kind'] == 'latest_visible_events' &&
             coverage?['limit'] is num)
           Text(
-            'Jusqu’à ${coverage!['limit']} événements accessibles pris en compte.',
+            'Jusqu’à ${coverage!['limit']} derniers événements accessibles pris en compte.',
           ),
         if (generated != null) Text('Observation : $generated'),
         Text(
@@ -103,8 +106,20 @@ class SpacePilotSurface extends StatelessWidget {
                 ),
               ),
             ),
+        if (activityMetrics.isNotEmpty)
+          ExpansionTile(
+            title: const Text('Activités et démarches de cet Espace'),
+            children: [
+              for (final value in activityMetrics)
+                if (spaceMap(value) case final Map<String, dynamic> metric)
+                  ListTile(
+                    title: Text(spaceMetricLabels[metric['key']] ?? 'Mesure'),
+                    subtitle: Text(spaceMetricValue(metric)),
+                  ),
+            ],
+          ),
         ExpansionTile(
-          title: const Text('Mesures de soutien'),
+          title: const Text('Mesures des événements'),
           children: [
             for (final value in metrics)
               if (spaceMap(value) case final Map<String, dynamic> metric)

@@ -54,6 +54,23 @@ class Command(BaseCommand):
         scanner_operations_seed = importlib.import_module("authorization.migrations.0010_scanner_operations_permissions")
         scanner_operations_seed.seed_permissions(apps, None)
 
+        # flush removes migration-seeded facts but preserves migration history.
+        # Restore the same canonical bundles as a clean migrated installation;
+        # otherwise browser recipes can incorrectly hide authorized capabilities.
+        for migration, seed in (
+            ("0011_activity_finance_permissions", "seed_activity_finance"),
+            ("0012_services_opportunity_permissions", "seed_t34b_authorization"),
+            ("0013_subscription_permissions", "seed_subscription_permissions"),
+            ("0014_trust_permissions", "seed_trust_permissions"),
+            ("0015_dossier_scope", "seed_dossier_authority"),
+            ("0016_action_network_permissions", "seed_action_network_permissions"),
+            ("0017_conversation_permissions", "seed_conversation_permissions"),
+            ("0018_project_scope", "seed_project_authority"),
+            ("0018_recognition_permissions", "seed"),
+        ):
+            module = importlib.import_module(f"authorization.migrations.{migration}")
+            getattr(module, seed)(apps, None)
+
         users = {
             key: self._user(email, username, **flags)
             for key, email, username, flags in [

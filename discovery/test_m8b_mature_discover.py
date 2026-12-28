@@ -122,8 +122,12 @@ class M8BMatureDiscoverTests(TestCase):
         self.assertNotContains(response, ">Opportunity<")
         self.assertContains(response, reverse("core:login"))
         self.assertNotContains(response, reverse("discovery:activity-bookmark-toggle", args=[opportunity.pk]))
-        self.assertContains(response, "Vous avez vu ce qui est pertinent ici.")
-        self.assertContains(response, "Makolo ne relâche pas vos critères en silence.")
+        # Current copy is compact; verify the requested query is still
+        # represented by the same one result and no synthetic continuation.
+        self.assertContains(response, "Vous avez tout exploré.")
+        self.assertContains(response, "Modifier ma recherche")
+        self.assertEqual(response.context["result_count"], 1)
+        self.assertFalse(response.context["page_obj"].has_next())
         self.assertEqual(response.context["map_items"], [])
         self.assertEqual(response.context["mappable_result_count"], 0)
 
@@ -141,7 +145,8 @@ class M8BMatureDiscoverTests(TestCase):
             reverse("discovery:home"), {"q": "Bourse profondeur N2"},
         )
         self.assertEqual(homepage.status_code, 200)
-        self.assertContains(homepage, "Approfondir cette possibilité")
+        self.assertContains(homepage, "Voir le détail")
+        self.assertContains(homepage, 'aria-label="Approfondir Bourse profondeur N2"')
         self.assertContains(homepage, n2_url)
 
         detail = self.client.get(n2_url, {
@@ -192,7 +197,7 @@ class M8BMatureDiscoverTests(TestCase):
         self.assertContains(response, 'aria-pressed="true"')
         self.assertContains(response, "Enregistré")
 
-    def test_n1_action_row_uses_three_positions_and_existing_share_options(self):
+    def test_n1_action_row_preserves_three_owner_interactions_and_preview(self):
         opportunity, _ = self.published_opportunity(
             "Bourse N1 complète",
             opens_at=self.now - timedelta(days=1),
@@ -204,7 +209,9 @@ class M8BMatureDiscoverTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.context["discovery_cards"]), 1)
-        self.assertContains(response, 'aria-label="Interactions avec cette possibilité"')
+        self.assertContains(response, 'aria-label="Actions pour cette opportunité"')
+        self.assertContains(response, "data-discovery-preview-open")
+        self.assertContains(response, reverse("opportunities:detail", args=[opportunity.pk]))
         self.assertContains(response, "J’enregistre")
         self.assertContains(response, reverse("opportunities:save-toggle", args=[opportunity.pk]))
         self.assertContains(response, "data-share-internal")
@@ -287,7 +294,9 @@ class M8BMatureDiscoverTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["discovery_cards"], [])
-        self.assertContains(response, "Aucune possibilité ne correspond à cette recherche.")
+        self.assertContains(response, "Aucun résultat pour ces critères.")
+        self.assertEqual(response.context["result_count"], 0)
+        self.assertContains(response, 'aria-label="Effacer les critères"')
 
     def test_n1_human_added_at_is_distinct_from_owner_event_timing(self):
         local_zone = timezone.get_current_timezone()

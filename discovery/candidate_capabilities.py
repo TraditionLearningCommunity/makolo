@@ -35,7 +35,7 @@ FUNDING_FILTER_CAPABILITIES = CandidateFilterCapabilities(
 )
 OPPORTUNITY_FILTER_CAPABILITIES = CandidateFilterCapabilities(
     family="opportunity",
-    supported_filters=frozenset({"q", "timezone"}),
+    supported_filters=frozenset({"q", "place", "timezone"}),
 )
 
 FAMILY_FILTER_CAPABILITIES = {

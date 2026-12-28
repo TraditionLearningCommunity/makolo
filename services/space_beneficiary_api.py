@@ -7,7 +7,6 @@ from collections.abc import Mapping
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -28,13 +27,10 @@ from .api_views import (
     _public_service_for_viewer,
 )
 from .forms import ServiceStartForm
-from .models import OpportunityPolicy, ServiceIntakeAnswer
+from .models import OpportunityPolicy
 from .native_start import (
     ServiceStartIdempotencyConflict, replay_native_start_if_exists,
     start_service_journey_idempotently,
-)
-from .services import (
-    _questions_for_context, answer_intake_question, submit_service_journey,
 )
 from .space_beneficiary import (
     can_act_for_space, can_act_for_space_service_journey,
@@ -356,62 +352,12 @@ class SpaceBeneficiaryRequirementAPIView(APIView):
 class SpaceBeneficiaryIntakeAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @staticmethod
-    def _details(journey):
-        context = journey.service_context
-        questions = list(_questions_for_context(context))
-        answers = {
-            row.question_id: row.value
-            for row in ServiceIntakeAnswer.objects.filter(journey=journey)
-        }
-        return {
-            "journey_id": str(journey.pk),
-            "state": journey.status,
-            "questions": [
-                {
-                    "id": str(question.pk), "label": question.prompt,
-                    "type": question.question_type, "required": question.is_required,
-                    "options": question.options,
-                    "value": answers.get(question.pk),
-                }
-                for question in questions
-            ],
-            "can_edit": journey.status == JourneyStatus.DRAFT,
-        }
-
     def get(self, request, slug, journey_id):
+        from .intake_api import intake_details
         _, journey = _journey(request, slug, journey_id, write=True)
-        return _reply(self._details(journey))
+        return _reply(intake_details(journey))
 
     def post(self, request, slug, journey_id):
+        from .intake_api import apply_intake
         _, journey = _journey(request, slug, journey_id, write=True)
-        if not isinstance(request.data, Mapping):
-            raise ValidationError({"body": "Un objet JSON est requis."})
-        if set(request.data) - {"answers", "submit"}:
-            raise ValidationError({"body": "Champs non reconnus."})
-        answers = request.data.get("answers", {})
-        if not isinstance(answers, Mapping) or len(answers) > 100:
-            raise ValidationError({"answers": "Réponses invalides."})
-        if request.data.get("submit", False) not in {True, False}:
-            raise ValidationError({"submit": "Booléen requis."})
-        questions = {
-            str(question.pk): question
-            for question in _questions_for_context(journey.service_context)
-        }
-        if set(answers) - set(questions):
-            raise ValidationError({"answers": "Question inconnue."})
-        try:
-            with transaction.atomic():
-                for question_id, value in answers.items():
-                    answer_intake_question(
-                        journey=journey, question=questions[question_id],
-                        value=value, actor=request.user,
-                    )
-                if request.data.get("submit", False):
-                    submit_service_journey(journey=journey, actor=request.user)
-        except DjangoValidationError as exc:
-            raise _error_from_owner(exc) from exc
-        except DjangoPermissionDenied:
-            raise NotFound() from None
-        journey.refresh_from_db()
-        return _reply(self._details(journey))
+        return _reply(apply_intake(journey, actor=request.user, data=request.data))

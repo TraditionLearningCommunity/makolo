@@ -34,6 +34,14 @@ String spaceStateLabel(String state) =>
     state;
 
 const spaceMetricLabels = {
+  'activities_count': 'Activités',
+  'activities_published': 'Activités publiées',
+  'occurrences_count': 'Réalisations et créneaux',
+  'journeys_count': 'Démarches',
+  'journeys_fulfilled': 'Démarches réalisées',
+  'services_count': 'Prestations',
+  'service_journeys_count': 'Démarches de prestation',
+  'service_journeys_fulfilled': 'Démarches de prestation réalisées',
   'events_count': 'Événements couverts',
   'published_count': 'Événements publiés',
   'upcoming_count': 'Événements à venir',

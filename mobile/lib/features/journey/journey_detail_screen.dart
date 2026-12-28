@@ -39,6 +39,7 @@ class JourneyDetailScreen extends StatefulWidget {
     this.onOpenPaymentObligation,
     this.onOpenCommerceOrder,
     this.onOpenArtifacts,
+    this.onOpenIntake,
     required this.onOpenForm,
     required this.onOpenRequirement,
     required this.onOpenResources,
@@ -60,6 +61,7 @@ class JourneyDetailScreen extends StatefulWidget {
   final ValueChanged<String>? onOpenPaymentObligation;
   final ValueChanged<String>? onOpenCommerceOrder;
   final VoidCallback? onOpenArtifacts;
+  final Future<void> Function()? onOpenIntake;
   final void Function(JourneyFormSummary form) onOpenForm;
   final void Function(JourneyReference requirement) onOpenRequirement;
   final void Function(String resourcesLink) onOpenResources;
@@ -356,6 +358,12 @@ class _JourneyDetailScreenState extends State<JourneyDetailScreen> {
                       onOpenPaymentObligation: widget.onOpenPaymentObligation,
                       onOpenCommerceOrder: widget.onOpenCommerceOrder,
                       onOpenArtifacts: widget.onOpenArtifacts,
+                      onOpenIntake: widget.onOpenIntake == null
+                          ? null
+                          : () async {
+                              await widget.onOpenIntake!();
+                              if (mounted) await _refresh();
+                            },
                       invitationEnabled:
                           widget.api != null &&
                           !_respondingInvitation &&
@@ -506,6 +514,7 @@ class _JourneyContent extends StatelessWidget {
     this.onOpenPaymentObligation,
     this.onOpenCommerceOrder,
     this.onOpenArtifacts,
+    this.onOpenIntake,
     required this.invitationEnabled,
     required this.invitationDecision,
     required this.invitationPhase,
@@ -529,6 +538,7 @@ class _JourneyContent extends StatelessWidget {
   final ValueChanged<String>? onOpenPaymentObligation;
   final ValueChanged<String>? onOpenCommerceOrder;
   final VoidCallback? onOpenArtifacts;
+  final Future<void> Function()? onOpenIntake;
   final bool invitationEnabled;
   final String? invitationDecision;
   final MakoloActionPhase invitationPhase;
@@ -576,6 +586,19 @@ class _JourneyContent extends StatelessWidget {
                 child: Text(
                   description,
                   style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+            if (presentation.capabilities.contains('answer_intake') &&
+                presentation.workflowKind == 'service' &&
+                presentation.stateCode == 'draft' &&
+                onOpenIntake != null)
+              Padding(
+                padding: const EdgeInsets.all(_journeyContentInset),
+                child: MakoloActionButton(
+                  key: const Key('journey-service-intake'),
+                  onPressed: () => unawaited(onOpenIntake!()),
+                  label: 'Compléter ma demande',
+                  appearance: MakoloActionAppearance.primary,
                 ),
               ),
             if (presentation.serviceRequest != null) ...[

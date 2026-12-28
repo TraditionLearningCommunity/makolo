@@ -337,12 +337,12 @@ class SpaceBeneficiaryIntakeScreen extends StatefulWidget {
   const SpaceBeneficiaryIntakeScreen({
     super.key,
     required this.runtime,
-    required this.space,
+    this.space,
     required this.journeyId,
   });
 
   final AppRuntime runtime;
-  final SpaceActorIdentity space;
+  final SpaceActorIdentity? space;
   final String journeyId;
 
   @override
@@ -360,14 +360,28 @@ class _SpaceBeneficiaryIntakeScreenState
   String? _error;
   int _epoch = 0;
 
-  String get _draftKey =>
-      'space-service-intake:${widget.runtime.session?.profileId}:${widget.space.id}:${widget.journeyId}';
+  late final String? _profileId = widget.runtime.session?.profileId;
+  String get _draftKey => widget.space == null
+      ? 'personal-service-intake:$_profileId:${widget.journeyId}'
+      : 'space-service-intake:$_profileId:${widget.space!.id}:${widget.journeyId}';
 
-  String get _path =>
-      'api/v1/organizations/workspaces/${Uri.encodeComponent(widget.space.slug)}/beneficiary/journeys/${widget.journeyId}/intake/';
+  String get _projectionKind =>
+      widget.space == null ? 'personal.service.intake' : 'space.service.intake';
+
+  String get _resourceKey => widget.space == null
+      ? widget.journeyId
+      : '${widget.space!.id}:${widget.journeyId}';
+
+  String get _path => widget.space == null
+      ? 'api/v1/services/journeys/${widget.journeyId}/intake/'
+      : 'api/v1/organizations/workspaces/${Uri.encodeComponent(widget.space!.slug)}/beneficiary/journeys/${widget.journeyId}/intake/';
 
   bool get _actorValid {
+    if (_profileId == null || widget.runtime.session?.profileId != _profileId)
+      return false;
     final value = widget.runtime.actorContext?.value;
+    if (widget.space == null)
+      return value == null || value is PersonalActorContext;
     return value is SpaceActorContext && value.space == widget.space;
   }
 
@@ -418,8 +432,8 @@ class _SpaceBeneficiaryIntakeScreenState
       // The owner schema was previously verified on this Profile and Space.
       // Useful local questions render before any new network response.
       final cached = await widget.runtime.store?.readProjection(
-        'space.service.intake',
-        resourceKey: '${widget.space.id}:${widget.journeyId}',
+        _projectionKind,
+        resourceKey: _resourceKey,
       );
       if (cached?.payload['journey_id'] == widget.journeyId &&
           cached?.payload['questions'] is List &&
@@ -464,8 +478,8 @@ class _SpaceBeneficiaryIntakeScreenState
       }
       if (!mounted || epoch != _epoch || !_actorValid) return;
       await widget.runtime.store?.putProjection(
-        kind: 'space.service.intake',
-        resourceKey: '${widget.space.id}:${widget.journeyId}',
+        kind: _projectionKind,
+        resourceKey: _resourceKey,
         schemaVersion: 1,
         payload: payload,
       );
@@ -480,7 +494,7 @@ class _SpaceBeneficiaryIntakeScreenState
             _answers[id] = question['value'];
           }
         }
-        if (restored is Map) {
+        if (payload['can_edit'] == true && restored is Map) {
           for (final entry in restored.entries) {
             if (entry.key is String &&
                 questions.any((question) => question['id'] == entry.key)) {
@@ -508,8 +522,8 @@ class _SpaceBeneficiaryIntakeScreenState
           error.statusCode == 403 ||
           error.statusCode == 404) {
         await widget.runtime.store?.deleteProjection(
-          'space.service.intake',
-          resourceKey: '${widget.space.id}:${widget.journeyId}',
+          _projectionKind,
+          resourceKey: _resourceKey,
         );
         if (mounted && epoch == _epoch) {
           setState(() {
@@ -523,7 +537,9 @@ class _SpaceBeneficiaryIntakeScreenState
       } else if (mounted && epoch == _epoch) {
         setState(() {
           _loading = false;
-          _error = 'Les questions locales restent disponibles. La connexion a échoué.';
+          _error = _owner == null
+              ? 'Les questions ne sont pas accessibles actuellement.'
+              : null;
         });
       }
     } on Object {
@@ -532,7 +548,7 @@ class _SpaceBeneficiaryIntakeScreenState
           _loading = false;
           _error = _owner == null
               ? 'Les questions ne sont pas accessibles actuellement.'
-              : 'Les questions locales restent disponibles. La connexion a échoué.';
+              : null;
         });
       }
     }
@@ -566,7 +582,9 @@ class _SpaceBeneficiaryIntakeScreenState
         body: {'answers': _answers, 'submit': confirm},
       );
       final data = response.jsonObject();
-      if (data['journey_id'] != widget.journeyId) {
+      if (data['journey_id'] != widget.journeyId ||
+          data['questions'] is! List ||
+          (confirm && data['can_edit'] != false)) {
         throw const FormatException('Owner confirmation mismatch');
       }
       if (!mounted || !_actorValid) return;
@@ -579,6 +597,12 @@ class _SpaceBeneficiaryIntakeScreenState
       // Once the Service confirmed submission, local draft cleanup
       // failures cannot turn that confirmation into a misleading error.
       try {
+        await widget.runtime.store?.putProjection(
+          kind: _projectionKind,
+          resourceKey: _resourceKey,
+          schemaVersion: 1,
+          payload: data,
+        );
         await widget.runtime.interactions?.clear(_draftKey);
       } on Object {
         if (mounted) {
@@ -609,7 +633,7 @@ class _SpaceBeneficiaryIntakeScreenState
     return Scaffold(
       appBar: AppBar(title: const Text('Préparer la demande')),
       body: !_actorValid
-          ? const Center(child: Text('Cet Espace n’est plus sélectionné.'))
+          ? const Center(child: Text('Ce contexte n’est plus actif.'))
           : ListView(
               padding: const EdgeInsets.all(20),
               children: [

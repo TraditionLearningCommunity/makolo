@@ -6,6 +6,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import FormView, TemplateView
 
@@ -73,7 +74,16 @@ class OpportunityDetailView(TemplateView):
         revision = opportunity.current_revision
         primary_source = next((source for source in opportunity.sources.all() if source.is_primary and source.status == "active"), None)
         is_saved = self.request.user.is_authenticated and OpportunitySave.objects.filter(profile=self.request.user, opportunity=opportunity).exists()
-        context.update({"opportunity": opportunity, "revision": revision, "primary_source": primary_source, "is_saved": is_saved, "temporal_state": revision.temporal_state()})
+        from journeys.models import TERMINAL_JOURNEY_STATUSES
+        from services.selectors import personal_opportunity_journey
+
+        journey = personal_opportunity_journey(self.request.user, opportunity_id=opportunity.pk)
+        from core.public_urls import safe_public_http_url
+
+        context.update({"opportunity": opportunity, "revision": revision, "primary_source": primary_source, "is_saved": is_saved, "temporal_state": revision.temporal_state(),
+                        "primary_source_url": safe_public_http_url(primary_source.url) if primary_source else None,
+                        "existing_journey": journey,
+                        "existing_journey_active": journey is not None and journey.status not in TERMINAL_JOURNEY_STATUSES})
         return context
 
 
@@ -89,7 +99,11 @@ class OpportunitySaveToggleView(LoginRequiredMixin, View):
             save_opportunity(profile=request.user, opportunity=opportunity)
             messages.success(request, "Opportunity sauvegardée.")
         next_url = request.POST.get("next")
-        return redirect(next_url or reverse("opportunities:detail", kwargs={"pk": opportunity.pk}))
+        if not next_url or not url_has_allowed_host_and_scheme(
+            next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure(),
+        ):
+            next_url = reverse("opportunities:detail", kwargs={"pk": opportunity.pk})
+        return redirect(next_url)
 
 
 class OpportunitySavedListView(LoginRequiredMixin, TemplateView):

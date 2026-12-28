@@ -21,9 +21,10 @@ class ServiceStartForm(forms.Form):
 
 
 class ServiceIntakeForm(forms.Form):
-    def __init__(self, *args, questions, **kwargs):
+    def __init__(self, *args, questions, require_complete=True, **kwargs):
         super().__init__(*args, **kwargs)
         self.questions = list(questions)
+        self.require_complete = require_complete
         for question in self.questions:
             key = f"question_{question.pk}"
             common = {"label": question.prompt, "required": False}
@@ -48,7 +49,7 @@ class ServiceIntakeForm(forms.Form):
             key = f"question_{question.pk}"
             value = cleaned.get(key)
             missing = value in (None, "", [])
-            if question.is_required and missing:
+            if self.require_complete and question.is_required and missing:
                 self.add_error(key, "Cette réponse est obligatoire.")
                 continue
             if missing:

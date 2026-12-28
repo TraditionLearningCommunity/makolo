@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from urllib.parse import urlsplit
+from urllib.parse import urlencode
 
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.participant_selectors import participant_state_context
+from core.public_urls import safe_public_http_url as _safe_public_http_url
 from core.personal_surface_orchestration import pass_discovery_candidates_through_molongo
 from funding.discovery import (
     present_funding_card,
@@ -58,25 +59,6 @@ DISCOVERY_CONTINUATION_SALT = "makolo.discovery.items.v1"
 # document in an N1 collection. Full TEXT lives at its owner read endpoint.
 DISCOVERY_RESOURCE_INLINE_CHARS = 1400
 DISCOVERY_RESOURCE_ACTIVITY_INLINE_BUDGET = 8400
-
-
-def _safe_public_http_url(raw):
-    if not isinstance(raw, str) or raw != raw.strip() or any(
-        char in raw for char in "\r\n\t"
-    ):
-        return None
-    try:
-        parts = urlsplit(raw)
-        if (
-            parts.scheme.lower() not in {"http", "https"}
-            or not parts.hostname
-            or parts.username is not None
-            or parts.password is not None
-        ):
-            return None
-    except ValueError:
-        return None
-    return raw
 
 
 @dataclass(frozen=True)
@@ -1932,27 +1914,32 @@ def _existing_personal_journey(projection, *, profile):
         return None
     identity = projection.get("identity") or {}
     resource = identity.get("resource") or {}
-    if identity.get("family") not in {"activity", "service_activity", "funding_activity"} or resource.get("kind") != "activity":
+    if identity.get("family") not in {"activity", "service_activity", "funding_activity", "opportunity"}:
         return None
     from core.participant_selectors import participant_journeys
     from journeys.models import TERMINAL_JOURNEY_STATUSES
     from django.db.models import Q
 
-    journeys = participant_journeys(profile).filter(
-        activity_id=resource.get("id"),
-    )
-    occurrence = identity.get("occurrence")
-    if isinstance(occurrence, dict) and occurrence.get("id"):
-        journeys = journeys.filter(
-            Q(occurrence_id=occurrence["id"]) | Q(occurrence__isnull=True)
-        )
-    ongoing = journeys.exclude(status__in=TERMINAL_JOURNEY_STATUSES)
-    journey = ongoing.order_by("-created_at", "-pk").first()
-    active = journey is not None
-    if journey is None:
-        journey = journeys.filter(
-            status__in=TERMINAL_JOURNEY_STATUSES
-        ).order_by("-created_at", "-pk").first()
+    if resource.get("kind") == "opportunity":
+        from services.selectors import personal_opportunity_journey
+        journey = personal_opportunity_journey(profile, opportunity_id=resource["id"])
+        active = journey is not None and journey.status not in TERMINAL_JOURNEY_STATUSES
+    elif resource.get("kind") == "activity":
+        journeys = participant_journeys(profile).filter(activity_id=resource["id"])
+        occurrence = identity.get("occurrence")
+        if isinstance(occurrence, dict) and occurrence.get("id"):
+            journeys = journeys.filter(
+                Q(occurrence_id=occurrence["id"]) | Q(occurrence__isnull=True)
+            )
+        ongoing = journeys.exclude(status__in=TERMINAL_JOURNEY_STATUSES)
+        journey = ongoing.order_by("-created_at", "-pk").first()
+        active = journey is not None
+        if journey is None:
+            journey = journeys.filter(
+                status__in=TERMINAL_JOURNEY_STATUSES
+            ).order_by("-created_at", "-pk").first()
+    else:
+        return None
     if journey is None:
         return None
     return {
@@ -1966,6 +1953,88 @@ def _existing_personal_journey(projection, *, profile):
     }
 
 
+def _opportunity_detail_context(item, *, profile, space=None):
+    """Read published owner facts, not an inferred personal eligibility verdict.
+
+    Services accepting an Opportunity are generic assistance options, not
+    proof that an operator is related to its issuer or can satisfy a condition.
+    The actual owner start endpoint revalidates authority and intake.
+    """
+    from opportunities.selectors import published_opportunities
+    from groups.selectors import filter_queryset_by_activity_group_eligibility
+    from services.models import OpportunityPolicy
+    from services.views import public_services
+
+    opportunity = (
+        published_opportunities()
+        .filter(pk=item["opportunity_id"], current_revision_id=item["revision_id"])
+        .prefetch_related("current_revision__requirements", "current_revision__zones__zone")
+        .first()
+    )
+    if opportunity is None:
+        return None
+    revision = opportunity.current_revision
+    assessments = {}
+    if space is None and _authenticated(profile):
+        from services.selectors import personal_opportunity_journey
+        journey = personal_opportunity_journey(profile, opportunity_id=opportunity.pk)
+        if journey is not None and journey.service_context.opportunity_revision_id == revision.pk:
+            assessments = {
+                row.requirement_id: row for row in journey.service_context.requirement_assessments.all()
+            }
+    requirements = [
+        {
+            "id": str(requirement.pk),
+            "title": requirement.title,
+            "description": requirement.description,
+            "kind": requirement.kind,
+            "mandatory": requirement.is_mandatory,
+            # Publication does not establish satisfaction by this Profile.
+            "state": assessments[requirement.pk].status if requirement.pk in assessments else "unknown",
+            "assessment_label": (
+                assessments[requirement.pk].get_status_display()
+                if requirement.pk in assessments else None
+            ),
+        }
+        for requirement in revision.requirements.all()
+    ]
+    services = []
+    services_has_more = False
+    if space is None and _authenticated(profile) and revision.temporal_state() == "open":
+        choices = filter_queryset_by_activity_group_eligibility(
+            public_services().exclude(opportunity_policy=OpportunityPolicy.NONE), profile,
+        )
+        first_choices = list(choices[:21])
+        services_has_more = len(first_choices) > 20
+        for service in first_choices[:20]:
+            context = urlencode({"opportunity": opportunity.pk})
+            services.append({
+                "id": str(service.pk),
+                "title": service.activity.title,
+                "operator": service.activity.operator_display_name,
+                "links": {
+                    "web": reverse("services:start", kwargs={"pk": service.pk}) + "?" + context,
+                    "native": f"/services/{service.pk}/start?" + context,
+                },
+            })
+    return {
+        "revision_id": str(revision.pk),
+        "requirements": requirements,
+        "application_instructions": revision.application_instructions,
+        "remote_allowed": revision.remote_allowed,
+        "zones": [
+            {"name": relation.zone.name, "role": relation.role, "label": relation.get_role_display()}
+            for relation in revision.zones.all()
+        ],
+        "assistance_services": services,
+        "assistance_services_has_more": services_has_more,
+        "assistance_catalog_web": (
+            reverse("services:list") + "?" + urlencode({"opportunity": opportunity.pk})
+            if services_has_more else None
+        ),
+    }
+
+
 def detail_projection(family, item_id, *, profile=None, space=None) -> dict | None:
     candidate_profile = None if space is not None else profile
     candidate = detail_candidate(family, item_id, profile=candidate_profile)
@@ -1976,6 +2045,11 @@ def detail_projection(family, item_id, *, profile=None, space=None) -> dict | No
         ((family, item["candidate_key"] if isinstance(item, dict) else item.candidate_key, item),),
         profile=candidate_profile,
     )[0]
+    if family == "opportunity":
+        context = _opportunity_detail_context(item, profile=profile, space=space)
+        if context is None:
+            return None
+        projection["opportunity_context"] = context
     if space is not None:
         _space_read_only_items([projection])
     else:

@@ -483,11 +483,36 @@ class WS4SpaceWebTests(TestCase):
         self.assertEqual(events["value"], 0)
         self.assertContains(response, "<strong>0</strong>", html=True)
         self.assertContains(response, "Données insuffisantes")
-        self.assertContains(response, "événements visibles max.")
+        self.assertContains(response, "Jusqu’à 40 événements consultables.")
         html = response.content.decode().lower()
         self.assertNotIn("health score", html)
         self.assertNotIn("performance score", html)
         self.assertNotIn("space score", html)
+
+    def test_service_only_pilot_and_analytics_handoff(self):
+        from activities.models import Activity
+        from services.models import ServiceDetails, ServiceKind
+        service = Activity.objects.create(
+            space=self.space, created_by=self.owner, title="Audit métier",
+        )
+        ServiceDetails.objects.create(activity=service, service_kind=ServiceKind.OTHER)
+        self.client.force_login(self.owner)
+        response = self.client.get(self.url("organizations:space-pilot"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Activités et démarches de cet Espace")
+        self.assertContains(response, "Prestations")
+        self.assertNotContains(response, "Pas encore assez d’activité pour dégager une tendance utile.")
+        analytics = self.client.get(self.url("organizations:console-analytics"))
+        self.assertEqual(analytics.status_code, 200)
+        details_url = reverse("analytics:service-activity-detail", args=[service.pk])
+        self.assertContains(analytics, details_url)
+        self.assertContains(analytics, "Audit métier")
+        details = self.client.get(details_url, {"scope": "space", "organization": self.space.slug})
+        self.assertEqual(details.status_code, 200)
+        self.assertContains(details, self.url("organizations:console-analytics"))
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(details_url).status_code, 404)
+        self.assertEqual(self.client.get(details_url, {"scope": "space", "organization": self.space.slug}).status_code, 404)
 
     def test_pilot_renders_unknown_unavailable_and_insufficient_as_distinct_states(self):
         projection = {

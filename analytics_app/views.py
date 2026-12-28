@@ -2,6 +2,9 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
+from django.http import Http404
+from django.urls import reverse
+
 from django.views import View
 from django.views.generic import TemplateView
 
@@ -13,7 +16,7 @@ from .growth_contract import build_growth_portfolio, build_organization_growth
 from .models import GrowthSpend
 from .permissions import (
     user_can_manage_growth_spend,
-    user_can_view_activity_financials,
+    activity_analytics_financial_visibility,
     user_can_view_event_financials,
 )
 from .selectors import (
@@ -69,7 +72,17 @@ class ServiceActivityAnalyticsView(LoginRequiredMixin, TemplateView):
             get_service_analytics_activities(self.request.user),
             pk=self.kwargs["pk"],
         )
-        financial_visible = user_can_view_activity_financials(self.request.user, activity)
+        financial_visible = activity_analytics_financial_visibility(
+            self.request.user, activity,
+            scope=self.request.GET.get("scope"),
+            organization=self.request.GET.get("organization"),
+        )
+        if financial_visible is None:
+            raise Http404
+        if self.request.GET.get("scope") == "space":
+            context["analytics_return_url"] = reverse(
+                "organizations:console-analytics", kwargs={"slug": activity.space.slug}
+            )
         context.update(
             {
                 "activity": activity,

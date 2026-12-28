@@ -347,10 +347,11 @@ GoRouter createMakoloRouter(
           path: '/services/:id/start',
           builder: (context, state) => ServiceStartScreen(
             key: ValueKey(
-              'service-start:${runtime.session?.profileId}:${state.pathParameters['id']}',
+              'service-start:${runtime.session?.profileId}:${state.pathParameters['id']}:${state.uri.queryParameters['opportunity'] ?? ''}',
             ),
             runtime: runtime,
             serviceId: state.pathParameters['id']!,
+            initialOpportunityId: state.uri.queryParameters['opportunity'],
           ),
         ),
         GoRoute(

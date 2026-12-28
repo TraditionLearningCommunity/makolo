@@ -1,8 +1,6 @@
-import importlib
 import uuid
 from datetime import timedelta
 
-from django.apps import apps
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import BaseCommand, CommandError
@@ -47,10 +45,9 @@ class Command(BaseCommand):
         if not getattr(settings, "IS_E2E", False):
             raise CommandError("prepare_services_e2e est réservé à DJANGO_ENV=e2e.")
 
-        service_authority_seed = importlib.import_module(
-            "authorization.migrations.0012_services_opportunity_permissions"
-        )
-        service_authority_seed.seed_t34b_authorization(apps, None)
+        # prepare_e2e restored the complete versioned authority bundles.
+        # Do not replay the earlier destructive role-bundle reset after later
+        # permissions (notably Conversations) have already been installed.
 
         participant = User.objects.get(email="participant@e2e.makolo.test")
         staff = User.objects.get(email="staff@e2e.makolo.test")

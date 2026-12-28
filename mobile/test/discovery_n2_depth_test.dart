@@ -22,6 +22,80 @@ DiscoveryItemPresentation possibility({
 );
 
 void main() {
+  testWidgets(
+    'Opportunity detail exposes published conditions and exact owner handoff',
+    (tester) async {
+      String? selected;
+      final item = possibility(
+        family: 'opportunity',
+        wire: const {
+          'identity': {
+            'family': 'opportunity',
+            'resource': {'kind': 'opportunity', 'id': 'parent'},
+          },
+          'opportunity_context': {
+            'requirements': [
+              {
+                'title': 'Diplôme publié',
+                'description': 'Joindre une copie officielle.',
+                'mandatory': true,
+                'state': 'unknown',
+              },
+            ],
+            'application_instructions': 'Déposer le dossier.',
+            'remote_allowed': false,
+            'zones': [
+              {'label': 'Localisation', 'name': 'Lubumbashi'},
+            ],
+            'assistance_services': [
+              {
+                'id': 'service',
+                'title': 'Accompagnement',
+                'links': {
+                  'native': '/services/service/start?opportunity=parent',
+                },
+              },
+              {
+                'id': 'forged',
+                'title': 'Lien étranger',
+                'links': {'native': '/services/forged/start?opportunity=other'},
+              },
+            ],
+          },
+        },
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DiscoveryN2DepthSection(
+                item: item,
+                onStartAssistance: (path) {
+                  selected = path;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Diplôme publié'), findsOneWidget);
+      expect(find.text('Obligatoire · À confirmer pour vous'), findsOneWidget);
+      expect(find.text('À distance : Non'), findsOneWidget);
+      expect(find.text('Localisation : Lubumbashi'), findsOneWidget);
+      expect(find.text('Lien étranger'), findsNothing);
+      await tester.ensureVisible(find.text('Préparer ma démarche'));
+      await tester.tap(find.text('Préparer ma démarche'));
+      expect(selected, '/services/service/start?opportunity=parent');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: DiscoveryN2DepthSection(item: item)),
+        ),
+      );
+      expect(find.text('Diplôme publié'), findsOneWidget);
+      expect(find.text('Préparer ma démarche'), findsNothing);
+    },
+  );
+
   test(
     'N2 keeps favourable, limiting and unknown owner assessments distinct',
     () {

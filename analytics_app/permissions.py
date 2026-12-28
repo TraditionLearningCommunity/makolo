@@ -1,5 +1,6 @@
 from authorization.constants import PermissionCode
 from authorization.services import can
+from authorization.selectors import has_direct_space_permission
 from organizations.models import OrganizationRole
 
 
@@ -45,6 +46,19 @@ def user_can_view_activity_financials(user, activity) -> bool:
     if activity.space_id:
         return can(user, PermissionCode.ANALYTICS_FINANCIALS_VIEW, activity.space)
     return _user_owns_personal_activity(user, activity)
+
+
+def activity_analytics_financial_visibility(user, activity, *, scope=None, organization=None):
+    """Return None for an invalid Space context; otherwise financial visibility."""
+    if scope != "space":
+        return user_can_view_activity_financials(user, activity)
+    if (
+        not activity.space_id
+        or organization != activity.space.slug
+        or not has_direct_space_permission(user, activity.space, PermissionCode.ANALYTICS_VIEW)
+    ):
+        return None
+    return has_direct_space_permission(user, activity.space, PermissionCode.ANALYTICS_FINANCIALS_VIEW)
 
 
 def user_can_view_event_analytics(user, event) -> bool:

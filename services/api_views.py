@@ -79,12 +79,22 @@ class ServiceStartAPIView(APIView):
     def get(self, request, pk):
         service = _public_service_for_viewer(pk=pk, viewer=request.user)
         opportunities = None
+        if service.opportunity_policy == OpportunityPolicy.NONE and request.query_params.get("opportunity"):
+            raise ValidationError({"opportunity": ["Ce Service n'accepte pas d'Opportunity."]})
         if service.opportunity_policy != OpportunityPolicy.NONE:
             from opportunities.selectors import published_opportunities
 
             query = (request.query_params.get("q") or "").strip()[:120]
             queryset = published_opportunities()
-            if query:
+            opportunity_id = request.query_params.get("opportunity")
+            if opportunity_id:
+                try:
+                    queryset = queryset.filter(pk=opportunity_id)
+                    if not queryset.exists():
+                        raise ValidationError({"opportunity": ["Cette opportunité n’est plus disponible."]})
+                except DjangoValidationError as exc:
+                    raise _error_from_owner(exc) from exc
+            elif query:
                 queryset = queryset.filter(current_revision__title__icontains=query)
             selected = list(queryset[:31])
             opportunities = {
@@ -174,3 +184,35 @@ class ServiceStartAPIView(APIView):
         return _journey_response(
             service=service, journey=journey, created=created,
         )
+
+
+class PersonalServiceIntakeAPIView(APIView):
+    """Only the beneficiary Profile may consume this personal owner endpoint."""
+    permission_classes = [IsAuthenticated]
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    def _journey(self, request, pk):
+        from journeys.models import Journey, WorkflowKind
+        return get_object_or_404(
+            Journey.objects.filter(
+                beneficiary=request.user, beneficiary_space__isnull=True,
+                workflow=WorkflowKind.SERVICE, service_context__isnull=False,
+            ),
+            pk=pk,
+        )
+
+    def get(self, request, pk):
+        from .intake_api import intake_details
+        response = Response(intake_details(self._journey(request, pk)))
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    def post(self, request, pk):
+        from .intake_api import apply_intake
+        response = Response(apply_intake(self._journey(request, pk), actor=request.user, data=request.data))
+        response["Cache-Control"] = "private, no-store"
+        return response

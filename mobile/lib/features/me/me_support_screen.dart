@@ -40,6 +40,10 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       ? 'space:${(_actor as SpaceActorContext).space.id}'
       : 'personal';
   bool get _space => _actor is SpaceActorContext;
+  String _familyScope(String family, ActorContext actor) =>
+      actor is SpaceActorContext
+      ? 'space:${actor.space.id}${family == 'partners' ? ':owner' : ''}'
+      : 'personal';
 
   @override
   void initState() {
@@ -69,6 +73,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     _knownFamilies.clear();
     _pendingKeys.clear();
     _denied = false;
+    _busy = false;
     setState(() => _loading = true);
     unawaited(_load());
   }
@@ -81,6 +86,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       if (source.invalidated) {
         _generation++;
         _denied = true;
+        _busy = false;
         _snapshots.clear();
         _errors.clear();
         _knownFamilies.clear();
@@ -117,6 +123,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       _knownFamilies.clear();
       _pendingKeys.clear();
       _denied = false;
+      _busy = false;
+      _loading = true;
       unawaited(_load());
     }
   }
@@ -136,7 +144,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         'loyalty' =>
           'api/v1/loyalty/organizations/${Uri.encodeComponent(space.slug)}/',
         'partners' =>
-          'api/v1/partners/partners/?organization=${Uri.encodeQueryComponent(space.id)}',
+          'api/v1/partners/partners/?organization=${Uri.encodeQueryComponent(space.id)}&scope=space',
         _ => throw ArgumentError.value(family),
       };
     }
@@ -164,7 +172,11 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       if (!mounted || !_current(generation, actor)) return;
       if (!authorized) {
         for (final family in families) {
-          await store.deleteProjection('appuis.$family', resourceKey: _scope);
+          if (!_current(generation, actor)) return;
+          await store.deleteProjection(
+            'appuis.$family',
+            resourceKey: _familyScope(family, actor),
+          );
         }
         if (mounted && _current(generation, actor)) {
           setState(() {
@@ -175,11 +187,18 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         return;
       }
     }
+    if (actor is SpaceActorContext) {
+      await store.deleteProjection(
+        'appuis.partners',
+        resourceKey: 'space:${actor.space.id}',
+      );
+      if (!_current(generation, actor)) return;
+    }
     for (final family in families) {
       try {
         final saved = await store.readProjection(
           'appuis.$family',
-          resourceKey: _scope,
+          resourceKey: _familyScope(family, actor),
         );
         if (!mounted || !_current(generation, actor)) return;
         if (saved != null) {
@@ -229,7 +248,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
           if (!mounted || !_current(generation, actor)) return;
           await store.putProjection(
             kind: 'appuis.$family',
-            resourceKey: _scope,
+            resourceKey: _familyScope(family, actor),
             schemaVersion: 1,
             payload: _cacheSafe(payload),
             lastVerifiedOnlineAt: DateTime.now().toUtc(),
@@ -246,7 +265,10 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
           if (error.statusCode == 401 ||
               error.statusCode == 403 ||
               error.statusCode == 404) {
-            await store.deleteProjection('appuis.$family', resourceKey: _scope);
+            await store.deleteProjection(
+              'appuis.$family',
+              resourceKey: _familyScope(family, actor),
+            );
             if (!mounted || !_current(generation, actor)) return;
             setState(() {
               _snapshots.remove(family);
@@ -305,7 +327,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         .toSet();
     if (ids.isEmpty) return;
     final organization = actor is SpaceActorContext
-        ? '?organization=${Uri.encodeQueryComponent(actor.space.id)}'
+        ? '?organization=${Uri.encodeQueryComponent(actor.space.id)}&scope=space'
         : '';
     for (final family in ['codes', 'commissions', 'payouts']) {
       if (!mounted || !_current(generation, actor)) return;
@@ -561,7 +583,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       final payload = _map(decoded);
       await store.putProjection(
         kind: 'appuis.recognition',
-        resourceKey: _scope,
+        resourceKey: _familyScope('recognition', actor),
         schemaVersion: 1,
         payload: _cacheSafe(payload),
         lastVerifiedOnlineAt: DateTime.now().toUtc(),
@@ -577,7 +599,10 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     } on MakoloApiError catch (error) {
       if (_current(generation, actor) &&
           {401, 403, 404}.contains(error.statusCode)) {
-        await store.deleteProjection('appuis.recognition', resourceKey: _scope);
+        await store.deleteProjection(
+          'appuis.recognition',
+          resourceKey: _familyScope('recognition', actor),
+        );
         if (_current(generation, actor)) {
           setState(() {
             _snapshots.remove('recognition');

@@ -154,14 +154,14 @@ def build_space_workspace(profile, space):
         if partner_finance:
             caps += ["view_finance", "manage_payouts"]
         links = {
-            "partners": f"/api/v1/partners/partners/?organization={space.pk}",
-            "campaigns": f"/api/v1/partners/campaigns/?organization={space.pk}",
-            "codes": f"/api/v1/partners/codes/?organization={space.pk}",
+            "partners": f"/api/v1/partners/partners/?organization={space.pk}&scope=space",
+            "campaigns": f"/api/v1/partners/campaigns/?organization={space.pk}&scope=space",
+            "codes": f"/api/v1/partners/codes/?organization={space.pk}&scope=space",
         }
         if partner_finance:
             links.update({
-                "commissions": f"/api/v1/partners/commissions/?organization={space.pk}",
-                "payouts": f"/api/v1/partners/payouts/?organization={space.pk}",
+                "commissions": f"/api/v1/partners/commissions/?organization={space.pk}&scope=space",
+                "payouts": f"/api/v1/partners/payouts/?organization={space.pk}&scope=space",
             })
         modules.append(_module("partners", capabilities=caps, links=links))
 

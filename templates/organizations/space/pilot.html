@@ -29,8 +29,25 @@
       </section>
       {% endif %}
 
+      {% if not analytics.signals and analytics.state != 'insufficient_data' %}
+      <p>Aucun signal interprétable dans les observations disponibles.</p>
+      {% endif %}
+      {% if analytics.activity_metrics %}
+      <details class="mk-ws4-card" aria-labelledby="pilot-activities">
+        <summary class="mk-ws4-card-head"><div><h3 id="pilot-activities">Activités et démarches de cet Espace</h3></div></summary>
+        <dl class="mk-ws4-metric-grid">
+          {% for metric in analytics.activity_metrics %}
+          <div class="mk-ws4-metric">
+            <dt>{% if metric.key == 'activities_count' %}Activités{% elif metric.key == 'activities_published' %}Activités publiées{% elif metric.key == 'occurrences_count' %}Réalisations et créneaux{% elif metric.key == 'journeys_count' %}Démarches{% elif metric.key == 'journeys_fulfilled' %}Démarches réalisées{% elif metric.key == 'services_count' %}Prestations{% elif metric.key == 'service_journeys_count' %}Démarches de prestation{% elif metric.key == 'service_journeys_fulfilled' %}Démarches de prestation réalisées{% endif %}</dt>
+            <dd><strong>{{ metric.value }}</strong></dd>
+          </div>
+          {% endfor %}
+        </dl>
+      </details>
+      {% endif %}
+
       <details class="mk-ws4-card" aria-labelledby="pilot-operation">
-        <summary class="mk-ws4-card-head"><div><span class="mk-ws4-eyebrow">Faits de soutien</span><h3 id="pilot-operation">Comprendre les mesures</h3></div><span class="mk-ws4-coverage">Jusqu’à {{ analytics.coverage.limit }} événements consultables.</span></summary>
+        <summary class="mk-ws4-card-head"><div><span class="mk-ws4-eyebrow">Faits de soutien</span><h3 id="pilot-operation">Mesures des événements</h3></div><span class="mk-ws4-coverage">Jusqu’à {{ analytics.coverage.limit }} événements consultables.</span></summary>
         <dl class="mk-ws4-metric-grid">
           {% for metric in analytics.metrics %}
           <div class="mk-ws4-metric">
@@ -63,7 +80,7 @@
         </dl>
       </details>
 
-      {% if analytics.money %}
+      {% if projection.capabilities.view_financials and analytics.money %}
       <section class="mk-ws4-card" aria-labelledby="pilot-finance">
         <div class="mk-ws4-card-head"><div><span class="mk-ws4-eyebrow">Flux</span><h3 id="pilot-finance">Finance visible</h3></div></div>
         <div class="mk-ws4-money-list">

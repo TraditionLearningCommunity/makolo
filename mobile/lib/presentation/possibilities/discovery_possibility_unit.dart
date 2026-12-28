@@ -1811,6 +1811,10 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
           if (widget.detailMode)
             DiscoveryN2DepthSection(
               item: item,
+              onStartAssistance:
+                  widget.allowOwnerActions && !widget.collectiveReadOnly
+                  ? widget.onNativeAction
+                  : null,
               onOpenOccurrence: widget.onOwnerDepth == null
                   ? null
                   : (id) => widget.onOwnerDepth!(

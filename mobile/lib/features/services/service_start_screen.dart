@@ -37,10 +37,12 @@ class ServiceStartScreen extends StatefulWidget {
     required this.runtime,
     required this.serviceId,
     this.space,
+    this.initialOpportunityId,
   });
 
   final AppRuntime runtime;
   final String serviceId;
+  final String? initialOpportunityId;
 
   /// Explicitly selected applicant Space. Never inferred from the API body.
   final SpaceActorIdentity? space;
@@ -67,7 +69,8 @@ class _ServiceStartScreenState extends State<ServiceStartScreen> {
 
   String get _interactionId =>
       'services.start:${widget.runtime.session?.profileId ?? 'guest'}:'
-      '${widget.space?.id ?? 'personal'}:${widget.serviceId}';
+      '${widget.space?.id ?? 'personal'}:${widget.serviceId}'
+      '${widget.initialOpportunityId == null ? '' : ':opportunity:${widget.initialOpportunityId}'}';
 
   bool get _actorValid {
     if (widget.space == null) return true;
@@ -98,6 +101,9 @@ class _ServiceStartScreenState extends State<ServiceStartScreen> {
       } on Object {
         // Idempotence is still enforced by the owner when a retry is possible.
       }
+    }
+    if (_selectedOpportunity == null && !_attempted) {
+      _selectedOpportunity = widget.initialOpportunityId;
     }
     if (mounted) await _prevalidate();
   }
@@ -130,7 +136,12 @@ class _ServiceStartScreenState extends State<ServiceStartScreen> {
       final api = widget.runtime.api;
       if (api == null) throw StateError('Session unavailable');
       if (!_actorValid) throw StateError('Selected Space changed');
-      final response = await api.get(_startPath);
+      final explicit = !_attempted ? _selectedOpportunity : null;
+      final response = await api.get(
+        explicit == null
+            ? _startPath
+            : '$_startPath?opportunity=${Uri.encodeQueryComponent(explicit)}',
+      );
       final body = response.jsonObject();
       final requirements = body['requirements'];
       final representation = body['representation'];

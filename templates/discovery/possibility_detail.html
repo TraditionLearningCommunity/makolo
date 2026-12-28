@@ -74,6 +74,47 @@
     </section>
     {% endif %}
 
+    {% if n2_item.opportunity_context %}
+    {% with opportunity_context=n2_item.opportunity_context %}
+    <section aria-label="Conditions publiées" class="space-y-3">
+      <h2 class="text-lg font-bold">Conditions publiées</h2>
+      {% for requirement in opportunity_context.requirements %}
+      <div class="rounded-xl border p-3" style="border-color:var(--mk-border)">
+        <strong>{{ requirement.title }}</strong>
+        <span class="mk-badge">{% if requirement.mandatory %}Obligatoire{% else %}Facultative{% endif %}</span>
+        {% if requirement.description %}<p class="mt-2 whitespace-pre-line text-sm">{{ requirement.description }}</p>{% endif %}
+        <p class="mt-1 text-xs" style="color:var(--mk-muted)">{% if requirement.assessment_label %}Dans ma démarche : {{ requirement.assessment_label }}{% else %}À confirmer pour vous{% endif %}</p>
+      </div>
+      {% empty %}<p>Aucune condition détaillée n’a été publiée.</p>{% endfor %}
+    </section>
+    {% if opportunity_context.application_instructions %}
+    <section class="space-y-2"><h2 class="text-lg font-bold">Comment candidater</h2><p class="whitespace-pre-line">{{ opportunity_context.application_instructions }}</p></section>
+    {% endif %}
+    {% if opportunity_context.zones or opportunity_context.remote_allowed != None %}
+    <section class="space-y-2"><h2 class="text-lg font-bold">Localisation et modalités</h2>
+      {% for zone in opportunity_context.zones %}<p>{{ zone.label }} : {{ zone.name }}</p>{% endfor %}
+      {% if opportunity_context.remote_allowed != None %}<p>À distance : {{ opportunity_context.remote_allowed|yesno:"Oui,Non" }}</p>{% endif %}
+    </section>
+    {% endif %}
+    {% if opportunity_context.assistance_services %}
+    <section aria-label="Accompagnement disponible" class="space-y-3">
+      <h2 class="text-lg font-bold">Accompagnement disponible</h2>
+      <p class="text-sm" style="color:var(--mk-muted)">Ces services acceptent les demandes liées à une opportunité. Vérifiez leurs modalités avant de commencer.</p>
+      {% for service in opportunity_context.assistance_services %}
+      <div class="rounded-xl border p-3" style="border-color:var(--mk-border)">
+        <p class="font-semibold">{{ service.title }}</p>
+        {% if service.operator %}<p class="text-sm">{{ service.operator }}</p>{% endif %}
+        <a class="mk-action-button mt-2" data-variant="secondary" href="{{ service.links.web }}">Préparer ma démarche</a>
+      </div>
+      {% endfor %}
+      {% if opportunity_context.assistance_catalog_web %}
+      <a class="mk-action-button" data-variant="secondary" href="{{ opportunity_context.assistance_catalog_web }}">Voir tous les accompagnements</a>
+      {% endif %}
+    </section>
+    {% endif %}
+    {% endwith %}
+    {% endif %}
+
     {% if n2.assessment.favorable or n2.assessment.limiting or n2.assessment.unknown %}
     <section aria-label="Conditions de cette opportunité" class="space-y-3">
       <h2 class="text-lg font-bold">À savoir</h2>

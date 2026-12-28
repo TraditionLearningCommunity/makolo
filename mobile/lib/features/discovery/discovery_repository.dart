@@ -1438,6 +1438,12 @@ class DiscoveryRepository {
   }) async {
     final item = await readItem(family, id, actorQuery: actorQuery);
     if (item == null || item.schemaVersion != 1) return false;
+    // Opportunity requirements and contextual assistance are owner-detail
+    // facts. An N1 field acquired later must not suppress the N2 refresh.
+    if (family == 'opportunity') {
+      final body = item.payload['item'];
+      if (body is! Map || body['opportunity_context'] is! Map) return false;
+    }
     final source = await readSource(
       itemSource(family, id, actorQuery: actorQuery),
     );

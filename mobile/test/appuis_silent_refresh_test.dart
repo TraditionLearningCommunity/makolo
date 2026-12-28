@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/app/runtime/app_runtime.dart';
@@ -88,6 +91,79 @@ void main() {
     expect(find.text('Appuis indisponibles.'), findsOneWidget);
     expect(find.textContaining('Aucun appui'), findsNothing);
     expect(find.textContaining('Actualisation impossible'), findsNothing);
+  });
+
+  testWidgets('Appuis refresh is not locked by a former profile request', (
+    tester,
+  ) async {
+    final slow = Completer<MockResponse>();
+    final oldStarted = Completer<void>();
+
+    AppRuntime makeRuntime(String profileId, MockHandler handler) {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, profileId);
+      final session = AuthSession(
+        accessToken: 'access-$profileId',
+        refreshToken: 'refresh-$profileId',
+        profileId: profileId,
+      );
+      final tokens = MemoryTokenStore(session: session);
+      final api = MakoloApiClient(
+        baseUri: Uri.parse('https://makolo.invalid/'),
+        tokenStore: tokens,
+        dio: MockClient(handler).dio,
+      );
+      addTearDown(api.close);
+      return AppRuntime(
+        tokens: tokens,
+        session: session,
+        recovery: SessionRecoveryController(),
+        store: store,
+        database: database,
+        api: api,
+      );
+    }
+
+    final former = makeRuntime('former', (request) {
+      if (!oldStarted.isCompleted) oldStarted.complete();
+      return slow.future;
+    });
+    final current = makeRuntime('current', (request) async {
+      if (request.url.path.contains('/loyalty/')) {
+        return MockResponse(
+          jsonEncode({
+            'accounts': [
+              {
+                'id': 'current-account',
+                'program': 'one',
+                'program_name': 'Nouveau club',
+                'points_balance': 4,
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return MockResponse('{"detail":"not authorized"}', 404);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: MeSupportScreen(runtime: former)),
+    );
+    for (var attempt = 0; attempt < 30 && !oldStarted.isCompleted; attempt++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(oldStarted.isCompleted, isTrue);
+    await tester.pumpWidget(
+      MaterialApp(home: MeSupportScreen(runtime: current)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Nouveau club'), findsOneWidget);
+    slow.complete(MockResponse('{"summary":{"available_credits":99}}', 200));
+    await tester.pumpAndSettle();
+    expect(find.text('Nouveau club'), findsOneWidget);
+    expect(find.text('99'), findsNothing);
   });
 
   testWidgets('Appuis reports revoked access once, not for each family', (

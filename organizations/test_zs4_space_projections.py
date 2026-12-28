@@ -5,7 +5,9 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from activities.models import Activity
+from activities.models import Activity, ActivityStatus
+from journeys.models import Journey, JourneyStatus, WorkflowKind
+from services.models import ServiceDetails, ServiceKind
 from authorization.constants import SystemRoleCode
 from authorization.platform_services import grant_platform_role
 from authorization.services import grant_activity_role, grant_space_role, revoke_mandate
@@ -569,6 +571,54 @@ class ZS4SpaceProjectionTests(TestCase):
             {"kind": "crm_contact", "id": "00000000-0000-0000-0000-000000000000"},
         )
         self.assertIsNone(response.data["selection"])
+
+    def test_pilot_covers_service_without_event_and_excludes_other_spaces(self):
+        service = Activity.objects.create(
+            title="Prestation visible", space=self.space, created_by=self.owner,
+            status=ActivityStatus.PUBLISHED,
+        )
+        ServiceDetails.objects.create(activity=service, service_kind=ServiceKind.OTHER)
+        Journey.objects.create(
+            activity=service, initiated_by=self.member, beneficiary=self.member,
+            workflow=WorkflowKind.SERVICE, status=JourneyStatus.FULFILLED,
+        )
+        foreign = Organization.objects.create(
+            name="Other services", created_by=self.owner,
+        )
+        foreign_activity = Activity.objects.create(
+            title="Prestation étrangère", space=foreign, created_by=self.owner,
+        )
+        ServiceDetails.objects.create(
+            activity=foreign_activity, service_kind=ServiceKind.OTHER,
+        )
+        grant_space_role(
+            profile=self.owner, space=foreign, role=SystemRoleCode.SPACE_OWNER,
+            granted_by=self.owner,
+        )
+
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(
+            f"/api/v1/organizations/workspaces/{self.space.slug}/pilot/"
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        analytics = response.data["sections"]["analytics"]
+        self.assertEqual(analytics["state"], "known")
+        self.assertEqual(analytics["activity_coverage"], {"kind": "all_space_activities"})
+        counts = {metric["key"]: metric["value"] for metric in analytics["activity_metrics"]}
+        self.assertEqual(counts["activities_count"], 1)
+        self.assertEqual(counts["activities_published"], 1)
+        self.assertEqual(counts["services_count"], 1)
+        self.assertEqual(counts["service_journeys_count"], 1)
+        self.assertEqual(counts["service_journeys_fulfilled"], 1)
+        self.assertEqual(analytics["signals"], [])
+        self.assertEqual(analytics["metrics"][0]["value"], 0)
+        self.assertNotIn("Prestation étrangère", str(analytics))
+        self.assertNotIn(self.member.email, str(analytics))
+
+        self.client.force_authenticate(self.member)
+        self.assertEqual(self.client.get(
+            f"/api/v1/organizations/workspaces/{self.space.slug}/pilot/"
+        ).status_code, 404)
 
     def test_pilot_observed_waitlist_signal_preserves_provenance(self):
         from unittest.mock import patch

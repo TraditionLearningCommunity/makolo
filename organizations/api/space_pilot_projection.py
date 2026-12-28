@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from analytics_app.services import build_portfolio_analytics
+from analytics_app.services import build_portfolio_analytics, build_space_activity_analytics
 from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
 
@@ -52,7 +52,16 @@ def build_space_pilot_projection(*, profile, space):
 
     if analytics_visible:
         analytics = build_portfolio_analytics(profile, organization=space)
-        state = "known" if analytics["events_count"] else "insufficient_data"
+        activity_analytics = build_space_activity_analytics(profile, organization=space)
+        activity_metrics = [
+            _metric(key, value)
+            for key, value in (activity_analytics or {}).items()
+            if key != "generated_at"
+        ]
+        state = "known" if (
+            analytics["events_count"]
+            or (activity_analytics and activity_analytics["activities_count"])
+        ) else "insufficient_data"
         metrics = [
             _metric("events_count", analytics["events_count"]),
             _metric("published_count", analytics["published_count"]),
@@ -99,6 +108,8 @@ def build_space_pilot_projection(*, profile, space):
         sections["analytics"] = {
             "state": state,
             "metrics": metrics,
+            "activity_metrics": activity_metrics,
+            "activity_coverage": {"kind": "all_space_activities"},
             "money": money,
             "signals": signals,
             "source": {"kind": "analytics", "id": str(space.pk)},

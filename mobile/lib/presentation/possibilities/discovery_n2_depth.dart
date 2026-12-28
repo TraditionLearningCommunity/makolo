@@ -11,15 +11,42 @@ class DiscoveryN2DepthSection extends StatelessWidget {
     super.key,
     required this.item,
     this.onOpenOccurrence,
+    this.onStartAssistance,
   });
 
   final DiscoveryItemPresentation item;
   final ValueChanged<String>? onOpenOccurrence;
+  final ValueChanged<String>? onStartAssistance;
+
+  static String? _assistancePath(Map service, DiscoveryItemPresentation item) {
+    final identity = item.wire['identity'];
+    final resource = identity is Map ? identity['resource'] : null;
+    final opportunity = resource is Map && resource['kind'] == 'opportunity'
+        ? resource['id']
+        : null;
+    final id = service['id'];
+    final links = service['links'];
+    if (opportunity is! String || id is! String || links is! Map) return null;
+    final uri = Uri.tryParse(links['native']?.toString() ?? '');
+    if (uri == null ||
+        uri.hasScheme ||
+        uri.hasAuthority ||
+        uri.hasFragment ||
+        uri.path != '/services/$id/start' ||
+        uri.queryParameters.length != 1 ||
+        uri.queryParameters['opportunity'] != opportunity) {
+      return null;
+    }
+    return uri.toString();
+  }
 
   @override
   Widget build(BuildContext context) {
     final depth = DiscoveryN2Depth(item);
-    if (depth.assessments.isEmpty &&
+    final rawOpportunity = item.wire['opportunity_context'];
+    final opportunity = rawOpportunity is Map ? rawOpportunity : null;
+    if (opportunity == null &&
+        depth.assessments.isEmpty &&
         depth.variants.isEmpty &&
         depth.relations.isEmpty &&
         depth.freshness == null) {
@@ -34,6 +61,88 @@ class DiscoveryN2DepthSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (opportunity != null) ...[
+            Text('Conditions publiées', style: theme.textTheme.titleMedium),
+            const SizedBox(height: MakoloSpacing.sm),
+            if (opportunity['requirements'] is List &&
+                (opportunity['requirements'] as List).isNotEmpty)
+              for (final condition
+                  in (opportunity['requirements'] as List).whereType<Map>())
+                Padding(
+                  padding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        condition['title']?.toString() ?? '',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      Text(
+                        '${condition['mandatory'] == true ? 'Obligatoire' : 'Facultative'} · '
+                        '${condition['assessment_label'] is String && (condition['assessment_label'] as String).isNotEmpty ? 'Dans ma démarche : ${condition['assessment_label']}' : 'À confirmer pour vous'}',
+                      ),
+                      if ((condition['description']?.toString() ?? '')
+                          .isNotEmpty)
+                        Text(condition['description'].toString()),
+                    ],
+                  ),
+                )
+            else
+              const Text('Aucune condition détaillée n’a été publiée.'),
+            if ((opportunity['application_instructions']?.toString() ?? '')
+                .isNotEmpty) ...[
+              const SizedBox(height: MakoloSpacing.md),
+              Text('Comment candidater', style: theme.textTheme.titleMedium),
+              Text(opportunity['application_instructions'].toString()),
+            ],
+            if (opportunity['zones'] is List)
+              for (final zone
+                  in (opportunity['zones'] as List).whereType<Map>())
+                Text('${zone['label']} : ${zone['name']}'),
+            if (opportunity['remote_allowed'] is bool)
+              Text(
+                opportunity['remote_allowed'] == true
+                    ? 'À distance : Oui'
+                    : 'À distance : Non',
+              ),
+            if (onStartAssistance != null &&
+                opportunity['assistance_services'] is List &&
+                (opportunity['assistance_services'] as List).isNotEmpty) ...[
+              const SizedBox(height: MakoloSpacing.md),
+              Text(
+                'Accompagnement disponible',
+                style: theme.textTheme.titleMedium,
+              ),
+              const Text(
+                'Ces services acceptent les demandes liées à une opportunité. Vérifiez leurs modalités avant de commencer.',
+              ),
+              for (final service
+                  in (opportunity['assistance_services'] as List)
+                      .whereType<Map>())
+                if (_assistancePath(service, item) case final path?)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: MakoloSpacing.xs,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(service['title']?.toString() ?? ''),
+                        if ((service['operator']?.toString() ?? '').isNotEmpty)
+                          Text(service['operator'].toString()),
+                        OutlinedButton(
+                          onPressed: () => onStartAssistance!(path),
+                          child: const Text('Préparer ma démarche'),
+                        ),
+                      ],
+                    ),
+                  ),
+              if (opportunity['assistance_services_has_more'] == true)
+                const Text(
+                  'Premiers accompagnements disponibles. Vous pouvez aussi rechercher les autres services dans Découvrir.',
+                ),
+            ],
+          ],
           if (depth.assessments.isNotEmpty) ...[
             Text('Ce qui est établi', style: theme.textTheme.titleMedium),
             const SizedBox(height: MakoloSpacing.sm),

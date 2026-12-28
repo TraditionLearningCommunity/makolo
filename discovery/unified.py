@@ -12,6 +12,7 @@ from groups.selectors import (
     eligible_activity_ids_for_profile,
     filter_queryset_by_activity_group_eligibility,
 )
+from opportunities.models import OpportunityZoneRole
 from opportunities.selectors import open_opportunities, upcoming_opportunities
 from services.models import OpportunityPolicy
 from services.views import public_services
@@ -25,7 +26,7 @@ from .representation import resolve_activity_representation, resolve_opportunity
 # owns page sizing, so a page-sized family cap would truncate logical results
 # before composition and make page 2 inconsistent.
 DISCOVERY_FAMILY_CANDIDATE_LIMIT = 500
-OPPORTUNITY_CONTEXT_LIMIT = 1
+OPPORTUNITY_CONTEXT_LIMIT = 2  # distinguish an exact unique match from ambiguity
 
 
 def _opportunity_text_filter(text):
@@ -95,8 +96,6 @@ def public_opportunity_discovery_items(
     if (params.get("vertical") or "").strip():
         return []
     text = (params.get("q") or "").strip()
-    if not text:
-        return []
     requested = requested_filter_keys(
         requested_params=params if requested_params is None else requested_params,
         constraints=constraints,
@@ -106,10 +105,22 @@ def public_opportunity_discovery_items(
 
     rows = []
     seen = set()
-    query = _opportunity_text_filter(text)
+    query = _opportunity_text_filter(text) if text else Q()
+    place = (params.get("place") or params.get("city") or "").strip()
+    if place:
+        # A location criterion refers only to explicitly published location
+        # zones. An eligibility zone is not where an Opportunity takes place.
+        query &= Q(
+            current_revision__zones__role=OpportunityZoneRole.LOCATION,
+            current_revision__zones__zone__is_active=True,
+        ) & (
+            Q(current_revision__zones__zone__name__iexact=place)
+            | Q(current_revision__zones__zone__locality__iexact=place)
+            | Q(current_revision__zones__zone__administrative_area__iexact=place)
+        )
     sources = (
-        ("open", open_opportunities(at=now).filter(query)),
-        ("upcoming", upcoming_opportunities(at=now).filter(query)),
+        ("open", open_opportunities(at=now).filter(query).distinct()),
+        ("upcoming", upcoming_opportunities(at=now).filter(query).distinct()),
     )
     for temporal_state, queryset in sources:
         for opportunity in queryset[:DISCOVERY_FAMILY_CANDIDATE_LIMIT]:
@@ -243,7 +254,7 @@ def public_service_discovery_items(
     text = (params.get("q") or "").strip()
     services = _service_discovery_queryset()
     opportunities = _matching_opportunities(text)
-    opportunity = opportunities[0] if opportunities else None
+    opportunity = opportunities[0] if len(opportunities) == 1 else None
 
     if text:
         activity_match = (
