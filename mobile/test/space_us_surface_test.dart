@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:makolo_mobile/design/makolo_theme.dart';
 import 'package:makolo_mobile/features/space/space_us_surface.dart';
+import 'package:makolo_mobile/platform/preferences/secure_string_preferences.dart';
 
 Map<String, dynamic> _projection({bool limited = false}) => {
   'identity': {
@@ -70,7 +74,7 @@ Map<String, dynamic> _projection({bool limited = false}) => {
             },
           ],
   },
-  'handoffs': {
+  'handoffs': <String, dynamic>{
     'responsibilities': '/space/atelier/us/responsibilities',
     if (!limited) ...{
       'team': '/space/atelier/us/team',
@@ -85,7 +89,21 @@ Map<String, dynamic> _projection({bool limited = false}) => {
   },
 };
 
+class _DelayedLayoutStorage extends SecureStringPreferences {
+  final readResult = Completer<String?>();
+  final writes = <String>[];
+
+  @override
+  Future<String?> read({required String key}) => readResult.future;
+
+  @override
+  Future<void> write({required String key, required String value}) async {
+    writes.add(value);
+  }
+}
+
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   testWidgets('Nous does not invent an absent Trust verification preview', (
     tester,
   ) async {
@@ -191,10 +209,15 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('space-us-entry-trust')));
       expect(routes.last, '/space/atelier/us/trust');
-      await tester.ensureVisible(
-        find.byKey(const Key('space-us-edit-passport')),
+      final edit = find.byKey(const Key('space-us-edit-passport'));
+      await tester.scrollUntilVisible(
+        edit,
+        -250,
+        scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.byKey(const Key('space-us-edit-passport')));
+      await tester.ensureVisible(edit);
+      await tester.pumpAndSettle();
+      await tester.tap(edit);
       expect(routes.last, '/space/atelier/us/settings');
       await tester.scrollUntilVisible(
         find.text('Comprendre notre activité'),
@@ -232,6 +255,7 @@ void main() {
       await tester.ensureVisible(
         find.byKey(const Key('space-us-layout-toggle')),
       );
+      await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.grid_view_rounded));
       await tester.pumpAndSettle();
       expect(
@@ -288,10 +312,29 @@ void main() {
       // Role navigation now belongs to identity, not a separate territory.
       // Long descriptions remain bounded to two lines.
       expect(find.byKey(const Key('space-us-primary-role')), findsOneWidget);
-      expect(
-        tester.getSize(find.byKey(const Key('space-us-identity-card'))).height,
-        lessThan(260),
+      final summary = tester.widget<Text>(find.text(description));
+      expect(summary.maxLines, 2);
+      expect(summary.overflow, TextOverflow.ellipsis);
+      final card = find.byKey(const Key('space-us-identity-card'));
+      final height = tester.getSize(card).height;
+      final longer = '$description $description';
+      final extended = _projection();
+      (extended['identity'] as Map<String, dynamic>)['description'] = longer;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMakoloTheme(),
+          home: Scaffold(
+            body: SpaceUsSurface(
+              payload: extended,
+              fallbackSpaceName: 'Fallback',
+              onOpen: (_) {},
+            ),
+          ),
+        ),
       );
+      await tester.pumpAndSettle();
+      expect(find.text(longer), findsOneWidget);
+      expect(tester.getSize(card).height, closeTo(height, 0.01));
       expect(find.text('Lubumbashi, Congo-Kinshasa'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -407,7 +450,12 @@ void main() {
     expect(find.text('Nos démarches'), findsNothing);
     expect(find.text('Nos ressources'), findsNothing);
     expect(find.text('Comprendre notre activité'), findsNothing);
-    expect(find.textContaining('Contexte limité'), findsOneWidget);
+    expect(
+      find.text(
+        'Vous voyez uniquement les activités auxquelles vous avez accès.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
@@ -750,6 +798,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('space-us-layout-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.grid_view_rounded));
     await tester.pumpAndSettle();
 
@@ -763,12 +812,14 @@ void main() {
     tester,
   ) async {
     final opened = <String>[];
+    final projection = _projection();
+    (projection['team'] as Map<String, dynamic>)['active_members'] = 1;
     await tester.pumpWidget(
       MaterialApp(
         theme: buildMakoloTheme(),
         home: Scaffold(
           body: SpaceUsSurface(
-            payload: _projection(),
+            payload: projection,
             fallbackSpaceName: 'Fallback',
             onOpen: opened.add,
           ),
@@ -777,6 +828,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('space-us-layout-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.grid_view_rounded));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('space-us-territories-grid')), findsOneWidget);
@@ -784,9 +836,11 @@ void main() {
     expect(find.byKey(const Key('space-us-grid-team')), findsNothing);
     expect(find.byKey(const Key('space-us-members-strip')), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('space-us-members-link')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('space-us-members-link')));
     expect(opened.single, '/space/atelier/us/team');
     await tester.ensureVisible(find.byKey(const Key('space-us-layout-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.view_list_outlined));
     await tester.pumpAndSettle();
     expect(find.text('AM'), findsOneWidget);
@@ -824,6 +878,68 @@ void main() {
     expect(opened, isEmpty);
   });
 
+  testWidgets('explicit layout selection wins over a delayed local restore', (
+    tester,
+  ) async {
+    final storage = _DelayedLayoutStorage();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: Scaffold(
+          body: SpaceUsSurface(
+            payload: _projection(),
+            fallbackSpaceName: 'Fallback',
+            layoutStorage: storage,
+            onOpen: (_) {},
+          ),
+        ),
+      ),
+    );
+    final toggle = find.byKey(const Key('space-us-layout-toggle'));
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.grid_view_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('space-us-territories-grid')), findsOneWidget);
+    storage.readResult.complete('list');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('space-us-territories-grid')), findsOneWidget);
+    expect(storage.writes, ['grid']);
+  });
+
+  testWidgets('revocation cannot leave former cards in outgoing animation', (
+    tester,
+  ) async {
+    Widget surface(Map<String, dynamic> projection) => MaterialApp(
+      theme: buildMakoloTheme(),
+      home: Scaffold(
+        body: SpaceUsSurface(
+          payload: projection,
+          fallbackSpaceName: 'Espace',
+          onOpen: (_) => fail('Revoked entry must not open'),
+        ),
+      ),
+    );
+    await tester.pumpWidget(surface(_projection()));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('space-us-layout-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nos ressources'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.grid_view_rounded));
+    await tester.pump();
+    final revoked = _projection();
+    (revoked['resources'] as Map<String, dynamic>)['visibility'] = 'restricted';
+    (revoked['ownership'] as Map<String, dynamic>)['visibility'] = 'restricted';
+    await tester.pumpWidget(surface(revoked));
+    await tester.pump();
+    expect(find.text('Nos ressources'), findsNothing);
+    expect(find.text('Notre gouvernance'), findsNothing);
+    expect(find.byKey(const Key('space-us-entry-resources')), findsNothing);
+    expect(find.byKey(const Key('space-us-grid-resources')), findsNothing);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('revoked institutional visibility removes team and resources', (
     tester,
   ) async {
@@ -845,6 +961,7 @@ void main() {
     await tester.pumpAndSettle();
     // The previous test may have stored a Grid preference on this device.
     await tester.ensureVisible(find.byKey(const Key('space-us-layout-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.view_list_outlined));
     await tester.pumpAndSettle();
     expect(find.text('AM'), findsOneWidget);
@@ -888,9 +1005,10 @@ void main() {
       await tester.ensureVisible(
         find.byKey(const Key('space-us-layout-toggle')),
       );
-      if (find.byIcon(Icons.grid_view_rounded).evaluate().isNotEmpty) {
-        await tester.tap(find.byIcon(Icons.grid_view_rounded).first);
-      }
+      await tester.pumpAndSettle();
+      final gridButton = find.byIcon(Icons.grid_view_rounded);
+      expect(gridButton.hitTestable(), findsOneWidget);
+      await tester.tap(gridButton);
       await tester.pump();
       expect(
         find.byKey(const Key('space-us-territories-grid')),

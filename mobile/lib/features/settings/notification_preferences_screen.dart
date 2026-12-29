@@ -33,50 +33,67 @@ class _NotificationPreferencesScreenState
   String? _error;
   bool _saving = false;
   bool _loading = false;
+  late Stream<StoredProjection?> _preferencesStream;
+
+  bool get _offline =>
+      SyncStatusScope.maybeOf(context)?.state == SyncVisualState.offline;
 
   @override
   void initState() {
     super.initState();
+    _preferencesStream = widget.repository.watchPreferences();
     unawaited(_refresh());
   }
 
-  Future<void> _refresh() async {
-    if (widget.repository.sync == null) return;
-    setState(() {
-      _loading = true;
+  @override
+  void didUpdateWidget(covariant NotificationPreferencesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository)) {
+      _preferencesStream = widget.repository.watchPreferences();
+      _loading = false;
+      _saving = false;
       _error = null;
-    });
+      unawaited(_refresh());
+    }
+  }
+
+  Future<void> _refresh() async {
+    final repository = widget.repository;
+    if (repository.sync == null || _loading) return;
+    setState(() => _loading = true);
     try {
-      await widget.repository.refreshPreferences();
+      await repository.refreshPreferences();
     } on Object {
-      if (mounted) {
-        setState(
-          () => _error = 'Impossible d’actualiser vos préférences. Les réglages enregistrés restent affichés.',
-        );
-      }
+      // Keep an existing owner snapshot without a passive refresh banner.
+      // With no snapshot the ordinary unavailable/retry state is shown.
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && identical(repository, widget.repository)) {
+        setState(() => _loading = false);
+      }
     }
   }
 
   Future<void> _change(String key, Object? value) => _changeMany({key: value});
 
   Future<void> _changeMany(Map<String, dynamic> changes) async {
-    if (_saving || widget.repository.sync == null) return;
+    final repository = widget.repository;
+    if (_saving || repository.sync == null || _offline) return;
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
-      await widget.repository.updatePreferences(changes);
+      await repository.updatePreferences(changes);
     } on Object {
-      if (mounted) {
+      if (mounted && identical(repository, widget.repository)) {
         setState(
           () => _error = 'La modification n’a pas été confirmée. Réessayez lorsque le réseau est disponible.',
         );
       }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted && identical(repository, widget.repository)) {
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -98,12 +115,17 @@ class _NotificationPreferencesScreenState
   }
 
   Future<void> _chooseTime(String key, Object? current) async {
-    if (_saving || widget.repository.sync == null) return;
+    final repository = widget.repository;
+    if (_saving || repository.sync == null || _offline) return;
     final picked = await showTimePicker(
       context: context,
       initialTime: _parseTime(current) ?? const TimeOfDay(hour: 22, minute: 0),
     );
-    if (picked == null || !mounted) return;
+    if (picked == null ||
+        !mounted ||
+        !identical(repository, widget.repository)) {
+      return;
+    }
     final time =
         '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
     await _change(key, time);
@@ -111,13 +133,13 @@ class _NotificationPreferencesScreenState
 
   @override
   Widget build(BuildContext context) {
-    final offline =
-        SyncStatusScope.maybeOf(context)?.state == SyncVisualState.offline;
+    final offline = _offline;
     return Scaffold(
       appBar: AppBar(title: const Text('Préférences')),
       body: MakoloNetworkContextFrame(
         child: StreamBuilder<StoredProjection?>(
-          stream: widget.repository.watchPreferences(),
+          key: ValueKey(_preferencesStream),
+          stream: _preferencesStream,
           builder: (context, snapshot) {
             final values = snapshot.data?.payload;
             if (values == null && _loading) {
@@ -129,6 +151,16 @@ class _NotificationPreferencesScreenState
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Text('Préférences non disponibles sur cet appareil.'),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.all(MakoloSpacing.sm),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
                     MakoloActionButton(
                       label: 'Réessayer',
                       onPressed: _refresh,
@@ -138,7 +170,8 @@ class _NotificationPreferencesScreenState
                 ),
               );
             }
-            final editable = widget.repository.sync != null && !_saving;
+            final editable =
+                widget.repository.sync != null && !_saving && !offline;
             final quietStart = values['quiet_hours_start'];
             final quietEnd = values['quiet_hours_end'];
             Widget toggle(String key, String title, String detail) {
@@ -155,7 +188,7 @@ class _NotificationPreferencesScreenState
               padding: const EdgeInsets.all(MakoloSpacing.inner),
               children: [
                 if (_loading || _saving) const LinearProgressIndicator(),
-                if (_error != null && (!offline))
+                if (_error != null)
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       vertical: MakoloSpacing.sm,
@@ -167,7 +200,7 @@ class _NotificationPreferencesScreenState
                       ),
                     ),
                   ),
-                if (widget.repository.sync == null)
+                if (widget.repository.sync == null || offline)
                   const Text(
                     'Vous pouvez consulter ces réglages, mais pas les modifier pour le moment.',
                   ),
@@ -271,6 +304,7 @@ class _NotificationPreferencesScreenState
                             widget.runtime!.isAuthenticated &&
                             widget.runtime!.api != null &&
                             widget.runtime!.sync != null &&
+                            !offline &&
                             !_loading &&
                             !_saving &&
                             _error == null,

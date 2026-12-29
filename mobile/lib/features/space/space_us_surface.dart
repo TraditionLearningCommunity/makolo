@@ -18,19 +18,22 @@ class SpaceUsSurface extends StatefulWidget {
     required this.payload,
     required this.fallbackSpaceName,
     this.onOpen,
+    this.layoutStorage = const SecureStringPreferences(),
   });
 
   final Map<String, dynamic> payload;
   final String fallbackSpaceName;
   final ValueChanged<String>? onOpen;
+  final SecureStringPreferences layoutStorage;
 
   @override
   State<SpaceUsSurface> createState() => _SpaceUsSurfaceState();
 }
 
 class _SpaceUsSurfaceState extends State<SpaceUsSurface> {
-  static const _storage = SecureStringPreferences();
   MakoloTerritoryLayout _layout = MakoloTerritoryLayout.list;
+  int _layoutRevision = 0;
+  Future<void> _layoutWrites = Future<void>.value();
 
   String? get _spaceSlug => _value(_map(widget.payload['identity'])?['slug']);
 
@@ -50,6 +53,7 @@ class _SpaceUsSurfaceState extends State<SpaceUsSurface> {
     super.didUpdateWidget(oldWidget);
     final previous = _value(_map(oldWidget.payload['identity'])?['slug']);
     if (previous != _spaceSlug) {
+      _layoutRevision++;
       _layout = MakoloTerritoryLayout.list;
       unawaited(_restoreLayout());
     }
@@ -58,9 +62,12 @@ class _SpaceUsSurfaceState extends State<SpaceUsSurface> {
   Future<void> _restoreLayout() async {
     final key = _layoutKey;
     if (key == null) return;
+    final revision = _layoutRevision;
+    final storage = widget.layoutStorage;
     try {
-      final saved = await _storage.read(key: key);
-      if (!mounted || key != _layoutKey) return;
+      await _layoutWrites;
+      final saved = await storage.read(key: key);
+      if (!mounted || key != _layoutKey || revision != _layoutRevision) return;
       setState(() {
         _layout = saved == 'grid'
             ? MakoloTerritoryLayout.grid
@@ -73,15 +80,23 @@ class _SpaceUsSurfaceState extends State<SpaceUsSurface> {
 
   void _chooseLayout(MakoloTerritoryLayout next) {
     if (next == _layout) return;
+    _layoutRevision++;
     setState(() => _layout = next);
     final key = _layoutKey;
     if (key == null) return;
-    unawaited(_rememberLayout(key, next));
+    final storage = widget.layoutStorage;
+    _layoutWrites = _layoutWrites.then(
+      (_) => _rememberLayout(storage, key, next),
+    );
   }
 
-  Future<void> _rememberLayout(String key, MakoloTerritoryLayout next) async {
+  Future<void> _rememberLayout(
+    SecureStringPreferences storage,
+    String key,
+    MakoloTerritoryLayout next,
+  ) async {
     try {
-      await _storage.write(
+      await storage.write(
         key: key,
         value: next == MakoloTerritoryLayout.grid ? 'grid' : 'list',
       );
@@ -412,6 +427,10 @@ class _SpaceUsSurfaceState extends State<SpaceUsSurface> {
                       ),
                       switchInCurve: Curves.easeOut,
                       switchOutCurve: Curves.easeIn,
+                      // Do not paint or hit-test a previous owner projection
+                      // when visibility is withdrawn during a layout switch.
+                      layoutBuilder: (currentChild, previousChildren) =>
+                          currentChild ?? const SizedBox.shrink(),
                       child: _layout == MakoloTerritoryLayout.list
                           ? Column(
                               key: const Key('space-us-territories-list'),

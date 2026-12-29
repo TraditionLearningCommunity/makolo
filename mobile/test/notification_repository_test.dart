@@ -5,6 +5,7 @@ import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
+import 'package:makolo_mobile/network/api_error.dart';
 import 'package:makolo_mobile/notifications/notification_repository.dart';
 import 'package:makolo_mobile/sync/sync_engine.dart';
 
@@ -149,6 +150,61 @@ void main() {
     final stored = await repository.readPreferences();
     expect(stored?.payload['push_notifications'], false);
   });
+  test(
+    'preferences PATCH cannot use a different active Profile token',
+    () async {
+      final tokens = MemoryTokenStore(
+        session: const AuthSession(
+          accessToken: 'access-a',
+          refreshToken: 'refresh-a',
+          profileId: 'profile-a',
+        ),
+      );
+      final calls = <String?>[];
+      final api = MakoloApiClient(
+        baseUri: Uri.parse('https://makolo.invalid/'),
+        tokenStore: tokens,
+        dio: MockClient((request) async {
+          calls.add(request.method);
+          return const MockResponse('{"email_notifications":false}', 200);
+        }).dio,
+      );
+      addTearDown(api.close);
+      final repository = NotificationRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+        sync: SyncEngine(
+          api: api,
+          store: store,
+          database: database,
+          profileId: 'profile-a',
+        ),
+      );
+      await store.putProjection(
+        kind: NotificationRepository.preferencesProjectionKind,
+        schemaVersion: 1,
+        payload: {'email_notifications': true},
+      );
+      await tokens.writeSession(
+        const AuthSession(
+          accessToken: 'access-b',
+          refreshToken: 'refresh-b',
+          profileId: 'profile-b',
+        ),
+      );
+      await expectLater(
+        repository.updatePreferences({'email_notifications': false}),
+        throwsA(isA<MakoloRequestCancelled>()),
+      );
+      expect(calls, isEmpty);
+      expect(
+        (await repository.readPreferences())?.payload['email_notifications'],
+        isTrue,
+      );
+    },
+  );
+
   test(
     'continuation loads all rows once and read keeps the loaded window',
     () async {

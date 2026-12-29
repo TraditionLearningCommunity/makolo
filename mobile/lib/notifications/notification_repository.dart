@@ -325,6 +325,7 @@ class NotificationRepository {
     await engine.api.patch(
       'api/v1/accounts/notification-preferences/',
       body: changes,
+      expectedProfileId: profileId,
     );
     await refreshPreferences();
   }

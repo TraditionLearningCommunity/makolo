@@ -137,3 +137,6 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 
 
 | R01/R02/R11/R14 / Q08 | [P34 : Mobile Conversations et preuves de portée](Q08-MOBILE-CONVERSATIONS-PALIER34.md) | C1 faux vide après acquisition échouée et recadrage stream/owner ; migration et Discovery fixtures; 7/7 format Dart, DDL SQLite indépendant, Flutter runtime non exécuté. Registre 25 échecs CI, correction partielle, autres parcours en qualification. IA hors périmètre. |
+
+
+| R03/R11/R14 / Q08 | [P35 : Nous, Paramètres, Notifications](Q08-NOUS-PARAMETRES-NOTIFICATIONS-PALIER35.md) | Handoff confidentialité, PATCH scope Profile, erreurs de mutation conservées, restauration préférence et révocation Nous ; 8/8 format Dart, tests préparés non exécutés. Aucun changement IA. |

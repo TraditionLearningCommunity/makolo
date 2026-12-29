@@ -110,6 +110,7 @@ void main() {
     expect(find.text('Sombre'), findsOneWidget);
     expect(find.text('Réduire les animations'), findsOneWidget);
     expect(find.text('Informations légales'), findsOneWidget);
+    expect(find.text('Confidentialité du Profil'), findsNothing);
     expect(find.text('Licences open source'), findsNothing);
 
     await tester.tap(find.text('Informations légales'));
@@ -196,12 +197,17 @@ void main() {
       find.text('Confidentialité du Profil'),
       200,
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Confidentialité du Profil'));
     expect(privacyOpened, isTrue);
+    expect(notificationsOpened, isFalse);
+    expect(securityOpened, isFalse);
     await tester.ensureVisible(find.text('Notifications'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Notifications'));
     expect(notificationsOpened, isTrue);
     await tester.ensureVisible(find.text('Sécurité et appareils'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Sécurité et appareils'));
     expect(securityOpened, isTrue);
     expect(find.text('Données hors ligne'), findsNothing);
