@@ -261,6 +261,8 @@ class WS5SpaceDayOfLiveScannerMarkWebTests(TestCase):
         self.assertNotContains(response, "is_admin")
 
     def test_space_mark_does_not_turn_activity_context_into_team_authority(self):
+        from authorization.models import Mandate
+        before = Mandate.objects.filter(space=self.space).count()
         self.client.force_login(self.operator)
         response = self.client.post(
             self._url("organizations:space-mark"),
@@ -271,9 +273,18 @@ class WS5SpaceDayOfLiveScannerMarkWebTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["mark_result"]["state"], "forbidden")
-        self.assertContains(response, "autorité Team réelle")
+        result = response.context["mark_result"]
+        self.assertEqual(result["result"]["reason"], "team_manage_authority_required")
+        self.assertIsNone(result["action"])
+        self.assertIsNone(result["handoff"])
+        self.assertEqual(result["links"], {})
+        self.assertEqual(response.context["mark_handoff_url"], "")
+        self.assertEqual(Mandate.objects.filter(space=self.space).count(), before)
+        self.assertContains(response, "Vous n’avez pas l’autorisation de gérer cette équipe.")
 
     def test_space_mark_preserves_honest_unsupported_owner_handoff(self):
+        from commerce.models import CommerceOrder
+        before = CommerceOrder.objects.count()
         self.client.force_login(self.owner)
         response = self.client.post(
             self._url("organizations:space-mark"),
@@ -281,7 +292,14 @@ class WS5SpaceDayOfLiveScannerMarkWebTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["mark_result"]["state"], "unsupported")
-        self.assertContains(response, "n’est pas encore stable")
+        result = response.context["mark_result"]
+        self.assertEqual(result["result"]["reason"], "owner_handoff_not_available_on_base")
+        self.assertIsNone(result["action"])
+        self.assertIsNone(result["handoff"])
+        self.assertEqual(result["links"], {})
+        self.assertEqual(response.context["mark_handoff_url"], "")
+        self.assertEqual(CommerceOrder.objects.count(), before)
+        self.assertContains(response, "Cette action n’est pas disponible depuis ici.")
 
     def test_mark_supported_team_mutation_keeps_confirmation_boundary(self):
         target = User.objects.create_user(
@@ -342,8 +360,10 @@ class WS5SpaceDayOfLiveScannerMarkWebTests(TestCase):
         self.assertContains(response, 'data-mk-mark-send')
         self.assertContains(response, f'/api/v1/organizations/workspaces/{self.space.slug}/mark/intake/')
         self.assertContains(response, 'data-mk-mark-save')
-        self.assertContains(response, 'data-mk-orbit-available')
-        self.assertContains(response, 'data-mk-orbit-saved')
+        self.assertContains(response, 'aria-label="Brouillon"')
+        self.assertContains(response, 'data-mk-mark-drafts-open')
+        self.assertContains(response, 'data-mk-mark-draft-list')
+        self.assertContains(response, 'aria-label="Envoyer votre demande"')
         self.assertContains(response, 'data-mk-mark-speech-pause')
         self.assertContains(response, 'data-mk-mark-speech-stop')
         self.assertContains(response, 'data-mk-mark-speech-use')
@@ -386,7 +406,7 @@ class WS5SpaceDayOfLiveScannerMarkWebTests(TestCase):
 
     def test_space_mark_rejects_overlong_input_without_truncation(self):
         self.client.force_login(self.owner)
-        message = "Organiser " * 85
+        message = " ".join(["Organiser"] * 85)
         response = self.client.post(
             self._url("organizations:space-mark"), {"value": message},
         )
@@ -394,4 +414,7 @@ class WS5SpaceDayOfLiveScannerMarkWebTests(TestCase):
         self.assertContains(
             response, "maximum 600 caractères", status_code=400,
         )
+        self.assertEqual(response.context["mark_value"], message)
+        self.assertGreater(len(response.context["mark_value"]), 600)
+        self.assertNotIn("mark_result", response.context)
         self.assertContains(response, message, status_code=400)

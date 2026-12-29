@@ -1,3 +1,4 @@
+{% load tz %}
 <section class="space-y-5" aria-labelledby="live-heading">
   {% include 'occurrence/continuity_guard.html' %}
   <header class="mk-panel p-5 sm:p-7">
@@ -23,8 +24,11 @@
       <h3 id="live-timing" class="text-lg font-bold">Temps · Prévu</h3>
       <p class="mt-2 text-sm" style="color:var(--mk-muted)">Le calendrier de l'Occurrence est une prévision, non une observation.</p>
       <dl class="mt-3 space-y-3 text-sm">
-        <div><dt style="color:var(--mk-muted)">Début prévu</dt><dd class="font-semibold">{{ projection.knowledge.planned_timing.start_at|default:projection.knowledge.planned_timing.start_date|default:"À préciser" }}</dd></div>
-        <div><dt style="color:var(--mk-muted)">Fin prévue</dt><dd class="font-semibold">{{ projection.knowledge.planned_timing.end_at|default:projection.knowledge.planned_timing.end_date|default:"À préciser" }}</dd></div>
+        {% with planned=projection.knowledge.planned_timing %}
+        <div><dt style="color:var(--mk-muted)">Début prévu</dt><dd class="font-semibold">{% if planned.start_at %}<time datetime="{{ planned.start_at }}">{% timezone occurrence.timezone %}{{ occurrence.start_at|date:"d/m/Y à H:i" }}{% endtimezone %}</time>{% elif planned.start_date %}<time datetime="{{ planned.start_date }}">{{ occurrence.start_date|date:"d/m/Y" }}</time>{% if planned.timing_kind == "all_day" %} · Toute la journée{% else %} · Heure à confirmer{% endif %}{% else %}À préciser{% endif %}</dd></div>
+        <div><dt style="color:var(--mk-muted)">Fin prévue</dt><dd class="font-semibold">{% if planned.end_at %}<time datetime="{{ planned.end_at }}">{% timezone occurrence.timezone %}{{ occurrence.end_at|date:"d/m/Y à H:i" }}{% endtimezone %}</time>{% elif planned.end_date %}<time datetime="{{ planned.end_date }}">{{ occurrence.end_date|date:"d/m/Y" }}</time>{% if planned.timing_kind == "all_day" %} · Toute la journée{% else %} · Heure à confirmer{% endif %}{% else %}À préciser{% endif %}</dd></div>
+        {% if planned.timezone %}<div><dt style="color:var(--mk-muted)">Fuseau horaire de l’Occurrence</dt><dd>{{ planned.timezone }}</dd></div>{% endif %}
+        {% endwith %}
         <div><dt style="color:var(--mk-muted)">Début réellement observé</dt><dd class="font-semibold">{% if projection.knowledge.temporal_observation.truth == "unknown" %}Inconnu{% else %}{{ projection.knowledge.temporal_observation.truth }}{% endif %}</dd></div>
       </dl>
     </section>

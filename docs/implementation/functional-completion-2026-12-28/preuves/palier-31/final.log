@@ -1,0 +1,18 @@
+Using existing test database for alias 'default' ('/tmp/makolo-p31-proof/final.sqlite3')...
+test_legacy_order_totals_become_financial_snapshot_without_inventing_provider_truth (commerce.test_m9c_migrations.CommerceFinancialSnapshotMigrationTests.test_legacy_order_totals_become_financial_snapshot_without_inventing_provider_truth) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 124.246s
+
+OK
+Preserving test database for alias 'default' ('/tmp/makolo-p31-proof/final.sqlite3')...
+Found 1 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: allauth, channels, drf_spectacular, facebook, google, messages, microsoft, openid_connect, projector, rest_framework, rest_framework_simplejwt, staticfiles
+  Apply all migrations: access, account, accounts, activities, admin, analytics_app, auth, authorization, automation, capacity, commerce, contenttypes, conversations, core, crm, discovery, events, funding, geography, goals, groups, growth, intelligence, interpreter_storage, journeys, loyalty, notifications, objectives, observer_storage, obtention, operations, opportunities, organizations, partners, payments, personal_assets, preparation, presentations, promotions, prospector_storage, questionnaires, recognition, requirements, resolver_storage, scanner, services, sessions, sharing, social, socialaccount, space_assets, subscriptions, tickets, token_blacklist, topics, transport, trust
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+System check identified no issues (0 silenced).

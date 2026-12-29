@@ -6,18 +6,12 @@ from django.test import TransactionTestCase
 
 
 class CommerceFinancialSnapshotMigrationTests(TransactionTestCase):
-    migrate_from = [
-        ("accounts", "0006_remove_legacy_account_truths"),
-        ("activities", "0004_occurrence_temporal_schedule"),
-        ("journeys", "0002_external_beneficiary"),
-        ("commerce", "0002_payment_choices_personal_payee_beneficiary"),
-    ]
-    migrate_to = [
-        ("accounts", "0006_remove_legacy_account_truths"),
-        ("activities", "0004_occurrence_temporal_schedule"),
-        ("journeys", "0002_external_beneficiary"),
-        ("commerce", "0003_financial_quote_snapshot"),
-    ]
+    # This test is about the Commerce 0002 → 0003 boundary, not a downgrade
+    # of every contemporary domain that happens to depend on an old Account,
+    # Activity or Journey migration. Django automatically rolls back the
+    # descendants of Commerce 0003 that actually depend on its fields.
+    migrate_from = [("commerce", "0002_payment_choices_personal_payee_beneficiary")]
+    migrate_to = [("commerce", "0003_financial_quote_snapshot")]
 
     def tearDown(self):
         executor = MigrationExecutor(connection)
@@ -26,8 +20,16 @@ class CommerceFinancialSnapshotMigrationTests(TransactionTestCase):
 
     def test_legacy_order_totals_become_financial_snapshot_without_inventing_provider_truth(self):
         executor = MigrationExecutor(connection)
-        executor.migrate(self.migrate_from)
-        old_apps = executor.loader.project_state(self.migrate_from).apps
+        from authorization.models import Role
+
+        role_catalog = set(Role.objects.values_list("pk", "scope_type", "code"))
+        rollback = executor.migration_plan(self.migrate_from)
+        self.assertTrue(all(backwards for _, backwards in rollback))
+        self.assertIn("commerce", {migration.app_label for migration, _ in rollback})
+        self.assertNotIn("authorization", {migration.app_label for migration, _ in rollback})
+        # Use the state of the real migrated database, including unrelated
+        # apps that remain at their valid current schema.
+        old_apps = executor.migrate(self.migrate_from).apps
 
         User = old_apps.get_model("accounts", "User")
         Activity = old_apps.get_model("activities", "Activity")
@@ -35,6 +37,7 @@ class CommerceFinancialSnapshotMigrationTests(TransactionTestCase):
         Offer = old_apps.get_model("commerce", "Offer")
         CommerceOrder = old_apps.get_model("commerce", "CommerceOrder")
         CommerceOrderItem = old_apps.get_model("commerce", "CommerceOrderItem")
+        self.assertNotIn("financial_snapshot", {field.name for field in CommerceOrder._meta.get_fields()})
 
         user = User.objects.create(username="m9c-commerce-legacy", email="m9c-commerce-legacy@example.test", password="!")
         activity = Activity.objects.create(created_by_id=user.pk, title="M9-C historical activity", slug="m9c-historical-activity")
@@ -77,8 +80,8 @@ class CommerceFinancialSnapshotMigrationTests(TransactionTestCase):
         )
 
         executor = MigrationExecutor(connection)
-        executor.migrate(self.migrate_to)
-        migrated_apps = executor.loader.project_state(self.migrate_to).apps
+        migrated_apps = executor.migrate(self.migrate_to).apps
+        self.assertEqual(set(Role.objects.values_list("pk", "scope_type", "code")), role_catalog)
         MigratedOrder = migrated_apps.get_model("commerce", "CommerceOrder")
         MigratedItem = migrated_apps.get_model("commerce", "CommerceOrderItem")
 

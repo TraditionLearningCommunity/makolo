@@ -11,7 +11,7 @@ async function messagingOwner(page, { loseFirstAck = false } = {}) {
   const rows = new Map(points.map(point => [point, []]));
   const references = [];
   const receipts=[];let read=0;
-  let revoked = false, lost = false, nextSyncGate = null;
+  let revoked = false, lost = false, nextSyncGate = null, nextDetailGate = null;
   await page.route('**/api/v1/conversations/**', async route => {
     const request = route.request(), url = new URL(request.url());
     const path = url.pathname.replace('/api/v1/conversations/', '');
@@ -19,8 +19,12 @@ async function messagingOwner(page, { loseFirstAck = false } = {}) {
     if (path === 'realtime-ticket/') return reply({available:false},503);
     if (!path) return reply({results:ids.map((id,i)=>({id,title:`Discussion ${i+1}`}))});
     const conversationIndex = ids.indexOf(path.slice(0,-1));
-    if (conversationIndex >= 0) return reply({id:ids[conversationIndex],title:`Discussion ${conversationIndex+1}`,
-      composer:{exchange_targets:[{id:points[conversationIndex],title:'Coordination'}],media_kinds:[]},points:[],essential:[],elsewhere:[],timeline:[]});
+    if (conversationIndex >= 0) {
+      const gate = nextDetailGate;
+      if (gate) { nextDetailGate = null; gate.ready(); await gate.wait; }
+      return reply({id:ids[conversationIndex],title:`Discussion ${conversationIndex+1}`,
+        composer:{exchange_targets:[{id:points[conversationIndex],title:'Coordination'}],media_kinds:[]},points:[],essential:[],elsewhere:[],timeline:[]});
+    }
     const point = path.split('/')[1];
     if(path.startsWith('entries/')&&request.method()==='GET'){const target=[...rows.values()].flat().find(row=>row.id===point);if(!target||revoked)return reply({detail:'inaccessible'},404);return reply({target_id:target.id,point_id:target.point_id,scope:'scope-a',results:rows.get(target.point_id),before_sequence:1,has_more:false});}
     if(path.endsWith('/entries/search/')){const cursor=Number(url.searchParams.get('cursor')||Infinity),found=rows.get(point).filter(row=>row.sequence<cursor&&row.body.includes(url.searchParams.get('q'))).sort((a,b)=>b.sequence-a.sequence);return reply({results:found.slice(0,50),next_cursor:found.length>50?found[49].sequence:null});}
@@ -52,6 +56,13 @@ async function messagingOwner(page, { loseFirstAck = false } = {}) {
   });
   return {
     rows,references,receipts,revoke:()=>{revoked=true;},
+    holdNextDetail() {
+      let ready, release;
+      const observed = new Promise(resolve => { ready = resolve; });
+      const wait = new Promise(resolve => { release = resolve; });
+      nextDetailGate = {ready,wait};
+      return {observed,release};
+    },
     holdNextSync() {
       let ready, release;
       const observed = new Promise(resolve => { ready = resolve; });
@@ -141,12 +152,32 @@ test('global panel opens three independent windows and restores a minimized disc
 });
 
 test('floating window and draft survive a real HTMX page swap',async({page})=>{
-  await login(page,'owner@e2e.makolo.test');await messagingOwner(page);
-  const window=await openDiscussion(page);
-  await window.getByRole('textbox',{name:'Message',exact:true}).fill('Brouillon conservé');
+  await login(page,'owner@e2e.makolo.test');
+  const owner=await messagingOwner(page);
+  const gate=owner.holdNextDetail();
+  await page.locator('.mk-messaging-launch').click();
+  await page.locator('#mk-messaging-panel').getByRole('button',{name:'Discussion 1',exact:true}).click();
+  await gate.observed;
+  const floating=page.locator('.mk-messaging-windows .mk-exchange-window').first();
+  const input=floating.locator('textarea[aria-label="Message"]');
+  try {
+    // A conversation window may open immediately, but typing is only possible
+    // once the owner identifies the authorized Point for this draft.
+    await expect(input).toBeDisabled();
+  } finally { gate.release(); }
+  await expect(input).toBeVisible();
+  await expect(input).toBeEnabled();
+  await input.fill('Brouillon conservé');
+  const profile=await page.locator('#mk-messaging-host').getAttribute('data-profile');
+  const draftKey=`makolo:${profile}:exchange:${points[0]}`;
+  await expect.poll(()=>page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)||'{}').body,draftKey)).toBe('Brouillon conservé');
+  const originalMain=await page.locator('#main-content').elementHandle();
   await page.evaluate(()=>window.htmx.ajax('GET','/conversations/',{target:'#main-content',select:'#main-content',swap:'outerHTML'}));
-  await expect(window.getByRole('textbox',{name:'Message',exact:true})).toHaveValue('Brouillon conservé');
+  await expect.poll(()=>originalMain.evaluate(node=>node.isConnected)).toBe(false);
+  await expect(input).toHaveValue('Brouillon conservé');
   await expect(page.locator('#mk-messaging-host')).toHaveCount(1);
+  await expect(page.locator('#mk-messaging-host')).toHaveAttribute('data-profile',profile);
+  expect(owner.references).toHaveLength(0);
 });
 
 test('lost ACK keeps the draft and reuses the same intention without a duplicate bubble',async({page, networkFaults})=>{

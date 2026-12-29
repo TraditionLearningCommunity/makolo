@@ -1,0 +1,19 @@
+Using existing test database for alias 'default' ('/tmp/makolo-p28-proof/probe-Corrected.sqlite3')...
+test_seed_catalog_exists (fixture_order_probe.OrdinaryPredecessor.test_seed_catalog_exists) ... ok
+test_old_rows_backfill_in_deterministic_order_without_recreating_them (fixture_order_probe.CorrectedProbe.test_old_rows_backfill_in_deterministic_order_without_recreating_them) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 1.352s
+
+OK
+Preserving test database for alias 'default' ('/tmp/makolo-p28-proof/probe-Corrected.sqlite3')...
+Found 2 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: allauth, channels, drf_spectacular, facebook, google, messages, microsoft, openid_connect, projector, rest_framework, rest_framework_simplejwt, staticfiles
+  Apply all migrations: access, account, accounts, activities, admin, analytics_app, auth, authorization, automation, capacity, commerce, contenttypes, conversations, core, crm, discovery, events, funding, geography, goals, groups, growth, intelligence, interpreter_storage, journeys, loyalty, notifications, objectives, observer_storage, obtention, operations, opportunities, organizations, partners, payments, personal_assets, preparation, presentations, promotions, prospector_storage, questionnaires, recognition, requirements, resolver_storage, scanner, services, sessions, sharing, social, socialaccount, space_assets, subscriptions, tickets, token_blacklist, topics, transport, trust
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+System check identified no issues (0 silenced).

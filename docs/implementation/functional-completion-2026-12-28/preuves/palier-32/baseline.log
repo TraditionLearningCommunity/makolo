@@ -1,0 +1,46 @@
+
+Running 1 test using 1 worker
+
+[1/1] [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:154:1 › floating window and draft survive a real HTMX page swap
+  1) [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:154:1 › floating window and draft survive a real HTMX page swap 
+
+    Error: expect(locator).toBeDisabled() failed
+
+    Locator:  locator('.mk-messaging-windows .mk-exchange-window').first().locator('textarea[aria-label="Message"]')
+    Expected: disabled
+    Received: enabled
+    Timeout:  7000ms
+
+    Call log:
+      - Expect "toBeDisabled" with timeout 7000ms
+      - waiting for locator('.mk-messaging-windows .mk-exchange-window').first().locator('textarea[aria-label="Message"]')
+        15 × locator resolved to <textarea rows="2" maxlength="5000" aria-label="Message" placeholder="Écrire un message…"></textarea>
+           - unexpected value "enabled"
+
+
+      164 |     // A conversation window may open immediately, but typing is only possible
+      165 |     // once the owner identifies the authorized Point for this draft.
+    > 166 |     await expect(input).toBeDisabled();
+          |                         ^
+      167 |   } finally { gate.release(); }
+      168 |   await expect(input).toBeVisible();
+      169 |   await expect(input).toBeEnabled();
+        at <checkout>/e2e/specs/conversations-messaging.spec.mjs:166:25
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../tmp/makolo-p32-proof/baseline-results/conversations-messaging-fl-238d8-rvive-a-real-HTMX-page-swap-chromium-desktop/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../tmp/makolo-p32-proof/baseline-results/conversations-messaging-fl-238d8-rvive-a-real-HTMX-page-swap-chromium-desktop/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../tmp/makolo-p32-proof/baseline-results/conversations-messaging-fl-238d8-rvive-a-real-HTMX-page-swap-chromium-desktop/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../tmp/makolo-p32-proof/baseline-results/conversations-messaging-fl-238d8-rvive-a-real-HTMX-page-swap-chromium-desktop/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:154:1 › floating window and draft survive a real HTMX page swap 

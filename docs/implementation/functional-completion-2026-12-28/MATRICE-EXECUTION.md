@@ -117,3 +117,17 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R14, transversal Discussions et continuité Web | [P25 : Discussions et menu](Q08-CONTINUITE-DISCUSSIONS-MENU-PALIER25.md) | 2 défauts runtime reproduits (polling et readiness), 6 scénarios Chromium distincts et 3 Django ; 401 CI non reproduit, qualification globale restante |
 
 | R11/R09/R10/R14 | [P26 : Découvrir, Live, Documents](Q08-REQUALIFICATION-DECOUVRIR-LIVE-DOCUMENTS-PALIER26.md) | 7 échecs reproduits ; 26/28 puis 2/2 Django, 28 méthodes distinctes, tests seulement, sans nouveau mécanisme métier |
+
+| R01/R02/R14 | [P27 : contrats Mark déterministes](Q08-MARK-DETERMINISTE-CONTRATS-PALIER27.md) | 6 échecs reproduits, 4/6 puis 2/2 Django ; tests seulement, refus et non-mutation préservés, aucune IA |
+
+| Q01/Q08, intégrité des migrations | [P28 : fixture Exchange](Q08-FIXTURE-MIGRATION-EXCHANGE-PALIER28.md) | collision UNIQUE reproduite au setup après TransactionTestCase, probe corrigé 2/2 ; seule fixture changée, migration complète en cours |
+
+| R09/R10/R14 | [P29 : horaire Live](Q08-LIVE-HORAIRE-LOCAL-PALIER29.md) | ISO brut reproduit ; affichage local et attribut machine, 6/6 Django ; état prévu/observé inchangé |
+
+| Q01/Q08 | Complément P28 : [migration historique](Q08-FIXTURE-MIGRATION-EXCHANGE-PALIER28.md) | Exchange PASS réel ; paire corrigée 1 succès et 1 erreur Commerce indépendante, pas de qualification générale |
+
+| R11/R14 | [P30 : visualisation Découvrir](Q08-DECOUVRIR-QUALIFICATION-VISUELLE-PALIER30.md) | Dates locales et champ recherche corrigés ; 17/17 Django, 2/2 Chromium desktop/mobile, captures avant/après et géométrie ; baseline CI conservée |
+
+| Q01/Q08, migration financière | [P31 : Commerce](Q08-MIGRATION-FINANCIERE-COMMERCE-PALIER31.md) | 83→4 migrations ciblées, 0 Authorization ; 1/1 test réel, assertions intactes et catalogue conservé ; downgrade général non certifié |
+
+| R14 / Q08, continuité Discussions | [P32 : brouillon HTMX](Q08-DISCUSSIONS-BROUILLON-PALIER32.md) | Course du compositeur avant Point reproduite 1/1 ; 6/6 Chromium, brouillon Profile/Point et swap vérifiés ; CI globale restante |
