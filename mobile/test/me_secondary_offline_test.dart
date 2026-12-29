@@ -390,34 +390,42 @@ void main() {
     expect(find.textContaining('hors connexion'), findsNothing);
   });
 
-  test('Discovery removal without owner detail deletes its cached snapshot', () async {
-    final database = MakoloDatabase.memory();
-    addTearDown(database.close);
-    final store = ProfileStore(database, 'profile-a');
-    final api = _RemovalApi();
-    final repository = DiscoveryRepository(
-      database: database,
-      store: store,
-      profileId: 'profile-a',
-      api: api,
-    );
-    await store.putProjection(
-      kind: DiscoveryRepository.itemProjectionKind,
-      resourceKey: 'activity:activity-1',
-      schemaVersion: 1,
-      payload: {'item': {'previously': 'admitted'}},
-    );
-    await repository.setSaved(
-      family: 'activity',
-      id: 'activity-1',
-      saved: false,
-    );
-    expect(api.expectedProfile, 'profile-a');
-    expect(await store.readProjection(
-      DiscoveryRepository.itemProjectionKind,
-      resourceKey: 'activity:activity-1',
-    ), isNull);
-  });
+  test(
+    'Discovery removal without owner detail deletes its cached snapshot',
+    () async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, 'profile-a');
+      final api = _RemovalApi();
+      final repository = DiscoveryRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+        api: api,
+      );
+      await store.putProjection(
+        kind: DiscoveryRepository.itemProjectionKind,
+        resourceKey: 'activity:activity-1',
+        schemaVersion: 1,
+        payload: {
+          'item': {'previously': 'admitted'},
+        },
+      );
+      await repository.setSaved(
+        family: 'activity',
+        id: 'activity-1',
+        saved: false,
+      );
+      expect(api.expectedProfile, 'profile-a');
+      expect(
+        await store.readProjection(
+          DiscoveryRepository.itemProjectionKind,
+          resourceKey: 'activity:activity-1',
+        ),
+        isNull,
+      );
+    },
+  );
 
   testWidgets('unavailable saved subject can be removed on owner 204', (
     tester,

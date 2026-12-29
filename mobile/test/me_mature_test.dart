@@ -378,7 +378,6 @@ void main() {
     expect(savedItem().mediaPath, isNull);
     (bookmark['activity'] as Map)['available'] = true;
 
-
     (bookmark['media_bindings'] as List)[0]['target']['id'] = 'other-activity';
     expect(savedItem().mediaPath, isNull);
     (bookmark['media_bindings'] as List)[0]['target']['id'] = 'activity-1';
