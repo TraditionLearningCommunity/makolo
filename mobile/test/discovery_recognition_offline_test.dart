@@ -80,10 +80,16 @@ void main() {
       final store = DiscoveryOfflineStore(
         rootOverride: root,
         trustedOrigin: Uri.parse('https://makolo.example'),
+        profileId: 'profile-a',
       );
       final savedUrl = Uri.parse('https://makolo.example/manual.pdf');
       final source = File('${root.path}/manual.pdf');
       await source.writeAsBytes([1, 2, 3]);
+      final unscoped = DiscoveryOfflineStore(
+        rootOverride: root,
+        trustedOrigin: Uri.parse('https://makolo.example'),
+      );
+      await expectLater(unscoped.save(savedUrl, source), throwsFormatException);
       await store.save(savedUrl, source);
 
       for (var i = 0; i < 13; i++) {
@@ -101,6 +107,13 @@ void main() {
       }
       expect(retained, DiscoveryOfflineStore.maxAutomaticImages);
       expect(await store.retained(savedUrl), isNotNull);
+      expect(await unscoped.retained(savedUrl), isNull);
+      final other = DiscoveryOfflineStore(
+        rootOverride: root,
+        trustedOrigin: Uri.parse('https://makolo.example'),
+        profileId: 'profile-b',
+      );
+      expect(await other.retained(savedUrl), isNull);
     },
   );
 
@@ -200,6 +213,7 @@ void main() {
       final store = DiscoveryOfflineStore(
         rootOverride: root,
         trustedOrigin: Uri.parse('https://makolo.example'),
+        profileId: 'profile-a',
       );
       final url = Uri.parse('https://makolo.example/documents/guide.pdf');
       final src = File('${root.path}/guide.pdf');

@@ -10,7 +10,8 @@ class _DeferredComposerRepository implements ConversationRepository {
   @override
   ConversationLocalDelivery? delivery;
 
-  final Completer<String> response = Completer<String>();
+  Completer<String> response = Completer<String>();
+  final List<String> references = [];
   int attempts = 0;
 
   @override
@@ -28,6 +29,7 @@ class _DeferredComposerRepository implements ConversationRepository {
     String? representedSpaceId,
   }) {
     attempts++;
+    references.add(clientReference);
     return response.future;
   }
 
@@ -59,6 +61,7 @@ void main() {
       find.byKey(const Key('conversation-compose-text')),
       'Un message à envoyer',
     );
+    await tester.pump();
     await tester.tap(find.byKey(const Key('conversation-compose-send')));
     await tester.pump();
     expect(repository.attempts, 1);
@@ -83,11 +86,26 @@ void main() {
       find.byKey(const Key('conversation-compose-text')),
       'Texte important à conserver',
     );
+    await tester.pump();
     await tester.tap(find.byKey(const Key('conversation-compose-send')));
+    await tester.pump();
+    expect(repository.attempts, 1);
     repository.response.completeError(StateError('test server failure'));
     await tester.pump();
     expect(repository.attempts, 1);
     expect(find.text('Texte important à conserver'), findsOneWidget);
-    expect(find.text('Envoi non conservé. Réessayez.'), findsOneWidget);
+    expect(find.text('Envoi non confirmé. Réessayez.'), findsOneWidget);
+    repository.response = Completer<String>();
+    await tester.tap(find.byKey(const Key('conversation-compose-send')));
+    await tester.pump();
+    expect(repository.attempts, 2);
+    expect(repository.references, [
+      repository.references.first,
+      repository.references.first,
+    ]);
+    repository.response.complete('confirmed-point');
+    await tester.pump();
+    expect(find.text('Envoi confirmé'), findsOneWidget);
+    expect(find.text('Texte important à conserver'), findsNothing);
   });
 }

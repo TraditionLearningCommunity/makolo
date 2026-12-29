@@ -150,3 +150,7 @@ PostgreSQL complémentaire sur la base synthétique réutilisée : Platform/Stag
 ## Palier 46 — invitation et continuité Discovery Space
 
 [Q08-FLUTTER-INVITATIONS-CURSOR-PALIER46](Q08-FLUTTER-INVITATIONS-CURSOR-PALIER46.md) : deux écarts fonctionnels existants de P45 (erreur 500 volontaire absorbée, curseur signé perdu à la liaison acteur). Corrections étroites + huit fixtures/contrôles. 10 fichiers canonisés Dart 3.13.3 ; reproduction isolée exacte 4 échecs sur 9 avant et 13/13 contrôles après, hors exécution widget Flutter. CI P45 : 611 intitulés distincts PASS, 27 groupes échoués, annulée ; 11 anciens échecs passent, 17 groupes réservés après candidat. Aucun verdict nouveau de qualification Android/main/deploy ni implémentation de l'étude UX 2027.
+
+## Palier 47 — Reader et envoi Conversation : réparation ciblée des tests
+
+[Rapport](preuves/palier-47/rapport.md) : P46 Django 4409 réussis sur 4498, 86 ignorés, trois résiduels Intelligence hors phase. Flutter 657 libellés de succès distincts, 31 groupes en échec, huit timeouts et annulation. Les invitations C1 passent. Quatre écarts d'instruments traités dans deux fichiers tests, 11 contrôles Dart réels du stockage Reader (isolation Profile, quota, révocation et séparation) et format 2/2. Tests widget Flutter restant à réexécuter ; no certification globale. Pas de modification applicative ni étude UX 2027 mise en œuvre.
