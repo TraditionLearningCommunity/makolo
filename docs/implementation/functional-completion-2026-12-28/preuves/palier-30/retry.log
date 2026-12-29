@@ -1,0 +1,35 @@
+Using existing test database for alias 'default' ('/tmp/makolo-p30-proof/final.sqlite3')...
+test_occurrence_end_is_rendered_in_the_same_local_time_as_start (discovery.test_n1_temporal_facts_web.DiscoveryN1TemporalFactsTests.test_occurrence_end_is_rendered_in_the_same_local_time_as_start) ... ok
+test_discovery_uses_human_timezone_copy_and_external_ux_asset (discovery.test_product_ux.DiscoveryProductUxTests.test_discovery_uses_human_timezone_copy_and_external_ux_asset) ... ok
+test_geolocation_precision_is_limited_before_search_submission (discovery.test_product_ux.DiscoveryProductUxTests.test_geolocation_precision_is_limited_before_search_submission) ... ok
+test_map_failure_keeps_discovery_usable_without_network (discovery.test_product_ux.DiscoveryProductUxTests.test_map_failure_keeps_discovery_usable_without_network) ... ok
+test_authenticated_opportunity_save_state_uses_canonical_opportunity_save (discovery.test_m8b_mature_discover.M8BMatureDiscoverTests.test_authenticated_opportunity_save_state_uses_canonical_opportunity_save) ... ok
+test_closed_opportunity_is_not_promoted_as_available_discover_card (discovery.test_m8b_mature_discover.M8BMatureDiscoverTests.test_closed_opportunity_is_not_promoted_as_available_discover_card) ... ok
+test_discover_n1_opens_owner_admitted_n2_for_public_opportunity (discovery.test_m8b_mature_discover.M8BMatureDiscoverTests.test_discover_n1_opens_owner_admitted_n2_for_public_opportunity) ... ok
+test_discover_renders_opportunity_through_universal_card_contract (discovery.test_m8b_mature_discover.M8BMatureDiscoverTests.test_discover_renders_opportunity_through_universal_card_contract) ... ok
+test_discovery_cards_follow_the_common_paginated_candidate_sequence (discovery.test_m8b_mature_discover.M8BMatureDiscoverTests.test_discovery_cards_follow_the_common_paginated_candidate_sequence) ... ok
+test_n1_action_row_preserves_three_owner_interactions_and_preview (discovery.test_m8b_mature_discover.M8BMatureDiscoverTests.test_n1_action_row_preserves_three_owner_interactions_and_preview) ... ok
+test_n1_human_added_at_is_distinct_from_owner_event_timing (discovery.test_m8b_mature_discover.M8BMatureDiscoverTests.test_n1_human_added_at_is_distinct_from_owner_event_timing) ... ok
+test_n1_web_actions_preserve_distinct_web_and_api_authority (discovery.test_m8b_mature_discover.M8BMatureDiscoverTests.test_n1_web_actions_preserve_distinct_web_and_api_authority) ... ok
+test_n1_web_practical_roles_classification_and_known_unavailability (discovery.test_m8b_mature_discover.M8BMatureDiscoverTests.test_n1_web_practical_roles_classification_and_known_unavailability) ... ok
+test_n2_rejects_unsupported_family_and_external_return_url (discovery.test_m8b_mature_discover.M8BMatureDiscoverTests.test_n2_rejects_unsupported_family_and_external_return_url) ... WARNING django.request: Not Found: /discover/possibilities/invented/not-real/
+ok
+test_open_opportunity_uses_universal_card_without_fake_activity (discovery.test_m8b_mature_discover.M8BMatureDiscoverTests.test_open_opportunity_uses_universal_card_without_fake_activity) ... ok
+test_upcoming_opportunity_is_informative_not_actionable_now (discovery.test_m8b_mature_discover.M8BMatureDiscoverTests.test_upcoming_opportunity_is_informative_not_actionable_now) ... ok
+test_date_only_unknown_time_and_non_occurrence_offset_are_not_invented (discovery.test_n1_temporal_facts_web.DiscoveryTemporalLabelTests.test_date_only_unknown_time_and_non_occurrence_offset_are_not_invented) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 2.237s
+
+OK
+Preserving test database for alias 'default' ('/tmp/makolo-p30-proof/final.sqlite3')...
+Found 17 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: allauth, channels, drf_spectacular, facebook, google, messages, microsoft, openid_connect, projector, rest_framework, rest_framework_simplejwt, staticfiles
+[Ligne longue de rendu ou valeur fixture omise]
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+System check identified no issues (0 silenced).

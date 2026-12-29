@@ -1,0 +1,51 @@
+{
+  "viewportWidth": 1440,
+  "scrollWidth": 1440,
+  "scrollHeight": 4808,
+  "theme": "h-full dark",
+  "cards": [
+    {
+      "title": "Lubumbashi → Kolwezi E2E",
+      "ends": [
+        "30/12/2026 · 12:00"
+      ]
+    },
+    {
+      "title": "Discovery Event E2E",
+      "ends": [
+        "30/12/2026 · 20:30"
+      ]
+    },
+    {
+      "title": "Festival Makolo E2E",
+      "ends": [
+        "15/06/2030 · 23:00"
+      ]
+    },
+    {
+      "title": "Atelier Makolo Visuel",
+      "ends": [
+        "10/07/2030 · 12:00"
+      ]
+    },
+    {
+      "title": "Inscription communautaire E2E",
+      "ends": [
+        "20/09/2030 · 16:00"
+      ]
+    },
+    {
+      "title": "Réservation sur place E2E",
+      "ends": [
+        "05/10/2030 · 12:00"
+      ]
+    },
+    {
+      "title": "Invitation communautaire E2E",
+      "ends": [
+        "12/10/2030 · 19:00"
+      ]
+    }
+  ],
+  "isoVisible": []
+}

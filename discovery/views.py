@@ -1,6 +1,7 @@
 from datetime import datetime, time
 from types import SimpleNamespace
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.utils.dateparse import parse_date, parse_datetime
 
@@ -238,6 +239,36 @@ def _added_date_label(value, *, now=None):
     return local.strftime("%d/%m/%Y")
 
 
+
+def _discovery_temporal_label(value, *, zone=None):
+    """Humanize owner dates without adding a clock or changing the represented instant."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    try:
+        day = parse_date(text)
+        if day is not None:
+            return day.strftime("%d/%m/%Y")
+        instant = parse_datetime(text)
+    except (ValueError, OverflowError):
+        return text
+    if instant is None:
+        return text
+    suffix = ""
+    if timezone.is_aware(instant):
+        if zone:
+            try:
+                instant = instant.astimezone(ZoneInfo(zone))
+            except (ValueError, ZoneInfoNotFoundError):
+                zone = None
+        if not zone:
+            # For non-Occurrence facts, retain the actual published UTC offset.
+            offset = instant.strftime("%z")
+            suffix = f" UTC{offset[:3]}:{offset[3:]}" if offset else ""
+    clock = instant.strftime("%H:%M:%S" if instant.second else "%H:%M")
+    return f"{instant:%d/%m/%Y} · {clock}{suffix}"
+
+
 def _web_discovery_card(item):
     identity = item["identity"]
     representation = item["representation"]
@@ -283,23 +314,26 @@ def _web_discovery_card(item):
         seen_labels.add(normalized_label)
         facts.append(_discovery_fact(key, label, value, icon))
 
+    timing = item.get("timing") or {}
     for fact in item.get("presentation_facts") or []:
         code = str(fact.get("code") or "fact")
         label = str(fact.get("label") or "")
         if code.casefold() == "type" or label.casefold() == "type":
             add_type(fact.get("value"))
         else:
-            add_fact(code, label, fact.get("value"), fact.get("icon"))
+            value = fact.get("value")
+            if code in {"start_at", "start_date", "end_at", "end_date", "opens_at", "closes_at", "deadline_at"}:
+                value = _discovery_temporal_label(value, zone=timing.get("timezone"))
+            add_fact(code, label, value, fact.get("icon"))
 
-    timing = item.get("timing") or {}
     place = item.get("place")
     price = item.get("price") or {}
     availability = item.get("availability") or {}
 
     if timing.get("start_at"):
-        add_fact("when", "Quand", timing["start_at"], "calendar-clock")
+        add_fact("when", "Quand", _discovery_temporal_label(timing["start_at"], zone=timing.get("timezone")), "calendar-clock")
     elif timing.get("start_date"):
-        add_fact("when", "Quand", timing["start_date"], "calendar-clock")
+        add_fact("when", "Quand", _discovery_temporal_label(timing["start_date"]), "calendar-clock")
 
     if place:
         place_value = place.get("name") or place.get("locality")
@@ -346,7 +380,11 @@ def _web_discovery_card(item):
         if kind in {"start_at", "start_date", "start_time"} and "when" in seen:
             continue
         if fact.get("value") is not None and kind in temporal_labels:
-            add_fact(kind, temporal_labels[kind], fact["value"], "calendar-clock")
+            add_fact(
+                kind, temporal_labels[kind],
+                _discovery_temporal_label(fact["value"], zone=fact.get("timezone") or timing.get("timezone")),
+                "calendar-clock",
+            )
 
     spatial_labels = {
         "primary": "Lieu",

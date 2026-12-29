@@ -1,0 +1,27 @@
+Using existing test database for alias 'default' ('/tmp/makolo-p30-proof/baseline.sqlite3')...
+test_occurrence_end_is_rendered_in_the_same_local_time_as_start (discovery.test_n1_temporal_facts_web.DiscoveryN1TemporalFactsTests.test_occurrence_end_is_rendered_in_the_same_local_time_as_start) ... FAIL
+
+======================================================================
+FAIL: test_occurrence_end_is_rendered_in_the_same_local_time_as_start (discovery.test_n1_temporal_facts_web.DiscoveryN1TemporalFactsTests.test_occurrence_end_is_rendered_in_the_same_local_time_as_start)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/discovery/test_n1_temporal_facts_web.py", line 28, in test_occurrence_end_is_rendered_in_the_same_local_time_as_start
+    self.assertContains(response, "14:30")
+AssertionError: False is not true : Couldn't find '14:30' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+----------------------------------------------------------------------
+Ran 1 test in 0.661s
+
+FAILED (failures=1)
+Preserving test database for alias 'default' ('/tmp/makolo-p30-proof/baseline.sqlite3')...
+Found 1 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: allauth, channels, drf_spectacular, facebook, google, messages, microsoft, openid_connect, projector, rest_framework, rest_framework_simplejwt, staticfiles
+[Ligne longue de rendu ou valeur fixture omise]
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+System check identified no issues (0 silenced).
