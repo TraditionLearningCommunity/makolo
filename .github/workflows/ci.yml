@@ -65,6 +65,12 @@ jobs:
           python -m pip check
       - name: Check runtime dependency profiles
         run: python scripts/check_dependency_profiles.py
+      - name: Verify Makolo web runtime autonomy
+        run: |
+          python -m unittest scripts.test_check_dependency_profiles
+          python scripts/check_dependency_profiles.py --verify-web-runtime
+      - name: Test CI scope and exact APK provenance policy
+        run: python -m unittest scripts.test_ci_qualification_reuse scripts.test_ci_apk_artifact
       - name: Check modular monolith architecture boundaries
         run: python scripts/check_architecture_boundaries.py
       - name: Run fast Django contract checks
@@ -230,7 +236,11 @@ jobs:
           tickets.test_journey_access_backfill
           tickets.test_journey_access_bridge
           scanner.test_access_bridge
-      - name: Run Services T31 PostgreSQL tests
+      # The three former invocations restore the same schema three times.
+      # Locally executed on PostgreSQL 16.16: identical 96 collected test IDs,
+      # 96 PASS with one fresh database. Django's class grouping changes the
+      # interleaving across former invocations, not the test set.
+      - name: Run Services T31, Requirements T34A and Opportunities T32 PostgreSQL tests
         if: ${{ matrix.shard == 'services' }}
         run: >-
           python manage.py test
@@ -238,18 +248,10 @@ jobs:
           journeys.test_task31_concurrency
           services.tests
           services.test_task31_concurrency
-      - name: Run horizontal Requirements T34A PostgreSQL tests
-        if: ${{ matrix.shard == 'services' }}
-        run: >-
-          python manage.py test
           requirements
           opportunities.test_task34a_requirements_kernel_consumer
           services.test_task34a_requirements
           services.test_task34a_concurrency
-      - name: Run Opportunities and Services T32 PostgreSQL tests
-        if: ${{ matrix.shard == 'services' }}
-        run: >-
-          python manage.py test
           opportunities.tests
           opportunities.test_public_source_knowledge
           services.test_task32_opportunities
@@ -339,6 +341,7 @@ jobs:
           automation.test_domain_events
           automation.test_domain_event_concurrency
           automation.test_r3_proactive_preparation
+          intelligence.test_c8_platform_creation_concurrency
       - name: Run automation PostgreSQL tests
         run: >-
           python manage.py test

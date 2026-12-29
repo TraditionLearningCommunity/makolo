@@ -216,7 +216,10 @@ def update_connection(*, actor, connection, payload):
     secret = None
     if "api_key" in payload:
         secret = _validate_string(payload["api_key"], field="api_key", max_length=4096, required=True)
-    connection = ProviderConnection.objects.select_related("profile", "space").select_for_update().get(pk=connection.pk)
+    # The owner foreign keys are nullable; PostgreSQL cannot lock the nullable
+    # side of an outer join. Lock the canonical connection row, then recheck
+    # its unchanged owner and current management authority as before.
+    connection = ProviderConnection.objects.select_related("profile", "space").select_for_update(of=("self",)).get(pk=connection.pk)
     _assert_management(
         actor=actor, scope=connection.scope,
         profile=connection.profile, space=connection.space,
@@ -254,7 +257,10 @@ def update_connection(*, actor, connection, payload):
 @transaction.atomic
 def disconnect_connection(*, actor, connection):
     """Remove the local channel AND encrypted credential; external key remains provider-owned."""
-    connection = ProviderConnection.objects.select_related("profile", "space").select_for_update().get(pk=connection.pk)
+    # The owner foreign keys are nullable; PostgreSQL cannot lock the nullable
+    # side of an outer join. Lock the canonical connection row, then recheck
+    # its unchanged owner and current management authority as before.
+    connection = ProviderConnection.objects.select_related("profile", "space").select_for_update(of=("self",)).get(pk=connection.pk)
     _assert_management(
         actor=actor, scope=connection.scope,
         profile=connection.profile, space=connection.space,

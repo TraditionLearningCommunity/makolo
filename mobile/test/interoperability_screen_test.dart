@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'fakes.dart';
 import 'dio_testing.dart';
+import 'support/presentation_harness.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,8 +76,13 @@ Future<void> _unmount(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+void _localTest(
+  String description,
+  Future<void> Function(WidgetTester) exercise,
+) => PresentationHarness.testWithLocalStorage(description, exercise);
+
 void main() {
-  testWidgets('Profile Connexions renders a stable honest empty state', (
+  _localTest('Profile Connexions renders a stable honest empty state', (
     tester,
   ) async {
     final database = MakoloDatabase.memory();
@@ -101,11 +107,9 @@ void main() {
     );
     expect(find.textContaining('Marketplace'), findsNothing);
     expect(find.textContaining('Connecter'), findsNothing);
-
-    await _unmount(tester);
   });
 
-  testWidgets(
+  _localTest(
     'Profile Connexions keeps scopes isolated and humanizes capabilities',
     (tester) async {
       final database = MakoloDatabase.memory();
@@ -162,7 +166,7 @@ void main() {
 
       expect(find.text('Mon service'), findsOneWidget);
       await tester.tap(find.text('Mon service'));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text('Ce service est prêt à être utilisé.'), findsOneWidget);
       expect(find.textContaining('Connecté et disponible'), findsOneWidget);
       expect(find.textContaining('Génération de texte'), findsOneWidget);
@@ -171,12 +175,13 @@ void main() {
       expect(find.textContaining('openai_compatible'), findsNothing);
       expect(find.textContaining('text_generate'), findsNothing);
       expect(find.textContaining('Déconnecter'), findsNothing);
-
-      await _unmount(tester);
+      expect(find.text('Gérer la connexion'), findsNothing);
+      expect(find.textContaining('Gestion suspendue'), findsOneWidget);
+      expect(find.byType(TextFormField), findsNothing);
     },
   );
 
-  testWidgets('Profile Connexions preserves distinct connection states', (
+  _localTest('Profile Connexions preserves distinct connection states', (
     tester,
   ) async {
     final database = MakoloDatabase.memory();
@@ -266,24 +271,24 @@ void main() {
     expect(find.text('Connecté · disponibilité réduite'), findsOneWidget);
     expect(find.text('Momentanément indisponible'), findsOneWidget);
     expect(find.text('Connecté · état à vérifier'), findsOneWidget);
-    await tester.tap(find.text('Service désactivé'));
-    await tester.pump();
-    expect(find.text('Cette connexion est désactivée.'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pump();
-    await tester.tap(find.text('Service indisponible'));
-    await tester.pump();
-    expect(find.text('Le service ne répond pas actuellement.'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pump();
-    await tester.tap(find.text('Service à vérifier'));
-    await tester.pump();
-    expect(find.text('La disponibilité doit être vérifiée.'), findsOneWidget);
-
-    await _unmount(tester);
+    for (final entry in {
+      'Service désactivé': 'Cette connexion est désactivée.',
+      'Service dégradé': 'Le service peut être temporairement limité.',
+      'Service indisponible': 'Le service ne répond pas actuellement.',
+      'Service à vérifier': 'La disponibilité doit être vérifiée.',
+    }.entries) {
+      final service = find.text(entry.key);
+      await tester.ensureVisible(service);
+      await tester.tap(service);
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget);
+      expect(find.text('Gérer la connexion'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
   });
 
-  testWidgets('Profile Connexions renders authorized actions and extensions', (
+  _localTest('Profile Connexions renders authorized actions and extensions', (
     tester,
   ) async {
     final database = MakoloDatabase.memory();
@@ -348,8 +353,6 @@ void main() {
     expect(find.text('Profile helper'), findsNothing);
     expect(find.textContaining('provider_internal_code'), findsNothing);
     expect(find.byType(FilledButton), findsNothing);
-
-    await _unmount(tester);
   });
 
   testWidgets('personal Intelligence shows a real Discovery continuation', (
@@ -417,7 +420,7 @@ void main() {
     await _unmount(tester);
   });
 
-  testWidgets('offline cached connections remain visible without explanation', (
+  _localTest('offline cached connections remain visible without explanation', (
     tester,
   ) async {
     final database = MakoloDatabase.memory();
@@ -460,11 +463,18 @@ void main() {
 
     expect(find.text('Service en cache'), findsOneWidget);
     expect(find.textContaining('Dernier état connu'), findsNothing);
-
-    await _unmount(tester);
+    expect(
+      find.text('La gestion de ces connexions nécessite une vérification.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Service en cache'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Gestion suspendue'), findsOneWidget);
+    expect(find.text('Gérer la connexion'), findsNothing);
+    expect(find.byType(TextFormField), findsNothing);
   });
 
-  testWidgets('offline without cache degrades only Connexions', (tester) async {
+  _localTest('offline without cache degrades only Connexions', (tester) async {
     final database = MakoloDatabase.memory();
     addTearDown(database.close);
     final store = ProfileStore(database, 'profile-a');
@@ -487,11 +497,9 @@ void main() {
       find.byKey(const Key('profile-connections-offline-empty')),
       findsOneWidget,
     );
-
-    await _unmount(tester);
   });
 
-  testWidgets('refresh uses Z16 and retains a known connection after failure', (
+  _localTest('refresh uses Z16 and retains a known connection after failure', (
     tester,
   ) async {
     var online = true;
@@ -503,8 +511,18 @@ void main() {
         profileId: 'profile-a',
       ),
     );
+    final requests = <MockRequest>[];
     final client = MockClient((request) async {
-      expect(request.url.path, '/api/v1/me/interoperability/');
+      requests.add(request);
+      if (request.method != 'GET') {
+        throw StateError('Read-only fixture received a mutation');
+      }
+      if (request.url.path == '/api/v1/me/intelligence/connections/') {
+        return const MockResponse('{"offers":[]}', 200);
+      }
+      if (request.url.path != '/api/v1/me/interoperability/') {
+        throw StateError('Unexpected owner route: ${request.url.path}');
+      }
       if (!online) throw const SocketException('offline');
       return MockResponse(
         jsonEncode(
@@ -557,6 +575,7 @@ void main() {
       database: database,
       store: store,
       interoperability: ProfileInteroperabilityRepository(store),
+      api: api,
       sync: sync,
     );
 
@@ -578,23 +597,54 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
     expect(find.text('Service actualisé'), findsOneWidget);
     expect(find.text('Service initial'), findsNothing);
+    await tester.tap(find.text('Service actualisé'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gérer la connexion'), findsOneWidget);
+    expect(find.textContaining('Gestion suspendue'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     online = false;
     await tester.tap(find.byTooltip('Actualiser les connexions'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
     expect(find.text('Service actualisé'), findsOneWidget);
+    expect(find.text('Service initial'), findsNothing);
     expect(
-      find.text(
-        'Actualisation impossible. Le dernier état connu est conservé.',
-      ),
+      find.text('La gestion de ces connexions nécessite une vérification.'),
       findsOneWidget,
     );
-
-    await _unmount(tester);
+    expect(find.textContaining('Dernier état connu'), findsNothing);
+    expect(
+      requests.where(
+        (request) => request.url.path == '/api/v1/me/interoperability/',
+      ),
+      hasLength(3),
+    );
+    expect(
+      requests.where(
+        (request) => request.url.path == '/api/v1/me/intelligence/connections/',
+      ),
+      isNotEmpty,
+    );
+    expect(
+      requests.every(
+        (request) =>
+            request.method == 'GET' &&
+            const {
+              '/api/v1/me/interoperability/',
+              '/api/v1/me/intelligence/connections/',
+            }.contains(request.url.path),
+      ),
+      isTrue,
+    );
+    await tester.tap(find.text('Service actualisé'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Gestion suspendue'), findsOneWidget);
+    expect(find.text('Gérer la connexion'), findsNothing);
   });
 
-  testWidgets('an absent projection without a sync owner never spins forever', (
+  _localTest('an absent projection without a sync owner never spins forever', (
     tester,
   ) async {
     final database = MakoloDatabase.memory();
@@ -611,17 +661,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(
-      find.text('Impossible de vérifier vos connexions pour le moment.'),
-      findsOneWidget,
-    );
+    expect(find.text('Impossible de vérifier vos connexions.'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.text('Aucune connexion pour le moment'), findsNothing);
-
-    await _unmount(tester);
   });
 
-  testWidgets('wide and text scale remain a readable pane', (tester) async {
+  _localTest('wide and text scale remain a readable pane', (tester) async {
     final database = MakoloDatabase.memory();
     addTearDown(database.close);
     final runtime = await _runtimeWithPayload(
@@ -653,19 +698,31 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildMakoloTheme(),
-        home: MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
-          child: ProfileConnectionsScreen(runtime: runtime),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.6)),
+          child: child!,
         ),
+        home: ProfileConnectionsScreen(runtime: runtime),
       ),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('Service large'), findsOneWidget);
-    expect(find.textContaining('Génération de texte'), findsOneWidget);
+    expect(
+      find.text('La gestion de ces connexions nécessite une vérification.'),
+      findsNothing,
+    );
+    expect(find.textContaining('Dernier état connu'), findsNothing);
     expect(tester.takeException(), isNull);
-
-    await _unmount(tester);
+    await tester.tap(find.text('Service large'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Génération de texte'), findsOneWidget);
+    expect(
+      find.text('Aucune gestion directe disponible dans ce contexte.'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 }

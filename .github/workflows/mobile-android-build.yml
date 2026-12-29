@@ -31,6 +31,33 @@ permissions:
   contents: read
 
 jobs:
+  dev-api-probe:
+    # Preserve the previous automatic package smoke check without making
+    # the Android compilation depend on live Vercel availability.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'fix/discover-a-continuation-context-20261014'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe public Vercel API before packaging
+        run: |
+          set -euo pipefail
+          api_base="https://makolo-seven.vercel.app"
+          probe() {
+            local path="$1"
+            local target="$2"
+            curl --fail --silent --show-error --location --connect-timeout 5 --max-time 15 -H 'Accept: application/json' -o "$target" "$api_base$path"
+          }
+          probe "/api/v1/health/" "$RUNNER_TEMP/makolo-health.json"
+          probe "/api/v1/readiness/" "$RUNNER_TEMP/makolo-readiness.json"
+          probe "/api/v1/accounts/auth/google/challenge/" "$RUNNER_TEMP/makolo-google-availability.json"
+          jq -e '.available == true' "$RUNNER_TEMP/makolo-google-availability.json" > /dev/null
+          probe "/api/v1/discovery/items/?page=1&page_size=12" "$RUNNER_TEMP/makolo-public-discovery.json"
+          jq -e '.meta.projection == "discovery.items" and .meta.scope == "public"' "$RUNNER_TEMP/makolo-public-discovery.json" > /dev/null
+          echo "Vercel DEV API health, readiness, Google challenge and public Discovery: OK"
+
   android-debug-build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -56,13 +83,15 @@ jobs:
           java -version
           flutter --version
       - name: Resolve dependencies
-        run: flutter pub get
+        run: |
+          flutter pub get
+          git diff --exit-code -- pubspec.lock
       - name: Generate Dart sources
         run: dart run build_runner build --delete-conflicting-outputs
       - name: Validate changed mobile core
         run: |
           bash tool/dart_format.sh check
-          flutter test test/api_client_test.dart test/sync_engine_test.dart test/guest_router_test.dart --timeout 3m
+          flutter test test/api_client_test.dart test/sync_engine_test.dart test/guest_router_test.dart test/account_session_test.dart test/auth_entry_test.dart --timeout 3m
           flutter analyze
       - name: Validate remote DEV API
         run: |
@@ -95,7 +124,7 @@ jobs:
            github.event.pull_request.head.repo.full_name == github.repository &&
            github.event.pull_request.head.ref == 'fix/discover-a-continuation-context-20261014') ||
           (github.event_name == 'workflow_dispatch' &&
-           github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014')
+           (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014'))
         env:
           DEV_KEYSTORE_B64: ${{ secrets.MAKOLO_ANDROID_DEV_DEBUG_KEYSTORE_BASE64 }}
         shell: bash
@@ -109,6 +138,33 @@ jobs:
           printf '%s' "$DEV_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey > /dev/null
+      - name: Verify DEV Android identity and report Google OAuth SHA-1
+        if: >-
+          (github.event_name == 'pull_request' &&
+           github.event.pull_request.head.repo.full_name == github.repository &&
+           github.event.pull_request.head.ref == 'fix/discover-a-continuation-context-20261014') ||
+          (github.event_name == 'workflow_dispatch' &&
+           (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014'))
+        run: |
+          set -euo pipefail
+          firebase_config="android/app/src/dev/google-services.json"
+          jq -e '.client | any(.client_info.android_client_info.package_name == "com.makolo.dev")' "$firebase_config" > /dev/null
+          sha1="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk -F 'SHA1:' '/SHA1:/{gsub(/[[:space:]]/, "", $2);print toupper($2);exit}')"
+          if [[ ! "$sha1" =~ ^([A-F0-9]{2}:){19}[A-F0-9]{2}$ ]]; then
+            echo "::error::Cannot compute the trusted DEV signing certificate SHA-1."
+            exit 1
+          fi
+          {
+            echo "### Android Google OAuth signing identity (DEV)"
+            echo "Package: \`com.makolo.dev\`"
+            echo "Signing certificate SHA-1: \`$sha1\`"
+            echo "Register this package + SHA-1 as an Android OAuth client in the same Google Cloud project as the Web client returned by Django."
+            echo "No signing key, OAuth secret or Google ID token is included in this report."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::Makolo Android DEV Google OAuth signing SHA-1: $sha1"
+          if ! jq -e '[.client[].oauth_client[]? | select(.client_type == 1)] | length > 0' "$firebase_config" > /dev/null; then
+            echo "::notice::The Firebase Android configuration contains no Android OAuth client. Verify registration in Google Cloud and then refresh google-services.json."
+          fi
       - name: Compute shared DEV version code
         shell: bash
         run: |
@@ -138,6 +194,20 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: makolo-dev-debug-apk-${{ github.event.pull_request.head.sha || github.sha }}
+          path: mobile/build/app/outputs/flutter-apk/app-dev-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      # Preserve the previous automatic package artifact name without compiling
+      # the same trusted Vercel DEV binary a second time.
+      - name: Upload compatible Vercel DEV artifact
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.head.ref == 'fix/discover-a-continuation-context-20261014'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: makolo-android-dev-vercel-pr522-${{ github.event.pull_request.head.sha }}
           path: mobile/build/app/outputs/flutter-apk/app-dev-debug.apk
           if-no-files-found: error
           retention-days: 14

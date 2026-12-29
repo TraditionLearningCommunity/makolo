@@ -1,15 +1,8 @@
 name: Frontend Build Sync
 
 on:
-  push:
-    branches:
-      - fix/discover-a-continuation-context-20261014
-    paths:
-      - ".github/workflows/frontend-build-sync.yml"
-      - "frontend/**"
-      - "templates/**"
-      - "static/js/**"
-      - "static/css/**"
+  # Manual recovery when generated production assets cannot be built locally.
+  # CI still builds from the lockfile and rejects a stale static/dist.
   workflow_dispatch:
 
 concurrency:

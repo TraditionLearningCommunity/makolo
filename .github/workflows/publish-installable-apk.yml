@@ -1,20 +1,26 @@
 name: Publish Makolo installable APK
 
-# Publish the latest verified Android artifact as a real .apk release asset.
-# This is NOT a rebuild, nor does it publish the source branch to main.
+# An explicit future publication only; never triggered by workflow edits,
+# branch commits or qualification. Preserve the existing direct release asset.
 on:
   workflow_dispatch:
     inputs:
       artifact_run_id:
-        description: "Successful GitHub Actions run containing the APK (optional override)"
-        required: false
-        default: "41455456475"
+        description: "Successful trusted Android workflow run ID"
+        required: true
         type: string
-  push:
-    branches:
-      - fix/discover-a-continuation-context-20261014
-    paths:
-      - ".github/workflows/publish-installable-apk.yml"
+      expected_sha:
+        description: "Exact 40-character commit SHA of the approved source APK"
+        required: true
+        type: string
+      backend_target:
+        description: "Approved DEV backend targeted by the APK"
+        required: true
+        default: "vercel"
+        type: choice
+        options:
+          - vercel
+          - pythonanywhere
 
 permissions:
   actions: read
@@ -30,40 +36,75 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Download verified Android artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN_ID: ${{ inputs.artifact_run_id || '41455456475' }}
+      - name: Guard explicit trusted publication
+        shell: bash
         run: |
           set -euo pipefail
-          if [[ ! "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]; then
-            echo "Invalid source run id" >&2
-            exit 1
-          fi
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          case "$GITHUB_REF_NAME" in
+            main|fix/discover-a-continuation-context-20261014) ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Verify exact Android artifact and ZIP digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.artifact_run_id }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+          SOURCE_BACKEND: ${{ inputs.backend_target }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           mkdir -p "$RUNNER_TEMP/makolo-apk"
-          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --name makolo-dev-debug-apk --dir "$RUNNER_TEMP/makolo-apk"
-          apk="$RUNNER_TEMP/makolo-apk/app-dev-debug.apk"
-          test -f "$apk"
-          test "$(stat -c %s "$apk")" -gt 10000000
-          unzip -tq "$apk" > /dev/null
-          mv "$apk" "$RUNNER_TEMP/makolo-apk/makolo.apk"
-          sha256sum "$RUNNER_TEMP/makolo-apk/makolo.apk"
+          cd "$GITHUB_WORKSPACE"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > "$RUNNER_TEMP/makolo-apk/run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" > "$RUNNER_TEMP/makolo-apk/artifacts.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/jobs?filter=latest&per_page=100" > "$RUNNER_TEMP/makolo-apk/jobs.json"
+          python -m unittest scripts.test_ci_apk_artifact
+          metadata="$(python scripts/ci_apk_artifact.py \
+            --run-json "$RUNNER_TEMP/makolo-apk/run.json" \
+            --artifacts-json "$RUNNER_TEMP/makolo-apk/artifacts.json" \
+            --jobs-json "$RUNNER_TEMP/makolo-apk/jobs.json" \
+            --repository "$GITHUB_REPOSITORY" --run-id "$SOURCE_RUN_ID" \
+            --sha "$SOURCE_SHA" --backend "$SOURCE_BACKEND")"
+          source_branch="$(jq -er '.source_branch' <<< "$metadata")"
+          if [[ "$source_branch" == main ]]; then
+            python scripts/ci_apk_artifact.py verify-qualified-main \
+              --repository "$GITHUB_REPOSITORY" --sha "$SOURCE_SHA" --current-run-id "$GITHUB_RUN_ID"
+          fi
+          artifact_id="$(jq -er '.artifact_id' <<< "$metadata")"
+          digest="$(jq -er '.sha256' <<< "$metadata")"
+          cd "$RUNNER_TEMP/makolo-apk"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > artifact.zip
+          printf '%s  artifact.zip\n' "$digest" | sha256sum --check -
+          unzip -tq artifact.zip > /dev/null
+          test "$(unzip -Z1 artifact.zip)" = app-dev-debug.apk
+          unzip -p artifact.zip app-dev-debug.apk > makolo.apk
+          test "$(stat -c %s makolo.apk)" -gt 10000000
+          unzip -tq makolo.apk > /dev/null
+          sha256sum makolo.apk
       - name: Create or update public GitHub release asset
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN_ID: ${{ inputs.artifact_run_id || '41455456475' }}
+          SOURCE_RUN_ID: ${{ inputs.artifact_run_id }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+          SOURCE_BACKEND: ${{ inputs.backend_target }}
+        shell: bash
         run: |
           set -euo pipefail
           tag=makolo-apk-latest
+          title="Makolo APK DEV ($SOURCE_BACKEND)"
+          notes="Verified Android DEV debug APK from GitHub Actions run $SOURCE_RUN_ID, commit $SOURCE_SHA, backend $SOURCE_BACKEND. Test build, not a production-store release."
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "Makolo APK DEV (PythonAnywhere)" \
-              --notes "Android DEV debug APK from verified GitHub Actions run $SOURCE_RUN_ID. Test build, not a production-store release." \
-              --prerelease --latest=false
+              --target "$SOURCE_SHA" --title "$title" --notes "$notes" --prerelease --latest=false
           fi
           gh release upload "$tag" "$RUNNER_TEMP/makolo-apk/makolo.apk#makolo.apk" \
             --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --title "$title" --notes "$notes"
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets \
             --jq '.assets[] | select(.name == "makolo.apk") | {name, size, url}'

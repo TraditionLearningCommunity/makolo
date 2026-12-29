@@ -115,15 +115,22 @@ void main() {
   testWidgets('Space projection observed while sync is offline is read-only', (
     tester,
   ) async {
+    final requests = <MockRequest>[];
     final client = MockClient((request) async {
-      if (request.url.path.endsWith('/interoperability/')) {
+      requests.add(request);
+      if (request.method != 'GET') {
+        throw StateError('No mutation expected');
+      }
+      if (request.url.path ==
+          '/api/v1/organizations/workspaces/alpha/interoperability/') {
         return const MockResponse(
           '{"schema_version":"z16.v1","context":"space",'
           '"connections":[],"domain_integrations":[]}',
           200,
         );
       }
-      if (request.url.path.endsWith('/intelligence/connections/')) {
+      if (request.url.path ==
+          '/api/v1/organizations/workspaces/alpha/intelligence/connections/') {
         return const MockResponse(
           '{"offers":[{'
           '"code":"tavily","label":"Tavily",'
@@ -168,20 +175,32 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pumpAndSettle();
+    final offer = find.byKey(const Key('connection-offer-tavily'));
+    expect(offer, findsOneWidget);
+    await tester.ensureVisible(offer);
     expect(find.text('Tavily'), findsOneWidget);
     expect(
-      find.textContaining('Dernière observation uniquement'),
+      find.textContaining(
+        'Toute connexion nécessite une vérification du serveur',
+      ),
       findsOneWidget,
     );
     final tile = tester.widget<ListTile>(
       find.ancestor(of: find.text('Tavily'), matching: find.byType(ListTile)),
     );
     expect(tile.onTap, isNotNull);
-    await tester.tap(find.text('Tavily'));
-    await tester.pump();
+    await tester.tap(offer);
+    await tester.pumpAndSettle();
     expect(find.byType(TextFormField), findsNothing);
     expect(find.textContaining('Ce service reste consultable'), findsOneWidget);
+    expect(find.text('Relier ce service'), findsNothing);
+    expect(
+      requests.map((request) => '${request.method} ${request.url.path}'),
+      orderedEquals([
+        'GET /api/v1/organizations/workspaces/alpha/interoperability/',
+        'GET /api/v1/organizations/workspaces/alpha/intelligence/connections/',
+      ]),
+    );
   });
 }

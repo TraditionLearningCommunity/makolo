@@ -274,10 +274,16 @@ class ConnectionManagementAPITests(TestCase):
         self.assertEqual(self.client.get(
             "/api/v1/organizations/workspaces/c4-space/interoperability/",
         ).status_code, 200)
+        detail = self.space_url + response.data["id"] + "/"
         self._auth(self.member)
-        self.assertEqual(
-            self.client.delete(self.space_url + response.data["id"] + "/").status_code, 404,
-        )
+        self.assertEqual(self.client.patch(detail, {"enabled": False}, format="json").status_code, 404)
+        self.assertEqual(self.client.delete(detail).status_code, 404)
+        self.assertTrue(ProviderConnection.objects.get(pk=response.data["id"]).enabled)
+        self._auth(self.owner)
+        self.assertEqual(self.client.patch(detail, {"enabled": False}, format="json").status_code, 200)
+        self.assertFalse(ProviderConnection.objects.get(pk=response.data["id"]).enabled)
+        self.assertEqual(self.client.delete(detail).status_code, 204)
+        self.assertFalse(ProviderConnection.objects.filter(pk=response.data["id"]).exists())
 
     def test_platform_only_manages_own_scope(self):
         self._auth(self.owner)
@@ -291,11 +297,68 @@ class ConnectionManagementAPITests(TestCase):
         self.assertEqual(
             self.client.get("/api/v1/platform/interoperability/").status_code, 200,
         )
+        detail = self.platform_url + response.data["id"] + "/"
+        self._auth(self.owner)
+        self.assertEqual(self.client.patch(detail, {"enabled": False}, format="json").status_code, 403)
+        self.assertEqual(self.client.delete(detail).status_code, 403)
+        self.assertTrue(ProviderConnection.objects.get(pk=response.data["id"]).enabled)
+        self._auth(self.platform)
+        self.assertEqual(self.client.patch(detail, {"enabled": False}, format="json").status_code, 200)
+        self.assertFalse(ProviderConnection.objects.get(pk=response.data["id"]).enabled)
+        self.assertEqual(self.client.delete(detail).status_code, 204)
+        self.assertFalse(ProviderConnection.objects.filter(pk=response.data["id"]).exists())
 
     def test_missing_server_encryption_config_never_stores_plain_key(self):
         self._auth(self.owner)
         with patch.dict("os.environ", {"INTELLIGENCE_CREDENTIAL_MASTER_KEY": ""}):
             offers = self.client.get(self.profile_url)
-            self.assertTrue(all(not item["can_connect"] for item in offers.data["offers"]))
+            self.assertEqual(offers.status_code, 200)
+            external = [item for item in offers.data["offers"] if not item.get("demo")]
+            simulations = [item for item in offers.data["offers"] if item.get("demo")]
+            # The demo contract deliberately permits a local, disabled simulation
+            # without a credential; external connections must still fail closed.
+            self.assertTrue({"tavily", "exa", "openai", "openai_web"}.issubset(
+                {item["code"] for item in external},
+            ))
+            self.assertTrue(all(item["code"].startswith("demo-") for item in simulations))
+            self.assertTrue(all(not item["can_connect"] for item in external))
+            self.assertTrue(simulations)
+            self.assertTrue(all(item["can_connect"] for item in simulations))
             self.assertEqual(self._create(self.profile_url).status_code, 503)
-        self.assertFalse(ProviderConnection.objects.filter(name="Mon moteur Web").exists())
+            self.assertFalse(ProviderConnection.objects.filter(name="Mon moteur Web").exists())
+            self.assertFalse(ProviderCredential.objects.exists())
+
+            offer = next(item for item in simulations if "web_research" in item["capabilities"])
+            refused = self.client.post(self.profile_url, {
+                "provider": offer["code"], "consent": False,
+            }, format="json")
+            self.assertEqual(refused.status_code, 400)
+            self.assertFalse(ProviderConnection.objects.filter(profile=self.owner_profile).exists())
+            simulated = self.client.post(self.profile_url, {
+                "provider": offer["code"], "consent": True,
+            }, format="json")
+            self.assertEqual(simulated.status_code, 201, simulated.data)
+            self.assertTrue(simulated.data["simulation_only"])
+            self.assertFalse(simulated.data["usable"])
+            self.assertFalse(simulated.data["external_execution"])
+            detail = self.profile_url + simulated.data["id"] + "/"
+            # A simulation can never transition into a live provider.
+            for payload in ({"enabled": True}, {"api_key": "TEST-ONLY-REFUSED"}):
+                self.assertEqual(self.client.patch(detail, payload, format="json").status_code, 400)
+            connection = ProviderConnection.objects.get(pk=simulated.data["id"])
+            self.assertEqual(connection.profile, self.owner_profile)
+            self.assertFalse(connection.enabled)
+            self.assertEqual(connection.default_model, "demo-disabled")
+            self.assertEqual(connection.routes.count(), 1)
+            self.assertFalse(connection.routes.filter(enabled=True).exists())
+            self.assertFalse(ProviderCredential.objects.exists())
+            self.assertEqual(build_runtime_registry(
+                capability=IntelligenceCapability.WEB_RESEARCH, profile=self.owner_profile,
+            ).providers, [])
+            self._auth(self.other)
+            self.assertEqual(self.client.get(detail).status_code, 404)
+            self.assertEqual(self.client.delete(detail).status_code, 404)
+            self._auth(self.owner)
+            self.assertEqual(self.client.delete(detail).status_code, 204)
+            self.assertFalse(ProviderConnection.objects.filter(pk=connection.pk).exists())
+            self.assertFalse(ProviderCredential.objects.exists())

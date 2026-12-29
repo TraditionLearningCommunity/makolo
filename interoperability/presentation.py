@@ -46,10 +46,10 @@ def connection_status_label(connection: dict[str, Any]) -> str:
         )
     if health == "unknown":
         return "Connecté · état à vérifier" if connected else "État à vérifier"
-    if connected and connection.get("usable"):
-        return "Connecté et disponible"
     if connected and not connection.get("capabilities"):
         return "Connecté · aucun usage disponible"
+    if connected and connection.get("usable"):
+        return "Connecté et disponible"
     if connected:
         return "Connecté"
     if connection.get("available"):

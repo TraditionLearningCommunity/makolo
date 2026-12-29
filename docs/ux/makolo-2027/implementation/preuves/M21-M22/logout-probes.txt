@@ -1,0 +1,60 @@
+M21 — 3 sondes locales synthétiques, réseau mocked, mêmes méthodes owner.
+Baseline runtime 59f420b6b4609b72cb2e88c20b0b8ef098fc7ed0 ; candidat sur P48.
+Ces essais exploratoires ne font pas partie de la suite historique. Les deux
+cas résolus sont couverts et renforcés par account_logout_scope_test.dart ;
+la fermeture locale pendant un DELETE push bloqué reste explicitement rouge.
+Aucun token réel. Chemins temporaires et valeur bearer synthétique omis.
+
+BASELINE 0 PASS / 3 FAIL
+00:00 +0: loading test/m21_logout_scope_probe_test.dart
+00:00 +0: local logout does not wait for an unavailable push endpoint
+00:00 +0 -1: local logout does not wait for an unavailable push endpoint [E]
+  Expected: null
+    Actual: <Instance of 'AuthSession'>
+
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/m21_logout_scope_probe_test.dart 78:7          main.<fn>
+
+00:00 +0 -1: late A logout never clears or revokes B after an actor switch
+00:00 +0 -2: late A logout never clears or revokes B after an actor switch [E]
+  Expected: <Instance of 'AuthSession'>
+    Actual: <null>
+
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/m21_logout_scope_probe_test.dart 97:7          main.<fn>
+
+00:00 +0 -2: stale A logout requested after switch must not reach B endpoint
+00:00 +0 -3: stale A logout requested after switch must not reach B endpoint [E]
+  Expected: empty
+    Actual: ['[synthetic actor B bearer redacted]']
+
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/m21_logout_scope_probe_test.dart 117:7         main.<fn>
+
+00:00 +0 -3: Some tests failed.
+
+Failing tests:
+  test/m21_logout_scope_probe_test.dart: late A logout never clears or revokes B after an actor switch
+  test/m21_logout_scope_probe_test.dart: local logout does not wait for an unavailable push endpoint
+  test/m21_logout_scope_probe_test.dart: stale A logout requested after switch must not reach B endpoint
+
+APRÈS CORRECTION 2 PASS / 1 FAIL
+00:00 +0: loading test/m21_logout_scope_probe_test.dart
+00:00 +0: local logout does not wait for an unavailable push endpoint
+00:00 +0 -1: local logout does not wait for an unavailable push endpoint [E]
+  Expected: null
+    Actual: <Instance of 'AuthSession'>
+
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/m21_logout_scope_probe_test.dart 78:7          main.<fn>
+
+00:00 +0 -1: late A logout never clears or revokes B after an actor switch
+00:00 +1 -1: stale A logout requested after switch must not reach B endpoint
+00:00 +2 -1: Some tests failed.
+
+Failing tests:
+  test/m21_logout_scope_probe_test.dart: local logout does not wait for an unavailable push endpoint

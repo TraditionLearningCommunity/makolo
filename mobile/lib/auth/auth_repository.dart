@@ -184,22 +184,30 @@ class AuthRepository {
     }
   }
 
-  Future<void> logout({void Function()? onLocalSessionEnded}) async {
+  Future<void> logout({
+    String? expectedProfileId,
+    void Function()? onLocalSessionEnded,
+  }) async {
     final session = await tokens.readSession();
     if (session == null) {
-      onLocalSessionEnded?.call();
+      if (expectedProfileId == null) onLocalSessionEnded?.call();
+      return;
+    }
+    if (expectedProfileId != null && session.profileId != expectedProfileId) {
       return;
     }
 
-    await tokens.clearSession();
-    final serverLogout = api.logoutSession(session);
-    onLocalSessionEnded?.call();
-    try {
-      await serverLogout;
-    } on Object {
-      // Best-effort server blacklist. Local logout remains effective when the
-      // server is unreachable or the refresh has already expired/revoked.
-    }
+    // A late action from an old runtime must never clear the newly active
+    // credentials. The TokenStore performs this comparison atomically.
+    if (!await tokens.replaceSessionIfCurrent(session, null)) return;
+    // Best-effort blacklist of the captured session only. Attach the error
+    // handler before any further await; an offline response may fail promptly.
+    final serverLogout = api.logoutSession(session).catchError((Object _) {});
+    // A new login can follow the atomic removal while transport cleanup is
+    // still starting. Do not invalidate that new runtime through an old
+    // logout callback.
+    if (await tokens.readSession() == null) onLocalSessionEnded?.call();
+    await serverLogout;
   }
 }
 

@@ -474,11 +474,15 @@ class _IntelligenceConnectionControlsState
             _connectionRow(context, connections[index]),
             if (index < connections.length - 1) const Divider(height: 1),
           ],
-          if (connections.isNotEmpty && !widget.mutationsEnabled)
+          if (!widget.mutationsEnabled &&
+              connections.any(
+                (connection) =>
+                    connection.owner == 'intelligence' && connection.manageable,
+              ))
             Padding(
               padding: const EdgeInsets.only(top: 16),
               child: Text(
-                'Dernier état connu. La gestion sera disponible après vérification.',
+                'La gestion de ces connexions nécessite une vérification.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),

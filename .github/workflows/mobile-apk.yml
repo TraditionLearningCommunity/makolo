@@ -2,7 +2,8 @@ name: Mobile APK
 
 # Package an installable Android DEV artifact.
 # PR quality remains owned by Mobile CI / Mobile Android Build.
-# Package automatically on PR #522 branch pushes; main packaging is manual only.
+# Automatic trusted PR #522 packaging is owned by Mobile Android Build.
+# Backend-specific, override, full-checkpoint and Firebase packaging remain explicit.
 
 on:
   workflow_dispatch:
@@ -34,29 +35,18 @@ on:
         required: false
         default: ""
         type: string
-  push:
-    branches: [fix/discover-a-continuation-context-20261014]
-    paths:
-      - "mobile/lib/**"
-      - "mobile/test/**"
-      - "mobile/android/**"
-      - "mobile/assets/**"
-      - "mobile/pubspec.yaml"
-      - "mobile/pubspec.lock"
-      - "mobile/.flutter-version"
-      - "mobile/config/dev.json"
-      - ".github/workflows/mobile-apk.yml"
 
 concurrency:
   group: mobile-apk-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   package-dev-debug-apk:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -64,6 +54,21 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Refuse an unqualified Firebase distribution request
+        if: inputs.distribute_firebase
+        env:
+          VALIDATION_MODE: ${{ inputs.validation_mode }}
+          BACKEND_TARGET: ${{ inputs.backend_target }}
+          API_OVERRIDE: ${{ inputs.api_base_url }}
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          set -euo pipefail
+          python scripts/ci_apk_artifact.py verify-firebase-request \
+            --event "$GITHUB_EVENT_NAME" --ref "$GITHUB_REF" --mode "$VALIDATION_MODE" \
+            --backend "$BACKEND_TARGET" --override "$API_OVERRIDE"
+          python scripts/ci_apk_artifact.py verify-qualified-main \
+            --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --current-run-id "$GITHUB_RUN_ID"
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -138,8 +143,14 @@ jobs:
             ' "$config" > /dev/null
           done
           echo "Both DEV configurations validated (no provider values printed)."
+      - name: Verify canonical backend for public release eligibility
+        if: inputs.api_base_url == ''
+        run: |
+          set -euo pipefail
+          jq -e '.MAKOLO_API_BASE_URL == "https://makolo-seven.vercel.app/"' /tmp/makolo-dev-vercel.json > /dev/null
+          jq -e '.MAKOLO_API_BASE_URL == "https://makolo.pythonanywhere.com/"' /tmp/makolo-dev-pythonanywhere.json > /dev/null
       - name: Probe public Vercel API before packaging
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both'))
+        if: github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both')
         run: |
           set -euo pipefail
           api_base="https://makolo-seven.vercel.app"
@@ -156,7 +167,7 @@ jobs:
           jq -e '.meta.projection == "discovery.items" and .meta.scope == "public"' "$RUNNER_TEMP/makolo-public-discovery.json" > /dev/null
           echo "Vercel DEV API health, readiness, Google challenge and public Discovery: OK"
       - name: Prepare stable DEV signing for all trusted DEV APKs
-        if: github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014' || (github.event_name == 'workflow_dispatch' && inputs.distribute_firebase)
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014'
         env:
           DEV_KEYSTORE_B64: ${{ secrets.MAKOLO_ANDROID_DEV_DEBUG_KEYSTORE_BASE64 }}
         run: |
@@ -170,7 +181,7 @@ jobs:
           chmod 600 "$HOME/.android/debug.keystore"
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey > /dev/null
       - name: Verify DEV Android identity and report Google OAuth SHA-1
-        if: github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014' || (github.event_name == 'workflow_dispatch' && inputs.distribute_firebase)
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/discover-a-continuation-context-20261014'
         run: |
           set -euo pipefail
           firebase_config="android/app/src/dev/google-services.json"
@@ -212,10 +223,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Build Android DEV debug APK (Vercel PR 522)
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both'))
+        if: github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both')
         run: flutter build apk --debug --flavor dev --build-number=$MAKOLO_DEV_VERSION_CODE --dart-define-from-file=/tmp/makolo-dev-vercel.json
       - name: Publish Android DEV debug APK (Vercel PR 522)
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both'))
+        if: github.event_name == 'workflow_dispatch' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: makolo-android-dev-vercel-pr522-${{ github.sha }}
@@ -223,13 +234,16 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       # Optional second channel, preserving the GitHub Actions artifacts above.
-      - name: Require full validation before Firebase distribution
-        if: github.event_name == 'workflow_dispatch' && inputs.distribute_firebase && inputs.validation_mode != 'full'
-        run: |
-          echo "::error::Firebase DEV distribution requires validation_mode=full."
-          exit 1
+      - name: Reverify qualified main before Firebase distribution
+        if: inputs.distribute_firebase
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: >-
+          python scripts/ci_apk_artifact.py verify-qualified-main
+          --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --current-run-id "$GITHUB_RUN_ID"
       - name: Publish Vercel DEV APK to Firebase App Distribution
-        if: github.event_name == 'workflow_dispatch' && inputs.distribute_firebase && inputs.validation_mode == 'full' && (inputs.backend_target == 'vercel' || inputs.backend_target == 'both')
+        if: github.event_name == 'workflow_dispatch' && inputs.distribute_firebase && github.ref == 'refs/heads/main' && inputs.validation_mode == 'full' && inputs.backend_target == 'vercel' && inputs.api_base_url == ''
         env:
           FIREBASE_APP_ID: ${{ vars.MAKOLO_FIREBASE_DEV_APP_ID }}
           FIREBASE_TESTER_GROUP: ${{ vars.MAKOLO_FIREBASE_TESTER_GROUP }}
@@ -254,4 +268,4 @@ jobs:
             build/app/outputs/flutter-apk/app-dev-debug.apk \
             --app "$FIREBASE_APP_ID" \
             --groups "$FIREBASE_TESTER_GROUP" \
-            --release-notes "Makolo DEV Vercel PR #522 - commit ${GIT_SHA:0:12}"
+            --release-notes "Makolo DEV Vercel main - commit ${GIT_SHA:0:12}"

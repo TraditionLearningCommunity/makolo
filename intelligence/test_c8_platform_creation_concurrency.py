@@ -1,8 +1,10 @@
 """C8 PostgreSQL evidence: distinct operators share Platform connection ownership."""
 from concurrent.futures import ThreadPoolExecutor
+from importlib import import_module
 from threading import Barrier
 from unittest.mock import patch
 
+from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.db import close_old_connections, connection, connections
 from django.test import TransactionTestCase
@@ -20,6 +22,12 @@ from intelligence.models import ProviderConnection, ProviderScope
 )
 class PlatformConcurrentConnectionTests(TransactionTestCase):
     def setUp(self):
+        # TransactionTestCase flushes migration-seeded authority catalogs.
+        # Reuse the canonical seeding logic, as the subscription/loyalty race
+        # fixtures do; neither grant checks nor the duplicate race are mocked.
+        import_module(
+            "authorization.migrations.0002_seed_roles_and_backfill"
+        ).seed_and_backfill(apps, None)
         self.operators = []
         for index in range(2):
             actor = User.objects.create_user(

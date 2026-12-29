@@ -1,0 +1,178 @@
+## Reproduction locale sur P48 non modifié (EXIT 1; 0/2)
+00:00 +0: loading mobile/test/c7_space_owner_continuity_test.dart
+00:00 +0: mobile/test/c7_space_owner_continuity_test.dart: Space projection observed while sync is offline is read-only
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: exactly one matching candidate
+  Actual: _TextWidgetFinder:<Found 0 widgets with text "Tavily": []>
+   Which: means none were found but one was expected
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure> (file://mobile/test/c7_space_owner_continuity_test.dart:173:5)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file://mobile/test/c7_space_owner_continuity_test.dart line 173
+The test description was:
+  Space projection observed while sync is offline is read-only
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:01 +0 -1: mobile/test/c7_space_owner_continuity_test.dart: Space projection observed while sync is offline is read-only [E]
+  Test failed. See exception logs above.
+  The test description was: Space projection observed while sync is offline is read-only
+
+00:02 +0 -1: loading mobile/test/interoperability_screen_test.dart
+00:03 +0 -1: mobile/test/interoperability_screen_test.dart: offline cached connections remain visible without explanation
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: no matching candidates
+  Actual: _TextContainingWidgetFinder:<Found 1 widget with text containing Dernier état connu: [
+            Text("Dernier état connu. La gestion sera disponible après vérification.", debugLabel:
+(englishLike bodySmall 2021).merge(((blackMountainView bodySmall).apply).merge(unknown)), inherit:
+false, color: Color(alpha: 1.0000, red: 0.0588, green: 0.0902, blue: 0.1647, colorSpace:
+ColorSpace.sRGB), family: Roboto, size: 12.0, weight: 500, letterSpacing: 0.4, baseline: alphabetic,
+height: 1.4x, leadingDistribution: even, decoration: Color(alpha: 1.0000, red: 0.0588, green:
+0.0902, blue: 0.1647, colorSpace: ColorSpace.sRGB) TextDecoration.none, dependencies:
+[DefaultSelectionStyle, DefaultTextStyle, MediaQuery]),
+          ]>
+   Which: means one was found but none were expected
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure> (file://mobile/test/interoperability_screen_test.dart:462:5)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file://mobile/test/interoperability_screen_test.dart line 462
+The test description was:
+  offline cached connections remain visible without explanation
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:05 +0 -2: mobile/test/interoperability_screen_test.dart: offline cached connections remain visible without explanation [E]
+  Test failed. See exception logs above.
+  The test description was: offline cached connections remain visible without explanation
+
+00:05 +0 -2: Some tests failed.
+
+Failing tests:
+  mobile/test/c7_space_owner_continuity_test.dart: Space projection observed while sync is offline is read-only
+  mobile/test/interoperability_screen_test.dart: offline cached connections remain visible without explanation
+
+## Suite intermédiaire (EXIT 1; 11/13)
+00:00 +0: loading mobile/test/c7_space_owner_continuity_test.dart
+00:00 +0: mobile/test/c7_space_owner_continuity_test.dart: late response from Space A is dropped after actor selects Space B
+00:00 +1: mobile/test/c7_space_owner_continuity_test.dart: Space projection observed while sync is offline is read-only
+00:01 +2: loading mobile/test/interoperability_screen_test.dart
+00:02 +2: mobile/test/interoperability_screen_test.dart: Profile Connexions renders a stable honest empty state
+00:03 +3: mobile/test/interoperability_screen_test.dart: Profile Connexions keeps scopes isolated and humanizes capabilities
+00:04 +4: mobile/test/interoperability_screen_test.dart: Profile Connexions preserves distinct connection states
+00:04 +5: mobile/test/interoperability_screen_test.dart: Profile Connexions renders authorized actions and extensions
+00:04 +6: mobile/test/interoperability_screen_test.dart: offline cached connections remain visible without explanation
+00:04 +7: mobile/test/interoperability_screen_test.dart: offline without cache degrades only Connexions
+00:04 +8: mobile/test/interoperability_screen_test.dart: refresh uses Z16 and retains a known connection after failure
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: non-empty
+  Actual: WhereIterable<MockRequest>:[]
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure> (file://mobile/test/interoperability_screen_test.dart:619:7)
+<asynchronous suspension>
+#5      PresentationHarness.testWithLocalStorage.<anonymous closure> (file://mobile/test/support/presentation_harness.dart:15:9)
+<asynchronous suspension>
+#6      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#7      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file://mobile/test/interoperability_screen_test.dart line 619
+The test description was:
+  refresh uses Z16 and retains a known connection after failure
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:05 +8 -1: mobile/test/interoperability_screen_test.dart: refresh uses Z16 and retains a known connection after failure [E]
+  Test failed. See exception logs above.
+  The test description was: refresh uses Z16 and retains a known connection after failure
+
+00:05 +8 -1: mobile/test/interoperability_screen_test.dart: an absent projection without a sync owner never spins forever
+00:05 +9 -1: mobile/test/interoperability_screen_test.dart: wide and text scale remain a readable pane
+00:05 +10 -1: loading mobile/test/space_connections_status_test.dart
+00:06 +10 -1: mobile/test/space_connections_status_test.dart: Profile and Space share the same server-owned presentation vocabulary
+00:06 +11 -1: mobile/test/space_connections_status_test.dart: unverified new provider is never shown as confirmed available
+00:06 +11 -2: mobile/test/space_connections_status_test.dart: unverified new provider is never shown as confirmed available [E]
+  Expected: 'Connecté · aucun usage disponible'
+    Actual: 'Connecté et disponible'
+     Which: is different.
+            Expected: Connecté · aucun us ...
+              Actual: Connecté et disponi ...
+                               ^
+             Differ at offset 9
+
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/space_connections_status_test.dart 67:5        main.<fn>
+
+00:06 +11 -2: Some tests failed.
+
+Failing tests:
+  mobile/test/interoperability_screen_test.dart: refresh uses Z16 and retains a known connection after failure
+  mobile/test/space_connections_status_test.dart: unverified new provider is never shown as confirmed available
+
+## Suite finale (EXIT 0; 13/13)
+00:00 +0: loading mobile/test/c7_space_owner_continuity_test.dart
+00:00 +0: mobile/test/c7_space_owner_continuity_test.dart: late response from Space A is dropped after actor selects Space B
+00:00 +1: mobile/test/c7_space_owner_continuity_test.dart: Space projection observed while sync is offline is read-only
+00:01 +2: loading mobile/test/interoperability_screen_test.dart
+00:02 +2: mobile/test/interoperability_screen_test.dart: Profile Connexions renders a stable honest empty state
+00:03 +3: mobile/test/interoperability_screen_test.dart: Profile Connexions keeps scopes isolated and humanizes capabilities
+00:03 +4: mobile/test/interoperability_screen_test.dart: Profile Connexions preserves distinct connection states
+00:04 +5: mobile/test/interoperability_screen_test.dart: Profile Connexions renders authorized actions and extensions
+00:04 +6: mobile/test/interoperability_screen_test.dart: offline cached connections remain visible without explanation
+00:04 +7: mobile/test/interoperability_screen_test.dart: offline without cache degrades only Connexions
+00:04 +8: mobile/test/interoperability_screen_test.dart: refresh uses Z16 and retains a known connection after failure
+00:05 +9: mobile/test/interoperability_screen_test.dart: an absent projection without a sync owner never spins forever
+00:05 +10: mobile/test/interoperability_screen_test.dart: wide and text scale remain a readable pane
+00:05 +11: loading mobile/test/space_connections_status_test.dart
+00:06 +11: mobile/test/space_connections_status_test.dart: Profile and Space share the same server-owned presentation vocabulary
+00:06 +12: mobile/test/space_connections_status_test.dart: unverified new provider is never shown as confirmed available
+00:06 +13: All tests passed!
+
+## Format canonique (check 0 divergence)
+Formatted test/interoperability_screen_test.dart
+Formatted 685 files (1 changed) in 7.28 seconds.
+Formatted 685 files (0 changed) in 6.72 seconds.
+
+## Analyse Flutter ciblée (EXIT 0)
+Analyzing 4 items...
+No issues found! (ran in 23.0s)
+
+## Tests Web synthétiques (EXIT 0; 3/3)
+test_action_metadata_does_not_promise_an_execution_link (core.test_w8_personal_interoperability.C2InteroperabilityPresentationContractTests.test_action_metadata_does_not_promise_an_execution_link) ... ok
+test_c3_explanations_do_not_grant_authority (core.test_w8_personal_interoperability.C2InteroperabilityPresentationContractTests.test_c3_explanations_do_not_grant_authority) ... ok
+test_connection_with_no_active_capability_is_not_described_as_usable (core.test_w8_personal_interoperability.C2InteroperabilityPresentationContractTests.test_connection_with_no_active_capability_is_not_described_as_usable) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.000s
+
+OK
+Found 3 test(s).
+Skipping setup of unused database(s): default.
+System check identified no issues (0 silenced).
+
+## Probe Web P48/candidat (2 flags, 4 observations)
+P48: usable=False; status_label=Connecté · aucun usage disponible; experience_state=no_capability
+P49 local: usable=False; status_label=Connecté · aucun usage disponible; experience_state=no_capability
+P48: usable=True; status_label=Connecté et disponible; experience_state=no_capability
+P49 local: usable=True; status_label=Connecté · aucun usage disponible; experience_state=no_capability
+2 flags, 4 observations; owner usable unchanged exactly.

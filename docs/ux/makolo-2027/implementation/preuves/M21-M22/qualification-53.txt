@@ -1,0 +1,61 @@
+M21–M22 : exécution finale ciblée unique, Flutter 3.47.3 / Dart 3.13.3. 53 PASS / 0 échec / 0 skip.
+00:00 +0: loading test/account_logout_scope_test.dart
+00:00 +0: test/account_logout_scope_test.dart: late logout completion preserves the newly active Profile
+00:00 +1: test/account_logout_scope_test.dart: old runtime logout cannot operate on the new Profile
+00:00 +2: test/account_logout_scope_test.dart: switch before push dispatch refuses the foreign scoped request
+00:00 +3: test/account_logout_scope_test.dart: late unauthorized push response cannot refresh the new Profile
+00:00 +4: test/account_logout_scope_test.dart: atomic local closure preserves new credentials (API=true)
+00:00 +5: test/account_logout_scope_test.dart: atomic local closure preserves new credentials (API=false)
+00:00 +6: test/account_logout_scope_test.dart: new login after local closure is not invalidated (API=true)
+00:00 +7: test/account_logout_scope_test.dart: new login after local closure is not invalidated (API=false)
+00:00 +8: test/account_logout_scope_test.dart: ordinary logout clears only A and revokes its own remote session
+00:00 +9: test/account_logout_scope_test.dart: optional push failure cannot prevent local logout after its response
+00:00 +10: loading test/objective_creation_draft_test.dart
+00:01 +10: test/objective_creation_draft_test.dart: unsent Objectives fields resume quietly on cold entry
+00:02 +11: test/objective_creation_draft_test.dart: a possibly sent creation is not replayed on reopening
+00:03 +12: test/objective_creation_draft_test.dart: uncertain POST is kept for review, never auto-sent again
+00:03 +13: test/objective_creation_draft_test.dart: confirmed identity survives restart without new creation
+00:03 +14: test/objective_creation_draft_test.dart: project confirmation opens without waiting for organizer sync
+00:04 +15: test/objective_creation_draft_test.dart: timed-out project is reviewable and never automatically replayed
+00:04 +16: test/objective_creation_draft_test.dart: stale screens cannot downgrade pending or confirmed drafts
+00:04 +17: test/objective_creation_draft_test.dart: creation drafts are isolated by Profile, kind and Space
+00:04 +18: loading test/account_session_test.dart
+00:05 +18: test/account_session_test.dart: login retries only the read-only profile lookup after a transient failure
+00:05 +19: test/account_session_test.dart: failed profile confirmation never leaves a partial session
+00:05 +20: test/account_session_test.dart: a failed credential POST is never automatically replayed
+00:05 +21: test/account_session_test.dart: TLS errors are not presented as an unreachable server
+00:05 +22: test/account_session_test.dart: logout removes credentials even when the server is unavailable
+00:05 +23: test/account_session_test.dart: account switch preserves Profile data and keeps Profiles isolated
+00:05 +24: test/account_session_test.dart: account action opens chooser without destroying current session
+00:06 +25: loading test/api_client_test.dart
+00:07 +25: test/api_client_test.dart: public login uses JSON and stores the returned session
+00:07 +26: test/api_client_test.dart: authenticated GET carries the current access token
+00:07 +27: test/api_client_test.dart: authenticated POST preserves owner idempotency headers
+00:07 +28: test/api_client_test.dart: concurrent 401 responses share a single rotating refresh
+00:07 +29: test/api_client_test.dart: late 401 reuses an already rotated access token
+00:07 +30: test/api_client_test.dart: a late 401 never retries a mutation as another Profile
+00:07 +31: test/api_client_test.dart: late refresh 200 preserves the newly active Profile
+00:07 +32: test/api_client_test.dart: late refresh 401 preserves the newly active Profile
+00:07 +33: test/api_client_test.dart: refresh rotation is persisted before the retried mutation
+00:07 +34: test/api_client_test.dart: invalid refresh removes credentials without touching local data
+00:07 +35: test/api_client_test.dart: server errors are normalized through MakoloApiError
+00:07 +36: test/api_client_test.dart: connection failure is Makolo reachability, not proof of offline
+00:07 +37: test/api_client_test.dart: transport timeout remains distinguishable from server errors
+00:07 +38: test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.connectionTimeout
+00:07 +39: test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.sendTimeout
+00:07 +40: test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.receiveTimeout
+00:07 +41: test/api_client_test.dart: cancellation is exposed without leaking Dio CancelToken
+00:07 +42: test/api_client_test.dart: avatar multipart sends the owner-validated image MIME type
+00:07 +43: test/api_client_test.dart: multipart upload keeps transport generic and owner path explicit
+00:07 +44: test/api_client_test.dart: download writes through a partial file and commits the destination
+00:07 +45: test/api_client_test.dart: logout after access expiry blacklists the rotated refresh
+00:07 +46: test/api_client_test.dart: remote logout cannot recreate a locally cleared session
+00:07 +47: loading test/session_recovery_test.dart
+00:08 +47: test/session_recovery_test.dart: session recovery restores the last useful route once
+00:08 +48: test/session_recovery_test.dart: session recovery ignores empty/root-only locations
+00:08 +49: test/session_recovery_test.dart: account switch does not restore the previous identity route
+00:08 +50: loading test/shell_recovery_persistence_test.dart
+00:08 +50: test/shell_recovery_persistence_test.dart: shell location persists independently per Profile
+00:08 +51: test/shell_recovery_persistence_test.dart: launch recovery uses persisted shell location without creating actor state
+00:08 +52: test/shell_recovery_persistence_test.dart: account switch clears restored navigation context
+00:08 +53: All tests passed!

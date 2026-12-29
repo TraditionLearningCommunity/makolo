@@ -13,10 +13,10 @@ String connectionStatusLabel(InteroperabilityConnectionProjection row) {
   if (row.health == 'unknown') {
     return row.connected ? 'Connecté · état à vérifier' : 'État à vérifier';
   }
-  if (row.connected && row.usable) return 'Connecté et disponible';
   if (row.connected && row.capabilities.isEmpty) {
     return 'Connecté · aucun usage disponible';
   }
+  if (row.connected && row.usable) return 'Connecté et disponible';
   if (row.connected) return 'Connecté';
   return row.available ? 'Disponible' : 'État à vérifier';
 }

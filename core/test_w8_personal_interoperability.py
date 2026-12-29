@@ -289,18 +289,22 @@ class C2InteroperabilityPresentationContractTests(SimpleTestCase):
     def test_connection_with_no_active_capability_is_not_described_as_usable(self):
         from interoperability.presentation import connection_status_label
 
-        self.assertEqual(
-            connection_status_label(
-                {
-                    "enabled": True,
-                    "connected": True,
-                    "usable": False,
-                    "health": "healthy",
-                    "capabilities": [],
-                }
-            ),
-            "Connecté · aucun usage disponible",
-        )
+        # Even a contradictory usable flag cannot certify an absent capability.
+        # This is only a presentation safeguard, not a new permission or owner fact.
+        for usable in (False, True):
+            with self.subTest(usable=usable):
+                self.assertEqual(
+                    connection_status_label(
+                        {
+                            "enabled": True,
+                            "connected": True,
+                            "usable": usable,
+                            "health": "healthy",
+                            "capabilities": [],
+                        }
+                    ),
+                    "Connecté · aucun usage disponible",
+                )
 
     def test_c3_explanations_do_not_grant_authority(self):
         from interoperability.presentation import present_connection

@@ -476,154 +476,56 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
 
   Future<void> _changeIdentifier() async {
     if (_saving || !_loaded) return;
-    final editor = TextEditingController(text: _accountIdentifier ?? '');
-    String? localError;
-    bool checked = false;
+    final proposed = await showDialog<String>(
+      context: context,
+      builder: (_) =>
+          _IdentifierEditorDialog(initialIdentifier: _accountIdentifier ?? ''),
+    );
+    if (proposed == null ||
+        proposed.isEmpty ||
+        !mounted ||
+        proposed == _accountIdentifier) {
+      return;
+    }
     try {
-      final proposed = await showDialog<String>(
-        context: context,
-        builder: (route) => StatefulBuilder(
-          builder: (dialog, update) => AlertDialog(
-            title: const Text('Identifiant Makolo'),
-            content: Focus(
-              onFocusChange: (focused) {
-                if (focused || !dialog.mounted) return;
-                final normalized = PassportEditorFieldRules.normalize(
-                  'username',
-                  editor.text,
-                );
-                if (normalized != editor.text) {
-                  editor.value = TextEditingValue(
-                    text: normalized,
-                    selection: TextSelection.collapsed(
-                      offset: normalized.length,
-                    ),
-                  );
-                }
-                update(() {
-                  checked = true;
-                  localError = PassportEditorFieldRules.error(
-                    'username',
-                    normalized,
-                  );
-                });
-              },
-              child: TextField(
-                controller: editor,
-                autofocus: true,
-                maxLength: 30,
-                maxLengthEnforcement: MaxLengthEnforcement.none,
-                autocorrect: false,
-                enableSuggestions: false,
-                textCapitalization: TextCapitalization.none,
-                decoration: InputDecoration(
-                  labelText: 'Nouvel identifiant',
-                  prefixText: '@',
-                  counterText: '',
-                  errorText: localError,
-                  suffixIcon:
-                      checked &&
-                          localError == null &&
-                          editor.text.trim().isNotEmpty
-                      ? const Icon(
-                          Icons.check_circle_outline,
-                          color: Colors.green,
-                        )
-                      : null,
-                ),
-                onChanged: (value) {
-                  final result = PassportEditorFieldRules.error(
-                    'username',
-                    value,
-                  );
-                  if (checked || result == null) {
-                    update(() {
-                      checked = true;
-                      localError = result;
-                    });
-                  }
-                },
-              ),
-            ),
-            actions: [
-              MakoloActionButton(
-                label: 'Annuler',
-                appearance: MakoloActionAppearance.quiet,
-                onPressed: () => Navigator.pop(dialog),
-              ),
-              FilledButton(
-                onPressed: () {
-                  final normalized = PassportEditorFieldRules.normalize(
-                    'username',
-                    editor.text,
-                  );
-                  final result = PassportEditorFieldRules.error(
-                    'username',
-                    normalized,
-                  );
-                  if (result != null) {
-                    update(() {
-                      checked = true;
-                      localError = result;
-                    });
-                    return;
-                  }
-                  Navigator.pop(dialog, normalized);
-                },
-                child: const Text('Modifier'),
-              ),
-            ],
-          ),
+      final response = await widget.api.patch(
+        'api/v1/accounts/auth/identifier/',
+        body: {'username': proposed},
+      );
+      final user = response.jsonObject()['user'];
+      final updated = user is Map ? user['username']?.toString() : null;
+      if (!mounted) return;
+      setState(() {
+        _accountIdentifier = updated ?? proposed;
+        _error = null;
+        _confirmation = 'Identifiant Makolo mis à jour.';
+      });
+      try {
+        await widget.personal.store.deleteProjection(
+          'personal.me.passport',
+          resourceKey: 'variant=complete',
+        );
+      } on Object {
+        // Source owner projection will be fetched again on the next visit.
+      }
+      await _refreshPersonal();
+    } on MakoloApiError catch (error) {
+      if (!mounted) return;
+      final errors = error.fields['username'];
+      final reason = errors is List && errors.isNotEmpty
+          ? errors.first.toString()
+          : errors is String && errors.isNotEmpty
+          ? errors
+          : 'Impossible de modifier cet identifiant.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(reason)));
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Modification de l’identifiant indisponible.'),
         ),
       );
-      if (proposed == null ||
-          proposed.isEmpty ||
-          !mounted ||
-          proposed == _accountIdentifier) {
-        return;
-      }
-      try {
-        final response = await widget.api.patch(
-          'api/v1/accounts/auth/identifier/',
-          body: {'username': proposed},
-        );
-        final user = response.jsonObject()['user'];
-        final updated = user is Map ? user['username']?.toString() : null;
-        if (!mounted) return;
-        setState(() {
-          _accountIdentifier = updated ?? proposed;
-          _error = null;
-          _confirmation = 'Identifiant Makolo mis à jour.';
-        });
-        try {
-          await widget.personal.store.deleteProjection(
-            'personal.me.passport',
-            resourceKey: 'variant=complete',
-          );
-        } on Object {
-          // Source owner projection will be fetched again on the next visit.
-        }
-        await _refreshPersonal();
-      } on MakoloApiError catch (error) {
-        if (!mounted) return;
-        final errors = error.fields['username'];
-        final reason = errors is List && errors.isNotEmpty
-            ? errors.first.toString()
-            : errors is String && errors.isNotEmpty
-            ? errors
-            : 'Impossible de modifier cet identifiant.';
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(reason)));
-      } on Object {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Modification de l’identifiant indisponible.'),
-          ),
-        );
-      }
-    } finally {
-      editor.dispose();
     }
   }
 
@@ -1530,4 +1432,116 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       ),
     );
   }
+}
+
+/// Own the controller for the whole dialog lifetime, not just the Future
+/// returned by showDialog (which resolves before its exit animation ends).
+class _IdentifierEditorDialog extends StatefulWidget {
+  const _IdentifierEditorDialog({required this.initialIdentifier});
+
+  final String initialIdentifier;
+
+  @override
+  State<_IdentifierEditorDialog> createState() =>
+      _IdentifierEditorDialogState();
+}
+
+class _IdentifierEditorDialogState extends State<_IdentifierEditorDialog> {
+  late final TextEditingController _editor;
+  String? _localError;
+  bool _checked = false;
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _editor = TextEditingController(text: widget.initialIdentifier);
+  }
+
+  @override
+  void dispose() {
+    _editor.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Identifiant Makolo'),
+    content: Focus(
+      onFocusChange: (focused) {
+        if (focused || !mounted || _closing) return;
+        final normalized = PassportEditorFieldRules.normalize(
+          'username',
+          _editor.text,
+        );
+        if (normalized != _editor.text) {
+          _editor.value = TextEditingValue(
+            text: normalized,
+            selection: TextSelection.collapsed(offset: normalized.length),
+          );
+        }
+        setState(() {
+          _checked = true;
+          _localError = PassportEditorFieldRules.error('username', normalized);
+        });
+      },
+      child: TextField(
+        controller: _editor,
+        autofocus: true,
+        maxLength: 30,
+        maxLengthEnforcement: MaxLengthEnforcement.none,
+        autocorrect: false,
+        enableSuggestions: false,
+        textCapitalization: TextCapitalization.none,
+        decoration: InputDecoration(
+          labelText: 'Nouvel identifiant',
+          prefixText: '@',
+          counterText: '',
+          errorText: _localError,
+          suffixIcon:
+              _checked && _localError == null && _editor.text.trim().isNotEmpty
+              ? const Icon(Icons.check_circle_outline, color: Colors.green)
+              : null,
+        ),
+        onChanged: (value) {
+          final result = PassportEditorFieldRules.error('username', value);
+          if (_checked || result == null) {
+            setState(() {
+              _checked = true;
+              _localError = result;
+            });
+          }
+        },
+      ),
+    ),
+    actions: [
+      MakoloActionButton(
+        label: 'Annuler',
+        appearance: MakoloActionAppearance.quiet,
+        onPressed: () {
+          _closing = true;
+          Navigator.pop(context);
+        },
+      ),
+      FilledButton(
+        onPressed: () {
+          final normalized = PassportEditorFieldRules.normalize(
+            'username',
+            _editor.text,
+          );
+          final result = PassportEditorFieldRules.error('username', normalized);
+          if (result != null) {
+            setState(() {
+              _checked = true;
+              _localError = result;
+            });
+            return;
+          }
+          _closing = true;
+          Navigator.pop(context, normalized);
+        },
+        child: const Text('Modifier'),
+      ),
+    ],
+  );
 }

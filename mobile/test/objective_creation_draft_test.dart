@@ -28,7 +28,11 @@ class _CreateApi extends MakoloApiClient {
         ),
       );
 
-  final Completer<ApiResponse> response = Completer<ApiResponse>();
+  // The request is initiated in the widget's FakeAsync zone. A Completer
+  // built by setUp outside that zone can leave a response/timeout pending
+  // even when the simulated owner has answered.
+  Completer<ApiResponse>? _response;
+  Completer<ApiResponse> get response => _response ??= Completer<ApiResponse>();
   int calls = 0;
 
   @override

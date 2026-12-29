@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -13,15 +11,25 @@ Future<void> endMakoloAccountSession({
   required VoidCallback onAuthenticationChanged,
 }) async {
   final profileId = runtime.session?.profileId;
-  runtime.recovery.markLoggedOut();
-  if (profileId != null) {
-    await runtime.tokens.clearAccountSession(profileId);
+  if (profileId == null ||
+      (await runtime.tokens.readSession())?.profileId != profileId) {
+    return;
+  }
+  await runtime.tokens.clearAccountSession(profileId);
+
+  void localSessionEnded() {
+    runtime.recovery.markLoggedOut();
+    onAuthenticationChanged();
   }
 
   final api = runtime.api;
   if (api == null) {
-    await runtime.tokens.clearSession();
-    onAuthenticationChanged();
+    final session = await runtime.tokens.readSession();
+    if (session?.profileId != profileId ||
+        !await runtime.tokens.replaceSessionIfCurrent(session!, null)) {
+      return;
+    }
+    if (await runtime.tokens.readSession() == null) localSessionEnded();
     return;
   }
 
@@ -31,6 +39,7 @@ Future<void> endMakoloAccountSession({
       await api.delete(
         'api/v1/notifications/push/endpoints/',
         body: {'provider': 'fcm', 'installation_id': installationId},
+        expectedProfileId: profileId,
       );
     } on Object {
       // Local logout remains authoritative for the device. A stale push
@@ -39,11 +48,9 @@ Future<void> endMakoloAccountSession({
     }
   }
 
-  unawaited(
-    AuthRepository(
-      api,
-      runtime.tokens,
-    ).logout(onLocalSessionEnded: onAuthenticationChanged),
+  await AuthRepository(api, runtime.tokens).logout(
+    expectedProfileId: profileId,
+    onLocalSessionEnded: localSessionEnded,
   );
 }
 
@@ -73,10 +80,14 @@ class _AccountActionsButtonState extends State<AccountActionsButton> {
     }
 
     setState(() => _busy = true);
-    await endMakoloAccountSession(
-      runtime: widget.runtime,
-      onAuthenticationChanged: widget.onAuthenticationChanged,
-    );
+    try {
+      await endMakoloAccountSession(
+        runtime: widget.runtime,
+        onAuthenticationChanged: widget.onAuthenticationChanged,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override

@@ -167,3 +167,8 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R11/R14/Q08 | [P47 : qualification Reader et Conversation](preuves/palier-47/rapport.md) | P46 Django 4409 réussis, 86 ignorés, 3 résiduels IA ; Flutter 657 succès distincts, 31 groupes échoués, 8 timeouts et annulation. 4 fixtures ciblées, preuve isolée Reader 11/11, format 2/2. Widget CI, sécurité et appareil restant. Aucun code applicatif ni contrat changé. |
 
 | R10/R11/R14/Q06/Q08 | [P48 : qualification locale Flutter](preuves/palier-48/rapport.md) | 72/72 sur neuf fichiers dans une seule exécution (Flutter 3.47.3/Dart 3.13.3 ; cinq fixtures corrigées, code runtime intact). Rejeu Reader/Conversation P47, révocation, scope Exchange, confirmation, modale et routes. Format/analyse 5/5. CI complète et appareils restent à qualifier. |
+
+| R10/R14/Q06/Q08 | [P49](preuves/palier-49/rapport.md) | 13/13 Flutter, 3/3 Django, contradiction no-capability Web/Flutter et continuité C7 corrigées ; IA et CI complète distinctes. |
+| R13/R14/Q06/Q08 | [P50](preuves/palier-50/rapport.md) ; [M21/M22](../../ux/makolo-2027/implementation/M21-M22-QUALIFICATION-R1.md) | 19/19 P50, 53/53 M21/M22 ; deux races inter-Profile corrigées, délai push rouge distinct, recette physique et Q07 non clos. |
+| R05/Q05 | [M23](../../ux/makolo-2027/implementation/M23-PROMOTION-AUDIENCE-PG.md) | 7/7 PG avec attente réelle du verrou, réserve P44 levée. |
+| R10/R14/Q01/Q08 | [Backend M10](preuves/m10-backend-2026-12-30/rapport.md) ; [M29](../../ux/makolo-2027/implementation/M29-CI-QUALIFICATION.md) | 96/96 Services PG, 23/23 PG adjacents corrigés ; autonomie Web 38/38 et garde 4/4 ; M29 29/29 tests locaux, pas de verdict CI distante. Pillow toujours bloquant. |
