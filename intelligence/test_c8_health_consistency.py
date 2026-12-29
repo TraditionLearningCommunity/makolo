@@ -16,12 +16,14 @@ from intelligence.health import test_provider_connection
 from intelligence.models import ProviderConnection, ProviderHealth, ProviderScope
 
 
-@patch.dict(
-    "os.environ",
-    {"INTELLIGENCE_CREDENTIAL_MASTER_KEY": "unit-c8-health-master-key"},
-)
 class ProviderHealthConcurrentLifecycleTests(TestCase):
     def setUp(self):
+        credential_env = patch.dict(
+            "os.environ",
+            {"INTELLIGENCE_CREDENTIAL_MASTER_KEY": "unit-c8-health-master-key"},
+        )
+        credential_env.start()
+        self.addCleanup(credential_env.stop)
         self.actor = User.objects.create_user(
             username="c8-health-owner", password="test",
         )
