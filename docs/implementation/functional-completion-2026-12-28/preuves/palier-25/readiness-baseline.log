@@ -1,0 +1,53 @@
+Makolo E2E fixtures prepared.
+[Mot de passe de fixture omis]
+Paid event: festival-makolo-e2e
+Paid ticket type: 83ed3138-149d-487e-b18a-d75e58f49388
+Canonical non-event activity: e9acdccb-39ee-4029-993f-02e006d2b6c0
+On-site reservation activity: bba8f3ef-0612-41da-9b0d-b9f2ea709489
+Pending invitation activity: 85b2005a-d401-4caf-936e-098bca05f9e7
+
+Running 1 test using 1 worker
+
+[1/1] [chromium-desktop] › e2e/specs/account.spec.mjs:152:1 › account menu becomes actionable only after its controller is ready
+  1) [chromium-desktop] › e2e/specs/account.spec.mjs:152:1 › account menu becomes actionable only after its controller is ready 
+
+    Error: expect(locator).toBeDisabled() failed
+
+    Locator:  getByRole('button', { name: 'Menu utilisateur' })
+    Expected: disabled
+    Received: enabled
+    Timeout:  7000ms
+
+    Call log:
+      - Expect "toBeDisabled" with timeout 7000ms
+      - waiting for getByRole('button', { name: 'Menu utilisateur' })
+        13 × locator resolved to <button type="button" aria-haspopup="menu" aria-expanded="false" data-mk-action-trigger="" class="mk-avatar-trigger" aria-label="Menu utilisateur" aria-controls="mk-account-menu">…</button>
+           - unexpected value "enabled"
+
+
+      167 |     const trigger = page.getByRole('button', { name: 'Menu utilisateur' });
+      168 |     await expect(trigger).toBeVisible();
+    > 169 |     await expect(trigger).toBeDisabled();
+          |                           ^
+      170 |     releaseScript();
+      171 |     await expect(trigger).toBeEnabled();
+      172 |     await trigger.click();
+        at /workspace/scratch/8c5255c688af/makolo-current/e2e/specs/account.spec.mjs:169:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/playwright/account-account-menu-becom-8605a-ter-its-controller-is-ready-chromium-desktop/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/playwright/account-account-menu-becom-8605a-ter-its-controller-is-ready-chromium-desktop/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/playwright/account-account-menu-becom-8605a-ter-its-controller-is-ready-chromium-desktop/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/playwright/account-account-menu-becom-8605a-ter-its-controller-is-ready-chromium-desktop/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium-desktop] › e2e/specs/account.spec.mjs:152:1 › account menu becomes actionable only after its controller is ready 

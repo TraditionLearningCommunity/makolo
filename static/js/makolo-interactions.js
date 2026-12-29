@@ -130,6 +130,21 @@
     });
   });
 
+  // The account menu must not offer a gesture before this controller owns
+  // it. Enable only explicitly waiting triggers with a valid paired panel.
+  // The same contract applies to server-rendered HTMX replacements.
+  function enableAwaitedMenus() {
+    document.querySelectorAll('[data-mk-await-menu]').forEach((trigger) => {
+      const parts = menuParts(trigger);
+      if (parts?.trigger === trigger) {
+        trigger.disabled = false;
+        trigger.removeAttribute('data-mk-await-menu');
+      }
+    });
+  }
+  document.addEventListener('htmx:afterSwap', enableAwaitedMenus);
+  enableAwaitedMenus();
+
   // Readable from E2E tests; no globally writable state or mutation transport.
   window.MakoloActionMenu = Object.freeze({ closeAll() {
     document.querySelectorAll(rootSelector).forEach((menu) => {

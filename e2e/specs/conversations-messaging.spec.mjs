@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/makolo.mjs';
-import { login } from '../helpers/auth.mjs';
+import { login, logout } from '../helpers/auth.mjs';
 import { expectNoSeriousAxeViolations } from '../helpers/accessibility.mjs';
 
 // UI contract fixtures are test-only. Django's Exchange tests exercise the real
@@ -95,6 +95,38 @@ test('disabled realtime keeps genuine HTTP discussions usable without ticket att
   await expect(page.locator('.mk-messaging-windows')).toHaveAttribute('role', 'group');
   await expectNoSeriousAxeViolations(page);
   expect(ticketRequests).toEqual([]);
+});
+
+test('closed discussion panel does not poll while unrelated work or logout proceeds', async ({page}) => {
+  const lists = [];
+  page.on('request', request => {
+    if (request.method() === 'GET' &&
+        new URL(request.url()).pathname === '/api/v1/conversations/') {
+      lists.push(request.url());
+    }
+  });
+  await login(page, 'owner@e2e.makolo.test');
+  const panel = page.locator('#mk-messaging-panel');
+  await expect(panel).toBeHidden();
+  // Let the 150ms coalescing timer and a page lifecycle change finish.
+  // A hidden panel has no user-visible list to refresh.
+  await page.evaluate(() => document.dispatchEvent(new Event('htmx:afterSwap')));
+  await page.waitForTimeout(500);
+  expect(lists).toEqual([]);
+
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/conversations/' && response.status() === 200),
+    page.locator('.mk-messaging-launch').click(),
+  ]);
+  await expect(panel).toBeVisible();
+  expect(lists).toHaveLength(1);
+  await panel.getByRole('button', {name:'Fermer les discussions'}).click();
+  await expect(panel).toBeHidden();
+  await page.evaluate(() => document.dispatchEvent(new Event('htmx:afterSwap')));
+  await page.waitForTimeout(500);
+  expect(lists).toHaveLength(1);
+  await logout(page);
+  expect(lists).toHaveLength(1);
 });
 
 test('global panel opens three independent windows and restores a minimized discussion',async({page})=>{

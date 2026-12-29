@@ -9,6 +9,8 @@
   const panel = host.querySelector('#mk-messaging-panel');
   const launch = host.querySelector('.mk-messaging-launch');
   const views = new Set(), floating = new Map();
+  let sessionEnds = false;
+  const sessionReads = new AbortController();
   const csrf = () => decodeURIComponent(document.cookie.split('; ').find(x => x.startsWith('csrftoken='))?.split('=').slice(1).join('=') || document.querySelector('[name=csrfmiddlewaretoken]')?.value || '');
   const uid = () => crypto.randomUUID();
   function el(tag, text, cls) { const node = document.createElement(tag); if (text != null) node.textContent = text; if (cls) node.className = cls; return node; }
@@ -23,7 +25,8 @@
   }
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&activeCard){activeCard.remove();activeCard=null;event.stopImmediatePropagation();}},true);
   async function request(path, method = 'GET', body) {
-    const response = await fetch(api + path, { method, credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json', 'X-Makolo-Profile':profile, ...(method !== 'GET' ? { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' } : {}) }, body: body == null ? undefined : JSON.stringify(body) });
+    if (sessionEnds) throw new DOMException('Session terminée', 'AbortError');
+    const response = await fetch(api + path, { method, signal: method === 'GET' ? sessionReads.signal : undefined, credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json', 'X-Makolo-Profile':profile, ...(method !== 'GET' ? { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' } : {}) }, body: body == null ? undefined : JSON.stringify(body) });
     if (!response.ok) { const error = new Error(response.status === 409 ? 'Le contenu a changé. Rechargez avant de réessayer.' : 'Action non confirmée. Réessayez.'); error.status = response.status; const retry=Number(response.headers.get('Retry-After')); error.retryAfter=Number.isFinite(retry)&&retry>0?Math.min(300,Math.max(60,retry)):60; throw error; }
     return response.json();
   }
@@ -64,8 +67,9 @@
   }
   const realtime = new Realtime();
   let listTimer,listRunning=false,listAgain=false;
-  function scheduleList(){clearTimeout(listTimer);listTimer=setTimeout(()=>list(panel.querySelector('input').value),150);}
-  setInterval(() => { if (!document.hidden) { realtime.send('ping'); scheduleList();for (const view of views) { view.sync(); if (view.point && !view.minimized) realtime.send('presence', view.point); } } }, 20000);
+  function hasVisibleList(){return !sessionEnds && (!panel.hidden || document.querySelector('[data-messaging-live-list]'));}
+  function scheduleList(){clearTimeout(listTimer);if(hasVisibleList())listTimer=setTimeout(()=>list(panel.querySelector('input').value),150);}
+  setInterval(() => { if (!sessionEnds && !document.hidden) { realtime.send('ping'); scheduleList();for (const view of views) { view.sync(); if (view.point && !view.minimized) realtime.send('presence', view.point); } } }, 20000);
 
   class ExchangeView {
     constructor(container, conversationId, title, onClose, initialPoint) {
@@ -350,6 +354,7 @@
     const view = new ExchangeView(windows,conversation,title,()=>floating.delete(conversation),point); floating.set(conversation,view); panel.hidden=true; launch.setAttribute('aria-expanded','false'); return view;
   }
   async function list(query='') {
+    if (!hasVisibleList()) return;
     if(listRunning){listAgain=true;return;}listRunning=true;const status=panel.querySelector('[role=status]');
     try{const page=await request('?limit=50&q='+encodeURIComponent(query));const filter=panel.querySelector('[data-discussion-filter]').value;
       let pageRows=[];const pageList=document.querySelector('[data-messaging-live-list]');if(pageList){const owned=await request('?limit=50&'+new URLSearchParams(location.search));const pageFilter=document.querySelector('[data-messaging-page-filter]')?.value||'all';pageRows=owned.results.filter(row=>pageFilter==='all'||pageFilter==='unread'&&row.unread_count>0||pageFilter==='groups'&&row.group_discussion);document.querySelector('[data-messaging-fallback]')?.setAttribute('hidden','');}
@@ -362,6 +367,21 @@
     finally{listRunning=false;if(listAgain){listAgain=false;scheduleList();}}
   }
 
+  // Stop old-Profile background reads before the explicit logout POST
+  // invalidates its session. In-flight mutations remain owner-confirmed.
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !host.dataset.logout ||
+        new URL(form.action, location.href).href !== new URL(host.dataset.logout, location.href).href ||
+        form.method.toLowerCase() !== 'post') return;
+    sessionEnds = true;
+    clearTimeout(listTimer);
+    listAgain = false;
+    sessionReads.abort();
+    realtime.closed = true;
+    clearTimeout(realtime.timer);
+    realtime.socket?.close();
+  }, true);
   document.addEventListener('change',event=>{if(event.target.matches('[data-messaging-page-filter]'))scheduleList();});
   panel.querySelector('[data-discussion-filter]').onchange=()=>scheduleList();
   launch.onclick=()=>{window.MakoloExchangeCache?.persist();panel.hidden=!panel.hidden;launch.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden){list();panel.querySelector('input').focus();}};

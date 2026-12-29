@@ -32,7 +32,7 @@
 
       {% if request.user.is_authenticated %}
       <div class="relative" data-mk-action-menu>
-        <button type="button" data-mk-action-trigger aria-label="Menu utilisateur" aria-haspopup="menu" aria-controls="mk-account-menu" aria-expanded="false" class="mk-avatar-trigger">
+        <button type="button" data-mk-action-trigger data-mk-await-menu disabled aria-label="Menu utilisateur" aria-haspopup="menu" aria-controls="mk-account-menu" aria-expanded="false" class="mk-avatar-trigger">
           {% if request.user.avatar %}<img src="{{ request.user.avatar.url }}" alt="" class="h-9 w-9 rounded-full object-cover">{% else %}<span class="mk-avatar-fallback">{{ request.user.username|first|upper }}</span>{% endif %}
           <i data-lucide="chevron-down" class="hidden h-3.5 w-3.5 sm:block"></i>
         </button>

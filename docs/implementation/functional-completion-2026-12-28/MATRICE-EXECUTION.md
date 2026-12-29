@@ -113,3 +113,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R11/R14 et transversal Moi/En cours/Historique | [P23 : projections personnelles et recherche](Q08-PROJECTIONS-PERSONNELLES-PALIER23.md) | 8/8 Django après reproduction P16 ; deux corrections runtime, six tests ramenés aux vrais contrats et refus vérifiés ; CI/appareil non attestés |
 
 | R11/R14, confidentialité et enregistrements | [P24 : visibilité et retrait](Q08-ENREGISTREMENTS-CONFIDENTIALITE-PALIER24.md) | 2 défauts reproduits, 30/30 Django ; trois tests Flutter préparés non exécutés ; pas de nouveau droit, réconciliation offline et qualification Flutter restantes |
+
+| R14, transversal Discussions et continuité Web | [P25 : Discussions et menu](Q08-CONTINUITE-DISCUSSIONS-MENU-PALIER25.md) | 2 défauts runtime reproduits (polling et readiness), 6 scénarios Chromium distincts et 3 Django ; 401 CI non reproduit, qualification globale restante |

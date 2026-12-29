@@ -1,0 +1,42 @@
+{"status":"ok","api_version":"v1"}
+Running 1 test using 1 worker
+
+[1/1] [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:100:1 › closed discussion panel does not poll while unrelated work or logout proceeds
+  1) [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:100:1 › closed discussion panel does not poll while unrelated work or logout proceeds 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "http://127.0.0.1:8171/api/v1/conversations/?limit=50&q=",
+    + ]
+
+      113 |   await page.evaluate(() => document.dispatchEvent(new Event('htmx:afterSwap')));
+      114 |   await page.waitForTimeout(500);
+    > 115 |   expect(lists).toEqual([]);
+          |                 ^
+      116 |
+      117 |   await Promise.all([
+      118 |     page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/conversations/' && response.status() === 200),
+        at /workspace/scratch/8c5255c688af/makolo-current/e2e/specs/conversations-messaging.spec.mjs:115:17
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/playwright/conversations-messaging-cl-7a6e4-ted-work-or-logout-proceeds-chromium-desktop/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/playwright/conversations-messaging-cl-7a6e4-ted-work-or-logout-proceeds-chromium-desktop/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/playwright/conversations-messaging-cl-7a6e4-ted-work-or-logout-proceeds-chromium-desktop/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/playwright/conversations-messaging-cl-7a6e4-ted-work-or-logout-proceeds-chromium-desktop/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:100:1 › closed discussion panel does not poll while unrelated work or logout proceeds 

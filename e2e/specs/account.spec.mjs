@@ -149,6 +149,36 @@ test('password change works through the real form', async ({ page }) => {
 });
 
 
+test('account menu becomes actionable only after its controller is ready', async ({ page }) => {
+  await login(page, 'owner@e2e.makolo.test');
+  let signalRequested;
+  let releaseScript;
+  const requested = new Promise(resolve => { signalRequested = resolve; });
+  const held = new Promise(resolve => { releaseScript = resolve; });
+  const controller = /\/static\/js\/makolo-interactions(?:\.[a-z0-9]+)?\.js$/;
+  await page.route(controller, async route => {
+    signalRequested();
+    await held;
+    await route.continue();
+  });
+  try {
+    await page.goto('/me/accesses/', { waitUntil: 'commit' });
+    await requested;
+    const trigger = page.getByRole('button', { name: 'Menu utilisateur' });
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toBeDisabled();
+    releaseScript();
+    await expect(trigger).toBeEnabled();
+    await trigger.click();
+    await expect(page.getByRole('menu').getByRole('menuitem', {name:'Se déconnecter'})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+  } finally {
+    releaseScript();
+    await page.unroute(controller);
+  }
+});
+
 test('deletion anonymizes a participant but blocks the sole organization owner', async ({ page }) => {
   await login(page, 'delete.me@e2e.makolo.test');
   await page.goto('/account/delete/');
@@ -161,7 +191,8 @@ test('deletion anonymizes a participant but blocks the sole organization owner',
   await login(page, 'sole.owner@e2e.makolo.test');
   await page.goto('/account/delete/');
   await expect(page.getByText(/dernier propriétaire/i)).toBeVisible();
-  await expect(page.getByText(/Ajoutez ou transférez la propriété/i)).toBeVisible();
+  await expect(page.getByText(/Transférez cette responsabilité avant de supprimer votre compte/i)).toBeVisible();
+  await expect(page.getByText('Makolo E2E Propriétaire Unique', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Confirmer la suppression' })).toBeDisabled();
   await expect(page).toHaveURL('/account/delete/');
 });

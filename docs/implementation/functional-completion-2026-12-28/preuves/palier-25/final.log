@@ -1,0 +1,59 @@
+Makolo E2E fixtures prepared.
+[Mot de passe de fixture omis]
+Paid event: festival-makolo-e2e
+Paid ticket type: bdd89a93-b710-48c5-be09-66008a96db02
+Canonical non-event activity: 2f534287-2b4c-41fc-b347-0b94d3c4b84b
+On-site reservation activity: f72dd6eb-c8fe-4dd1-8ba6-cca274895ae9
+Pending invitation activity: 9f423508-8c86-49bd-9bb9-11d061aaee0c
+{"status":"ok","api_version":"v1"}
+Running 5 tests using 1 worker
+
+[1/5] [chromium-desktop] › e2e/specs/account.spec.mjs:152:1 › deletion anonymizes a participant but blocks the sole organization owner
+[2/5] [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:73:1 › disabled realtime keeps genuine HTTP discussions usable without ticket attempts
+[3/5] [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:100:1 › closed discussion panel does not poll while unrelated work or logout proceeds
+[4/5] [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:143:1 › floating window and draft survive a real HTMX page swap
+[5/5] [chromium-desktop] › e2e/specs/manual-access-grant.spec.mjs:5:1 › authorized manager grants and revokes a canonical Access without payment
+  1) [chromium-desktop] › e2e/specs/manual-access-grant.spec.mjs:5:1 › authorized manager grants and revokes a canonical Access without payment 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('menu')
+    Expected: visible
+    Timeout: 7000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 7000ms
+      - waiting for getByRole('menu')
+
+
+       at ../helpers/auth.mjs:23
+
+      21 |   });
+      22 |   await page.getByRole('button', { name: 'Menu utilisateur' }).click();
+    > 23 |   await expect(menu).toBeVisible();
+         |                      ^
+      24 |   await menu.getByRole('menuitem', { name: 'Se déconnecter' }).click();
+      25 |   await page.waitForURL('/');
+      26 | }
+        at logout (/workspace/scratch/8c5255c688af/makolo-current/e2e/helpers/auth.mjs:23:22)
+        at /workspace/scratch/8c5255c688af/makolo-current/e2e/specs/manual-access-grant.spec.mjs:49:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/playwright/manual-access-grant-author-b6489-ical-Access-without-payment-chromium-desktop/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/playwright/manual-access-grant-author-b6489-ical-Access-without-payment-chromium-desktop/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/playwright/manual-access-grant-author-b6489-ical-Access-without-payment-chromium-desktop/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/playwright/manual-access-grant-author-b6489-ical-Access-without-payment-chromium-desktop/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium-desktop] › e2e/specs/manual-access-grant.spec.mjs:5:1 › authorized manager grants and revokes a canonical Access without payment 
+  4 passed (37.0s)

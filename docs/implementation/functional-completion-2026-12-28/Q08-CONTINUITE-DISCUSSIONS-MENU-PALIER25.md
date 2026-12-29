@@ -1,0 +1,9 @@
+# Palier 25 — Continuité Discussions et menu de compte (Q08, R14)
+
+Point de départ : P22 `ad0d4aa892384a3569ee8a9ea40c90e92e99f2ac`, P23–24 cumulés. Sur P22 le test du dernier propriétaire échoue par libellé obsolète ; le refus métier est maintenu. Le polling Discussions fermé produit effectivement une requête superflue. Le clic du menu peut survenir avant le chargement du contrôleur (trace : clic à 29801,7 ms, disponibilité script à 29880,1 ms). Un test à chargement délibérément retardé reproduit le bouton disponible trop tôt. Le 401 initial de CI n'a pas été reproduit ; sa causalité n'est donc pas établie.
+
+Corrections : suspension de polling du panneau fermé, reprise normale lorsque ouvert, terminaison des requêtes/socket à la sortie ; contrôle de readiness explicite du menu du compte sans changer l'authentification, la politique de refus ou l'autorité Access ; actualisation du test de suppression du dernier propriétaire sans affaiblir l'assertion métier.
+
+Six scénarios Chromium distincts réussis au fil des exécutions (4/5 puis 1/1 reprise, puis 3/3 dont deux recouvrants) : refus de suppression dernier propriétaire, menu seulement après contrôleur prêt, Discussions HTTP sans ticket realtime, panneau fermé sans polling pendant travail/déconnexion, fenêtre et brouillon après échange HTMX, octroi et révocation Access canonique sans paiement. 3/3 Django (WebAccountJourneyTests dernier propriétaire et deux WebReadPathRegressionTests Discussions). Aucun affaiblissement des contrôles console ni des autorisations. Rejouer la CI exacte ; appareil réel non vérifié.
+
+[Preuves](preuves/palier-25/) : journaux synthétiques ; mot de passe de fixture supprimé, aucun compte réel. P22 CI globale : 4490 tests, 27 échecs, 3 erreurs, 86 ignorés ; E2E 170/3/2. Les suites ciblées ne constituent pas une certification globale.
