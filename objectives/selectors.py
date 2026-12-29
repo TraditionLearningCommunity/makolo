@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, OuterRef, Prefetch, Q
 
 from authorization.constants import PermissionCode
 from authorization.models import AuthorityScope
@@ -211,6 +211,38 @@ def visible_dependencies_for_profile(profile, dossier):
     if not getattr(profile, "is_authenticated", False): return DossierJourneyDependency.objects.none()
     visible_link_ids = visible_linked_journeys(profile, dossier).values_list("pk", flat=True)
     return DossierJourneyDependency.objects.filter(dossier=dossier, state__in=[DossierJourneyDependencyState.ACTIVE, DossierJourneyDependencyState.WAIVED], dependent_link_id__in=visible_link_ids, required_link_id__in=visible_link_ids).select_related("dependent_link__journey__activity", "required_link__journey__activity").order_by("created_at", "id")
+
+
+def visible_active_dependency_counts_for_dossiers(profile, dossier_ids):
+    """Count only ACTIVE dependencies whose two active links are visible.
+
+    The correlated dossier predicate preserves the existing single-dossier
+    visibility semantics even for malformed historical cross-dossier rows.
+    """
+    dossier_ids = tuple(dossier_ids)
+    if not getattr(profile, "is_authenticated", False) or not dossier_ids:
+        return {}
+    visible_links = (
+        DossierJourneyLink.objects.filter(
+            dossier_id=OuterRef("dossier_id"),
+            is_active=True,
+        )
+        .filter(_visible_link_filter(profile))
+        .order_by()
+        .values("pk")
+    )
+    counts = (
+        DossierJourneyDependency.objects.filter(
+            dossier_id__in=dossier_ids,
+            state=DossierJourneyDependencyState.ACTIVE,
+            dependent_link_id__in=visible_links,
+            required_link_id__in=visible_links,
+        )
+        .order_by()
+        .values("dossier_id")
+        .annotate(count=Count("pk"))
+    )
+    return {row["dossier_id"]: row["count"] for row in counts}
 
 
 def dependency_candidates_for_profile(profile, dossier): return visible_linked_journeys(profile, dossier)

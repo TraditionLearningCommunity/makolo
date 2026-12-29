@@ -1645,10 +1645,9 @@ def _attach_ongoing_group_context(entries, items, *, viewer):
     """
     from collections import Counter
 
-    from objectives.models import DossierJourneyDependencyState
     from objectives.selectors import (
         visible_dossiers_for_project,
-        visible_dependencies_for_profile,
+        visible_active_dependency_counts_for_dossiers,
         visible_linked_journey_pairs,
     )
 
@@ -1667,15 +1666,16 @@ def _attach_ongoing_group_context(entries, items, *, viewer):
         for dossier_id, journey_id in visible_pairs:
             journey_counts[str(dossier_id)] += 1
 
+    dependency_counts = visible_active_dependency_counts_for_dossiers(
+        viewer, (dossier.pk for dossier in dossiers.values())
+    )
     for item in items:
         source = item.get("source") or {}
         owner_id = source.get("id")
         if item.get("kind") == "dossier" and owner_id in dossiers:
             dossier = dossiers[owner_id]
             count = journey_counts[owner_id]
-            active_dependencies = visible_dependencies_for_profile(
-                viewer, dossier
-            ).filter(state=DossierJourneyDependencyState.ACTIVE).count()
+            active_dependencies = dependency_counts.get(dossier.pk, 0)
             facts = [
                 {"kind": "journey", "count": count,
                  "label": f"{count} démarche{'s' if count != 1 else ''} liée{'s' if count != 1 else ''} visible{'s' if count != 1 else ''}"},

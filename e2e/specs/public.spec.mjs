@@ -17,7 +17,8 @@ test('visitor discovers an event and its public organizer @firefox', async ({ pa
   await expect(page.getByRole('heading', { name: 'Makolo E2E Events', exact: true })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Festival Makolo E2E', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: /Retour à la découverte/i }).click();
+  await page.getByRole('link', { name: 'Retour à Découvrir', exact: true }).click();
+  await expect(page).toHaveURL(/\/discover\/\?q=Festival\+Makolo\+E2E$/);
   await expect(page.getByRole('heading', { name: 'Qu’avez-vous envie de vivre, faire ou obtenir ?' })).toBeVisible();
 });
 

@@ -238,6 +238,7 @@ class Z12ProjectionPerformanceTests(TestCase):
             status=OccurrenceStatus.SCHEDULED,
             start_at=observed_at,
             end_at=observed_at + timedelta(hours=1),
+            live_enabled=True,
         )
         journey = Journey.objects.create(
             initiated_by=self.user,

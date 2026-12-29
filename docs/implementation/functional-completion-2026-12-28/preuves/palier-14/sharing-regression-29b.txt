@@ -1,0 +1,7 @@
+ERROR: test_legacy_event_toggle_writes_activity_bookmark (discovery.test_task26_findability.Task26FindabilityTests.test_legacy_event_toggle_writes_activity_bookmark)
+FAIL: test_discovery_exposes_continuation_without_page_navigation (discovery.test_presentation_contract.DiscoveryPresentationWebTests.test_discovery_exposes_continuation_without_page_navigation)
+FAIL: test_unauthenticated_discovery_has_explicit_save_primary_share_fallback (discovery.test_presentation_contract.DiscoveryPresentationWebTests.test_unauthenticated_discovery_has_explicit_save_primary_share_fallback)
+Ran 14 tests in 3.819s
+FAILED (failures=2, errors=1)
+Found 14 test(s).
+System check identified no issues (0 silenced).

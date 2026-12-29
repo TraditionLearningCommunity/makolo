@@ -11,18 +11,23 @@ test('discovery finds Event and Transport by place and date @firefox', async ({ 
   await expect(page.getByText('Discovery Private E2E')).toHaveCount(0);
   await expect(page.locator('#discovery-map')).toHaveCount(0);
 
-  await page.getByLabel('Type').selectOption('transport');
+  await page.getByLabel('Type', { exact: true }).selectOption('transport');
   await page.getByRole('button', { name: 'Appliquer' }).click();
   await expect(page.getByRole('heading', { name: 'Lubumbashi → Kolwezi E2E' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Discovery Event E2E' })).toHaveCount(0);
-  await page.getByRole('link', { name: 'Réserver' }).first().click();
+  const transportCard = page.locator('article[data-discovery-result]').filter({ hasText: 'Lubumbashi → Kolwezi E2E' });
+  const transportLink = transportCard.getByRole('link', { name: 'Je réserve', exact: true });
+  const exactDeparture = await transportLink.getAttribute('href');
+  await transportLink.click();
+  await expect(page).toHaveURL(new URL(exactDeparture, page.url()).href);
   await expect(page).toHaveURL(/\/transport\/departures\//);
+  await expect(page.getByText('Tarif Discovery E2E', { exact: false }).first()).toBeVisible();
   await page.goBack();
 
-  await page.getByLabel('Type').selectOption('event');
+  await page.getByLabel('Type', { exact: true }).selectOption('event');
   await page.getByRole('button', { name: 'Appliquer' }).click();
   await expect(page.getByRole('heading', { name: 'Discovery Event E2E' })).toBeVisible();
-  await page.getByRole('link', { name: /S’inscrire|Voir l’événement/ }).first().click();
+  await page.locator('article[data-discovery-result]').filter({ hasText: 'Discovery Event E2E' }).getByRole('link', { name: 'Je m’inscris', exact: true }).click();
   await expect(page).toHaveURL(/\/events\//);
   await expect(page.getByRole('heading', { name: 'Discovery Event E2E', exact: true })).toBeVisible();
 });
@@ -45,7 +50,10 @@ test('global search focuses Discovery and Activity save stays independent', asyn
     await remove.click();
     await page.waitForLoadState('domcontentloaded');
   }
-  await page.locator('article').filter({ hasText: 'Lubumbashi → Kolwezi E2E' }).first().getByRole('button', { name: 'Enregistrer' }).click();
+  const save = page.locator('article[data-discovery-result]').filter({ hasText: 'Lubumbashi → Kolwezi E2E' }).first().getByRole('button', { name: 'J’enregistre', exact: true });
+  await expect(save).toHaveAttribute('aria-pressed', 'false');
+  await save.click();
+  await expect(page.locator('article[data-discovery-result]').filter({ hasText: 'Lubumbashi → Kolwezi E2E' }).first().getByRole('button', { name: 'Enregistré', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.goto('/discover/bookmarks/');
   await expect(page.getByRole('heading', { name: 'Lubumbashi → Kolwezi E2E' })).toBeVisible();
 });
@@ -64,7 +72,7 @@ test('Discovery keeps results usable when MapLibre tile loading fails', async ({
   await expect(fallback).toBeVisible();
   await expect(map).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Discovery Event E2E' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /S’inscrire|Voir l’événement/ }).first()).toBeVisible();
+  await expect(page.locator('article[data-discovery-result]').filter({ hasText: 'Discovery Event E2E' }).getByRole('link', { name: 'Je m’inscris', exact: true })).toBeVisible();
 });
 
 
@@ -77,7 +85,7 @@ test('mobile discovery is list-first and enables map only after nearby action @m
 
   await page.getByRole('button', { name: 'Autour de moi' }).click();
   await expect(page).toHaveURL(/lat=-11\.6647/);
-  await expect(page.getByText(/Proximité active/)).toBeVisible();
+  await expect(page.locator('#discover-geolocation-status')).toContainText('Résultats autour de vous.');
   await expect(page.locator('#discovery-map-panel')).toBeHidden();
   await page.getByRole('button', { name: 'Carte' }).click();
   await expect(page.locator('#discovery-map-panel')).toBeVisible();
@@ -105,7 +113,7 @@ test('expanded Discovery previews a result without losing search context', async
   await expect(page.locator('.mk-discovery-workspace')).toHaveAttribute('data-workspace-layout', 'explore');
   await expect(page.locator('.mk-discovery-filters')).toHaveAttribute('open', '');
   const result = page.locator('article').filter({ hasText: 'Discovery Event E2E' }).first();
-  const title = await result.getByRole('heading').textContent();
+  const title = await result.getByRole('heading', { name: 'Discovery Event E2E', exact: true, level: 3 }).textContent();
   const originalUrl = page.url();
 
   await result.getByRole('button', { name: 'Aperçu' }).click();

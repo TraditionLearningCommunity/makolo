@@ -13,6 +13,11 @@ test('visitor can understand a public possibility before authentication and auth
   await expect(page.getByText('Discovery Private E2E')).toHaveCount(0);
 
   await card.getByRole('link').filter({ hasText: 'Festival Makolo E2E' }).first().click();
+  await expect(page).toHaveURL(/\/discover\/possibilities\/activity\/[^/]+\//);
+  const detail = page.locator('[data-mk-surface=discover-n2]');
+  await expect(detail.getByRole('heading', { level: 1, name: 'Festival Makolo E2E', exact: true })).toBeVisible();
+  await expect(detail.locator('[data-discovery-journey-continuation]')).toHaveCount(0);
+  await detail.getByRole('link', { name: 'Voir l’événement', exact: true }).click();
   await expect(page).toHaveURL(/\/events\/festival-makolo-e2e\/$/);
   await expect(page.getByRole('heading', { name: 'Festival Makolo E2E', exact: true })).toBeVisible();
 
@@ -33,7 +38,7 @@ test('Home distinguishes immediate action from a genuinely calm state', async ({
   await login(page, 'empty.participant@e2e.makolo.test');
   await page.goto('/me/');
   await expect(page.getByRole('heading', { name: 'Tout est en ordre. ✓' })).toBeVisible();
-  await expect(page.getByText('Rien à faire pour le moment.')).toBeVisible();
+  await expect(page.locator('[aria-labelledby=home-unavailable-title], [aria-labelledby=home-partial-title]')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Ce qui demande quelque chose de moi' })).toHaveCount(0);
 });
 

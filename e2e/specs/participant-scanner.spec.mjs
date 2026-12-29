@@ -5,6 +5,7 @@ import { E2E_PASSWORD, login, logout } from '../helpers/auth.mjs';
 async function createPaidOrder(page) {
   await page.goto('/discover/');
   await page.getByRole('link', { name: 'Festival Makolo E2E' }).first().click();
+  await page.getByRole('link', { name: 'Voir l’événement', exact: true }).click();
   await page.getByRole('link', { name: /Acheter le billet|Obtenir des billets/i }).click();
   await page.getByLabel('Quantité').fill('1');
   await page.getByRole('button', { name: /Créer la commande/i }).click();

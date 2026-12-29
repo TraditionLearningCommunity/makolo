@@ -139,6 +139,63 @@ class C1DiscoveryCorrectnessTests(TestCase):
         GroupMembership.objects.create(group=group, profile=self.participant, status=GroupMembershipStatus.ACTIVE, source=GroupMembershipSource.MANUAL)
         member_ids = {row.occurrence_id for row in search_occurrences({"q": "Groupe C1"}, profile=self.participant, now=self.now).items}; self.assertIn(str(occurrence.pk), member_ids)
 
+    def test_group_gate_is_rechecked_on_generic_detail_and_bookmark_replay(self):
+        from discovery.models import ActivityBookmark
+        activity = self.activity("Groupe confidentiel C1")
+        activity.short_description = "Secret de groupe unique C1"
+        activity.save(update_fields=["short_description"])
+        occurrence = self.occurrence(activity)
+        group = Group.objects.create(name="Groupe réservataire C1", owner_profile=self.owner, created_by=self.owner)
+        ActivityGroupEligibility.objects.create(group=group, activity=activity, status=ActivityGroupEligibilityStatus.APPROVED, requested_by=self.owner, decided_by=self.owner)
+        membership = GroupMembership.objects.create(group=group, profile=self.participant, status=GroupMembershipStatus.ACTIVE, source=GroupMembershipSource.MANUAL)
+        detail = reverse("discovery:activity-detail", args=[occurrence.pk])
+        toggle = reverse("discovery:activity-bookmark-toggle", args=[activity.pk])
+        saved = reverse("discovery:bookmarks")
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.assertEqual(self.client.post(toggle).status_code, 404)
+        self.client.force_login(self.participant)
+        self.assertContains(self.client.get(detail), activity.title)
+        self.assertEqual(self.client.post(toggle).status_code, 302)
+        self.assertContains(self.client.get(saved), activity.title)
+        membership.status = GroupMembershipStatus.REMOVED
+        membership.save(update_fields=["status"])
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        page = self.client.get(saved)
+        self.assertContains(page, "Possibilité indisponible")
+        self.assertNotContains(page, activity.title)
+        self.assertNotContains(page, activity.short_description)
+        self.assertTrue(ActivityBookmark.objects.filter(user=self.participant, activity=activity).exists())
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.post(toggle).status_code, 404)
+        self.assertTrue(ActivityBookmark.objects.filter(user=self.participant, activity=activity).exists())
+        self.client.force_login(self.participant)
+        self.assertEqual(self.client.post(toggle).status_code, 302)
+        self.assertFalse(ActivityBookmark.objects.filter(user=self.participant, activity=activity).exists())
+        self.assertEqual(self.client.post(toggle).status_code, 404)
+        self.assertFalse(ActivityBookmark.objects.filter(user=self.participant, activity=activity).exists())
+
+    def test_saved_activity_withdrawal_hides_subject_but_keeps_own_removal(self):
+        from discovery.models import ActivityBookmark
+        activity = self.activity("Possibilité retirée C1")
+        self.occurrence(activity)
+        toggle = reverse("discovery:activity-bookmark-toggle", args=[activity.pk])
+        saved = reverse("discovery:bookmarks")
+        self.client.force_login(self.participant)
+        self.assertEqual(self.client.post(toggle).status_code, 302)
+        # A still-public activity without future dates preserves a public title.
+        Occurrence.objects.filter(activity=activity).update(status=OccurrenceStatus.COMPLETED)
+        self.assertContains(self.client.get(saved), activity.title)
+        Activity.objects.filter(pk=activity.pk).update(visibility=ActivityVisibility.PRIVATE)
+        page = self.client.get(saved)
+        self.assertContains(page, "Possibilité indisponible")
+        self.assertNotContains(page, activity.title)
+        self.assertTrue(ActivityBookmark.objects.filter(user=self.participant, activity=activity).exists())
+        self.assertEqual(self.client.post(toggle).status_code, 302)
+        self.assertEqual(self.client.post(toggle).status_code, 404)
+        self.assertFalse(ActivityBookmark.objects.filter(user=self.participant, activity=activity).exists())
+
     def test_vertical_resolution_recognizes_service_and_generic(self):
         event_activity = self.activity("Vertical Event C1"); self.occurrence(event_activity); Event.objects.create(activity=event_activity, slug="vertical-event-c1")
         service_activity = self.activity("Vertical Service C1"); ServiceDetails.objects.create(activity=service_activity, service_kind=ServiceKind.ORIENTATION); self.occurrence(service_activity)

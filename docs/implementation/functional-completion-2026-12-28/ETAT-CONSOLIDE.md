@@ -142,3 +142,7 @@ PostgreSQL complémentaire sur la base synthétique réutilisée : Platform/Stag
 ## Palier 13 — réexamen de la qualification CI
 
 [Q08-CI-REQUALIFICATION-29](Q08-CI-REQUALIFICATION-29.md) : 66 libellés d’échec Django communs à p03 et à la CI 52414967420, 36 anciens disparus, 3 nouveaux. Deux raccordements Web réparés (calendrier et propriétaire En cours, lanceur mobile Discussions). 14 tests ciblés SQLite réussis, 1 conditionnel ; Chromium réel 4/4 ciblés, suite interactions 32/36 puis 4/4 après requalification des contrats anciens. Preuves distinctes, pas de certification globale. Main, production et intelligence inchangées.
+
+## Palier 14 — continuité et contrôles de partage
+
+[Q08-SECURITE-CONTINUITE-PALIER14](Q08-SECURITE-CONTINUITE-PALIER14.md) : correctifs de croissance des requêtes En cours/Dossier, Jour J distinct de Live, revalidation Group du détail et bookmarks historiques, du partage public et nominatif, sans modifier les droits acquis. 43 méthodes ciblées, 40 régressions réconciliées par reprises, 9 Chromium + 3 réexécutions. CI p13 E2E 127 PASS/46 fail/2 skip, pas de certification générale.

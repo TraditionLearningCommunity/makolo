@@ -38,3 +38,7 @@ Les rapports Q04 finale, Q05 économique, Q06 interopération et History/Sync et
 ## Complément de qualification du 29 décembre
 
 Voir [Q08-CI-REQUALIFICATION-29](Q08-CI-REQUALIFICATION-29.md) : révision intégrée p12 non certifiée par la CI nocturne. Calendrier et navigation En cours, lanceur Conversations mobile et assertions datées corrigés ; première tranche requalifiée sur SQLite et Chromium isolés. L’audit Pillow reste bloquant tant qu’aucune version corrigée n’est disponible. Les 66 anomalies historiques Django et parcours E2E restants ne sont pas déclarés corrigés par ce lot. Aucun déploiement.
+
+## Complément palier 14
+
+[Continuité et portée des autorisations](Q08-SECURITE-CONTINUITE-PALIER14.md) : quatre corrections ciblées, compte des dépendances visibles, Jour J non conditionné à Live, révocation Group dans Découvrir et partage. 43 tests ciblés et reprise de 40 régressions, 9+3 contrôles de navigateur. CI palier 13 46 échecs E2E ; Android réel et Q07 non qualifiés, pas de nouveau déploiement.

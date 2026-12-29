@@ -173,12 +173,12 @@ class SharePossibilityAPIView(SharingNoStoreBoundary, APIView):
         }, status=201)
 
 
-def _public_discovery_destination(envelope):
+def _public_discovery_destination(envelope, *, recipient_user=None):
     # Opaque Sharing identities only become N2 routes after owner/public checks.
     if envelope.subject_type == ShareSubjectType.ACTIVITY:
-        _, activity, _ = resolve_activity_share_subject(envelope)
+        _, activity, _ = resolve_activity_share_subject(envelope, recipient_user=recipient_user)
         for family in ("activity", "service_activity", "funding_activity"):
-            if detail_projection(family, activity.pk, profile=AnonymousUser()) is not None:
+            if detail_projection(family, activity.pk, profile=recipient_user if recipient_user is not None else AnonymousUser()) is not None:
                 return family, str(activity.pk)
     elif envelope.subject_type == ShareSubjectType.OPPORTUNITY:
         _, opportunity, _, _ = resolve_opportunity_share_subject(envelope)
@@ -189,8 +189,8 @@ def _public_discovery_destination(envelope):
     raise ShareUnavailable
 
 
-def _destination_response(envelope):
-    family, id_ = _public_discovery_destination(envelope)
+def _destination_response(envelope, *, recipient_user=None):
+    family, id_ = _public_discovery_destination(envelope, recipient_user=recipient_user)
     response = Response({
         "family": family,
         "id": id_,
@@ -246,7 +246,7 @@ class ShareDeliveryResolveAPIView(SharingNoStoreBoundary, APIView):
                 })
                 response["Cache-Control"] = "private, no-store"
                 return response
-            return _destination_response(delivery.envelope)
+            return _destination_response(delivery.envelope, recipient_user=request.user)
         except PermissionDenied:
             from rest_framework.exceptions import PermissionDenied as APIForbidden
             raise APIForbidden("Partage réservé au destinataire.")

@@ -1,0 +1,5 @@
+Running 3 tests using 1 worker
+[1/3] [chromium-desktop] › e2e/specs/discovery.spec.mjs:36:1 › global search focuses Discovery and Activity save stays independent
+[2/3] [chromium-desktop] › e2e/specs/m9d-cross-domain.spec.mjs:7:1 › visitor can understand a public possibility before authentication and auth starts only on action @firefox
+[3/3] [chromium-desktop] › e2e/specs/public.spec.mjs:4:1 › visitor discovers an event and its public organizer @firefox
+  3 passed (26.2s)

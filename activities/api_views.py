@@ -426,15 +426,17 @@ class OccurrenceDetailAPIView(APIView):
             availability_state=availability,
         )
 
-        live_available = (
-            occurrence.live_enabled
-            and occurrence_live_phase(occurrence) in {"arrival", "live"}
+        day_of_available = (
+            _authenticated(request.user)
             and participant_occurrence_live_available(
                 occurrence=occurrence,
                 actor=request.user,
             )
-            if _authenticated(request.user)
-            else False
+        )
+        live_available = (
+            day_of_available
+            and occurrence.live_enabled
+            and occurrence_live_phase(occurrence, now=observed_at) in {"arrival", "live"}
         )
         live_link = None
         capabilities = []
@@ -446,10 +448,11 @@ class OccurrenceDetailAPIView(APIView):
             "self": f"/api/v1/occurrences/{occurrence.pk}/",
             "activity": f"/api/v1/activities/{activity.pk}/",
         }
-        if live_link:
+        if day_of_available:
             links["day_of"] = f"/api/v1/me/occurrences/{occurrence.pk}/day-of/"
-            links["live"] = live_link
             capabilities.append("open_day_of")
+        if live_link:
+            links["live"] = live_link
 
         data = {
             "identity": {"kind": "occurrence", "id": str(occurrence.pk)},
