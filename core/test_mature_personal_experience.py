@@ -67,10 +67,12 @@ class MaturePersonalExperienceTests(TestCase):
         self.assertContains(ongoing_response, 'data-workspace-layout="master-detail"')
         self.assertContains(ongoing_response, 'data-mk-surface="ongoing"')
         self.assertContains(me_response, 'data-mk-surface="me"')
-        self.assertContains(me_response, 'class="mk-me-grid"')
+        self.assertContains(me_response, 'class="mk-me-grid mk-me-n1-grid"')
         main_html = me_response.content.decode().split('<main', 1)[1].split('</main>', 1)[0]
         self.assertNotIn(self.user.email, main_html)
-        self.assertContains(me_response, f"@{self.user.username}")
+        identity = me_response.context["me_projection"]["identity"]
+        self.assertEqual(identity["username"], self.user.username)
+        self.assertContains(me_response, identity["display_name"])
 
     def test_me_does_not_reduce_the_person_to_a_completion_score(self):
         response = self.client.get(reverse("core:participant-me"))
@@ -107,10 +109,17 @@ class MaturePersonalExperienceTests(TestCase):
         response = self.client.get(reverse("core:participant-me"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(list(response.context["authorized_spaces"]), [])
-        self.assertEqual([membership.team_id for membership in response.context["team_memberships"]], [team.pk])
+        collectives = response.context["me_projection"]["collectives"]
+        self.assertEqual(collectives["authorized_spaces"]["items"], [])
+        self.assertEqual(collectives["authorized_spaces"]["count"], 0)
+        memberships = collectives["teams"]["items"]
+        self.assertEqual([row["id"] for row in memberships], [str(team.pk)])
+        self.assertEqual(memberships[0]["relationship"], "membership")
+        self.assertNotIn("can_act", memberships[0])
         self.assertContains(response, "Équipe membre")
-        self.assertNotContains(response, "Vous pouvez agir dans cet Espace")
+        self.assertNotContains(response, "Accès à cet espace")
+        direct_url = reverse("organizations:console-entry", kwargs={"slug": space.slug})
+        self.assertEqual(self.client.get(direct_url).status_code, 404)
 
     def test_mark_routes_explicit_discovery_intent_without_persisting_input(self):
         response = self.client.post(

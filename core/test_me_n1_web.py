@@ -30,7 +30,9 @@ class PersonalMeN1WebTests(TestCase):
         self.assertContains(response, "Mes collectifs")
         self.assertContains(response, "Mes accès")
         self.assertContains(response, "Mes ressources")
-        self.assertContains(response, "Aucune ressource pour le moment.")
+        self.assertContains(response, "Aucune ressource.")
+        resources = response.context["me_projection"]["resources"]
+        self.assertTrue(all(resources[family]["count"] == 0 for family in ("documents", "proofs", "credentials")))
         self.assertNotContains(response, "Profil complété à")
         self.assertNotContains(response, "AccessCredential")
 
@@ -73,8 +75,14 @@ class PersonalMeN1WebTests(TestCase):
             ActivityBookmark.objects.create(user=self.profile, activity=activity)
         root = self.client.get(self.url)
         self.assertEqual(root.status_code, 200)
-        self.assertContains(root, "Voir les 5 enregistrés")
+        self.assertContains(root, "Voir les 5 enregistrements")
+        self.assertEqual(root.context["me_projection"]["considerations"]["bookmarks"]["count"], 5)
+        self.assertContains(root, reverse("discovery:bookmarks"))
         self.assertEqual(root.content.count(b'class="mk-me-n1-saved-title"'), 3)
+        saved = self.client.get(reverse("discovery:bookmarks"))
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual({row["bookmark"].pk for row in saved.context["bookmark_rows"]},
+                         set(ActivityBookmark.objects.filter(user=self.profile).values_list("pk", flat=True)))
 
     def test_consideration_settings_edits_only_the_authenticated_profile(self):
         other = get_user_model().objects.create_user(username="me_n1_unrelated")

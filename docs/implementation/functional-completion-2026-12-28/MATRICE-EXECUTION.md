@@ -109,3 +109,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R01/R02/R11/R14 | [P21 : Mark, Découvrir, Services](Q08-MARK-DISCOVER-SERVICES-PALIER21.md) | 3 échecs P16 reproduits ; 4 Chromium et 6 Django ; obstacle actif restitué, aucune satisfaction implicite du Requirement ; Mark/Discover déterministes |
 
 | R03/R09/R10/R14 | [P22 : rôles cumulés, mobile, Jour J](Q08-RESPONSABILITES-MOBILE-PALIER22.md) | 3/3 Chromium, 4/4 Django ; projection rôles actifs cumulés corrigée, Historique/QR mobile et fixture L7. P16 global 28 échecs/3 erreurs ; CI intégrale non verte |
+
+| R11/R14 et transversal Moi/En cours/Historique | [P23 : projections personnelles et recherche](Q08-PROJECTIONS-PERSONNELLES-PALIER23.md) | 8/8 Django après reproduction P16 ; deux corrections runtime, six tests ramenés aux vrais contrats et refus vérifiés ; CI/appareil non attestés |

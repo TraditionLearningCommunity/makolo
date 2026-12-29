@@ -130,6 +130,13 @@ class Task29HistoryBoundaryTests(TestCase):
             reverse("core:participant-search"), {"q": "Secret"}
         )
         self.assertEqual(search.status_code, 200)
-        self.assertContains(search, "Aucun résultat visible")
+        self.assertContains(search, "Aucun résultat.")
         self.assertNotContains(search, "Secret privé interdit")
-        self.assertContains(search, "Couverture partielle")
+        projection = search.context["search"]
+        self.assertEqual(projection["items"], [])
+        self.assertEqual(projection["page"]["count"], 0)
+        self.assertEqual(projection["coverage"]["state"], "partial")
+        self.assertEqual(set(projection["coverage"]["owners"]), {
+            "journey", "access", "personal_asset", "proof", "credential", "group", "commerce_order",
+        })
+        self.assertContains(search, "Recherche limitée à vos démarches, accès, documents, preuves, attestations, groupes personnels et commandes.")

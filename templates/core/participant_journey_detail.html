@@ -42,6 +42,7 @@ a.mk-journey-day { color:#fff; background:#5232DB; }
 <div class="mk-journey-facts mt-4 pt-4 border-t" style="border-color:var(--mk-border)" aria-label="Date et lieu de la démarche">
 {% if journey.occurrence.start_date %}<span><i data-lucide="calendar-days" aria-hidden="true"></i>{{ journey.occurrence.start_date|date:"j M Y" }}</span>{% endif %}
 {% if journey.occurrence.start_time %}<span><i data-lucide="clock-3" aria-hidden="true"></i>{{ journey.occurrence.start_time|time:"H" }}h{{ journey.occurrence.start_time|time:"i" }}{% if journey.occurrence.end_time and journey.occurrence.end_date == journey.occurrence.start_date %}–{{ journey.occurrence.end_time|time:"H" }}h{{ journey.occurrence.end_time|time:"i" }}{% endif %}</span>{% endif %}
+{% if timing.timezone_label %}<span>{{ timing.timezone_label }}</span>{% endif %}
 {% if place %}{% if place.name or place.locality %}<span><i data-lucide="map-pin" aria-hidden="true"></i>{% if place.name %}{{ place.name }}{% else %}{{ place.locality }}{% endif %}</span>{% endif %}{% endif %}
 {% if journey_day_label %}{% if journey_day_label == 'Jour J' and day_of_url %}<a class="mk-journey-day" href="{{ day_of_url }}">{{ journey_day_label }}</a>{% else %}<span class="mk-journey-day">{{ journey_day_label }}</span>{% endif %}{% endif %}
 </div>
