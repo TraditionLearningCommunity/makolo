@@ -9,6 +9,7 @@ import os
 import hashlib
 from dataclasses import dataclass
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.db import connection as db_connection, transaction
 
@@ -178,7 +179,7 @@ def create_connection(*, actor, scope, payload, space=None):
         # Platform operators share one logical owner. Serialize the existence
         # check across operators on PostgreSQL before checking duplicates.
         _serialize_platform_creates()
-        type(actor).objects.select_for_update().get(pk=actor.pk)
+        get_user_model().objects.select_for_update().get(pk=actor.pk)
         _assert_management(actor=actor, scope=scope)
         owner = _owner_filter(scope=scope)
 
