@@ -70,17 +70,41 @@ class Q2LibraryViewTests(TestCase):
         self.assertEqual(self.journey.artifacts.get().content_hash, self.version.content_hash)
 
     def test_reuse_confirmation_does_not_claim_requirement_satisfaction(self):
+        from authorization.constants import SystemRoleCode
+        from authorization.services import grant_activity_role
+        from journeys.collaboration_models import JourneyArtifactStatus
+        from readiness import ReadinessCheckState, resolve_journey_readiness
+        from requirements.contracts import RequirementAssessmentState
+        from requirements.domain_services import (
+            create_requirement_definition, create_journey_requirement_assessment,
+            publish_requirement_definition,
+        )
+
+        grant_activity_role(profile=self.owner, activity=self.activity, role=SystemRoleCode.ACTIVITY_LOCAL_MANAGER)
+        definition = create_requirement_definition(
+            activity=self.activity, actor=self.owner, key="review-cv", title="Vérifier le CV",
+        )
+        definition = publish_requirement_definition(requirement=definition, actor=self.owner)
+        assessment = create_journey_requirement_assessment(journey=self.journey, requirement=definition)
+        def requirement_check():
+            readiness = resolve_journey_readiness(self.journey, viewer=self.owner)
+            return next(check for check in readiness.checks if check.key == f"generic_requirement.{assessment.pk}")
+
+        self.assertEqual(assessment.state, RequirementAssessmentState.UNASSESSED)
+        self.assertEqual(requirement_check().state, ReadinessCheckState.WAITING)
         self.client.force_login(self.owner)
         response = self.client.post(
             reverse("personal_assets:reuse", args=[self.asset.pk]),
             {"journey_id": str(self.journey.pk)},
             follow=True,
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(
-            response,
-            "Cet ajout ne confirme pas que ses conditions sont remplies.",
-        )
+        self.assertContains(response, "Ajouté à la démarche.")
+        artifact = self.journey.artifacts.get(title=self.asset.title)
+        self.assertEqual(artifact.content_hash, self.version.content_hash)
+        self.assertNotEqual(artifact.status, JourneyArtifactStatus.ACCEPTED)
+        assessment.refresh_from_db()
+        self.assertEqual(assessment.state, RequirementAssessmentState.UNASSESSED)
+        self.assertEqual(requirement_check().state, ReadinessCheckState.WAITING)
         self.assertNotContains(response, "son owner")
 
     def test_save_artifact_endpoint_creates_library_version_with_provenance(self):

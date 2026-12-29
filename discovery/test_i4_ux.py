@@ -21,7 +21,10 @@ class Discover2027UxTests(TestCase):
         response = self.client.get(reverse("discovery:home"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Je veux voyager à Kolwezi demain matin")
-        self.assertContains(response, "Choisir :")
+        self.assertContains(response, 'aria-label="Suggestions rapides"')
+        self.assertContains(response, 'id="discovery-search-form" method="get"')
+        self.assertContains(response, 'href="?vertical=transport"')
+        self.assertContains(response, 'href="?when=today&period=evening"')
         self.assertContains(response, "Autour de moi")
         self.assertContains(response, "Ce soir")
         self.assertContains(response, "Filtres")
@@ -35,7 +38,16 @@ class Discover2027UxTests(TestCase):
             {"q": "Je veux voyager à Kolwezi demain matin"},
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Compris :")
+        self.assertContains(response, 'aria-label="Filtres appliqués"')
+        for label in ("Voyager", "Kolwezi", "Demain", "Matin"):
+            self.assertContains(response, f'aria-label="Retirer {label}"')
+        # The search intent contains effective interpreted constraints; the
+        # explicit filter controls are deliberately not rewritten by inference.
+        effective = response.context["discovery_intent"].to_search_params()
+        self.assertEqual(effective["vertical"], "transport")
+        self.assertEqual(effective["place"], "Kolwezi")
+        self.assertEqual(effective["when"], "tomorrow")
+        self.assertEqual(effective["period"], "morning")
         self.assertContains(response, "Voyager")
         self.assertContains(response, "Kolwezi")
         self.assertContains(response, "Demain")

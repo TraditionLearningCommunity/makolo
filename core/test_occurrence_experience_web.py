@@ -70,7 +70,14 @@ class CanonicalOccurrenceWebTests(TestCase):
         self.assertContains(day, "Consulter Makolo Live")
         live = self.client.get(self.live_url)
         self.assertEqual(live.status_code, 200)
-        self.assertContains(live, "Couverture")
+        knowledge = live.context["projection"]["knowledge"]
+        self.assertEqual(knowledge["coverage"]["state"], "UNAVAILABLE")
+        self.assertEqual(knowledge["facts"], [])
+        self.assertEqual(knowledge["temporal_observation"]["truth"], "unknown")
+        self.assertContains(live, "Lecture indisponible")
+        self.assertContains(live, "Un horaire prévu ne prouve pas qu'une activité a commencé.")
+        self.assertContains(live, reverse("core:participant-occurrence-day-of", args=[self.occurrence.pk]))
+        self.assertNotContains(live, "Couverture établie")
 
     def test_beneficiary_cannot_publish_live(self):
         self.client.force_login(self.beneficiary)
