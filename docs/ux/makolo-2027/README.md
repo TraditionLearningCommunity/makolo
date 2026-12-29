@@ -17,6 +17,11 @@ D'abord un produit autonome. Ensuite un produit ouvert. Enfin un produit augment
 | [Qualification](11-SCENARIOS-QUALIFICATION.md) | V01–V34 conservés et scénarios II reliés à la matrice ; pas de scénario nouveau exécuté. |
 | [Feuille de route commune et questions ouvertes](12-SYNTHESE-FEUILLE-DE-ROUTE.md) | Arbitrages et séquence révisée à partir de l'ensemble des chantiers, gates bêta et décisions reportées. |
 
+
+## Plan directeur d'implémentation — revue des 60 décisions
+
+[Revue individuelle, quatre programmes, lots, coordination et qualification](implementation/README.md). Ce complément conserve intégralement les études et contrats fondateurs ; propositions de réalisation à valider, aucun GO applicatif implicite.
+
 ## Chantiers
 
 | Chantier | Étude | Statut du produit |
