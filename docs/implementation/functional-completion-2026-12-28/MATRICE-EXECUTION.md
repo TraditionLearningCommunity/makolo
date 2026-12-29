@@ -127,3 +127,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | Q01/Q08 | Complément P28 : [migration historique](Q08-FIXTURE-MIGRATION-EXCHANGE-PALIER28.md) | Exchange PASS réel ; paire corrigée 1 succès et 1 erreur Commerce indépendante, pas de qualification générale |
 
 | R11/R14 | [P30 : visualisation Découvrir](Q08-DECOUVRIR-QUALIFICATION-VISUELLE-PALIER30.md) | Dates locales et champ recherche corrigés ; 17/17 Django, 2/2 Chromium desktop/mobile, captures avant/après et géométrie ; baseline CI conservée |
+
+| Q01/Q08, migration financière | [P31 : Commerce](Q08-MIGRATION-FINANCIERE-COMMERCE-PALIER31.md) | 83→4 migrations ciblées, 0 Authorization ; 1/1 test réel, assertions intactes et catalogue conservé ; downgrade général non certifié |
