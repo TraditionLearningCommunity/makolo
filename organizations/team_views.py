@@ -233,27 +233,24 @@ class SpaceConsoleMemberResponsibilitiesView(SpaceConsoleMixin, TemplateView):
             .select_related("role", "activity")
             .order_by("activity__title", "role__name", "pk")
         )
-        standard_space = next(
-            (
-                mandate
-                for mandate in mandates
-                if mandate.scope_type == AuthorityScope.SPACE
-                and mandate.role.is_system
-                and mandate.role.code in STANDARD_SPACE_ROLE_CODES
-            ),
-            None,
-        )
+        standard_space_mandates = [
+            mandate for mandate in mandates
+            if mandate.scope_type == AuthorityScope.SPACE
+            and mandate.role.is_system
+            and mandate.role.code in STANDARD_SPACE_ROLE_CODES
+        ]
+        standard_space = next(iter(standard_space_mandates), None)
         custom_space = [
             mandate
             for mandate in mandates
             if mandate.scope_type == AuthorityScope.SPACE and not mandate.role.is_system
         ]
         activity = [mandate for mandate in mandates if mandate.scope_type == AuthorityScope.ACTIVITY]
-        return standard_space, custom_space, activity
+        return standard_space, standard_space_mandates, custom_space, activity
 
     def _context(self, *, space_form=None, activity_form=None):
         membership = self.get_membership()
-        standard_space, custom_space, activity_mandates = self._responsibilities(membership)
+        standard_space, standard_space_mandates, custom_space, activity_mandates = self._responsibilities(membership)
         current_role_code = standard_space.role.code if standard_space else None
         can_manage_ownership = can(self.request.user, PermissionCode.SPACE_OWNERSHIP_MANAGE, self.space)
         current_is_owner = current_role_code == SystemRoleCode.SPACE_OWNER
@@ -274,6 +271,7 @@ class SpaceConsoleMemberResponsibilitiesView(SpaceConsoleMixin, TemplateView):
             {
                 "membership": membership,
                 "standard_space_mandate": standard_space,
+                "standard_space_mandates": standard_space_mandates,
                 "custom_space_mandates": custom_space,
                 "activity_mandates": activity_mandates,
                 "space_form": space_form,
@@ -297,7 +295,7 @@ class SpaceConsoleMemberResponsibilitiesView(SpaceConsoleMixin, TemplateView):
         action = (request.POST.get("action") or "").strip()
 
         if action == "space-role":
-            current_standard, _, _ = self._responsibilities(membership)
+            current_standard, _, _, _ = self._responsibilities(membership)
             current_role_code = current_standard.role.code if current_standard else None
             form = MemberSpaceResponsibilityForm(
                 request.POST,

@@ -127,6 +127,7 @@ test.beforeAll(() => {
 test.afterAll(() => {
   execFileSync('python', ['manage.py', 'prepare_services_e2e'], { stdio: 'inherit' });
   execFileSync('python', ['manage.py', 'prepare_subscriptions_e2e'], { stdio: 'inherit' });
+  execFileSync('python', ['manage.py', 'prepare_m8c_e2e'], { stdio: 'inherit' });
 });
 
 

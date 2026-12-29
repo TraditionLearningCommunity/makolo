@@ -1,0 +1,20 @@
+
+[baseline.log]
+Running 3 tests using 1 worker
+  3 failed
+
+[team-check.log]
+Running 1 test using 1 worker
+  1 failed
+
+[django-final.log]
+Ran 4 tests in 2.659s
+OK
+Found 4 test(s).
+System check identified no issues (0 silenced).
+
+[final.log]
+Running 3 tests using 1 worker
+  3 passed (42.9s)
+
+SQL: activity-manager revoked, finance+marketing active. Fixture M8C avant reset présente, après absente, après restauration présente. 3/3 Chromium, 4/4 Django. Node×3, diff-check.

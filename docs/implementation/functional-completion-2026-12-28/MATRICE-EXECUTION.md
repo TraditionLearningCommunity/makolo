@@ -107,3 +107,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R14, transversal navigation | [P20 : clavier et shell](Q08-CLAVIER-NAVIGATION-PALIER20.md) | 2 échecs P16 reproduits, puis deux défauts runtime clavier corrigés ; 4/4 Chromium final, CSP intacte, mobile testé ; CI globale/appareil restent |
 
 | R01/R02/R11/R14 | [P21 : Mark, Découvrir, Services](Q08-MARK-DISCOVER-SERVICES-PALIER21.md) | 3 échecs P16 reproduits ; 4 Chromium et 6 Django ; obstacle actif restitué, aucune satisfaction implicite du Requirement ; Mark/Discover déterministes |
+
+| R03/R09/R10/R14 | [P22 : rôles cumulés, mobile, Jour J](Q08-RESPONSABILITES-MOBILE-PALIER22.md) | 3/3 Chromium, 4/4 Django ; projection rôles actifs cumulés corrigée, Historique/QR mobile et fixture L7. P16 global 28 échecs/3 erreurs ; CI intégrale non verte |

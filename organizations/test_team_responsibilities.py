@@ -92,6 +92,41 @@ class TeamResponsibilityTests(TestCase):
         update_member_space_responsibility(membership=self.membership, actor=self.owner, role_code=SystemRoleCode.MARKETING)
         self.assertEqual(Mandate.objects.filter(profile=self.member, space=self.space, role__code=SystemRoleCode.MARKETING, status=MandateStatus.ACTIVE).count(), active_before)
 
+    def test_console_projects_all_current_standard_space_roles_without_foreign_or_ended(self):
+        from authorization.services import revoke_mandate
+
+        marketing = update_member_space_responsibility(
+            membership=self.membership, actor=self.owner, role_code=SystemRoleCode.MARKETING,
+        )
+        foreign = grant_space_role(
+            profile=self.member, space=self.other_space, role=SystemRoleCode.ACCESS_MANAGER,
+            granted_by=self.owner,
+        )
+        ended = grant_space_role(
+            profile=self.member, space=self.space, role=SystemRoleCode.ACCESS_MANAGER,
+            granted_by=self.owner,
+        )
+        revoke_mandate(mandate=ended, actor=self.owner)
+        self.client.force_login(self.owner)
+        detail_url = reverse("organizations:member-responsibilities", kwargs={
+            "slug": self.space.slug, "membership_id": self.membership.pk,
+        })
+        response = self.client.get(detail_url)
+        self.assertContains(response, 'aria-label="Rôles actifs dans cet Espace"')
+        visible = response.context["standard_space_mandates"]
+        self.assertEqual({m.role.code for m in visible}, {SystemRoleCode.FINANCE, SystemRoleCode.MARKETING})
+        self.assertNotIn(foreign.pk, {m.pk for m in visible})
+        self.assertNotIn(ended.pk, {m.pk for m in visible})
+        self.assertTrue(can(self.member, PermissionCode.FINANCE_VIEW, self.space))
+        revoke_mandate(mandate=marketing, actor=self.owner)
+        response = self.client.get(detail_url)
+        self.assertEqual(
+            {m.role.code for m in response.context["standard_space_mandates"]},
+            {SystemRoleCode.FINANCE},
+        )
+        self.assertTrue(can(self.member, PermissionCode.FINANCE_VIEW, self.space))
+        self.assertFalse(can(self.member, PermissionCode.MARKETING_MANAGE, self.space))
+
     def test_explicit_revoke_one_space_mandate_preserves_other_permissions(self):
         from authorization.services import revoke_mandate
 
