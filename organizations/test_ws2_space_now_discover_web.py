@@ -60,8 +60,9 @@ class WS2SpaceNowDiscoverWebTests(TestCase):
         now = self.client.get(self.web_url())
         self.assertEqual(now.status_code, 200)
         self.assertEqual(now.context["projection_state"], "partial")
-        self.assertContains(now, "Aucune situation établie dans cette perspective.")
-        self.assertContains(now, "La couverture actuelle est partielle.")
+        self.assertContains(now, "Aucune situation à afficher.")
+        self.assertContains(now, "Impossible de confirmer que tout est en ordre avec les informations disponibles.")
+        self.assertContains(now, "Certaines informations de cet espace ne sont pas encore disponibles.")
         self.assertNotContains(now, "Tout est en ordre. ✓")
         self.assertNotContains(now, "no_safe_selection_contract")
 

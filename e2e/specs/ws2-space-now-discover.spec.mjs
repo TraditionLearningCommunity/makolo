@@ -24,11 +24,13 @@ async function expectPartiallyCoveredNow(page) {
   const locator = page.locator('[data-space-surface="now"]');
   await expect(locator).toBeVisible();
   await expect(locator).toHaveAttribute('data-space-state', 'partial');
-  await expect(locator.getByText('Certaines situations sont connues, mais tous les domaines de cet Espace ne sont pas encore couverts.', { exact: false })).toBeVisible();
+  await expect(locator.getByRole('status').filter({ hasText: 'Certaines informations de cet espace ne sont pas encore disponibles.' })).toBeVisible();
   await expect(locator.getByText('Tout est en ordre. ✓', { exact: true })).toHaveCount(0);
 }
 
 test('WS2 Maintenant and Discover stay calm and responsive across Web regimes @mobile', async ({ page }) => {
+  // Ten actual page navigations at five widths; individual action timeouts remain unchanged.
+  test.setTimeout(90_000);
   await login(page, 'owner@e2e.makolo.test');
 
   for (const viewport of [

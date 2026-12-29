@@ -101,3 +101,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R01/R02/R11/R14 | [P17 : Mark, ACK et Forms](Q08-MARK-ACK-FORMS-PALIER17.md) | 5 échecs reproduits, 9 scénarios Chromium vérifiés via 8+1, 5 contrôles Node du registre exact ; pas de changement métier, CI globale distincte |
 
 | R14, transversal Objectives/Trust | [P18 : Dossier, Projet, Trust](Q08-DOSSIER-OBJECTIVES-TRUST-PALIER18.md) | 4 échecs P16 reproduits ; 6 Chromium distincts par 3+1+2. Clic avant JS et axe nested-interactive réellement corrigés, confidentialité vérifiée ; CI globale et appareil restent |
+
+| R03/R11/R14 | [P19 : Space Now et Nous](Q08-WS2-WS4-REQUALIFICATION-PALIER19.md) | 4 échecs E2E et 1 Django reproduits ; 4 Chromium et 26 Django réussis après réalignement des tests aux contrats, aucun changement runtime ; CI/appareil non attestés |

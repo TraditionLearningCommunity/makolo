@@ -1,0 +1,23 @@
+
+[baseline.log]
+Running 4 tests using 1 worker
+  4 failed
+
+[final.log]
+Running 4 tests using 1 worker
+  4 passed (46.1s)
+
+[django-baseline.log]
+FAIL: test_now_partial_and_discover_shared_field_do_not_claim_calm (organizations.test_ws2_space_now_discover_web.WS2SpaceNowDiscoverWebTests.test_now_partial_and_discover_shared_field_do_not_claim_calm)
+Ran 1 test in 0.792s
+FAILED (failures=1)
+Found 1 test(s).
+System check identified no issues (0 silenced).
+
+[django-final.log]
+Ran 26 tests in 11.626s
+OK
+Found 26 test(s).
+System check identified no issues (0 silenced).
+
+Node syntaxe/diff-check OK. 4 régressions E2E reproduites, 26 Django réussis, aucune modification runtime.
