@@ -36,6 +36,17 @@
 .mk-action-button[data-variant="primary"]:hover:not(:disabled) {
   background: var(--mk-brand-hover, var(--mk-brand-strong));
 }
+/* The lighter dark-mode brand token is a text/link accent, not an
+ * on-white-label fill. Keep the signature violet and use the accent as a
+ * contrasting edge and focus cue on dark surfaces. */
+.dark .mk-action-button[data-variant="primary"] {
+  color: #fff;
+  background: #5232db;
+  border-color: var(--mk-brand);
+}
+.dark .mk-action-button[data-variant="primary"]:hover:not(:disabled) {
+  background: #4424c7;
+}
 .mk-action-button[data-variant="secondary"] {
   background: var(--mk-surface-solid);
   border-color: var(--mk-border-strong);

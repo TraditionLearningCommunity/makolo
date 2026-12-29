@@ -117,3 +117,102 @@ test('Group 1: public Discover receives the same shared control CSS and behavior
   const minimum = await action.evaluate((node) => parseFloat(getComputedStyle(node).minHeight));
   expect(minimum).toBeGreaterThanOrEqual(44);
 });
+
+test('Group 1: primary shared actions keep contrast and focus in both themes', async ({ page }) => {
+  test.setTimeout(90_000);
+  await login(page, 'scanner@e2e.makolo.test');
+  const originalTheme = await page.locator('html').getAttribute('data-theme-preference');
+  const labels = { light: 'Clair', dark: 'Sombre', system: 'Système' };
+  expect(Object.keys(labels)).toContain(originalTheme);
+  const targets = [
+    ['/scanner/event/festival-makolo-e2e/', 'link', 'Smart Access Live'],
+    ['/scanner/event/festival-makolo-e2e/', 'button', 'Vérifier le billet'],
+    ['/discover/', 'button', 'Découvrir'],
+  ];
+  async function appearance(theme) {
+    await page.goto('/account/settings/#appearance');
+    await page.getByLabel(labels[theme], { exact: true }).check();
+    await page.getByRole('button', { name: 'Appliquer l’apparence' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme-preference', theme);
+  }
+  async function sample(action) {
+    return action.evaluate(async node => {
+      const entrance = node.closest('.mk-page');
+      await Promise.all((entrance?.getAnimations() ?? []).filter(animation =>
+        ['mk-page-in', 'mk-page-in-accessible'].includes(animation.animationName)
+      ).map(animation => animation.finished));
+      await Promise.all(node.getAnimations().filter(animation =>
+        ['background-color', 'color', 'border-color'].includes(animation.transitionProperty)
+      ).map(animation => animation.finished));
+      const s = getComputedStyle(node);
+      const box = node.getBoundingClientRect();
+      const rgb = value => {
+        if (/^#[0-9a-f]{6}$/i.test(value)) {
+          return [1, 3, 5].map(offset => Number.parseInt(value.slice(offset, offset + 2), 16));
+        }
+        const parts = value.match(/[\d.]+/g)?.map(Number) ?? [];
+        if (parts.length < 3 || (parts.length === 4 && parts[3] !== 1)) {
+          throw Error('Unexpected transparent/non-RGB control color: ' + value);
+        }
+        return parts.slice(0, 3);
+      };
+      const luminance = color => rgb(color).map(value => {
+        const channel = value / 255;
+        return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+      }).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+      const contrast = (left, right) => {
+        const pair = [luminance(left), luminance(right)].sort((a, b) => b - a);
+        return (pair[0] + .05) / (pair[1] + .05);
+      };
+      const surface = s.getPropertyValue('--mk-surface-solid').trim();
+      return {
+        color: s.color, background: s.backgroundColor,
+        textContrast: contrast(s.color, s.backgroundColor),
+        borderContrast: s.borderTopColor === 'rgba(0, 0, 0, 0)'
+          ? null : contrast(s.borderTopColor, surface),
+        outlineColor: s.outlineColor, outlineContrast: contrast(s.outlineColor, surface),
+        width: box.width, height: box.height, focused: node.matches(':focus-visible'),
+        outline: s.outlineStyle, outlineWidth: parseFloat(s.outlineWidth),
+        outlineOffset: parseFloat(s.outlineOffset),
+      };
+    });
+  }
+  try {
+    for (const theme of ['light', 'dark']) {
+      await appearance(theme);
+      for (const [path, role, name] of targets) {
+        await page.goto(path);
+        const action = page.getByRole(role, { name, exact: true }).first();
+        await expect(action).toHaveAttribute('data-variant', 'primary');
+        await expect(action).toBeVisible();
+        await expect(action).toBeEnabled();
+        const normal = await sample(action);
+        expect(normal.textContrast, JSON.stringify({ theme, name, normal })).toBeGreaterThanOrEqual(4.5);
+        expect(normal.width).toBeGreaterThanOrEqual(44);
+        expect(normal.height).toBeGreaterThanOrEqual(44);
+        if (theme === 'dark') expect(normal.borderContrast).toBeGreaterThanOrEqual(3);
+        await action.hover();
+        const hover = await sample(action);
+        expect(hover.background).not.toBe(normal.background);
+        expect(hover.textContrast, JSON.stringify({ theme, name, hover })).toBeGreaterThanOrEqual(4.5);
+        expect(hover.width).toBe(normal.width);
+        expect(hover.height).toBe(normal.height);
+        await page.keyboard.press('Tab');
+        await action.focus();
+        const focus = await sample(action);
+        expect(focus.focused).toBe(true);
+        expect(focus.outline).not.toBe('none');
+        expect(focus.outlineWidth).toBeGreaterThanOrEqual(2);
+        expect(focus.outlineOffset).toBeGreaterThanOrEqual(2);
+        expect(focus.outlineContrast).toBeGreaterThanOrEqual(3);
+        expect(focus.textContrast).toBeGreaterThanOrEqual(4.5);
+        console.log(JSON.stringify({ theme, name, normal, hover, focus }));
+      }
+    }
+  } finally {
+    // The scanner Profile is a shared test fixture, even across workers.
+    await appearance(originalTheme);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme-preference', originalTheme);
+  }
+});

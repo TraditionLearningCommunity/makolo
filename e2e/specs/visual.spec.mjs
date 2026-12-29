@@ -5,8 +5,11 @@ import { login } from '../helpers/auth.mjs';
 // Discovery baselines deliberately cover the richer universal-card presentation and the
 // reviewed light/dark, nearby and participant-dashboard states. Update them only after
 // reviewing rendered CI artifacts; never relax the visual diff gate to accept a change.
-const shot = async (page, name, options = {}) => {
-  await expect(page).toHaveScreenshot(name, {
+const shot = async (page, name, options = {}, collectDifferences = false) => {
+  // Soft screenshot assertions still fail the test; collecting each named
+  // delta avoids repeated CI runs when a shared visual primitive changes.
+  const comparison = collectDifferences ? expect.soft(page) : expect(page);
+  await comparison.toHaveScreenshot(name, {
     fullPage: true,
     animations: 'disabled',
     caret: 'hide',
@@ -189,16 +192,19 @@ test.skip('representative light desktop surfaces @visual', async ({ page }) => {
 
 
 test('representative dark desktop surfaces @visual', async ({ page }) => {
+  // Four existing 7-second comparisons plus login/navigation. Keep every
+  // functional assertion hard and the individual snapshot settings intact.
+  test.setTimeout(90_000);
   await login(page, 'visual.participant@e2e.makolo.test');
   await setAccountAppearance(page, 'dark');
   await page.goto('/me/');
-  await shot(page, 'participant-dashboard-dark-desktop.png');
+  await shot(page, 'participant-dashboard-dark-desktop.png', {}, true);
   await page.goto('/discover/');
   await expect(page.locator('#discovery-map')).toHaveCount(0);
-  await shot(page, 'discovery-dark-desktop.png');
+  await shot(page, 'discovery-dark-desktop.png', {}, true);
   await enableDiscoveryNearby(page);
   await stableDiscoveryMap(page);
-  await shot(page, 'discovery-nearby-dark-desktop.png');
+  await shot(page, 'discovery-nearby-dark-desktop.png', {}, true);
 
   await page.context().clearCookies();
   await login(page, 'scanner@e2e.makolo.test');
@@ -206,7 +212,7 @@ test('representative dark desktop surfaces @visual', async ({ page }) => {
   await page.goto('/scanner/event/festival-makolo-e2e/');
   await stableScanner(page);
   await assertDesktopShellStable(page);
-  await shot(page, 'scanner-dark-desktop.png');
+  await shot(page, 'scanner-dark-desktop.png', {}, true);
 });
 
 
