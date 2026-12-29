@@ -119,3 +119,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R11/R09/R10/R14 | [P26 : Découvrir, Live, Documents](Q08-REQUALIFICATION-DECOUVRIR-LIVE-DOCUMENTS-PALIER26.md) | 7 échecs reproduits ; 26/28 puis 2/2 Django, 28 méthodes distinctes, tests seulement, sans nouveau mécanisme métier |
 
 | R01/R02/R14 | [P27 : contrats Mark déterministes](Q08-MARK-DETERMINISTE-CONTRATS-PALIER27.md) | 6 échecs reproduits, 4/6 puis 2/2 Django ; tests seulement, refus et non-mutation préservés, aucune IA |
+
+| Q01/Q08, intégrité des migrations | [P28 : fixture Exchange](Q08-FIXTURE-MIGRATION-EXCHANGE-PALIER28.md) | collision UNIQUE reproduite au setup après TransactionTestCase, probe corrigé 2/2 ; seule fixture changée, migration complète en cours |

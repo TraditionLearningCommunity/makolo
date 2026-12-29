@@ -1,5 +1,6 @@
 """Historical identities/replies survive the additive stream migration."""
-from django.db import connection
+from django.core.management import call_command
+from django.db import connection, connections
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
@@ -8,6 +9,21 @@ from .test_exchange_stream import ExchangeFixture
 
 class ExchangeMigrationTests(ExchangeFixture, TransactionTestCase):
     serialized_rollback = True
+
+    @classmethod
+    def _fixture_setup(cls):
+        # Ordinary TransactionTestCases can recreate content types/permissions
+        # through post_migrate after flushing. The serialized baseline contains
+        # those same rows plus the migration-seeded authorization catalog. Reset
+        # the test database before loading that snapshot, with no intervening
+        # post_migrate, rather than colliding on natural keys.
+        for alias in cls._databases_names(include_mirrors=False):
+            if hasattr(connections[alias], "_test_serialized_contents"):
+                call_command(
+                    "flush", database=alias, verbosity=0, interactive=False,
+                    reset_sequences=False, inhibit_post_migrate=True,
+                )
+        super()._fixture_setup()
 
     def test_old_rows_backfill_in_deterministic_order_without_recreating_them(self):
         first = self.send(reference="historical-first")

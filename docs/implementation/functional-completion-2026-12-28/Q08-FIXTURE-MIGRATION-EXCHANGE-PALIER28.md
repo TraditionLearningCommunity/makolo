@@ -1,0 +1,5 @@
+# Palier 28 — Isolation des fixtures de migration Exchange (Q01/Q08)
+
+Cause exacte du setUpClass en CI : un TransactionTestCase ordinaire a recréé des ContentType et permissions via post_migrate ; le chargement de la sauvegarde sérialisée contenant les mêmes clés provoque UNIQUE django_content_type.app_label/model. Un probe avec la fixture Exchange réelle après un TransactionTestCase ordinaire confirme l'erreur (un test réussi, une erreur de setup). Correction limitée au test de migration : nettoyer la base de test sérialisée avant restauration Django avec post_migrate inhibé ; aucune modification de migration ou application, aucune assertion supprimée. Même probe corrigé 2/2 en 1,352 s, vérifie l'envoi canonique d'une entrée avec point et sequence.
+
+[Probe reproductible et journaux](preuves/palier-28/). Le probe isole le setup et ne rejoue pas lui-même l'ancien graphe de migrations : la suite réelle Commerce + Exchange est en cours, son résultat n'est pas encore attesté. Aucune base ou migration réelle, qualification PostgreSQL/CI intégrale restante.
