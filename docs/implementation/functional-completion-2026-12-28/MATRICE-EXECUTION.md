@@ -103,3 +103,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R14, transversal Objectives/Trust | [P18 : Dossier, Projet, Trust](Q08-DOSSIER-OBJECTIVES-TRUST-PALIER18.md) | 4 échecs P16 reproduits ; 6 Chromium distincts par 3+1+2. Clic avant JS et axe nested-interactive réellement corrigés, confidentialité vérifiée ; CI globale et appareil restent |
 
 | R03/R11/R14 | [P19 : Space Now et Nous](Q08-WS2-WS4-REQUALIFICATION-PALIER19.md) | 4 échecs E2E et 1 Django reproduits ; 4 Chromium et 26 Django réussis après réalignement des tests aux contrats, aucun changement runtime ; CI/appareil non attestés |
+
+| R14, transversal navigation | [P20 : clavier et shell](Q08-CLAVIER-NAVIGATION-PALIER20.md) | 2 échecs P16 reproduits, puis deux défauts runtime clavier corrigés ; 4/4 Chromium final, CSP intacte, mobile testé ; CI globale/appareil restent |

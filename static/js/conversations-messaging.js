@@ -365,7 +365,18 @@
   document.addEventListener('change',event=>{if(event.target.matches('[data-messaging-page-filter]'))scheduleList();});
   panel.querySelector('[data-discussion-filter]').onchange=()=>scheduleList();
   launch.onclick=()=>{window.MakoloExchangeCache?.persist();panel.hidden=!panel.hidden;launch.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden){list();panel.querySelector('input').focus();}};
-  panel.querySelector('[data-panel-close]').onclick=()=>{panel.hidden=true;launch.setAttribute('aria-expanded','false');launch.focus();};
+  function closeDiscussionPanel() {
+    panel.hidden = true;
+    launch.setAttribute('aria-expanded', 'false');
+    launch.focus();
+  }
+  panel.querySelector('[data-panel-close]').onclick = closeDiscussionPanel;
+  panel.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || panel.hidden) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeDiscussionPanel();
+  });
   panel.querySelector('form').onsubmit=event=>{event.preventDefault();list(panel.querySelector('input').value);};
   function mount() {
     for(const view of [...views]) if(!view.root.isConnected) view.dispose();

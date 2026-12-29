@@ -21,10 +21,16 @@ test('mature personal navigation keeps the five canonical contexts on desktop', 
   await expect(sidebar.getByRole('link', { name: 'Profil', exact: true })).toHaveCount(0);
 
   await sidebar.getByRole('link', { name: 'En cours', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Ce qui continue', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/me\/ongoing\/$/);
+  const ongoing = page.locator('[data-mk-surface="ongoing"]');
+  await expect(ongoing.getByRole('heading', { level: 1, name: 'En cours', exact: true })).toBeVisible();
+  const registration = ongoing.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Inscription communautaire E2E', exact: true }) });
+  await expect(registration).toHaveCount(1);
+  await expect(registration.getByRole('link', { name: 'Voir mon accès', exact: true })).toBeVisible();
   await expect(page.locator('#desktop-sidebar').getByRole('link', { name: 'En cours', exact: true })).toHaveAttribute('aria-current', 'page');
 
   await page.locator('#desktop-sidebar').getByRole('link', { name: 'Moi', exact: true }).click();
+  await expect(page).toHaveURL(/\/me\/moi\/$/);
   await expect(page.getByRole('heading', { name: 'Passeport Makolo', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Mes collectifs', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Mes ressources', exact: true })).toBeVisible();
