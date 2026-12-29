@@ -82,8 +82,9 @@ test('Web Mark does not erase a changed draft when an earlier upload is accepted
   await expect(page.locator('[data-mk-mark-send]')).toBeEnabled();
 });
 
-test('an uncertain transfer keeps private files and the same retry key', async ({ page }) => {
+test('an uncertain transfer keeps private files and the same retry key', async ({ page, networkFaults }) => {
   await login(page, 'participant@e2e.makolo.test');
+  networkFaults.expectOnce({ method: 'POST', path: '/api/v1/me/mark/intake/', error: 'net::ERR_FAILED' });
   let attempts = 0;
   const keys = [];
   await page.route(intakeEndpoint, async (route) => {
@@ -220,7 +221,7 @@ test('Web Mark transcribes into editable text without submitting an intake', asy
   expect(intakePosts).toBe(0);
 });
 
-test('Web Mark stores multiple local drafts and resumes attachments after reload', async ({ page, context }) => {
+test('Web Mark stores multiple local drafts and resumes attachments after reload', async ({ page, context, networkFaults }) => {
   await login(page, 'participant@e2e.makolo.test');
   let posts = 0;
   await page.route(intakeEndpoint, async route => {
@@ -237,6 +238,9 @@ test('Web Mark stores multiple local drafts and resumes attachments after reload
     photo('atelier-a.png'), photo('atelier-b.png'),
     { name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') },
   ]);
+  // The shell can have one background conversations GET during this deliberate
+  // offline interval. Do not excuse any attempted Mark upload or static failure.
+  const stopOfflineFault = networkFaults.expectOnce({ method: 'GET', path: '/api/v1/conversations/?limit=50&q=', error: 'net::ERR_INTERNET_DISCONNECTED', optional: true });
   await context.setOffline(true);
   await save.click();
   await expect(input).toBeEmpty();
@@ -245,6 +249,7 @@ test('Web Mark stores multiple local drafts and resumes attachments after reload
   await save.click();
   await expect(input).toBeEmpty();
   await context.setOffline(false);
+  stopOfflineFault();
   await page.reload();
   await page.locator('[data-mk-mark-drafts-open]').click();
   await expect(list.locator('.mk-mark-draft-row')).toHaveCount(2);

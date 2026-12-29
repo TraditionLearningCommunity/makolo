@@ -117,8 +117,10 @@ test('floating window and draft survive a real HTMX page swap',async({page})=>{
   await expect(page.locator('#mk-messaging-host')).toHaveCount(1);
 });
 
-test('lost ACK keeps the draft and reuses the same intention without a duplicate bubble',async({page})=>{
-  await login(page,'owner@e2e.makolo.test');const owner=await messagingOwner(page,{loseFirstAck:true});
+test('lost ACK keeps the draft and reuses the same intention without a duplicate bubble',async({page, networkFaults})=>{
+  await login(page,'owner@e2e.makolo.test');
+  networkFaults.expectOnce({ method: 'POST', path: `/api/v1/conversations/points/${points[0]}/entries/`, error: 'net::ERR_FAILED' });
+  const owner=await messagingOwner(page,{loseFirstAck:true});
   const window=await openDiscussion(page),input=window.getByRole('textbox',{name:'Message',exact:true});
   await input.fill('Message fiable');await window.getByRole('button',{name:'Envoyer',exact:true}).click();
   await expect(input).toHaveValue('Message fiable');

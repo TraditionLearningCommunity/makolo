@@ -97,3 +97,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R03/R09/R10/R14 | [P15 : autorité et contexte](Q08-AUTORITE-CONTEXTE-PALIER15.md) | 84 succès ciblés ; rendu Jour J, lecture Journey Space, contexte Dossier/Projet, fixtures séparées ; PG et CI globale restent |
 
 | R09/R10/R14, Q05 | [P16 : Jour J et Subscriptions](Q08-JOUR-J-SUBSCRIPTIONS-PALIER16.md) | 11 scénarios Chromium satisfaits via reprises, 10/10 Django puis 1/1 ; gates, placement et fin corrigés ; PG/full CI/appareil restent |
+
+| R01/R02/R11/R14 | [P17 : Mark, ACK et Forms](Q08-MARK-ACK-FORMS-PALIER17.md) | 5 échecs reproduits, 9 scénarios Chromium vérifiés via 8+1, 5 contrôles Node du registre exact ; pas de changement métier, CI globale distincte |
