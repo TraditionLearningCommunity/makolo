@@ -12,6 +12,7 @@ import 'package:makolo_mobile/notifications/notification_routes.dart';
 import 'package:makolo_mobile/notifications/notification_screens.dart';
 
 import 'fakes.dart';
+import 'support/presentation_harness.dart';
 
 void main() {
   test('Notifications cannot alias a store from another Profile', () async {
@@ -28,7 +29,7 @@ void main() {
     );
   });
 
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'inbox and preferences reuse one owner repository and Profile store',
     (tester) async {
       final database = MakoloDatabase.memory();
@@ -97,7 +98,6 @@ void main() {
       );
       expect(identical(preferences.repository, runtime.notifications), isTrue);
       expect(find.text('Préférences'), findsWidgets);
-      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 }

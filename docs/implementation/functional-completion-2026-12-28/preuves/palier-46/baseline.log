@@ -1,0 +1,10 @@
+FAIL token restored /discover/search
+FAIL fingerprint restored /discover/search
+PASS map fingerprint stable /discover/search
+FAIL token restored /discover/map
+FAIL fingerprint restored /discover/map
+PASS map fingerprint stable /discover/map
+PASS reset criteria clears old cursor
+PASS watch excludes continuation and context
+PASS missing cursor rejected
+5 passed, 4 failed

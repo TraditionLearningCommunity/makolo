@@ -272,7 +272,14 @@ void main() {
       now: now,
     );
 
-    expect(result.situations.single.metadata, contains('07/10/2026 · 20:00'));
+    final instant = DateTime.parse('2026-10-07T18:00:00+00:00');
+    final local = instant.toLocal();
+    String two(int value) => value.toString().padLeft(2, '0');
+    final expected =
+        '${two(local.day)}/${two(local.month)}/${local.year} · '
+        '${two(local.hour)}:${two(local.minute)}';
+    expect(local.toUtc(), instant);
+    expect(result.situations.single.metadata, contains(expected));
   });
 
   test(

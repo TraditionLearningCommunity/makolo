@@ -5,8 +5,10 @@ import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/journey/journey_detail_screen.dart';
 import 'package:makolo_mobile/features/journey/journey_repository.dart';
 
+import 'support/presentation_harness.dart';
+
 void main() {
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'N3 cover shows the full schedule and only distinct arrival notes',
     (tester) async {
       tester.view.physicalSize = const Size(340, 760);

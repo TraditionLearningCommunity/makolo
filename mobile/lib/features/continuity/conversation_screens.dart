@@ -191,7 +191,11 @@ class _ConversationListScreenState extends State<ConversationListScreen>
                 invalidated: source.invalidated,
               ) !=
               FreshnessState.fresh) {
-        await repository.refreshInvitations();
+        if (propagateError) {
+          await repository.verifyInvitations();
+        } else {
+          await repository.refreshInvitations();
+        }
       }
     } on Object {
       // Passive refresh remains discreet. Explicit refresh must tell its

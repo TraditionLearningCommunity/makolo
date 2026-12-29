@@ -593,6 +593,15 @@ class ConversationRepository {
     await engine.refreshSource(invitationsSource());
   }
 
+  /// An explicit user refresh must report a failed owner acquisition.
+  Future<void> verifyInvitations() async {
+    final engine = sync;
+    if (engine == null) {
+      throw StateError('Remote Conversations owner is not configured.');
+    }
+    await engine.pullSource(invitationsSource());
+  }
+
   /// Reconcile only the confirmed row, preserving the age of all other data.
   /// An unavailable refresh is not a second or failed owner mutation.
   Future<void> _forgetConfirmedPendingRow(String section, String id) async {

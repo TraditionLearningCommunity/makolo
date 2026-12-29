@@ -402,9 +402,16 @@ void main() {
     expect(invitationBadge, findsOneWidget);
     await tester.tap(find.byTooltip('Invitations et demandes'));
     await tester.pumpAndSettle();
-    await pumpUntilVisible(tester, find.text('Accepter'));
+    final sheetCard = find.byKey(
+      const Key('conversation-received-invitation-1'),
+    );
+    final accept = find.descendant(
+      of: sheetCard,
+      matching: find.text('Accepter'),
+    );
+    await pumpUntilVisible(tester, accept);
     expect(find.text('Invitations reçues'), findsOneWidget);
-    expect(find.text('Accepter'), findsOneWidget);
+    expect(accept, findsOneWidget);
     expect(find.byType(MakoloErrorState), findsNothing);
   });
 

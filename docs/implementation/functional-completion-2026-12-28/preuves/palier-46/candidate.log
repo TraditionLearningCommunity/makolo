@@ -1,0 +1,14 @@
+PASS token restored /discover/search
+PASS fingerprint restored /discover/search
+PASS map fingerprint stable /discover/search
+PASS token restored /discover/map
+PASS fingerprint restored /discover/map
+PASS map fingerprint stable /discover/map
+PASS reset criteria clears old cursor
+PASS watch excludes continuation and context
+PASS missing cursor rejected
+PASS different actor binding denied
+PASS personal binding denied
+PASS empty owner denied
+PASS same binding replay stable
+13 passed, 0 failed

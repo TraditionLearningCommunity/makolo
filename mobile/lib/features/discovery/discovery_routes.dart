@@ -22,7 +22,7 @@ DiscoveryQuery? _routeQuery(Map<String, String> params, AppRuntime runtime) {
     if (actor is! SpaceActorContext || actor.space.slug != query.spaceSlug) {
       return null;
     }
-    return query.copyWith(spaceId: actor.space.id);
+    return query.bindSpaceId(actor.space.id);
   } on FormatException {
     return null;
   }

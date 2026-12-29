@@ -146,3 +146,7 @@ PostgreSQL complémentaire sur la base synthétique réutilisée : Platform/Stag
 ## Palier 14 — continuité et contrôles de partage
 
 [Q08-SECURITE-CONTINUITE-PALIER14](Q08-SECURITE-CONTINUITE-PALIER14.md) : correctifs de croissance des requêtes En cours/Dossier, Jour J distinct de Live, revalidation Group du détail et bookmarks historiques, du partage public et nominatif, sans modifier les droits acquis. 43 méthodes ciblées, 40 régressions réconciliées par reprises, 9 Chromium + 3 réexécutions. CI p13 E2E 127 PASS/46 fail/2 skip, pas de certification générale.
+
+## Palier 46 — invitation et continuité Discovery Space
+
+[Q08-FLUTTER-INVITATIONS-CURSOR-PALIER46](Q08-FLUTTER-INVITATIONS-CURSOR-PALIER46.md) : deux écarts fonctionnels existants de P45 (erreur 500 volontaire absorbée, curseur signé perdu à la liaison acteur). Corrections étroites + huit fixtures/contrôles. 10 fichiers canonisés Dart 3.13.3 ; reproduction isolée exacte 4 échecs sur 9 avant et 13/13 contrôles après, hors exécution widget Flutter. CI P45 : 611 intitulés distincts PASS, 27 groupes échoués, annulée ; 11 anciens échecs passent, 17 groupes réservés après candidat. Aucun verdict nouveau de qualification Android/main/deploy ni implémentation de l'étude UX 2027.

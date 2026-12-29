@@ -182,6 +182,15 @@ class DiscoveryQuery {
     );
   }
 
+  /// Resolve the URL's Space against the active actor without dropping its
+  /// opaque signed continuation. A different already-bound Space is invalid.
+  DiscoveryQuery bindSpaceId(String id) {
+    if (!isSpace || id.isEmpty || (spaceId != null && spaceId != id)) {
+      throw const FormatException('Invalid Discovery Space binding');
+    }
+    return copyWith(spaceId: id, continuation: continuation);
+  }
+
   /// Watch is a separate owner action. Never persist technical page/cursor,
   /// freshness, viewer, or client map selection as Watch criteria.
   Map<String, String> get watchCriteria {

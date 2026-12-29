@@ -14,7 +14,7 @@ Map<String, dynamic> spaceEnvelope({
     'scope': 'space',
     'generated_at': '2026-11-09T08:00:00+00:00',
   },
-  'data': {
+  'data': <String, dynamic>{
     'surface': 'discover_space',
     'actor': {'type': 'space', 'id': actorId},
     'viewer': {'type': 'profile', 'id': viewerId},
@@ -213,8 +213,10 @@ void main() {
         expect(route.queryParameters['page'], '2');
         final restored = DiscoveryQuery.fromRouteParameters(
           route.queryParameters,
-        ).copyWith(spaceId: actor.spaceId);
+        ).bindSpaceId(actor.spaceId!);
         expect(restored.fingerprint, next.fingerprint);
+        expect(restored.continuation, 'opaque-signed-cursor');
+        expect(() => restored.bindSpaceId('space-b'), throwsFormatException);
       }
       expect(
         next
@@ -247,7 +249,9 @@ void main() {
       contains("_contextualItemRoute('activity', id, query)"),
     );
     expect(screens, contains('collectiveReadOnly: _query.isSpace'));
-    expect(map, contains('if (!collectiveReadOnly) Expanded('));
+    expect(map, matches(RegExp(r'if \(!collectiveReadOnly\)\s+Expanded\(')));
+    expect(map, contains("Key('discover-map-save')"));
+    expect(map, contains('DiscoveryShareControl('));
     expect(repository, contains("field['surface'] != 'discover_space'"));
     expect(repository, contains("field['surface'] != 'discover_me'"));
     expect(screens, contains('await repository.readItem('));
