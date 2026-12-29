@@ -14,6 +14,7 @@ import 'package:makolo_mobile/features/ongoing/ongoing_screen.dart';
 import 'package:makolo_mobile/repositories/personal_repository.dart';
 
 import 'fakes.dart';
+import 'support/presentation_harness.dart';
 
 Future<void> _pumpRoute(
   WidgetTester tester,
@@ -55,65 +56,71 @@ void main() {
     await database.close();
   });
 
-  testWidgets('personal roots are owned by distinct feature screens', (
-    tester,
-  ) async {
-    await _pumpRoute(tester, runtime, '/now');
-    expect(find.byType(NowScreen), findsOneWidget);
+  PresentationHarness.testWithLocalStorage(
+    'personal roots are owned by distinct feature screens',
+    (tester) async {
+      await _pumpRoute(tester, runtime, '/now');
+      expect(find.byType(NowScreen), findsOneWidget);
 
-    await _pumpRoute(tester, runtime, '/ongoing');
-    expect(find.byType(OngoingScreen), findsOneWidget);
+      await _pumpRoute(tester, runtime, '/ongoing');
+      expect(find.byType(OngoingScreen), findsOneWidget);
 
-    await _pumpRoute(tester, runtime, '/me');
-    expect(find.byType(MeScreen), findsOneWidget);
+      await _pumpRoute(tester, runtime, '/me');
+      expect(find.byType(MeScreen), findsOneWidget);
 
-    await _pumpRoute(tester, runtime, '/mark');
-    expect(find.byType(MarkScreen), findsOneWidget);
-  });
+      await _pumpRoute(tester, runtime, '/mark');
+      expect(find.byType(MarkScreen), findsOneWidget);
+    },
+  );
 
-  testWidgets('a Space root route does not grant a Space actor context', (
-    tester,
-  ) async {
-    await _pumpRoute(tester, runtime, '/space/now');
+  PresentationHarness.testWithLocalStorage(
+    'a Space root route does not grant a Space actor context',
+    (tester) async {
+      await _pumpRoute(tester, runtime, '/space/now');
 
-    expect(find.byType(NowScreen), findsOneWidget);
-    expect(find.text('Métier'), findsNothing);
-    expect(find.text('Nous'), findsNothing);
+      expect(find.byType(NowScreen), findsOneWidget);
+      expect(find.text('Métier'), findsNothing);
+      expect(find.text('Nous'), findsNothing);
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-  });
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
 
-  testWidgets('depth routes remain registered after router fragmentation', (
-    tester,
-  ) async {
-    await _pumpRoute(tester, runtime, '/journeys/journey-1');
-    expect(
-      find.text('Cette démarche n’est pas disponible sur cet appareil.'),
-      findsOneWidget,
-    );
+  PresentationHarness.testWithLocalStorage(
+    'depth routes remain registered after router fragmentation',
+    (tester) async {
+      await _pumpRoute(tester, runtime, '/journeys/journey-1');
+      expect(
+        find.text('Cette démarche n’est pas disponible sur cet appareil.'),
+        findsOneWidget,
+      );
 
-    await _pumpRoute(tester, runtime, '/accesses/access-1');
-    expect(
-      find.text('Cet accès n’est pas disponible sur cet appareil.'),
-      findsOneWidget,
-    );
+      await _pumpRoute(tester, runtime, '/accesses/access-1');
+      expect(
+        find.text('Cet accès n’est pas disponible sur cet appareil.'),
+        findsOneWidget,
+      );
 
-    await _pumpRoute(tester, runtime, '/occurrences/occurrence-1');
-    expect(
-      find.text('Cette occurrence n’est pas disponible sur cet appareil.'),
-      findsOneWidget,
-    );
+      await _pumpRoute(tester, runtime, '/occurrences/occurrence-1');
+      expect(
+        find.text('Cette occurrence n’est pas disponible sur cet appareil.'),
+        findsOneWidget,
+      );
 
-    await _pumpRoute(tester, runtime, '/occurrences/occurrence-1/day-of');
-    expect(
-      find.text('Le Jour J n’est pas disponible sur cet appareil.'),
-      findsOneWidget,
-    );
-  });
+      await _pumpRoute(tester, runtime, '/occurrences/occurrence-1/day-of');
+      expect(
+        find.text('Le Jour J n’est pas disponible sur cet appareil.'),
+        findsOneWidget,
+      );
+    },
+  );
 
-  testWidgets('unknown route uses the app fallback', (tester) async {
-    await _pumpRoute(tester, runtime, '/not-a-makolo-route');
-    expect(find.text('Cette page n’est pas disponible.'), findsOneWidget);
-  });
+  PresentationHarness.testWithLocalStorage(
+    'unknown route uses the app fallback',
+    (tester) async {
+      await _pumpRoute(tester, runtime, '/not-a-makolo-route');
+      expect(find.text('Cette page n’est pas disponible.'), findsOneWidget);
+    },
+  );
 }

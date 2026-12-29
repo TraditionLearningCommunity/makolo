@@ -1,0 +1,70 @@
+Essais négatifs intermédiaires : préchargement puis restauration des assertions aux contrats actuels. Les corrections successives ne sont pas comptées comme une suite positive supplémentaire.
+
+### p48-candidate.log — SHA256 brut a602935d04c1cb624dcc3b1e68873fc4ead7e905da8bfcc11b666bea053fde24 — 115 lignes, extrait non exhaustif :
+Expected: exactly one matching candidate
+  Actual: _TextWidgetFinder:<Found 0 widgets with text "Aucun résultat": []>
+The test description was:
+00:02 +5 -1: mobile/test/resources_screen_test.dart: Mes documents keeps search views filter and sort compact [E]
+  The test description was: Mes documents keeps search views filter and sort compact
+  Actual: _TextContainingWidgetFinder:<Found 0 widgets with text containing Attestation · Sensible:
+00:02 +7 -2: mobile/test/resources_screen_test.dart: a document already visible keeps its safe summary offline [E]
+  The test description was: a document already visible keeps its safe summary offline
+Expected: at least one matching candidate
+  Actual: _WidgetPredicateWidgetFinder:<Found 0 widgets with widget matching predicate: []>
+00:02 +7 -3: mobile/test/resources_screen_test.dart: sensitive document keeps explicit download but no offline retention promise [E]
+  The test description was: sensitive document keeps explicit download but no offline retention promise
+00:05 +21 -3: Some tests failed.
+
+### p48-mature-candidate.log — SHA256 brut 608819b1abeb15b8f8514964b3105fae5abd9d730bdd205bd6868ca2512bcf12 — 148 lignes, extrait non exhaustif :
+Expected: not null
+  Actual: <null>
+The test description was:
+00:01 +0 -1: C1: offline snapshots persist, but owner revocation withdraws them [E]
+  The test description was: C1: offline snapshots persist, but owner revocation withdraws them
+Expected: exactly one matching candidate
+  Actual: _KeyWidgetFinder:<Found 0 widgets with key [<'conversation-detail-content'>]: []>
+00:02 +0 -2: C2: N1 detail groups distinct Points and offers inline confirmation [E]
+  The test description was: C2: N1 detail groups distinct Points and offers inline confirmation
+00:02 +0 -3: C1_bus: detail keeps the composer fixed and context accessible [E]
+  The test description was: C1_bus: detail keeps the composer fixed and context accessible
+  Actual: _TextWidgetFinder:<Found 0 widgets with text "Marie N.": []>
+00:02 +0 -4: C2_bus: Point author, time, types and media stay in the conversation [E]
+  The test description was: C2_bus: Point author, time, types and media stay in the conversation
+  Actual: _TextWidgetFinder:<Found 0 widgets with text "Confirmation": []>
+00:02 +0 -5: C2_bus: narrow Point bubble supports enlarged text and dark theme [E]
+  The test description was: C2_bus: narrow Point bubble supports enlarged text and dark theme
+00:02 +0 -5: Some tests failed.
+
+### p48-mature-candidate2.log — SHA256 brut c8715fad83d8c6216f3a5155e01561979563ab6824fa752bdd047d941d78da21 — 78 lignes, extrait non exhaustif :
+Expected: true
+  Actual: <false>
+The test description was:
+00:02 +1 -1: C2: N1 detail groups distinct Points and offers inline confirmation [E]
+  The test description was: C2: N1 detail groups distinct Points and offers inline confirmation
+A SemanticsHandle was active at the end of the test.
+All SemanticsHandle instances must be disposed by calling dispose() on the SemanticsHandle.
+#0      WidgetTester._verifySemanticsHandlesWereDisposed (package:flutter_test/src/widget_tester.dart:1074:7)
+00:03 +2 -2: C2_bus: Point author, time, types and media stay in the conversation [E]
+  The test description was: C2_bus: Point author, time, types and media stay in the conversation
+00:03 +2 -3: C2_bus: narrow Point bubble supports enlarged text and dark theme [E]
+  The test description was: C2_bus: narrow Point bubble supports enlarged text and dark theme
+00:03 +2 -3: Some tests failed.
+
+### p48-mature-full2.log — SHA256 brut 92083d1d7a3e4440921be232d70c181fbeb011376049262fc0b2836bd0afa5af — 145 lignes, extrait non exhaustif :
+Expected: exactly one matching candidate
+  Actual: _TextContainingWidgetFinder:<Found 0 widgets with text containing Envoi non conservé: []>
+The test description was:
+00:04 +14 -1: C3: inline text is sent once and a failed send retains its draft [E]
+  The test description was: C3: inline text is sent once and a failed send retains its draft
+  Actual: _KeyWidgetFinder:<Found 0 widgets with key [<'conversation-compose-options'>]: []>
+00:05 +14 -2: C3: Poll shortcut opens a real editor with fields [E]
+  The test description was: C3: Poll shortcut opens a real editor with fields
+00:05 +15 -3: C4: scoped Exchange pagination consumes only owner result [E]
+  MakoloTransportError(transport_error)
+  Actual: _KeyWidgetFinder:<Found 0 widgets with key [<'conversation-form-questions'>]: []>
+00:05 +16 -4: C4: immediate Form editor and real owner button are available [E]
+  The test description was: C4: immediate Form editor and real owner button are available
+Bad state: No element
+00:05 +16 -5: C4: Point Form Request continues into canonical owner [E]
+  The test description was: C4: Point Form Request continues into canonical owner
+00:05 +20 -5: Some tests failed.

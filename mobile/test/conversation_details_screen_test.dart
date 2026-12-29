@@ -164,7 +164,20 @@ void main() {
       );
       await tester.tap(find.text('Paramètres'));
       await tester.pumpAndSettle();
-      expect(find.text('Gérer les demandes d’entrée'), findsOneWidget);
+      final requests = find.text('Gérer les demandes d’entrée');
+      final settings = find.byKey(
+        const Key('conversation-details-settings-list'),
+      );
+      await tester.scrollUntilVisible(
+        requests,
+        150,
+        scrollable: find.descendant(
+          of: settings,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(requests.hitTestable(), findsOneWidget);
     },
   );
 

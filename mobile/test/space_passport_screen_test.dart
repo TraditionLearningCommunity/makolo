@@ -171,8 +171,11 @@ void main() {
     expect(find.text('Copier le lien du Passeport'), findsOneWidget);
     expect(find.text('Partager une ancienne version'), findsNothing);
 
-    await tester.pageBack();
+    // The share actions are a modal bottom sheet, not an AppBar route.
+    expect(await tester.binding.handlePopRoute(), isTrue);
     await tester.pumpAndSettle();
+    expect(find.text('Partager le PDF'), findsNothing);
+    expect(fetches, 1);
     await actor.selectPersonal();
     await tester.pumpAndSettle();
     expect(find.text('Atelier collectif'), findsNothing);

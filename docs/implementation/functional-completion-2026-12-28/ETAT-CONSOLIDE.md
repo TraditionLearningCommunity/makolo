@@ -154,3 +154,7 @@ PostgreSQL complémentaire sur la base synthétique réutilisée : Platform/Stag
 ## Palier 47 — Reader et envoi Conversation : réparation ciblée des tests
 
 [Rapport](preuves/palier-47/rapport.md) : P46 Django 4409 réussis sur 4498, 86 ignorés, trois résiduels Intelligence hors phase. Flutter 657 libellés de succès distincts, 31 groupes en échec, huit timeouts et annulation. Les invitations C1 passent. Quatre écarts d'instruments traités dans deux fichiers tests, 11 contrôles Dart réels du stockage Reader (isolation Profile, quota, révocation et séparation) et format 2/2. Tests widget Flutter restant à réexécuter ; no certification globale. Pas de modification applicative ni étude UX 2027 mise en œuvre.
+
+## Palier 48 — laboratoire Flutter local restauré et neuf suites ciblées
+
+[Rapport](preuves/palier-48/rapport.md) : P47 Django 4 409 réussis, 86 ignorés, 3 exceptions IA inchangées ; six voies PG et Conversation PG réussies. Mobile 527 succès distincts, 18 groupes échoués et 7 timeouts, exécution annulée. Flutter 3.47.3/Dart 3.13.3 installé en espace isolé, lockfile et codegen vérifiés. Cinq fichiers de tests réconciliés avec le cycle Drift, les modales et les contrats existants ; **72/72 réussites** en une suite de neuf fichiers, y compris les deux fichiers P47. Format et analyse 5/5, aucun changement runtime, aucun test désactivé. CI globale, sécurité et appareil restent à qualifier. Le commit d'étude UX 2027 II demeure documentaire uniquement.

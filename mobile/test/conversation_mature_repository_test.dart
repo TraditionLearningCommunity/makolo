@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/design/behavior_states.dart';
 import 'package:makolo_mobile/features/continuity/conversation_screens.dart';
 import 'package:makolo_mobile/features/continuity/conversation_point_presentation.dart';
+import 'package:makolo_mobile/features/continuity/conversation_media_group.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
@@ -449,7 +450,7 @@ void main() {
         }
         throw StateError('Unexpected request');
       });
-      await repository.refreshList();
+      await tester.runAsync(repository.refreshList);
       status = 500;
 
       await PresentationHarness.pump(
@@ -457,10 +458,12 @@ void main() {
         child: ConversationListScreen(repository: repository, onOpen: (_) {}),
       );
       await tester.tap(find.byTooltip('Actualiser'));
-      await tester.runAsync(
-        () async => Future<void>.delayed(const Duration(milliseconds: 150)),
-      );
-      await tester.pump();
+      // Advance the mock network and local streams, rather than sleeping in
+      // a different real-time zone while the fake-clock request is pending.
+      for (var frame = 0; frame < 120; frame++) {
+        await tester.pump(const Duration(milliseconds: 25));
+        if ((await repository.readListSource()).lastErrorCode != null) break;
+      }
       expect(find.text('Échange privé'), findsOneWidget);
       expect(find.textContaining('Mise à jour impossible'), findsNothing);
       expect(await repository.readList(), isNotNull);
@@ -607,7 +610,7 @@ void main() {
         throw StateError('Unexpected request ${request.url}');
       });
 
-      await repository.refreshDetail('conversation-1');
+      await tester.runAsync(() => repository.refreshDetail('conversation-1'));
       await PresentationHarness.pump(
         tester,
         child: ConversationDetailScreen(
@@ -623,16 +626,23 @@ void main() {
       expect(find.text('Départ vers Kolwezi'), findsOneWidget);
       expect(find.text('Vous confirmez ?'), findsOneWidget);
       expect(
-        find.byKey(const Key('conversation-detail-content')),
+        find.byKey(
+          const PageStorageKey<String>('conversation-detail-conversation-1'),
+        ),
         findsOneWidget,
       );
       // C1_bus no longer makes users navigate through administrative sections.
       expect(find.text('À vous'), findsNothing);
       await tester.tap(find.text('Oui'));
-      await tester.runAsync(
-        () async => Future<void>.delayed(const Duration(milliseconds: 150)),
-      );
-      await tester.pump();
+      for (var frame = 0; frame < 120; frame++) {
+        await tester.pump(const Duration(milliseconds: 25));
+        if (replied &&
+            requests.any(
+              (uri) => uri.queryParameters['focus_point'] == 'point-confirm',
+            )) {
+          break;
+        }
+      }
       expect(replied, isTrue);
       expect(
         requests.any(
@@ -688,7 +698,7 @@ void main() {
       }
       throw StateError('Unexpected request ${request.url}');
     });
-    await repository.refreshDetail('conversation-1');
+    await tester.runAsync(() => repository.refreshDetail('conversation-1'));
     await PresentationHarness.pump(
       tester,
       child: ConversationDetailScreen(
@@ -697,7 +707,9 @@ void main() {
       ),
     );
     await tester.pump();
-    final timeline = find.byKey(const Key('conversation-detail-content'));
+    final timeline = find.byKey(
+      const PageStorageKey<String>('conversation-detail-conversation-1'),
+    );
     final composer = find.byKey(const Key('conversation-composer'));
     expect(timeline, findsOneWidget);
     expect(composer, findsOneWidget);
@@ -758,6 +770,7 @@ void main() {
                     'label': 'Organisation',
                     'is_mine': true,
                     'represented_space': true,
+                    'space_label': 'Organisation',
                   },
                   'published_at': '2026-11-05T09:35:00Z',
                   'options': [
@@ -777,7 +790,7 @@ void main() {
         }
         throw StateError('Unexpected request ${request.url}');
       });
-      await repository.refreshDetail('conversation-1');
+      await tester.runAsync(() => repository.refreshDetail('conversation-1'));
       await PresentationHarness.pump(
         tester,
         child: ConversationDetailScreen(
@@ -794,16 +807,49 @@ void main() {
       expect(mine, findsOneWidget);
       expect(tester.widget<ConversationPointShell>(other).isMine, isFalse);
       expect(tester.widget<ConversationPointShell>(mine).isMine, isTrue);
-      expect(find.text('Marie N.'), findsOneWidget);
-      expect(find.text('Vous · Organisation'), findsOneWidget);
-      expect(find.text('Sondage'), findsOneWidget);
-      expect(find.text('modele.jpg'), findsOneWidget);
-      expect(find.text('0 réponse(s)'), findsNothing);
-      expect(find.text('0 réponses'), findsNothing);
+      // 123fdd63: the author is an avatar with identity tooltip, and the
+      // Point type is an icon with a semantic label, not repeated text.
+      expect(find.byTooltip('Marie N.'), findsOneWidget);
+      expect(find.byTooltip('Vous'), findsOneWidget);
       expect(
-        find.byKey(const Key('conversation-point-attachment-photo-1')),
+        find.descendant(of: mine, matching: find.text('Organisation')),
         findsOneWidget,
       );
+      expect(
+        find.descendant(of: mine, matching: find.byIcon(Icons.poll_outlined)),
+        findsOneWidget,
+      );
+      final semantics = tester.ensureSemantics();
+      try {
+        expect(find.bySemanticsLabel('Sondage'), findsOneWidget);
+      } finally {
+        semantics.dispose();
+      }
+      final photoGroup = find.descendant(
+        of: other,
+        matching: find.byKey(
+          const Key('conversation-point-media-group-photo-point'),
+        ),
+      );
+      expect(photoGroup, findsOneWidget);
+      expect(
+        tester
+            .widget<ConversationMediaGroup>(photoGroup)
+            .attachments
+            .single['name'],
+        'modele.jpg',
+      );
+      expect(
+        find.descendant(
+          of: photoGroup,
+          matching: find.byKey(
+            const ValueKey('conversation-inline-image-photo-1'),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('0 réponse(s)'), findsNothing);
+      expect(find.text('0 réponses'), findsNothing);
     },
   );
 
@@ -822,6 +868,7 @@ void main() {
             isMine: true,
             authorLabel: 'Coopérative locale de préparation',
             representedSpace: true,
+            representedSpaceLabel: 'Coopérative locale de préparation',
             publishedAt: DateTime.utc(2026, 11, 5, 10, 30),
             child: const Text(
               'Je confirme que les documents et les détails sont disponibles.',
@@ -829,8 +876,15 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Confirmation'), findsOneWidget);
-      expect(find.textContaining('Vous ·'), findsOneWidget);
+      final semantics = tester.ensureSemantics();
+      try {
+        expect(find.bySemanticsLabel('Confirmation'), findsOneWidget);
+      } finally {
+        semantics.dispose();
+      }
+      expect(find.byIcon(Icons.task_alt_rounded), findsOneWidget);
+      expect(find.byTooltip('Vous'), findsOneWidget);
+      expect(find.text('Coopérative locale de préparation'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -976,7 +1030,7 @@ void main() {
         }
         throw StateError('Unexpected request ${request.url}');
       });
-      await repository.refreshDetail('conversation-1');
+      await tester.runAsync(() => repository.refreshDetail('conversation-1'));
       await PresentationHarness.pump(
         tester,
         child: ConversationDetailScreen(
@@ -987,18 +1041,21 @@ void main() {
       final input = find.byKey(const Key('conversation-compose-text'));
       await tester.ensureVisible(input);
       await tester.enterText(input, 'Point de coordination');
-      await tester.tap(find.byKey(const Key('conversation-compose-send')));
-      await tester.runAsync(
-        () async => Future<void>.delayed(const Duration(milliseconds: 120)),
-      );
       await tester.pump();
+      final send = find.byKey(const Key('conversation-compose-send'));
+      expect(tester.widget<IconButton>(send).onPressed, isNotNull);
+      await tester.tap(send);
+      await pumpUntilVisible(tester, find.textContaining('Envoi non confirmé'));
+      expect(sent, hasLength(1));
       expect(find.text('Point de coordination'), findsOneWidget);
-      expect(find.textContaining('Envoi non conservé'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('conversation-compose-send')));
-      await tester.runAsync(
-        () async => Future<void>.delayed(const Duration(milliseconds: 120)),
-      );
-      await tester.pump();
+      await tester.tap(send);
+      for (var frame = 0; frame < 120; frame++) {
+        await tester.pump(const Duration(milliseconds: 25));
+        if (sent.length == 2 &&
+            find.text('Point de coordination').evaluate().isEmpty) {
+          break;
+        }
+      }
       expect(sent.length, 2);
       expect(sent[0], sent[1]);
       expect(find.text('Point de coordination'), findsNothing);
@@ -1028,7 +1085,7 @@ void main() {
       }
       throw StateError('Unexpected request ${request.url}');
     });
-    await repository.refreshDetail('conversation-1');
+    await tester.runAsync(() => repository.refreshDetail('conversation-1'));
     await PresentationHarness.pump(
       tester,
       child: ConversationDetailScreen(
@@ -1046,7 +1103,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('conversation-compose-title')), findsOneWidget);
     expect(
-      find.byKey(const Key('conversation-compose-options')),
+      find.byKey(const Key('conversation-compose-option-0')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('conversation-compose-option-1')),
       findsOneWidget,
     );
     expect(
@@ -1099,18 +1160,27 @@ void main() {
   test('C4: scoped Exchange pagination consumes only owner result', () async {
     final repository = repositoryFor((request) async {
       if (request.url.path == '/api/v1/conversations/points/point-1/entries/') {
-        expect(request.url.queryParameters['cursor'], 'entry-cursor');
+        expect(request.url.queryParameters['before_sequence'], '2');
+        expect(request.url.queryParameters['order'], 'latest');
+        expect(request.headers['X-Makolo-Profile'], 'profile-a');
         return MockResponse(
           jsonEncode({
+            'viewer_profile_id': 'profile-a',
+            'point_id': 'point-1',
+            'scope': 'scope-a',
             'results': [
               {
                 'id': 'entry-2',
+                'entry_id': 'entry-2',
+                'point_id': 'point-1',
+                'sequence': 1,
+                'last_change_version': 1,
                 'body': 'Message accessible',
                 'own': true,
                 'attachments': [],
               },
             ],
-            'next_cursor': null,
+            'before_sequence': null,
           }),
           200,
         );
@@ -1119,10 +1189,15 @@ void main() {
     });
     final result = await repository.exchangeEntries(
       pointId: 'point-1',
-      cursor: 'entry-cursor',
+      cursor: '2',
     );
     expect((result['results'] as List).single['body'], 'Message accessible');
     expect(result['next_cursor'], isNull);
+    expect(await repository.exchangeStore.scope('point-1'), 'scope-a');
+    expect(
+      (await repository.exchangeStore.read('point-1')).single['body'],
+      'Message accessible',
+    );
   });
 
   test('C4: media MIME and private media transport are owner-scoped', () async {
@@ -1192,7 +1267,7 @@ void main() {
       }
       throw StateError('Unexpected request ${request.url}');
     });
-    await repository.refreshDetail('conv-4');
+    await tester.runAsync(() => repository.refreshDetail('conv-4'));
     await PresentationHarness.pump(
       tester,
       child: ConversationDetailScreen(id: 'conv-4', repository: repository),
@@ -1203,7 +1278,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('conversation-form-title')), findsOneWidget);
     expect(
-      find.byKey(const Key('conversation-form-questions')),
+      find.byKey(const Key('conversation-form-question-0')),
       findsOneWidget,
     );
     expect(find.byKey(const Key('conversation-form-publish')), findsOneWidget);
@@ -1247,7 +1322,7 @@ void main() {
       }
       throw StateError('Unexpected request ${request.url}');
     });
-    await repository.refreshDetail('conv-4');
+    await tester.runAsync(() => repository.refreshDetail('conv-4'));
     await PresentationHarness.pump(
       tester,
       child: ConversationDetailScreen(
@@ -1258,8 +1333,8 @@ void main() {
         },
       ),
     );
-    await tester.ensureVisible(find.text('Compléter le formulaire'));
-    await tester.tap(find.text('Compléter le formulaire'));
+    await tester.ensureVisible(find.text('Répondre'));
+    await tester.tap(find.text('Répondre'));
     await tester.pump();
     expect(opened, 'form-request-1');
   });
@@ -1338,7 +1413,7 @@ void main() {
       }
       throw StateError('Unexpected request ${request.url}');
     });
-    await repository.refreshDetail('conv-4');
+    await tester.runAsync(() => repository.refreshDetail('conv-4'));
     await PresentationHarness.pump(
       tester,
       child: ConversationDetailScreen(id: 'conv-4', repository: repository),
@@ -1416,7 +1491,7 @@ void main() {
         }
         throw StateError('Unexpected request ${request.url}');
       });
-      await repository.refreshList();
+      await tester.runAsync(repository.refreshList);
       String? opened;
       await PresentationHarness.pump(
         tester,

@@ -1,0 +1,22 @@
+Reproductions locales rouges, base c3c33cf ; deux essais interrompus explicitement après les erreurs de fake clock. Aucune réussite globale.
+
+### p48-baseline.log — SHA256 brut a9c7a6df4b460353c62d3f98755be3a01f6082cd85b5c9a7ffab75ea6949e17d — 1690 lignes, extrait non exhaustif :
+#6      StreamQueryStore.markAsClosed (package:drift/src/runtime/executor/stream_queries.dart:156:11)
+Failed assertion: line 2543 pos 12: '!timersPending'
+The test description was:
+00:01 +0 -1: mobile/test/resources_screen_test.dart: Mes ressources is a compact three-family hub [E]
+  The test description was: Mes ressources is a compact three-family hub
+Expected: exactly one matching candidate
+  Actual: _TextWidgetFinder:<Found 0 widgets with text "Gérer les demandes d’entrée": []>
+00:02 +0 -2: mobile/test/conversation_details_screen_test.dart: detail avoids duplicate identity and empty invitation sections [E]
+  The test description was: detail avoids duplicate identity and empty invitation sections
+  Actual: _TypeWidgetFinder:<Found 0 widgets with type "CupertinoNavigationBarBackButton": []>
+00:04 +0 -3: mobile/test/space_passport_screen_test.dart: Space Passport uses one owner fetch for all four variants [E]
+  The test description was: Space Passport uses one owner fetch for all four variants
+
+### p48-extra-baseline.log — SHA256 brut cf2b96dfafb29458e57e8e2f896c6b98132a071ef13f87d89e0e8882f576dd7c — 442 lignes, extrait non exhaustif :
+#6      StreamQueryStore.markAsClosed (package:drift/src/runtime/executor/stream_queries.dart:156:11)
+Failed assertion: line 2543 pos 12: '!timersPending'
+The test description was:
+00:06 +0 -1: mobile/test/feature_root_routes_test.dart: personal roots are owned by distinct feature screens [E]
+  The test description was: personal roots are owned by distinct feature screens
