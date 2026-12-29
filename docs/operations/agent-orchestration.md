@@ -280,3 +280,59 @@ Before closing an implementation lane, run the self-review in `docs/operations/a
 ## Current-project rule
 
 Makolo's runtime and canonical docs are the authority. Agent frameworks provide execution patterns only. They do not own Makolo's product model, roadmap, architectural vocabulary or release decisions.
+
+## Event-driven coordination pilot
+
+This is an operational extension of the existing working contract, not a new
+product subsystem, a new CI pipeline, or a delegation of maintainer authority.
+
+### Mission and authority
+
+Use the work item contract above, the existing issue/PR or Spec Kit artifacts
+when appropriate. State the authorized outcome, evidence and stop conditions.
+An idea, comment, CI result or historical plan is not a new execution mandate.
+ChatGPT may prepare a bounded handoff; Dot or another executor starts only on
+explicitly authorized work. An authorized executor can complete and correct
+the same lane within its scope, without repeated coordination calls.
+
+### Events and resources
+
+- Ordinary commits, draft PRs, test results and documentation changes do not
+  require a new AI run. Use the existing CI trigger policy and relevant gates.
+- Reserve an explicit `[RECEPTION]` PR title prefix for a consolidated
+  handoff selected for review by the authorized coordinator; do not mark
+  every PR. The signal is not permission to implement, merge or deploy.
+- A receipt references the mission, current Git SHA, evidence, outstanding
+  risks and next decision. Distinguish pending, skipped, failed and passing
+  checks; for documentation-only changes, absent runtime checks are expected
+  where excluded by the existing CI policy. A green check is not a business
+  acceptance or production release.
+- Deduplicate by repository, work item, phase and revision. A repeated event
+  with unchanged evidence does not require further analysis. Do not poll for
+  pending checks or emit recursive reception signals.
+- No new scheduled AI runs, LLM calls in GitHub Actions, new tokens, extra CI
+  pipeline or paid services for this pilot. Keep the existing non-AI security
+  schedules and test coverage intact.
+
+### Reusable acquisitions
+
+At handoff, retain only durable lessons supported by evidence. Update the
+existing owning canonical document, guardrails, decision record or AGENTS
+instructions if the change is authorized. Keep feature-specific evidence in
+the PR and Spec Kit history where applicable; do not create a second backlog
+or a duplicate documentation hierarchy. Do not copy private project content
+into unrelated repositories.
+
+### Stop and reception
+
+One bounded lane and one owner for the pilot. Stop on conflicting authority,
+unresolved collision, material scope change, exhausted authorized resources,
+or repeated corrections without progress. Return the observed evidence and
+the decision needed. No automatic second execution. Merge and deployment
+retain their separate authorization and qualification gates.
+
+A GitHub event is only a notification mechanism. Do not claim an automatic
+Dot handoff without a verified channel and receipt. This pilot can be
+qualified in stages: document integration, event delivery and, separately,
+an authorized execution handoff. No claim of end-to-end qualification until
+each required stage has been observed.
