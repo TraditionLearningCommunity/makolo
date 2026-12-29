@@ -1,0 +1,1290 @@
+{
+  "commit": "c150120d4f91f98c2f1fde636338512ef2d52aa5",
+  "scope": "status réel à lecture, non exhaustif",
+  "runs": [
+    {
+      "run_id": 52577444769,
+      "jobs": [
+        {
+          "id": 162685266241,
+          "name": "scope",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Validate mobile tooling",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Determine impacted mobile scopes",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        },
+        {
+          "id": 162685436116,
+          "name": "flutter-checks",
+          "status": "in_progress",
+          "conclusion": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Toolchain",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Resolve dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Generate Dart sources once",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Verify generated-code policy",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Format check",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Architecture guard",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Analyze",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Space Subscription identity and continuation regressions",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run impacted tests",
+              "conclusion": null,
+              "status": "in_progress"
+            },
+            {
+              "name": "Post Run subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2",
+              "conclusion": null,
+              "status": "pending"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": null,
+              "status": "pending"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run_id": 52577444981,
+      "jobs": [
+        {
+          "id": 162685268484,
+          "name": "android-debug-build",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Toolchain",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Resolve dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Generate Dart sources",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Validate changed mobile core",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Validate remote DEV API",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Validate configured DEV mapping",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Prepare stable DEV signing for trusted Makolo builds",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Compute shared DEV version code",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Build Android debug",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Upload DEV APK",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Refresh public Vercel APK",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run_id": 52577444875,
+      "jobs": [
+        {
+          "id": 162685267266,
+          "name": "MT1-MT8 Flutter owner depths",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Resolve dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Generate owner and Drift sources",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Verify generated-code policy",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Check canonical Dart format",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Analyze Flutter",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Exercise MT1-MT8 Work surfaces and native depths",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        },
+        {
+          "id": 162685267956,
+          "name": "MT1-MT8 Django/PostgreSQL owners",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Initialize containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install locked Python dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Check Django and schema invariants",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Validate MT2-MT8 and existing Space Work contracts",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Stop containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run_id": 52577444744,
+      "jobs": [
+        {
+          "id": 162685266724,
+          "name": "postgresql-ops-events",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Initialize containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install Python dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Check and migrate PostgreSQL",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run Domain Events, Notifications and Automation PostgreSQL tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run automation PostgreSQL tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Stop containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        },
+        {
+          "id": 162685267019,
+          "name": "spec-kit-integrity",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run Spec Kit integrity tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Validate checked-in Spec Kit installation",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        },
+        {
+          "id": 162685267202,
+          "name": "e2e",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install Python dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install locked frontend dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Build production frontend",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Verify committed frontend artifacts are synchronized",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Reject critical runtime CDN and inline-script regressions",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Check for missing migrations",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install Playwright browsers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Prepare deterministic E2E environment",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run end-to-end product validation",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Summarize Django errors on failed E2E",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Upload Playwright diagnostics",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        },
+        {
+          "id": 162685267206,
+          "name": "pr-fast",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install Python dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Check runtime dependency profiles",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Check modular monolith architecture boundaries",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run fast Django contract checks",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        },
+        {
+          "id": 162685267287,
+          "name": "postgresql-ops-product",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Initialize containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install Python dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Check and migrate PostgreSQL",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run CRM, audiences and promotions PostgreSQL tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run Scanner, Operations and Analytics PostgreSQL tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run operational readiness PostgreSQL tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run ticket and scanner PostgreSQL tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Stop containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        },
+        {
+          "id": 162685267299,
+          "name": "postgresql-core (services)",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Initialize containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install Python dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Check and migrate PostgreSQL",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run identity, Discovery, Journey, Request and Access PostgreSQL tests",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Run Services T31 PostgreSQL tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run horizontal Requirements T34A PostgreSQL tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run Opportunities and Services T32 PostgreSQL tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run Payments and Services T33 PostgreSQL tests",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Run Commerce and Capacity PostgreSQL tests",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Stop containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        },
+        {
+          "id": 162685267323,
+          "name": "postgresql-ops-commerce",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Initialize containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install Python dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Check and migrate PostgreSQL",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run payment PostgreSQL tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run Subscription and Membership PostgreSQL regressions",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Stop containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        },
+        {
+          "id": 162685267374,
+          "name": "django",
+          "status": "in_progress",
+          "conclusion": null,
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install Python dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Enforce shared Group 1 interaction components",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install locked frontend dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Build production frontend",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Verify committed frontend artifacts are synchronized",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Reject critical runtime CDN and inline-script regressions",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run Django system checks",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Check production security settings",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Check for missing migrations",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Apply migrations",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Collect production static files without special ignores",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Validate WhiteNoise manifest",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run full Django test suite",
+              "conclusion": null,
+              "status": "in_progress"
+            },
+            {
+              "name": "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+              "conclusion": null,
+              "status": "pending"
+            },
+            {
+              "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": null,
+              "status": "pending"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": null,
+              "status": "pending"
+            }
+          ]
+        },
+        {
+          "id": 162685267388,
+          "name": "postgresql-core (commerce)",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Initialize containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install Python dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Check and migrate PostgreSQL",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run identity, Discovery, Journey, Request and Access PostgreSQL tests",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Run Services T31 PostgreSQL tests",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Run horizontal Requirements T34A PostgreSQL tests",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Run Opportunities and Services T32 PostgreSQL tests",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Run Payments and Services T33 PostgreSQL tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run Commerce and Capacity PostgreSQL tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Stop containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        },
+        {
+          "id": 162685267399,
+          "name": "postgresql-core (identity)",
+          "status": "completed",
+          "conclusion": "success",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Initialize containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install Python dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Check and migrate PostgreSQL",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run identity, Discovery, Journey, Request and Access PostgreSQL tests",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run Services T31 PostgreSQL tests",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Run horizontal Requirements T34A PostgreSQL tests",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Run Opportunities and Services T32 PostgreSQL tests",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Run Payments and Services T33 PostgreSQL tests",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Run Commerce and Capacity PostgreSQL tests",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Stop containers",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "run_id": 52577444709,
+      "jobs": [
+        {
+          "id": 162685268419,
+          "name": "security-supply-chain",
+          "status": "completed",
+          "conclusion": "failure",
+          "steps": [
+            {
+              "name": "Set up job",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install security tooling",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Reject mutable GitHub Actions references",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Audit Python runtime dependencies",
+              "conclusion": "failure",
+              "status": "completed"
+            },
+            {
+              "name": "Audit Python agent dependencies",
+              "conclusion": "failure",
+              "status": "completed"
+            },
+            {
+              "name": "Verify SQLite identifier escaping against adversarial names",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Bandit medium/high first-party runtime findings",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Install locked frontend dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Audit frontend runtime dependencies",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+              "conclusion": "skipped",
+              "status": "completed"
+            },
+            {
+              "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+              "conclusion": "success",
+              "status": "completed"
+            },
+            {
+              "name": "Complete job",
+              "conclusion": "success",
+              "status": "completed"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "exact_log": {
+    "mt1_mt8": {
+      "job": 162685267266,
+      "pass": 27
+    },
+    "apk": {
+      "job": 162685268484,
+      "pass": 67,
+      "built": "app-dev-debug.apk"
+    },
+    "e2e": {
+      "job": 162685267202,
+      "pass": 178
+    },
+    "security": {
+      "job": 162685268419,
+      "cve": "CVE-2026-137940",
+      "pillow": "13.0.0"
+    }
+  },
+  "prior_p42": {
+    "distinct_pass_labels": 490,
+    "fail_groups": 22,
+    "timeouts": 7
+  },
+  "limits": "Mobile impacted suite in progress, current log inaccessible at read; no execution locally."
+}
