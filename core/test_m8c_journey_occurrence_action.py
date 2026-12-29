@@ -89,6 +89,22 @@ class M8CJourneyOccurrenceActionWebTests(TestCase):
         self.assertContains(day_of, "Maison Makolo")
         self.assertFalse(day_of.context["projection"]["live"]["available"])
 
+    def test_cancelled_journey_without_access_does_not_offer_day_of_link(self):
+        from journeys.services import cancel_journey
+        self.access.delete()
+        self.occurrence.start_at = self.now
+        self.occurrence.end_at = self.now + timedelta(hours=2)
+        self.occurrence.save(update_fields=["start_at", "end_at", "updated_at"])
+        cancel_journey(journey=self.journey, actor=self.participant)
+        self.client.force_login(self.participant)
+        response = self.client.get(reverse("core:participant-journey-detail", args=[self.journey.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["journey_day_label"], "Jour J")
+        self.assertIsNone(response.context["day_of_url"])
+        url = reverse("core:participant-occurrence-day-of", args=[self.occurrence.pk])
+        self.assertNotContains(response, f'href="{url}"')
+        self.assertEqual(self.client.get(url).status_code, 404)
+
     def test_journey_direct_idor_is_hidden(self):
         self.client.force_login(self.outsider)
         response = self.client.get(reverse("core:participant-journey-detail", args=[self.journey.pk]))

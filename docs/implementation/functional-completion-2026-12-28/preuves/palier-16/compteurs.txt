@@ -1,0 +1,19 @@
+== browser-final ==
+  3 failed
+  7 passed (1.5m)
+== browser-retry ==
+  2 failed
+  1 passed (32.6s)
+== browser-retry2 ==
+  2 passed (14.1s)
+  1 passed (5.9s)
+== day-of-owner-gate ==
+Ran 10 tests in 3.036s
+OK
+Found 10 test(s).
+System check identified no issues (0 silenced).
+== day-of-owner-gate-final ==
+Ran 1 test in 0.628s
+OK
+Found 1 test(s).
+System check identified no issues (0 silenced).

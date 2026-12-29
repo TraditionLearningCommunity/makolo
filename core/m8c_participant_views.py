@@ -36,10 +36,7 @@ class ParticipantJourneyDetailView(BaseParticipantJourneyDetailView):
             )
             else None
         )
-        context["day_of_url"] = (
-            reverse("core:participant-occurrence-day-of", kwargs={"pk": journey.occurrence_id})
-            if journey.occurrence_id else None
-        )
+        # Keep the base view’s owner-admitted, calendar-scoped Jour J link.
         context["live"] = live
         context["mature"] = journey_action_presentation(
             journey=journey,

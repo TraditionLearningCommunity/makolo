@@ -43,12 +43,22 @@ class Command(BaseCommand):
         viewer = self._user("subscription.viewer@e2e.makolo.test", "e2e-subscription-viewer")
         member = self._user("subscription.member@e2e.makolo.test", "e2e-subscription-member")
 
+        # Keep the read-only scenario independent of the owner transition.
+        preview_space, _ = Organization.objects.get_or_create(
+            slug="makolo-e2e-subscription-preview",
+            defaults={"name": "Makolo E2E Subscription Preview", "created_by": owner},
+        )
+        space_owner = Role.objects.get(code=SystemRoleCode.SPACE_OWNER, is_system=True, is_active=True)
+        Mandate.objects.get_or_create(
+            profile=owner, role=space_owner, scope_type=AuthorityScope.SPACE,
+            space=preview_space, defaults={"granted_by": owner, "source": "e2e-subscription-owner"},
+        )
         space_admin = Role.objects.get(code=SystemRoleCode.SPACE_ADMIN, is_system=True, is_active=True)
         Mandate.objects.get_or_create(
             profile=viewer,
             role=space_admin,
             scope_type=AuthorityScope.SPACE,
-            space=space,
+            space=preview_space,
             defaults={"granted_by": owner, "source": "e2e-subscription-viewer"},
         )
 

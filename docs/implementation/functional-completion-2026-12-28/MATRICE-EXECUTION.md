@@ -95,3 +95,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R09/R11/R14 | [P14 : continuité et autorisations](Q08-SECURITE-CONTINUITE-PALIER14.md) | 43 méthodes ciblées vérifiées, 40 méthodes de régression via reprises de fixtures/contrat, 9 Playwright + 3 réexécutions, non intégral ; audit fournisseur et appareils restent |
 
 | R03/R09/R10/R14 | [P15 : autorité et contexte](Q08-AUTORITE-CONTEXTE-PALIER15.md) | 84 succès ciblés ; rendu Jour J, lecture Journey Space, contexte Dossier/Projet, fixtures séparées ; PG et CI globale restent |
+
+| R09/R10/R14, Q05 | [P16 : Jour J et Subscriptions](Q08-JOUR-J-SUBSCRIPTIONS-PALIER16.md) | 11 scénarios Chromium satisfaits via reprises, 10/10 Django puis 1/1 ; gates, placement et fin corrigés ; PG/full CI/appareil restent |
