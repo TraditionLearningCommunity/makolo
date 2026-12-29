@@ -123,29 +123,33 @@ void main() {
         tokenStore: tokens,
         dio: MockClient((request) async {
           if (request.url.path == '/api/v1/conversations/conversation-1/') {
+            final point = <String, dynamic>{
+              'id': 'poll-1',
+              'title': 'Quelle priorité ?',
+              'kind': 'poll',
+              'response_mode': 'single_choice',
+              'lifecycle': 'open',
+              'can_respond': true,
+              'response_window_open': true,
+              'can_resolve': true,
+              'can_close_responses': true,
+              'options': [
+                {'id': 'option-a', 'label': 'Sécurité'},
+                {'id': 'option-b', 'label': 'Organisation'},
+              ],
+              'poll_results': {'response_count': 0, 'counts': {}},
+            };
             return MockResponse(
               jsonEncode({
                 'id': 'conversation-1',
                 'title': 'Préparation',
                 'context': {'kind': 'activity', 'label': 'Atelier'},
-                'points': [
-                  {
-                    'id': 'poll-1',
-                    'title': 'Quelle priorité ?',
-                    'kind': 'poll',
-                    'response_mode': 'single_choice',
-                    'lifecycle': 'open',
-                    'can_respond': true,
-                    'response_window_open': true,
-                    'can_resolve': true,
-                    'can_close_responses': true,
-                    'options': [
-                      {'id': 'option-a', 'label': 'Sécurité'},
-                      {'id': 'option-b', 'label': 'Organisation'},
-                    ],
-                    'poll_results': {'response_count': 0, 'counts': {}},
-                  },
+                'points': [point],
+                // The modern owner projection always sends its chronology.
+                'timeline': [
+                  {...point, 'section': 'timeline'},
                 ],
+                'timeline_next_cursor': null,
                 'essential': [],
                 'composer': {'can_create': false, 'media_kinds': []},
               }),
@@ -231,22 +235,26 @@ void main() {
         tokenStore: tokens,
         dio: MockClient((request) async {
           if (request.url.path == '/api/v1/conversations/conversation-1/') {
+            final point = <String, dynamic>{
+              'id': 'question-1',
+              'title': 'Que faut-il apporter ?',
+              'kind': 'question',
+              'response_mode': 'free_text',
+              'lifecycle': 'open',
+              'can_respond': true,
+              'response_window_open': true,
+            };
             return MockResponse(
               jsonEncode({
                 'id': 'conversation-1',
                 'title': 'Préparation',
                 'context': {'kind': 'activity', 'label': 'Atelier'},
-                'points': [
-                  {
-                    'id': 'question-1',
-                    'title': 'Que faut-il apporter ?',
-                    'kind': 'question',
-                    'response_mode': 'free_text',
-                    'lifecycle': 'open',
-                    'can_respond': true,
-                    'response_window_open': true,
-                  },
+                'points': [point],
+                // The modern owner projection always sends its chronology.
+                'timeline': [
+                  {...point, 'section': 'timeline'},
                 ],
+                'timeline_next_cursor': null,
                 'essential': [],
                 'composer': {'can_create': false, 'media_kinds': []},
               }),
@@ -302,6 +310,62 @@ void main() {
       await tester.pumpAndSettle();
       expect(sends, hasLength(1));
       expect(sends.single['value'], 'Un micro et une rallonge');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  PresentationHarness.testWithLocalStorage(
+    'legacy local Point without owner-authorized action remains read-only',
+    (tester) async {
+      final repository = ConversationRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+      );
+      await tester.runAsync(
+        () => store.putProjection(
+          kind: ConversationRepository.detailProjectionKind,
+          resourceKey: 'conversation-legacy',
+          schemaVersion: 1,
+          payload: {
+            'id': 'conversation-legacy',
+            'title': 'Ancienne conversation',
+            'points': [
+              {
+                'id': 'legacy-question',
+                'title': 'Ancienne question à consulter',
+                'kind': 'question',
+                'response_mode': 'free_text',
+                'lifecycle': 'open',
+                'section': 'elsewhere',
+              },
+            ],
+            'essential': [],
+            'composer': {'can_create': false, 'media_kinds': []},
+          },
+        ),
+      );
+      await PresentationHarness.pump(
+        tester,
+        viewport: const Size(360, 800),
+        child: ConversationDetailScreen(
+          id: 'conversation-legacy',
+          repository: repository,
+        ),
+      );
+      expect(find.text('Ancienne question à consulter'), findsOneWidget);
+      expect(
+        find.byKey(const Key('conversation-inline-answer-legacy-question')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('conversation-inline-submit-legacy-question')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('conversation-point-management-legacy-question')),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     },
   );
