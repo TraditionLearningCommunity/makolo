@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.api.projections import projection_envelope
+from discovery.bookmark_selectors import visible_bookmark_activities
 from discovery.models import (
     ActivityBookmark,
     DiscoveryWatch,
@@ -239,6 +240,12 @@ class DiscoveryItemSavedAPIView(PrivateDiscoveryResponseBoundary, APIView):
             save=False,
         )
         if projection is None:
+            # A lost subject entitlement does not prevent removing one's own
+            # saved intent. There is no authorized subject projection to return.
+            if family in {"activity", "service_activity", "funding_activity"} and ActivityBookmark.objects.filter(
+                user=request.user, activity_id=item_id,
+            ).delete()[0]:
+                return Response(status=204)
             raise NotFound("Possibilité introuvable.")
         return Response(
             projection_envelope(
@@ -333,6 +340,7 @@ class BookmarkListCreateAPIView(PrivateDiscoveryResponseBoundary, APIView):
         bookmarks = ActivityBookmark.objects.filter(
             user=request.user,
             activity__event_vertical__isnull=False,
+            activity_id__in=visible_bookmark_activities(request.user).values("pk"),
         ).select_related(
             "activity",
             "activity__event_vertical",
@@ -352,7 +360,9 @@ class BookmarkListCreateAPIView(PrivateDiscoveryResponseBoundary, APIView):
 
     def post(self, request):
         event_id = request.data.get("event_id")
-        event = get_object_or_404(public_discovery_events(), pk=event_id)
+        event = get_object_or_404(public_discovery_events().filter(
+            activity_id__in=visible_bookmark_activities(request.user).values("pk")
+        ), pk=event_id)
         bookmark, created = ActivityBookmark.objects.get_or_create(
             user=request.user,
             activity=event.activity,
@@ -371,11 +381,13 @@ class BookmarkDetailAPIView(PrivateDiscoveryResponseBoundary, APIView):
     permission_classes = [IsAuthenticated]
 
     def delete(self, request, event_id):
-        event = get_object_or_404(public_discovery_events(), pk=event_id)
-        ActivityBookmark.objects.filter(
-            user=request.user,
-            activity=event.activity,
-        ).delete()
+        if ActivityBookmark.objects.filter(
+            user=request.user, activity__event_vertical__pk=event_id
+        ).delete()[0]:
+            return Response(status=204)
+        get_object_or_404(public_discovery_events().filter(
+            activity_id__in=visible_bookmark_activities(request.user).values("pk")
+        ), pk=event_id)
         return Response(status=204)
 
 

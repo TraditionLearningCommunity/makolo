@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from accounts.models import UserProfile
 from accounts.profile_activation import build_profile_activation_summary
+from discovery.bookmark_selectors import visible_bookmark_activities
 from discovery.models import ActivityBookmark, DiscoveryWatch
 from groups.selectors import groups_for_profile
 from loyalty.selectors import get_accounts_visible_to, get_subscriptions_visible_to
@@ -231,28 +232,33 @@ def _profile_follow_item(row):
 def _decorate_saved_recognition_media(profile, bookmarks):
     """Only re-use already-published Discovery RECOGNIZE media in Moi.
 
-    Media is representation, not ownership or permission to share. Keep the
-    normal private bookmark title even when a public image is inadmissible.
+    A bookmark records the viewer's own intent, not access to its subject.
+    Preserve the Profile owner's title for their own Activity, but recheck
+    current publication and Group eligibility for other-owned subjects.
+    Media has its separate, stricter public recognition admission.
     """
     rows = bookmarks.get("items") if isinstance(bookmarks, dict) else None
     if not rows:
         return
 
     from accounts.models import UserProfile
-    from activities.models import Activity, ActivityStatus, ActivityVisibility
-    from groups.selectors import eligible_activity_ids_for_profile
+    from activities.models import Activity
     from organizations.models import SpaceLifecycle
     from presentations.media_selectors import public_presentation_media_for_activities
 
     ids = [row["activity"]["id"] for row in rows if row.get("activity")]
     candidates = list(
-        Activity.objects.filter(
-            pk__in=ids,
-            status=ActivityStatus.PUBLISHED,
-            visibility=ActivityVisibility.PUBLIC,
-        ).select_related("space")
+        visible_bookmark_activities(profile).filter(pk__in=ids).select_related("space")
     )
-    eligible = set(eligible_activity_ids_for_profile(profile, [a.pk for a in candidates]))
+    visible = {str(activity.pk) for activity in candidates}
+    personally_owned = set(map(str, Activity.objects.filter(
+        pk__in=ids, owner_profile=profile, space__isnull=True
+    ).values_list("pk", flat=True)))
+    for row in rows:
+        activity_id = row["activity"]["id"]
+        row["activity"]["available"] = activity_id in visible
+        if activity_id not in visible and activity_id not in personally_owned:
+            row["activity"]["title"] = "Possibilité indisponible"
     public_people = set(
         UserProfile.objects.filter(
             user_id__in=[a.owner_profile_id for a in candidates if a.owner_profile_id],
@@ -263,7 +269,7 @@ def _decorate_saved_recognition_media(profile, bookmarks):
     )
     admitted = [
         activity for activity in candidates
-        if activity.pk in eligible and (
+        if (
             (activity.space_id is not None
              and activity.space.public_profile and activity.space.searchable
              and activity.space.lifecycle == SpaceLifecycle.ACTIVE

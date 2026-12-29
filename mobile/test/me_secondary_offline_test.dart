@@ -29,6 +29,24 @@ class _OfflineApi implements MakoloApiClient {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _RemovalApi extends _OfflineApi {
+  String? removed;
+  String? expectedProfile;
+
+  @override
+  Future<ApiResponse> delete(
+    String path, {
+    Map<String, dynamic>? body,
+    Map<String, String>? headers,
+    MakoloCancelHandle? cancel,
+    String? expectedProfileId,
+  }) async {
+    removed = path;
+    expectedProfile = expectedProfileId;
+    return const ApiResponse(204, '', {});
+  }
+}
+
 Future<PersonalRepository> _seed(MakoloDatabase database) async {
   final store = ProfileStore(database, 'profile-a');
   await store.putProjection(
@@ -370,6 +388,88 @@ void main() {
       expect(find.text('Activité conservée $i'), findsOneWidget);
     }
     expect(find.textContaining('hors connexion'), findsNothing);
+  });
+
+  test('Discovery removal without owner detail deletes its cached snapshot', () async {
+    final database = MakoloDatabase.memory();
+    addTearDown(database.close);
+    final store = ProfileStore(database, 'profile-a');
+    final api = _RemovalApi();
+    final repository = DiscoveryRepository(
+      database: database,
+      store: store,
+      profileId: 'profile-a',
+      api: api,
+    );
+    await store.putProjection(
+      kind: DiscoveryRepository.itemProjectionKind,
+      resourceKey: 'activity:activity-1',
+      schemaVersion: 1,
+      payload: {'item': {'previously': 'admitted'}},
+    );
+    await repository.setSaved(
+      family: 'activity',
+      id: 'activity-1',
+      saved: false,
+    );
+    expect(api.expectedProfile, 'profile-a');
+    expect(await store.readProjection(
+      DiscoveryRepository.itemProjectionKind,
+      resourceKey: 'activity:activity-1',
+    ), isNull);
+  });
+
+  testWidgets('unavailable saved subject can be removed on owner 204', (
+    tester,
+  ) async {
+    final database = MakoloDatabase.memory();
+    addTearDown(database.close);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+    });
+    final personal = await _seed(database);
+    await personal.store.putProjection(
+      kind: 'personal.me.preview',
+      resourceKey: 'considerations:bookmarks:known',
+      schemaVersion: 1,
+      payload: {
+        'actor': {'type': 'profile', 'id': 'profile-a'},
+        'family': 'bookmarks',
+        'next_offset': 1,
+        'has_more': false,
+        'items': [
+          {
+            'id': 'saved-1',
+            'activity': {
+              'id': 'activity-1',
+              'title': 'Possibilité indisponible',
+              'available': false,
+            },
+          },
+        ],
+      },
+    );
+    final api = _RemovalApi();
+    String? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MeSavedScreen(
+          api: api,
+          personal: personal,
+          onOpen: (id) => opened = id,
+          onDiscover: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Possibilité indisponible'));
+    expect(opened, isNull);
+    await tester.tap(find.byTooltip('Retirer des enregistrements'));
+    await tester.pumpAndSettle();
+    expect(api.removed, 'api/v1/discovery/items/activity/activity-1/saved/');
+    expect(api.expectedProfile, 'profile-a');
+    expect(find.text('Possibilité indisponible'), findsNothing);
   });
 
   testWidgets('switching Profiles immediately removes former saved items', (

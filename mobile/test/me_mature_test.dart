@@ -372,6 +372,12 @@ void main() {
 
     expect(savedItem().mediaPath, '/presentations/media/uses/use-1/file/');
     expect(savedItem().mediaAlt, 'Salle de formation');
+    expect(savedItem().canOpen, isTrue);
+    (bookmark['activity'] as Map)['available'] = false;
+    expect(savedItem().canOpen, isFalse);
+    expect(savedItem().mediaPath, isNull);
+    (bookmark['activity'] as Map)['available'] = true;
+
 
     (bookmark['media_bindings'] as List)[0]['target']['id'] = 'other-activity';
     expect(savedItem().mediaPath, isNull);

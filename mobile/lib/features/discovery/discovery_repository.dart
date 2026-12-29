@@ -1924,7 +1924,22 @@ class DiscoveryRepository {
     required bool saved,
   }) async {
     final path = 'api/v1/discovery/items/$family/$id/saved/';
-    final response = saved ? await api.put(path) : await api.delete(path);
+    final response = saved
+        ? await api.put(path)
+        : await api.delete(path, expectedProfileId: profileId);
+    if (!saved && response.statusCode == 204) {
+      // The owner removed this Profile's saved intent, but the subject is
+      // no longer admitted. Never invent a replacement Discovery item.
+      try {
+        await store.deleteProjection(
+          itemProjectionKind,
+          resourceKey: '$family:$id',
+        );
+      } on Object {
+        // Owner removal was confirmed; a local refresh is still needed.
+      }
+      return;
+    }
     final envelope = ProjectionEnvelope.parse(response.jsonObject());
     if (envelope.projection != 'discovery.saved') {
       throw FormatException(

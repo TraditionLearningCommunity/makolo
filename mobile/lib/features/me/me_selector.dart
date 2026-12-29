@@ -583,7 +583,7 @@ class MeSelector {
     String? mediaPath;
     String? mediaAlt;
     final bindings = raw['media_bindings'];
-    if (bindings is List) {
+    if (activity?['available'] != false && bindings is List) {
       for (final candidate in bindings) {
         final binding = _map(candidate);
         final target = _map(binding?['target']);
@@ -607,7 +607,7 @@ class MeSelector {
     }
     return MeItemPresentation(
       destination: StructuredDestination(kind: 'activity', id: id),
-      canOpen: true,
+      canOpen: activity?['available'] != false,
       title: title,
       mediaPath: mediaPath,
       mediaAlt: mediaAlt,

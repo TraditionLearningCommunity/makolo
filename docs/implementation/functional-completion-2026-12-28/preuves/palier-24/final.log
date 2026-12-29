@@ -1,0 +1,45 @@
+Using existing test database for alias 'default'...
+WARNING django.request: Not Found: /discover/activities/d90e0b4a-ac07-4331-b34c-e05799464b72/
+WARNING django.request: Not Found: /discover/activities/d90e0b4a-ac07-4331-b34c-e05799464b72/
+WARNING django.request: Not Found: /discover/bookmarks/activities/58d8ece4-e0c5-4eff-ae52-7c84479a36fc/toggle/
+WARNING django.request: Not Found: /discover/activities/d90e0b4a-ac07-4331-b34c-e05799464b72/
+WARNING django.request: Not Found: /discover/bookmarks/activities/58d8ece4-e0c5-4eff-ae52-7c84479a36fc/toggle/
+WARNING django.request: Not Found: /discover/bookmarks/activities/58d8ece4-e0c5-4eff-ae52-7c84479a36fc/toggle/
+.WARNING django.request: Not Found: /discover/bookmarks/activities/f227a5e3-9a4a-4911-be7c-875c5dccfa95/toggle/
+.WARNING django.request: Not Found: /api/v1/discovery/bookmarks/
+WARNING django.request: Not Found: /api/v1/discovery/items/activity/e1eaa53c-227a-48b7-9d16-45c93f9894f2/saved/
+WARNING django.request: Not Found: /api/v1/discovery/bookmarks/
+WARNING django.request: Not Found: /api/v1/discovery/items/activity/e1eaa53c-227a-48b7-9d16-45c93f9894f2/saved/
+WARNING django.request: Not Found: /api/v1/discovery/bookmarks/2256907f-431f-46d0-b25d-774f74de0646/
+WARNING django.request: Not Found: /api/v1/discovery/items/activity/e1eaa53c-227a-48b7-9d16-45c93f9894f2/saved/
+WARNING django.request: Not Found: /api/v1/discovery/bookmarks/
+.WARNING django.request: Unauthorized: /api/v1/me/considerations/
+WARNING django.request: Bad Request: /api/v1/me/considerations/
+WARNING django.request: Unauthorized: /api/v1/me/collectives/
+WARNING django.request: Bad Request: /api/v1/me/collectives/
+WARNING django.request: Unauthorized: /api/v1/me/passport/
+WARNING django.request: Bad Request: /api/v1/me/passport/
+WARNING django.request: Unauthorized: /api/v1/me/resources/
+WARNING django.request: Bad Request: /api/v1/me/resources/
+WARNING django.request: Unauthorized: /api/v1/me/partners/
+WARNING django.request: Bad Request: /api/v1/me/partners/
+...WARNING django.request: Not Found: /api/v1/me/passport/history/d0a07335-f4ca-424f-b9a4-5e0c8465a7ad/
+.WARNING django.request: Not Found: /api/v1/me/passport/history/e1b86266-7510-4024-b458-8e03b9b8a8dd/share/
+WARNING django.request: Bad Request: /api/v1/me/passport/history/2d34c549-c91f-461c-b07b-60c1164e4d54/share/
+...WARNING django.request: Unauthorized: /api/v1/me/passport/pdf/
+.WARNING django.request: Forbidden: /api/v1/me/passport/pdf/
+...........WARNING django.request: Bad Request: /api/v1/me/considerations/settings/
+.....WARNING django.request: Unauthorized: /api/v1/me/preview/considerations/
+.WARNING django.request: Bad Request: /api/v1/me/preview/resources/
+WARNING django.request: Bad Request: /api/v1/me/preview/resources/
+WARNING django.request: Bad Request: /api/v1/me/preview/resources/
+WARNING django.request: Bad Request: /api/v1/me/preview/resources/
+WARNING django.request: Bad Request: /api/v1/me/preview/unknown/
+..
+----------------------------------------------------------------------
+Ran 30 tests in 6.455s
+
+OK
+Preserving test database for alias 'default'...
+Found 30 test(s).
+System check identified no issues (0 silenced).

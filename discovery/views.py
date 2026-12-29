@@ -18,17 +18,16 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import ListView, TemplateView
 
-from activities.models import Activity, ActivityStatus, ActivityVisibility
+from activities.models import Activity
 from core.participant_selectors import participant_state_context
 from core.web_navigation import safe_post_next
 from funding.discovery import present_funding_card, public_funding_discovery_items
 from groups.community_services import profile_is_eligible_for_activity
-from groups.selectors import filter_queryset_by_activity_group_eligibility
-from organizations.models import OrganizationVerificationStatus, SpaceLifecycle
 from opportunities.models import OpportunitySave
 from organizations.api.workspace_projection import build_space_workspace, workspace_spaces
 from social.models import ActionNeed, ActionNeedIntakePolicy, ActionNeedStatus, ActionNeedVisibility
 
+from .bookmark_selectors import public_bookmark_activities, visible_bookmark_activities
 from .card_contract import present_occurrence_card, present_opportunity_card, present_service_card
 from .intelligence import interpret_with_intelligence
 from .intent import AppliedConstraint, ConstraintSource, DiscoveryIntent, resolve_discovery_intent
@@ -969,14 +968,6 @@ class DiscoveryPossibilityDetailView(TemplateView):
         return context
 
 
-def _public_bookmark_activities():
-    return (
-        Activity.objects.filter(status=ActivityStatus.PUBLISHED, visibility=ActivityVisibility.PUBLIC)
-        .filter(Q(space__isnull=True) | Q(space__lifecycle=SpaceLifecycle.ACTIVE))
-        .exclude(space__verification_status=OrganizationVerificationStatus.SUSPENDED)
-    )
-
-
 class DiscoveryActivityDetailView(TemplateView):
     template_name = "discovery/activity_detail.html"
 
@@ -988,7 +979,7 @@ class DiscoveryActivityDetailView(TemplateView):
         except ObjectDoesNotExist as exc:
             raise Http404 from exc
         if (
-            not _public_bookmark_activities().filter(pk=occurrence.activity_id).exists()
+            not public_bookmark_activities().filter(pk=occurrence.activity_id).exists()
             or not profile_is_eligible_for_activity(self.request.user, occurrence.activity)
         ):
             raise Http404
@@ -1029,10 +1020,8 @@ class BookmarkListView(LoginRequiredMixin, ListView):
         activity_ids = [bookmark.activity_id for bookmark in bookmarks]
         # Retain the caller's own saved intent, but recheck the owner and
         # approved Group gates before showing any current subject facts.
-        visible_activities = _public_bookmark_activities().filter(pk__in=activity_ids)
-        visible_ids = set(filter_queryset_by_activity_group_eligibility(
-            visible_activities, self.request.user, activity_id_field="pk"
-        ).values_list("pk", flat=True))
+        visible_ids = set(visible_bookmark_activities(self.request.user)
+                          .filter(pk__in=activity_ids).values_list("pk", flat=True))
         occurrences = list(public_occurrences_for_activities(visible_ids))
         first_by_activity = {}
         for occurrence in occurrences:
@@ -1065,10 +1054,10 @@ class BookmarkToggleView(LoginRequiredMixin, View):
             messages.info(request, "Activité retirée de vos enregistrés.")
             return redirect(safe_post_next(request, fallback="discovery:home"))
         if activity_id is not None:
-            activity = get_object_or_404(_public_bookmark_activities(), pk=activity_id)
+            activity = get_object_or_404(public_bookmark_activities(), pk=activity_id)
         else:
             event = get_object_or_404(public_discovery_events(), pk=event_id)
-            activity = get_object_or_404(_public_bookmark_activities(), pk=event.activity_id)
+            activity = get_object_or_404(public_bookmark_activities(), pk=event.activity_id)
         if not profile_is_eligible_for_activity(request.user, activity):
             raise Http404
         bookmark, created = ActivityBookmark.objects.get_or_create(user=request.user, activity=activity)

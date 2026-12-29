@@ -262,6 +262,7 @@ class _MeSavedScreenState extends State<MeSavedScreen> {
     try {
       await widget.api.delete(
         'api/v1/discovery/items/activity/${Uri.encodeComponent(activityId)}/saved/',
+        expectedProfileId: personal.store.profileId,
       );
       if (!mounted || !_stillSame(version, personal)) return;
       // The server confirmed removal. Preserve other known rows if refresh
@@ -407,8 +408,11 @@ class _MeSavedScreenState extends State<MeSavedScreen> {
                     ),
                   ),
                 ),
-                onTap: () =>
-                    widget.onOpen((row['activity'] as Map)['id'].toString()),
+                onTap: (row['activity'] as Map)['available'] == false
+                    ? null
+                    : () => widget.onOpen(
+                        (row['activity'] as Map)['id'].toString(),
+                      ),
               ),
           if ((_bootstrapping || _loading) &&
               _rows.isEmpty &&
