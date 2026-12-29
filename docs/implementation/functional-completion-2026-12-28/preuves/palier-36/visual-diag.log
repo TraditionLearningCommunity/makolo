@@ -1,0 +1,193 @@
+
+Running 1 test using 1 worker
+
+(node:44) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/1] [chromium-desktop] › e2e/specs/visual.spec.mjs:191:1 › representative dark desktop surfaces @visual
+[chromium-desktop] › e2e/specs/visual.spec.mjs:191:1 › representative dark desktop surfaces @visual
+Makolo E2E fixtures prepared.
+Password: Makolo-E2E-2026!
+Paid event: festival-makolo-e2e
+Paid ticket type: dfa4dc1b-b6c0-4f83-a887-35729f99c05d
+Canonical non-event activity: fa19dc17-4424-40b0-9dcd-e7930cc99e51
+On-site reservation activity: 2fb06011-fd64-40d1-a2c6-2dd77678c508
+Pending invitation activity: 2d01632b-f3fb-4653-a8d7-c20ddd39262b
+
+
+Transport E2E fixtures ready.
+
+
+Discovery E2E fixtures ready.
+
+
+Services E2E ready: activity=693d18fe-e954-4bcb-836f-cdfffa64d361 journey=2ba34e06-cf8d-4e66-8a55-f7271bac6cf0 staff=staff@e2e.makolo.test
+
+
+Subscription E2E fixtures ready: profile=f65ace84-8428-4712-a1ac-8b7e40fb365a space=513af9ab-20fc-46f8-9b7f-cf4a472e0966 viewer=subscription.viewer@e2e.makolo.test member=subscription.member@e2e.makolo.test
+
+
+  1) [chromium-desktop] › e2e/specs/visual.spec.mjs:191:1 › representative dark desktop surfaces @visual 
+
+    Error: expect(page).toHaveScreenshot(expected) failed
+
+      19825 pixels (ratio 0.02 of all image pixels) are different.
+
+      Snapshot: participant-dashboard-dark-desktop.png
+
+    Call log:
+      - Expect "soft toHaveScreenshot(participant-dashboard-dark-desktop.png)" with timeout 7000ms
+        - verifying given screenshot expectation
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - 19825 pixels (ratio 0.02 of all image pixels) are different.
+      - waiting 100ms before taking screenshot
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - captured a stable screenshot
+      - 19825 pixels (ratio 0.02 of all image pixels) are different.
+
+
+       7 | // reviewing rendered CI artifacts; never relax the visual diff gate to accept a change.
+       8 | const shot = async (page, name, options = {}) => {
+    >  9 |   await expect.soft(page).toHaveScreenshot(name, {
+         |                           ^
+      10 |     fullPage: true,
+      11 |     animations: 'disabled',
+      12 |     caret: 'hide',
+        at shot (/workspace/scratch/8c5255c688af/makolo-p36-work/e2e/specs/visual.spec.mjs:9:27)
+        at /workspace/scratch/8c5255c688af/makolo-p36-work/e2e/specs/visual.spec.mjs:195:9
+
+    Error: expect(page).toHaveScreenshot(expected) failed
+
+    Timeout: 7000ms
+      Timeout 7000ms exceeded.
+
+      Snapshot: discovery-dark-desktop.png
+
+    Call log:
+      - Expect "soft toHaveScreenshot(discovery-dark-desktop.png)" with timeout 7000ms
+        - verifying given screenshot expectation
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - Expected an image 1440px by 4815px, received 1440px by 4808px. 130054 pixels (ratio 0.02 of all image pixels) are different.
+      - waiting 100ms before taking screenshot
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - Timeout 7000ms exceeded.
+
+
+       7 | // reviewing rendered CI artifacts; never relax the visual diff gate to accept a change.
+       8 | const shot = async (page, name, options = {}) => {
+    >  9 |   await expect.soft(page).toHaveScreenshot(name, {
+         |                           ^
+      10 |     fullPage: true,
+      11 |     animations: 'disabled',
+      12 |     caret: 'hide',
+        at shot (/workspace/scratch/8c5255c688af/makolo-p36-work/e2e/specs/visual.spec.mjs:9:27)
+        at /workspace/scratch/8c5255c688af/makolo-p36-work/e2e/specs/visual.spec.mjs:198:9
+
+    Error: expect(page).toHaveScreenshot(expected) failed
+
+      Expected an image 1440px by 3313px, received 1440px by 3471px. 902613 pixels (ratio 0.19 of all image pixels) are different.
+
+      Snapshot: discovery-nearby-dark-desktop.png
+
+    Call log:
+      - Expect "soft toHaveScreenshot(discovery-nearby-dark-desktop.png)" with timeout 7000ms
+        - verifying given screenshot expectation
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - Expected an image 1440px by 3313px, received 1440px by 3471px. 902613 pixels (ratio 0.19 of all image pixels) are different.
+      - waiting 100ms before taking screenshot
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - captured a stable screenshot
+      - Expected an image 1440px by 3313px, received 1440px by 3471px. 902613 pixels (ratio 0.19 of all image pixels) are different.
+
+
+       7 | // reviewing rendered CI artifacts; never relax the visual diff gate to accept a change.
+       8 | const shot = async (page, name, options = {}) => {
+    >  9 |   await expect.soft(page).toHaveScreenshot(name, {
+         |                           ^
+      10 |     fullPage: true,
+      11 |     animations: 'disabled',
+      12 |     caret: 'hide',
+        at shot (/workspace/scratch/8c5255c688af/makolo-p36-work/e2e/specs/visual.spec.mjs:9:27)
+        at /workspace/scratch/8c5255c688af/makolo-p36-work/e2e/specs/visual.spec.mjs:201:9
+
+    Test timeout of 30000ms exceeded.
+
+    Error: expect(locator).toHaveClass(expected) failed
+
+    Locator: locator('html')
+    Expected pattern: /dark/
+    Received string:  ""
+
+    Call log:
+      - Expect "toHaveClass" with timeout 7000ms
+      - waiting for locator('html')
+      - Protocol error (Runtime.callFunctionOn): Internal server error, session closed.
+
+
+      37 |   await expect(page.locator('html')).toHaveAttribute('data-theme-preference', value);
+      38 |   if (value === 'dark') {
+    > 39 |     await expect(page.locator('html')).toHaveClass(/dark/);
+         |                                        ^
+      40 |   } else {
+      41 |     await expect(page.locator('html')).not.toHaveClass(/dark/);
+      42 |   }
+        at setAccountAppearance (/workspace/scratch/8c5255c688af/makolo-p36-work/e2e/specs/visual.spec.mjs:39:40)
+        at /workspace/scratch/8c5255c688af/makolo-p36-work/e2e/specs/visual.spec.mjs:205:3
+
+    attachment #1: participant-dashboard-dark-desktop (image/png) ──────────────────────────────────
+    Expected: e2e/specs/visual.spec.mjs-snapshots/participant-dashboard-dark-desktop-chromium-desktop-linux.png
+    Received: ../../../../tmp/makolo-p36-proof/visual-results/visual-representative-dark-desktop-surfaces-visual-chromium-desktop/participant-dashboard-dark-desktop-actual.png
+    Diff:     ../../../../tmp/makolo-p36-proof/visual-results/visual-representative-dark-desktop-surfaces-visual-chromium-desktop/participant-dashboard-dark-desktop-diff.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: discovery-dark-desktop (image/png) ──────────────────────────────────────────────
+    Expected: e2e/specs/visual.spec.mjs-snapshots/discovery-dark-desktop-chromium-desktop-linux.png
+    Received: ../../../../tmp/makolo-p36-proof/visual-results/visual-representative-dark-desktop-surfaces-visual-chromium-desktop/discovery-dark-desktop-actual.png
+    Diff:     ../../../../tmp/makolo-p36-proof/visual-results/visual-representative-dark-desktop-surfaces-visual-chromium-desktop/discovery-dark-desktop-diff.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: discovery-nearby-dark-desktop (image/png) ───────────────────────────────────────
+    Expected: e2e/specs/visual.spec.mjs-snapshots/discovery-nearby-dark-desktop-chromium-desktop-linux.png
+    Received: ../../../../tmp/makolo-p36-proof/visual-results/visual-representative-dark-desktop-surfaces-visual-chromium-desktop/discovery-nearby-dark-desktop-actual.png
+    Diff:     ../../../../tmp/makolo-p36-proof/visual-results/visual-representative-dark-desktop-surfaces-visual-chromium-desktop/discovery-nearby-dark-desktop-diff.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../tmp/makolo-p36-proof/visual-results/visual-representative-dark-desktop-surfaces-visual-chromium-desktop/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../tmp/makolo-p36-proof/visual-results/visual-representative-dark-desktop-surfaces-visual-chromium-desktop/error-context.md
+
+    Error Context: ../../../../tmp/makolo-p36-proof/visual-results/visual-representative-dark-desktop-surfaces-visual-chromium-desktop/error-context.md
+
+    attachment #7: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../tmp/makolo-p36-proof/visual-results/visual-representative-dark-desktop-surfaces-visual-chromium-desktop/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../tmp/makolo-p36-proof/visual-results/visual-representative-dark-desktop-surfaces-visual-chromium-desktop/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium-desktop] › e2e/specs/visual.spec.mjs:191:1 › representative dark desktop surfaces @visual 
+diagnostic_exit=1

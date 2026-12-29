@@ -122,6 +122,11 @@ a[aria-label="Revenir à Mon espace"]{display:none}
 /* Discover 2028 — compose one owner-backed field beside its spatial view.
    Content layout only; buttons, tokens and map behavior remain shared. */
 @media (min-width:1024px) {
+  .mk-discovery-workspace[data-discovery-layout="spatial"] .mk-discovery-field {
+    display:grid;
+    grid-template-columns:minmax(0,1.05fr) minmax(360px,.95fr);
+    align-items:start;
+  }
   .mk-discovery-workspace[data-discovery-layout="spatial"] .mk-discovery-results {
     display:flex;
     flex-direction:column;

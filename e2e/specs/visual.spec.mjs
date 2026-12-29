@@ -73,6 +73,14 @@ async function stableDiscoveryMap(page) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  const field = await page.evaluate(() => {
+    const list = document.querySelector('#discovery-list-panel').getBoundingClientRect();
+    const map = document.querySelector('#discovery-map-panel').getBoundingClientRect();
+    return { listRight: list.right, listTop: list.top, mapLeft: map.left, mapTop: map.top };
+  });
+  // Wide Discovery is one owner field beside its spatial view.
+  expect(field.mapLeft, JSON.stringify(field)).toBeGreaterThan(field.listRight);
+  expect(Math.abs(field.mapTop - field.listTop), JSON.stringify(field)).toBeLessThanOrEqual(1);
 }
 
 async function enableDiscoveryNearby(page) {
@@ -81,7 +89,11 @@ async function enableDiscoveryNearby(page) {
   await context.setGeolocation({ latitude: -11.6647, longitude: 27.4794 });
   await page.getByRole('button', { name: 'Autour de moi' }).click();
   await expect(page).toHaveURL(/lat=-11\.6647/);
-  await expect(page.getByText(/Proximité active/)).toBeVisible();
+  await expect(page).toHaveURL(/lon=27\.4794/);
+  await expect(page.locator('#discover-geolocation-status')).toHaveText('Résultats autour de vous.');
+  const nearby = page.getByRole('region', { name: 'Explorer autour de vous' });
+  await expect(nearby).toBeVisible();
+  await expect(nearby).toContainText('Rayon 10 km');
 }
 
 async function assertDesktopShellStable(page) {

@@ -140,3 +140,6 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 
 
 | R03/R11/R14 / Q08 | [P35 : Nous, Paramètres, Notifications](Q08-NOUS-PARAMETRES-NOTIFICATIONS-PALIER35.md) | Handoff confidentialité, PATCH scope Profile, erreurs de mutation conservées, restauration préférence et révocation Nous ; 8/8 format Dart, tests préparés non exécutés. Aucun changement IA. |
+
+
+| R11/R14 / Q08 | [P36 : proximité et composition spatiale](Q08-DECOUVRIR-PROXIMITE-PALIER36.md) | P33 CI 176 PASS/2 skips, 1 échec ancien libellé. Contrat état owner vérifié, vrai défaut CSS grille large corrigé, Chromium desktop/mobile et build PASS; comparateurs pixel locaux stricts non verts, aucune baseline modifiée. |

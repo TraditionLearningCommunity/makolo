@@ -1,0 +1,23 @@
+# P36 — Découvrir Web, proximité et composition spatiale
+
+Base P33 090a32bc78a6f2312742a85a8e3a9e3806117337. CI run 52539222086 job 162552357242 : unique échec visual.spec.mjs, 176 PASS / 2 skip. L'artefact officiel playwright-e2e-diagnostics ID 18151799387 est téléchargé et son SHA256 reproduit exactement : 6aaae386666d535de1d67680426f4e444c0c0a0f6bcc21f5615c88b44aa7d52b. Capture, contexte et trace extraits et conservés hors dépôt. Aucun push/déploiement/main/intelligence.
+
+## Deux causes distinctes et corrections ciblées
+
+- Cause de l'échec CI : ancien libellé « Proximité active » n'existe plus. DOM de l'artefact exact et capture ouverte : URL lat=-11.6647 et lon=27.4794, état « Résultats autour de vous. », région « Explorer autour de vous », rayon 10 km, 4 possibilités sur la carte et 4 au total, carte MapLibre, mêmes possibilités propriétaires réelles. Le test fonctionnel discovery.spec.mjs utilise déjà le nouveau libellé. Correction du helper visuel : deux coordonnées, status exact, région visible et rayon attestés. Aucun contrôle supprimé; stableDiscoveryMap garde source/canvas et vérifie désormais la géométrie desktop réelle.
+- Défaut UX distinct confirmé lors de reproduction locale : le contrat docs/implementation/discover-2028-execution-checkpoints.md exige liste et carte dans une même grille large. Or le token Tailwind arbitraire de colonne conditionnelle ne figurait pas dans CSS compilée, et map passait sous la liste (capture local-nearby-dark.png 1440×4083). Ajout classe stable mk-discovery-field et règle CSS spatiale seulement à >=1024, proportions prévues originales 1.05fr/.95fr minimum360px, sans changer modèle, API, sélection, arborescence des cartes ou mobile. Avant / après visuellement examinés.
+
+## Preuves réalisées
+
+- Chromium local headless sur DB synthétique : avant correctif, vieux texte absent, URL correcte, 4 résultats, map source + canvas et zéro pageerror/500; local-headless.log / local-observed.json.
+- Après correctif : final-headless.log, final-observed.json, spatial-geometry.json et final-nearby-dark.png. Large 1440 : liste bord droit854.09, carte bord gauche874.09 = 20px d'écart, même top879.27, colonnes590.09 et533.89 px, largeur document 1440. Mobile 390 : carte absente avant action volontaire, list-first, après géoloc ouverture carte réelle puis retour liste, zéro overflow (scrollWidth 390, colonne358px). Même quatre résultats, aucune intervention IA, aucun trafic de tuiles externe (PNG fixture).
+- node --check visual.spec.mjs réussi, collectstatic 253 fichiers et 1207 post-traités, npm run build PASS, SHA256 de tous static/dist strictement inchangés.
+- Diagnostic du scénario visuel sombre réel, sur fixtures réinitialisées : variante locale isolée temporaire expect.soft uniquement pour recueillir comparaisons successives, toutes les erreurs restent des échecs; aucun seuil changé (0.01), aucun snapshot mis à jour, code strict exact restauré et manifeste vérifié. Log visual-diag.log. Dashboard 19 825 pixels/2% local, Découvrir P33 1440×4815 attendu vs 1440×4808 local, 130 054 pixels/2%, puis nearby atteint (géométrie et helper passent) ancien 1440×3313 vs actuel 1440×3471, 902 613 pixels/19%. Le runner local diffère de CI, la composition spatiale réellement corrigée ne doit pas être réduite pour faire ressembler au snapshot ancien. Dépassement 30 s après trois comparaisons, scanner non atteint dans ce diagnostic.
+- Scanner seul, sans répétition des seeds : parcours thème/auth/scan désactivé et contrôle shell strict passent jusqu'à comparaison screenshot; les images locales avant/attendu/diff ouvertes. 1440×1177 attendu contre 1440×1172 actuel, 57 091 pixels/4%. Même structure/action caméra, code et image; shell/contraste et police diffèrent. Aucune preuve d'un défaut métier scanner de ce seul diff; code et baseline inchangés. Log scanner-diag.log.
+
+## Publication et qualification restante
+
+Freeze de 3 fichiers : e2e/specs/visual.spec.mjs (strict), static/css/mature-experience.css, templates/discovery/home.html. Manifeste exact vérifié. Baselines y compris P33 et nearby/scanner non modifiées dans la livraison. La qualification visuelle stricte de proximité et scanner requiert le prochain runner CI exact, dont on ouvrira les captures et comparera les écarts aux contrats avant toute actualisation isolée. L'échec pixel local n'est pas un PASS ni un motif pour relâcher les seuils.
+
+
+Preuves enregistrées dans [preuves/palier-36/](preuves/palier-36/) : capture de consultation synthétique (tuiles fictives), géométrie, journal de diagnostic strict non vert et manifeste. Les autres captures, traces ZIP et bases synthétiques ne sont pas ajoutées au dépôt. Intégration préparée sur P35 2fca4feee8a9621a8ad319c7e5e77fcc719364ce.
