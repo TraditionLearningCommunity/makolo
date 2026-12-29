@@ -131,3 +131,6 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | Q01/Q08, migration financière | [P31 : Commerce](Q08-MIGRATION-FINANCIERE-COMMERCE-PALIER31.md) | 83→4 migrations ciblées, 0 Authorization ; 1/1 test réel, assertions intactes et catalogue conservé ; downgrade général non certifié |
 
 | R14 / Q08, continuité Discussions | [P32 : brouillon HTMX](Q08-DISCUSSIONS-BROUILLON-PALIER32.md) | Course du compositeur avant Point reproduite 1/1 ; 6/6 Chromium, brouillon Profile/Point et swap vérifiés ; CI globale restante |
+
+
+| R11/R14 | [P33 : référence graphique Découvrir](Q08-DECOUVRIR-SNAPSHOT-PALIER33.md) | C72249b E2E 176 PASS, 1 échec capture, 2 skips ; correction P32 brouillon passée. Capture exacte runner qualifiée visuellement, baseline unique ajustée au contrat N1, 6 lanes PG passées ; CI stricte suivante restante |
