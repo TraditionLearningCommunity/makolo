@@ -1,0 +1,64 @@
+Using existing test database for alias 'default'...
+FFFFWARNING django.request: Bad Request: /spaces/ws5-transport/mark/
+FF
+======================================================================
+FAIL: test_mark_asks_for_clarification_when_intent_is_ambiguous (core.test_mature_personal_experience.MaturePersonalExperienceTests.test_mark_asks_for_clarification_when_intent_is_ambiguous)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/core/test_mature_personal_experience.py", line 148, in test_mark_asks_for_clarification_when_intent_is_ambiguous
+    self.assertContains(response, "Qu’est-ce que vous voulez obtenir à partir de ça ?")
+AssertionError: False is not true : Couldn't find 'Qu’est-ce que vous voulez obtenir à partir de ça ?' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+======================================================================
+FAIL: test_mark_web_exposes_local_intake_and_desktop_without_faking_upload (core.test_mature_personal_experience.MaturePersonalExperienceTests.test_mark_web_exposes_local_intake_and_desktop_without_faking_upload)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/core/test_mature_personal_experience.py", line 251, in test_mark_web_exposes_local_intake_and_desktop_without_faking_upload
+    self.assertContains(response, 'data-mk-orbit-available')
+AssertionError: False is not true : Couldn't find 'data-mk-orbit-available' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+======================================================================
+FAIL: test_space_mark_does_not_turn_activity_context_into_team_authority (organizations.test_ws5_space_day_of_live_scanner_mark_web.WS5SpaceDayOfLiveScannerMarkWebTests.test_space_mark_does_not_turn_activity_context_into_team_authority)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/organizations/test_ws5_space_day_of_live_scanner_mark_web.py", line 274, in test_space_mark_does_not_turn_activity_context_into_team_authority
+    self.assertContains(response, "autorité Team réelle")
+AssertionError: False is not true : Couldn't find 'autorité Team réelle' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+======================================================================
+FAIL: test_space_mark_preserves_honest_unsupported_owner_handoff (organizations.test_ws5_space_day_of_live_scanner_mark_web.WS5SpaceDayOfLiveScannerMarkWebTests.test_space_mark_preserves_honest_unsupported_owner_handoff)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/organizations/test_ws5_space_day_of_live_scanner_mark_web.py", line 284, in test_space_mark_preserves_honest_unsupported_owner_handoff
+    self.assertContains(response, "n’est pas encore stable")
+AssertionError: False is not true : Couldn't find 'n’est pas encore stable' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+======================================================================
+FAIL: test_space_mark_rejects_overlong_input_without_truncation (organizations.test_ws5_space_day_of_live_scanner_mark_web.WS5SpaceDayOfLiveScannerMarkWebTests.test_space_mark_rejects_overlong_input_without_truncation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/organizations/test_ws5_space_day_of_live_scanner_mark_web.py", line 397, in test_space_mark_rejects_overlong_input_without_truncation
+    self.assertContains(response, message, status_code=400)
+[Ligne longue de rendu ou valeur fixture omise]
+[Ligne longue de rendu ou valeur fixture omise]
+
+======================================================================
+FAIL: test_space_mark_shared_desktop_preparation_and_privacy (organizations.test_ws5_space_day_of_live_scanner_mark_web.WS5SpaceDayOfLiveScannerMarkWebTests.test_space_mark_shared_desktop_preparation_and_privacy)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/organizations/test_ws5_space_day_of_live_scanner_mark_web.py", line 345, in test_space_mark_shared_desktop_preparation_and_privacy
+    self.assertContains(response, 'data-mk-orbit-available')
+AssertionError: False is not true : Couldn't find 'data-mk-orbit-available' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+----------------------------------------------------------------------
+Ran 6 tests in 1.849s
+
+FAILED (failures=6)
+Preserving test database for alias 'default'...
+Found 6 test(s).
+System check identified no issues (0 silenced).

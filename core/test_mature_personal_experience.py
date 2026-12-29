@@ -145,7 +145,16 @@ class MaturePersonalExperienceTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Qu’est-ce que vous voulez obtenir à partir de ça ?")
+        result = response.context["mark_result"]
+        self.assertEqual(result["state"], "needs_clarification")
+        self.assertEqual(result["question"]["code"], "what_do_you_mean")
+        self.assertIsNone(result["action"])
+        self.assertIsNone(result["handoff"])
+        self.assertEqual(result["links"], {})
+        self.assertContains(response, "Que souhaitez-vous faire ?")
+        self.assertContains(response, "Impossible de déterminer l’action souhaitée.")
+        self.assertContains(response, reverse("core:participant-ongoing"))
+        self.assertContains(response, reverse("core:participant-me"))
         self.assertContains(response, "Explorer des possibilités")
         self.assertContains(response, "Reprendre quelque chose")
         self.assertContains(response, "Retrouver ce que j’ai déjà")
@@ -248,8 +257,12 @@ class MaturePersonalExperienceTests(TestCase):
         self.assertContains(response, 'data-mk-mark-send')
         self.assertContains(response, '/api/v1/me/mark/intake/')
         self.assertContains(response, 'data-mk-mark-save')
-        self.assertContains(response, 'data-mk-orbit-available')
-        self.assertContains(response, 'data-mk-orbit-saved')
+        # December Mark contract uses a document/pencil draft gesture,
+        # distinct from the Discovery orbit and owner submission.
+        self.assertContains(response, 'aria-label="Brouillon"')
+        self.assertContains(response, 'data-mk-mark-drafts-open')
+        self.assertContains(response, 'data-mk-mark-draft-list')
+        self.assertContains(response, 'aria-label="Envoyer votre demande"')
         self.assertContains(response, 'data-mk-mark-speech-pause')
         self.assertContains(response, 'data-mk-mark-speech-stop')
         self.assertContains(response, 'data-mk-mark-speech-use')
