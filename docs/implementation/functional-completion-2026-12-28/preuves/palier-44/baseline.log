@@ -1,0 +1,17 @@
+test_omitted_audience_on_web_edit_does_not_make_restricted_code_public (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_omitted_audience_on_web_edit_does_not_make_restricted_code_public) ... FAIL
+
+======================================================================
+FAIL: test_omitted_audience_on_web_edit_does_not_make_restricted_code_public (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_omitted_audience_on_web_edit_does_not_make_restricted_code_public)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<recette-isolee>/makolo-p44-proof/freeze/promotions/test_activity_target_handoff.py", line 108, in test_omitted_audience_on_web_edit_does_not_make_restricted_code_public
+    with self.assertRaisesMessage(ValidationError, "réservé à une Audience"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py", line 144, in __exit__
+    next(self.gen)
+AssertionError: ValidationError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 2.085s
+
+FAILED (failures=1)

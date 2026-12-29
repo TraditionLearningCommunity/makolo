@@ -136,6 +136,14 @@ class PromotionForm(forms.ModelForm):
         if not self.instance.pk:
             return
         audience = self.cleaned_data.get("audience")
+        if self.add_prefix("audience") not in self.data:
+            # Omission is not an explicit decision to make a restricted
+            # promotion public. Read the latest targeting under the edit
+            # transaction's Promotion lock, not the pre-lock form snapshot.
+            target = PromotionTargeting.objects.select_related("audience").filter(
+                promotion=self.instance
+            ).first()
+            audience = target.audience if target is not None else None
         set_promotion_targeting(promotion=self.instance, activity=self.cleaned_data.get("activity"), audience=audience)
 
 

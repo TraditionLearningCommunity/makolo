@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
+import 'package:makolo_mobile/design/makolo_theme.dart';
 import 'package:makolo_mobile/features/settings/notification_preferences_screen.dart';
 import 'package:makolo_mobile/notifications/notification_repository.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
@@ -133,6 +134,7 @@ void main() {
     try {
       await tester.pumpWidget(
         MaterialApp(
+          theme: buildMakoloTheme(),
           home: ValueListenableBuilder<SyncVisualState>(
             valueListenable: connectivity,
             builder: (_, status, _) => SyncStatusScope(

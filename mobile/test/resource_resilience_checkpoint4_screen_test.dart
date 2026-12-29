@@ -13,6 +13,8 @@ import 'package:makolo_mobile/features/resources/trust_resource_detail_screen.da
 import 'package:makolo_mobile/features/resources/trust_resource_repository.dart';
 import 'package:makolo_mobile/repositories/personal_repository.dart';
 
+import 'support/presentation_harness.dart';
+
 Future<void> _sourceState(
   MakoloDatabase database, {
   required String sourceKey,
@@ -60,11 +62,20 @@ Map<String, dynamic> _documentCollection(String id) => {
 };
 
 void main() {
-  testWidgets(
+  late MakoloDatabase database;
+
+  setUp(() async {
+    database = MakoloDatabase.memory();
+    await database.customSelect('SELECT 1').getSingle();
+  });
+
+  tearDown(() async {
+    await database.close();
+  });
+
+  PresentationHarness.testWithLocalStorage(
     'resource hub keeps navigation and unknown counts when aggregate refresh fails',
     (tester) async {
-      final database = MakoloDatabase.memory();
-      addTearDown(database.close);
       final store = ProfileStore(database, 'profile-a');
       final repository = ResourceRepository(
         database: database,
@@ -100,7 +111,7 @@ void main() {
         find.text(
           'Les compteurs ne peuvent pas être actualisés pour le moment.',
         ),
-        findsOneWidget,
+        findsNothing,
       );
       expect(find.text('Mes documents'), findsOneWidget);
       expect(find.text('Mes preuves'), findsOneWidget);
@@ -116,11 +127,9 @@ void main() {
     },
   );
 
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'documents never turn a failed first acquisition into an empty state',
     (tester) async {
-      final database = MakoloDatabase.memory();
-      addTearDown(database.close);
       final store = ProfileStore(database, 'profile-a');
       final repository = ResourceRepository(
         database: database,
@@ -157,7 +166,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'documents keep acquired content without passive network narration at 1.6x',
     (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -167,8 +176,6 @@ void main() {
         tester.view.resetPhysicalSize();
       });
 
-      final database = MakoloDatabase.memory();
-      addTearDown(database.close);
       final store = ProfileStore(database, 'profile-a');
       final repository = ResourceRepository(
         database: database,
@@ -220,11 +227,9 @@ void main() {
     },
   );
 
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'normal document without a retained copy does not attempt an offline network download',
     (tester) async {
-      final database = MakoloDatabase.memory();
-      addTearDown(database.close);
       final store = ProfileStore(database, 'profile-a');
       final repository = ResourceRepository(
         database: database,
@@ -302,21 +307,22 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Télécharger').first);
-      await tester.pump();
-
-      expect(
-        find.text('Ce fichier n’est pas disponible hors connexion.'),
-        findsOneWidget,
+      expect(find.text('Document normal'), findsOneWidget);
+      final download = tester.widget<IconButton>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is IconButton && widget.tooltip == 'Télécharger le PDF',
+        ),
       );
+      // No retained copy and no owner connection: no active transfer action.
+      expect(download.onPressed, isNull);
+      expect(await database.select(database.fileRecords).get(), isEmpty);
     },
   );
 
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'sensitive document stays understandable offline without an active share action',
     (tester) async {
-      final database = MakoloDatabase.memory();
-      addTearDown(database.close);
       final store = ProfileStore(database, 'profile-a');
       final repository = ResourceRepository(
         database: database,
@@ -401,23 +407,28 @@ void main() {
       expect(find.text('Pièce sensible'), findsOneWidget);
       expect(
         find.text('Fichier disponible lorsque vous êtes connecté.'),
-        findsOneWidget,
+        findsNothing,
       );
       final share = tester.widget<IconButton>(
-        find.descendant(
-          of: find.byTooltip('Partager'),
-          matching: find.byType(IconButton),
+        find.byWidgetPredicate(
+          (widget) => widget is IconButton && widget.tooltip == 'Partager',
+        ),
+      );
+      final download = tester.widget<IconButton>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is IconButton && widget.tooltip == 'Télécharger le PDF',
         ),
       );
       expect(share.onPressed, isNull);
+      expect(download.onPressed, isNull);
+      expect(await database.select(database.fileRecords).get(), isEmpty);
     },
   );
 
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'Trust collection failure is unavailable rather than a false empty',
     (tester) async {
-      final database = MakoloDatabase.memory();
-      addTearDown(database.close);
       final store = ProfileStore(database, 'profile-a');
       final repository = TrustResourceRepository(
         database: database,
@@ -454,11 +465,9 @@ void main() {
     },
   );
 
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'revoked Trust detail hides verification and sharing capabilities',
     (tester) async {
-      final database = MakoloDatabase.memory();
-      addTearDown(database.close);
       final store = ProfileStore(database, 'profile-a');
       final repository = TrustResourceRepository(
         database: database,

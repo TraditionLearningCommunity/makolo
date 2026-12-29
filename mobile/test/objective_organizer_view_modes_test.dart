@@ -8,6 +8,8 @@ import 'package:makolo_mobile/features/continuity/objective_organizer_screen.dar
 import 'package:makolo_mobile/features/continuity/objective_repository.dart';
 import 'package:makolo_mobile/sync/owner_source_state.dart';
 
+import 'support/presentation_harness.dart';
+
 class _OwnerPreviewRepository extends Fake implements ObjectiveRepository {
   _OwnerPreviewRepository(this.snapshot);
 
@@ -103,11 +105,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.byTooltip('Vue Liste'));
       await tester.tap(find.byTooltip('Vue Liste'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('organizer-row-journey:j')), findsOneWidget);
       expect(find.byKey(const Key('organizer-open-journey:j')), findsNothing);
 
+      await tester.ensureVisible(find.byTooltip('Vue Explorateur'));
       await tester.tap(find.byTooltip('Vue Explorateur'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('organizer-row-journey:j')), findsNothing);
@@ -144,55 +149,69 @@ void main() {
       );
       await tester.tap(journey);
       expect(opened.last, 'journey:j');
+
+      // A smaller viewport must keep every mode reachable, not overflow.
+      tester.view.physicalSize = const Size(320, 900);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byTooltip('Vue Cartes'));
+      await tester.tap(find.byTooltip('Vue Cartes'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     },
   );
-  testWidgets('organizer shows a quiet pending draft symbol beside Create', (
-    tester,
-  ) async {
-    final db = MakoloDatabase.memory();
-    addTearDown(db.close);
-    final drafts = DraftRepository(
-      database: db,
-      outbox: OutboxRepository(db, 'current'),
-      profileId: 'current',
-    );
-    await drafts.saveLocal(
-      draftId: 'objectives:create:current:dossier:personal',
-      owner: 'Objectives',
-      resourceKind: 'objective.creation',
-      resourceId: 'dossier:personal',
-      payload: {
-        'title': 'Un résultat en attente',
-        'submission_state': 'verification_required',
-      },
-    );
-    final projection = StoredProjection(
-      kind: 'objective.organizer.collection',
-      schemaVersion: 1,
-      receivedAt: DateTime.now().toUtc(),
-      payload: {
-        'actor': {'type': 'profile', 'id': 'current'},
-        'actor_context': {'kind': 'personal'},
-        'page': {'offset': 0, 'limit': 50, 'next_offset': 0, 'has_more': false},
-        'items': <Object>[],
-      },
-    );
-    String? resumed;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ObjectiveOrganizerScreen(
-          repository: _OwnerPreviewRepository(projection),
-          drafts: drafts,
-          onOpenItem: (_, _) {},
-          onCreate: (kind) => resumed = kind,
+  PresentationHarness.testWithLocalStorage(
+    'organizer shows a quiet pending draft symbol beside Create',
+    (tester) async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      final drafts = DraftRepository(
+        database: db,
+        outbox: OutboxRepository(db, 'current'),
+        profileId: 'current',
+      );
+      await drafts.saveLocal(
+        draftId: 'objectives:create:current:dossier:personal',
+        owner: 'Objectives',
+        resourceKind: 'objective.creation',
+        resourceId: 'dossier:personal',
+        payload: {
+          'title': 'Un résultat en attente',
+          'submission_state': 'verification_required',
+        },
+      );
+      final projection = StoredProjection(
+        kind: 'objective.organizer.collection',
+        schemaVersion: 1,
+        receivedAt: DateTime.now().toUtc(),
+        payload: {
+          'actor': {'type': 'profile', 'id': 'current'},
+          'actor_context': {'kind': 'personal'},
+          'page': {
+            'offset': 0,
+            'limit': 50,
+            'next_offset': 0,
+            'has_more': false,
+          },
+          'items': <Object>[],
+        },
+      );
+      String? resumed;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ObjectiveOrganizerScreen(
+            repository: _OwnerPreviewRepository(projection),
+            drafts: drafts,
+            onOpenItem: (_, _) {},
+            onCreate: (kind) => resumed = kind,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('À vérifier : Dossier'), findsOneWidget);
-    expect(find.byTooltip('Créer un projet'), findsOneWidget);
-    await tester.tap(find.byTooltip('À vérifier : Dossier'));
-    expect(resumed, 'dossier');
-    expect(await db.select(db.outboxOperations).get(), isEmpty);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('À vérifier : Dossier'), findsOneWidget);
+      expect(find.byTooltip('Créer un projet'), findsOneWidget);
+      await tester.tap(find.byTooltip('À vérifier : Dossier'));
+      expect(resumed, 'dossier');
+      expect(await db.select(db.outboxOperations).get(), isEmpty);
+    },
+  );
 }

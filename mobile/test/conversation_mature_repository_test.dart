@@ -21,17 +21,43 @@ import 'support/presentation_harness.dart';
 void main() {
   late MakoloDatabase database;
   late ProfileStore store;
+  late List<ConversationRepository> repositories;
 
   setUp(() async {
     database = MakoloDatabase.memory();
     store = ProfileStore(database, 'profile-a');
+    repositories = [];
     // Open the real Drift database outside testWidgets' fake clock.
     await database.customSelect('SELECT 1').getSingle();
   });
 
   tearDown(() async {
+    for (final repository in repositories) {
+      await repository.realtime?.dispose();
+    }
     await database.close();
   });
+
+  void dbWidgets(
+    String description,
+    Future<void> Function(WidgetTester tester) exercise,
+  ) {
+    testWidgets(description, (tester) async {
+      try {
+        await exercise(tester);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(Duration.zero);
+        // The synthetic REST repository also owns a realtime adapter. End
+        // its scope before the test closes the real Drift database.
+        for (final repository in repositories) {
+          await repository.realtime?.dispose();
+        }
+        repositories.clear();
+        await tester.pump(Duration.zero);
+      }
+    });
+  }
 
   ConversationRepository repositoryFor(
     Future<MockResponse> Function(MockRequest request) handler,
@@ -54,12 +80,14 @@ void main() {
       database: database,
       profileId: 'profile-a',
     );
-    return ConversationRepository(
+    final repository = ConversationRepository(
       database: database,
       store: store,
       profileId: 'profile-a',
       sync: sync,
     );
+    repositories.add(repository);
+    return repository;
   }
 
   test(
@@ -229,7 +257,7 @@ void main() {
     expect(target, findsOneWidget);
   }
 
-  testWidgets('C1: failed first list load finishes with an actionable error', (
+  dbWidgets('C1: failed first list load finishes with an actionable error', (
     tester,
   ) async {
     var recovered = false;
@@ -244,59 +272,48 @@ void main() {
       return const MockResponse('{"code":"server_error"}', 500);
     });
 
-    try {
-      await PresentationHarness.pump(
-        tester,
-        child: ConversationListScreen(repository: repository, onOpen: (_) {}),
-      );
-      await pumpUntilVisible(tester, find.byType(MakoloErrorState));
-      expect(find.byType(MakoloLoadingState), findsNothing);
-      expect(find.byType(MakoloErrorState), findsOneWidget);
-      expect(find.text('Réessayer'), findsOneWidget);
-      expect(find.text('Aucune conversation à afficher.'), findsNothing);
-      expect(listRequests, 1);
+    await PresentationHarness.pump(
+      tester,
+      child: ConversationListScreen(repository: repository, onOpen: (_) {}),
+    );
+    await pumpUntilVisible(tester, find.byType(MakoloErrorState));
+    expect(find.byType(MakoloLoadingState), findsNothing);
+    expect(find.byType(MakoloErrorState), findsOneWidget);
+    expect(find.text('Réessayer'), findsOneWidget);
+    expect(find.text('Aucune conversation à afficher.'), findsNothing);
+    expect(listRequests, 1);
 
-      recovered = true;
-      await tester.tap(find.text('Réessayer'));
-      await pumpUntilVisible(
-        tester,
-        find.text('Aucune conversation à afficher.'),
-      );
-      expect(find.byType(MakoloErrorState), findsNothing);
-      expect(find.byType(MakoloLoadingState), findsNothing);
-      expect(listRequests, 2);
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-    }
+    recovered = true;
+    await tester.tap(find.text('Réessayer'));
+    await pumpUntilVisible(
+      tester,
+      find.text('Aucune conversation à afficher.'),
+    );
+    expect(find.byType(MakoloErrorState), findsNothing);
+    expect(find.byType(MakoloLoadingState), findsNothing);
+    expect(listRequests, 2);
   });
 
-  testWidgets(
-    'C1: failed first detail load finishes with an actionable error',
-    (tester) async {
-      final repository = repositoryFor(
-        (_) async => MockResponse('{"code":"server_error"}', 500),
-      );
-      await PresentationHarness.pump(
-        tester,
-        child: ConversationDetailScreen(
-          repository: repository,
-          id: 'conversation-1',
-        ),
-      );
-      await tester.runAsync(
-        () async => Future<void>.delayed(const Duration(milliseconds: 150)),
-      );
-      await tester.pump();
+  dbWidgets('C1: failed first detail load finishes with an actionable error', (
+    tester,
+  ) async {
+    final repository = repositoryFor(
+      (_) async => MockResponse('{"code":"server_error"}', 500),
+    );
+    await PresentationHarness.pump(
+      tester,
+      child: ConversationDetailScreen(
+        repository: repository,
+        id: 'conversation-1',
+      ),
+    );
+    await pumpUntilVisible(tester, find.byType(MakoloErrorState));
 
-      expect(find.byType(MakoloLoadingState), findsNothing);
-      expect(find.byType(MakoloErrorState), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-    },
-  );
+    expect(find.byType(MakoloLoadingState), findsNothing);
+    expect(find.byType(MakoloErrorState), findsOneWidget);
+  });
 
-  testWidgets('C1: invitations fail independently of the conversation list', (
+  dbWidgets('C1: invitations fail independently of the conversation list', (
     tester,
   ) async {
     final repository = repositoryFor((request) async {
@@ -331,23 +348,22 @@ void main() {
       tester,
       child: ConversationListScreen(repository: repository, onOpen: (_) {}),
     );
-    await tester.runAsync(
-      () async => Future<void>.delayed(const Duration(milliseconds: 150)),
-    );
-    await tester.pump();
+    await pumpUntilVisible(tester, find.text('Départ pour Kolwezi'));
 
     expect(find.text('Départ pour Kolwezi'), findsOneWidget);
     expect(find.textContaining('Départ confirmé'), findsOneWidget);
-    expect(
-      find.textContaining('Impossible d’actualiser les invitations'),
-      findsOneWidget,
-    );
     expect(find.byType(MakoloErrorState), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
+    await tester.tap(find.byTooltip('Invitations et demandes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Actualiser les invitations'));
+    await pumpUntilVisible(
+      tester,
+      find.text('Impossible de vérifier les invitations maintenant.'),
+    );
+    expect(find.text('Aucune invitation ou demande en attente.'), findsNothing);
   });
 
-  testWidgets('C1: an empty collection still shows pending invitations', (
+  dbWidgets('C1: an empty collection still shows pending invitations', (
     tester,
   ) async {
     final repository = repositoryFor((request) async {
@@ -378,19 +394,21 @@ void main() {
       tester,
       child: ConversationListScreen(repository: repository, onOpen: (_) {}),
     );
-    await tester.runAsync(
-      () async => Future<void>.delayed(const Duration(milliseconds: 150)),
+    final invitationBadge = find.descendant(
+      of: find.byKey(const Key('conversation-invitations-open')),
+      matching: find.byType(Badge),
     );
-    await tester.pump();
-
-    expect(find.text('Invitations'), findsOneWidget);
+    await pumpUntilVisible(tester, invitationBadge);
+    expect(invitationBadge, findsOneWidget);
+    await tester.tap(find.byTooltip('Invitations et demandes'));
+    await tester.pumpAndSettle();
+    await pumpUntilVisible(tester, find.text('Accepter'));
+    expect(find.text('Invitations reçues'), findsOneWidget);
     expect(find.text('Accepter'), findsOneWidget);
     expect(find.byType(MakoloErrorState), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
   });
 
-  testWidgets(
+  dbWidgets(
     'C1: offline snapshots persist, but owner revocation withdraws them',
     (tester) async {
       var status = 200;
@@ -437,19 +455,16 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Échange privé'), findsOneWidget);
-      expect(find.textContaining('Mise à jour impossible'), findsOneWidget);
+      expect(find.textContaining('Mise à jour impossible'), findsNothing);
+      expect(await repository.readList(), isNotNull);
+      expect((await repository.readListSource()).lastErrorCode, isNotNull);
 
       status = 403;
       await tester.tap(find.byTooltip('Actualiser'));
-      await tester.runAsync(
-        () async => Future<void>.delayed(const Duration(milliseconds: 150)),
-      );
-      await tester.pump();
+      await pumpUntilVisible(tester, find.text('Action non disponible'));
       expect(find.text('Échange privé'), findsNothing);
       expect(await repository.readList(), isNull);
       expect(find.text('Action non disponible'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
     },
   );
 
@@ -504,7 +519,7 @@ void main() {
     );
   });
 
-  testWidgets(
+  dbWidgets(
     'C2: N1 detail groups distinct Points and offers inline confirmation',
     (tester) async {
       var replied = false;
@@ -618,91 +633,83 @@ void main() {
         ),
         isTrue,
       );
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
     },
   );
 
-  testWidgets(
-    'C1_bus: detail keeps the composer fixed and context accessible',
-    (tester) async {
-      final repository = repositoryFor((request) async {
-        if (request.url.path == '/api/v1/conversations/conversation-1/') {
-          return MockResponse(
-            jsonEncode({
-              'id': 'conversation-1',
-              'title': 'Préparation pratique — Marché des coopératives',
-              'purpose': 'Informations sur la préparation du marché.',
-              'context': {
-                'kind': 'activity',
-                'label': 'Marché des coopératives',
-              },
-              'personal_state': {},
-              'points': [
-                for (var i = 0; i < 18; i++)
-                  {
-                    'id': 'point-$i',
-                    'title': 'Question $i',
-                    'body': 'Information de préparation $i.',
-                    'kind': 'information',
-                    'response_mode': 'none',
-                    'can_respond': false,
-                    'section': 'information',
-                    'published_at': DateTime.utc(
-                      2026,
-                      11,
-                      4,
-                      10,
-                      i,
-                    ).toIso8601String(),
-                  },
-              ],
-              'essential': [],
-              'elsewhere': [],
-              'composer': {
-                'can_create': true,
-                'text_mode': 'information',
-                'allowed_kinds': ['information'],
-                'audience_selection_required': false,
-              },
-            }),
-            200,
-          );
-        }
-        throw StateError('Unexpected request ${request.url}');
-      });
-      await repository.refreshDetail('conversation-1');
-      await PresentationHarness.pump(
-        tester,
-        child: ConversationDetailScreen(
-          repository: repository,
-          id: 'conversation-1',
-        ),
-      );
-      await tester.pump();
-      final timeline = find.byKey(const Key('conversation-detail-content'));
-      final composer = find.byKey(const Key('conversation-composer'));
-      expect(timeline, findsOneWidget);
-      expect(composer, findsOneWidget);
-      expect(find.text('Préparation pratique'), findsOneWidget);
-      expect(find.text('À savoir et résultats'), findsNothing);
-      final fixedTop = tester.getTopLeft(composer).dy;
-      await tester.drag(timeline, const Offset(0, 320));
-      await tester.pump();
-      expect(tester.getTopLeft(composer).dy, closeTo(fixedTop, 1));
+  dbWidgets('C1_bus: detail keeps the composer fixed and context accessible', (
+    tester,
+  ) async {
+    final repository = repositoryFor((request) async {
+      if (request.url.path == '/api/v1/conversations/conversation-1/') {
+        return MockResponse(
+          jsonEncode({
+            'id': 'conversation-1',
+            'title': 'Préparation pratique — Marché des coopératives',
+            'purpose': 'Informations sur la préparation du marché.',
+            'context': {'kind': 'activity', 'label': 'Marché des coopératives'},
+            'personal_state': {},
+            'points': [
+              for (var i = 0; i < 18; i++)
+                {
+                  'id': 'point-$i',
+                  'title': 'Question $i',
+                  'body': 'Information de préparation $i.',
+                  'kind': 'information',
+                  'response_mode': 'none',
+                  'can_respond': false,
+                  'section': 'information',
+                  'published_at': DateTime.utc(
+                    2026,
+                    11,
+                    4,
+                    10,
+                    i,
+                  ).toIso8601String(),
+                },
+            ],
+            'essential': [],
+            'elsewhere': [],
+            'composer': {
+              'can_create': true,
+              'text_mode': 'information',
+              'allowed_kinds': ['information'],
+              'audience_selection_required': false,
+            },
+          }),
+          200,
+        );
+      }
+      throw StateError('Unexpected request ${request.url}');
+    });
+    await repository.refreshDetail('conversation-1');
+    await PresentationHarness.pump(
+      tester,
+      child: ConversationDetailScreen(
+        repository: repository,
+        id: 'conversation-1',
+      ),
+    );
+    await tester.pump();
+    final timeline = find.byKey(const Key('conversation-detail-content'));
+    final composer = find.byKey(const Key('conversation-composer'));
+    expect(timeline, findsOneWidget);
+    expect(composer, findsOneWidget);
+    expect(find.text('Préparation pratique'), findsOneWidget);
+    expect(find.text('À savoir et résultats'), findsNothing);
+    final fixedTop = tester.getTopLeft(composer).dy;
+    await tester.drag(timeline, const Offset(0, 320));
+    await tester.pump();
+    expect(tester.getTopLeft(composer).dy, closeTo(fixedTop, 1));
 
-      await tester.tap(find.byKey(const Key('conversation-context-header')));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Informations sur la préparation du marché.'),
-        findsOneWidget,
-      );
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-    },
-  );
+    await tester.tap(find.byKey(const Key('conversation-context-header')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Informations sur la préparation du marché.'),
+      findsOneWidget,
+    );
+  });
 
-  testWidgets(
+  dbWidgets(
     'C2_bus: Point author, time, types and media stay in the conversation',
     (tester) async {
       final repository = repositoryFor((request) async {
@@ -790,12 +797,10 @@ void main() {
         find.byKey(const Key('conversation-point-attachment-photo-1')),
         findsOneWidget,
       );
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
     },
   );
 
-  testWidgets(
+  dbWidgets(
     'C2_bus: narrow Point bubble supports enlarged text and dark theme',
     (tester) async {
       await PresentationHarness.pump(
@@ -917,7 +922,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  dbWidgets(
     'C3: inline text is sent once and a failed send retains its draft',
     (tester) async {
       var failFirst = true;
@@ -990,12 +995,10 @@ void main() {
       expect(sent.length, 2);
       expect(sent[0], sent[1]);
       expect(find.text('Point de coordination'), findsNothing);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
     },
   );
 
-  testWidgets('C3: Poll shortcut opens a real editor with fields', (
+  dbWidgets('C3: Poll shortcut opens a real editor with fields', (
     tester,
   ) async {
     final repository = repositoryFor((request) async {
@@ -1043,8 +1046,6 @@ void main() {
       find.byKey(const Key('conversation-compose-publish')),
       findsOneWidget,
     );
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
   });
 
   test(
@@ -1158,7 +1159,7 @@ void main() {
     );
   });
 
-  testWidgets('C4: immediate Form editor and real owner button are available', (
+  dbWidgets('C4: immediate Form editor and real owner button are available', (
     tester,
   ) async {
     final repository = repositoryFor((request) async {
@@ -1199,11 +1200,9 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const Key('conversation-form-publish')), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
   });
 
-  testWidgets('C4: Point Form Request continues into canonical owner', (
+  dbWidgets('C4: Point Form Request continues into canonical owner', (
     tester,
   ) async {
     String? opened;
@@ -1303,9 +1302,7 @@ void main() {
     }
   });
 
-  testWidgets('C4: a FILE Point offers its actual upload action', (
-    tester,
-  ) async {
+  dbWidgets('C4: a FILE Point offers its actual upload action', (tester) async {
     final repository = repositoryFor((request) async {
       if (request.url.path == '/api/v1/conversations/conv-4/') {
         return MockResponse(
@@ -1369,7 +1366,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  dbWidgets(
     'visual N1 uses owner card without repeating long context and preserves direct route',
     (tester) async {
       final repository = repositoryFor((request) async {

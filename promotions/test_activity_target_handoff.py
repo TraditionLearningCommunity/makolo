@@ -10,7 +10,7 @@ from activities.models import Activity
 from authorization.constants import SystemRoleCode
 from authorization.services import grant_space_role
 from commerce.models import Offer, OfferStatus, PaymentMode
-from crm.canonical_models import Audience
+from crm.canonical_models import Audience, AudienceMember
 from organizations.models import Organization
 from promotions.canonical_models import PromotionOffer, PromotionTargeting
 from promotions.canonical_services import quote_commerce_promotion
@@ -88,6 +88,45 @@ class PromotionActivityHandoffTests(TestCase):
         with self.assertRaises(ValidationError):
             self._quote(code, self.other_offer)
         self.assertEqual(self._quote(code, self.offer)["discount_amount"], Decimal("15.00"))
+
+    def test_omitted_audience_on_web_edit_does_not_make_restricted_code_public(self):
+        AudienceMember.objects.create(audience=self.audience, profile=self.owner)
+        self.fields["audience"] = str(self.audience.pk)
+        promotion = self._create_web()
+        edit = reverse("promotions:edit", args=[promotion.pk])
+        code = PromotionCode.objects.create(promotion=promotion, code="AUDIENCE-EDIT", created_by=self.owner)
+        self.assertContains(self.client.get(edit), f'value="{self.audience.pk}" selected', html=False)
+        with self.assertRaisesMessage(ValidationError, "réservé à une Audience"):
+            self._quote(code, self.offer)
+
+        # A legacy or incomplete form has not requested public eligibility.
+        legacy = {k: v for k, v in self.fields.items() if k != "audience"}
+        legacy["description"] = "Description révisée"
+        self.assertEqual(self.client.post(edit, legacy).status_code, 302)
+        promotion.refresh_from_db()
+        self.assertEqual(promotion.description, "Description révisée")
+        with self.assertRaisesMessage(ValidationError, "réservé à une Audience"):
+            self._quote(code, self.offer)
+        self.assertEqual(PromotionTargeting.objects.get(promotion=promotion).audience_id, self.audience.pk)
+        member_quote = quote_commerce_promotion(
+            code_value=code.code, buyer=self.owner, customer_email=self.owner.email,
+            selections=[(self.offer, 1)], subtotal_amount=Decimal("100.00"),
+            currency="USD", payee_space=self.space,
+        )
+        self.assertEqual(member_quote["discount_amount"], Decimal("15.00"))
+
+        # A third party still cannot broaden the offer via an explicit blank.
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(edit, {**self.fields, "audience": ""}).status_code, 403)
+        self.assertEqual(PromotionTargeting.objects.get(promotion=promotion).audience_id, self.audience.pk)
+
+        # The actual owner may deliberately select the existing public choice.
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.post(edit, {**self.fields, "audience": ""}).status_code, 302)
+        self.assertIsNone(PromotionTargeting.objects.get(promotion=promotion).audience_id)
+        self.assertEqual(self._quote(code, self.offer)["discount_amount"], Decimal("15.00"))
+        with self.assertRaises(ValidationError):
+            self._quote(code, self.other_offer)
 
     def test_web_refuses_foreign_target_and_incompatible_canonical_offer(self):
         url = reverse("promotions:create", args=[self.space.slug])

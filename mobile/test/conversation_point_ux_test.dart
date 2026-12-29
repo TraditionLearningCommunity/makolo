@@ -301,12 +301,14 @@ void main() {
       expect(answer, findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
       await tester.enterText(answer, 'Un micro et une rallonge');
-      await tester.ensureVisible(
-        find.byKey(const Key('conversation-inline-submit-question-1')),
+      // A real user taps after the onChanged-triggered frame has enabled Send.
+      await tester.pump();
+      final submit = find.byKey(
+        const Key('conversation-inline-submit-question-1'),
       );
-      await tester.tap(
-        find.byKey(const Key('conversation-inline-submit-question-1')),
-      );
+      await tester.ensureVisible(submit);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(sends, hasLength(1));
       expect(sends.single['value'], 'Un micro et une rallonge');

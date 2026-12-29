@@ -809,22 +809,27 @@ class _ObjectiveOrganizerScreenState extends State<ObjectiveOrganizerScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            if (constraints.maxWidth < 330 ||
-                MediaQuery.textScalerOf(context).scale(14) > 15) {
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
+            final compact =
+                constraints.maxWidth < 330 ||
+                MediaQuery.textScalerOf(context).scale(14) > 15;
+            // The exact intrinsic width varies with font metrics, draft
+            // indicators and accessibility settings. Never force a Row
+            // into a guessed breakpoint; allow only its excess to scroll.
+            return SingleChildScrollView(
+              key: const Key('organizer-persistent-actions'),
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: constraints.maxWidth),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     if (canCreate) create,
-                    if (canCreate) const SizedBox(width: 12),
+                    if (canCreate && compact) const SizedBox(width: 12),
                     modes,
                   ],
                 ),
-              );
-            }
-            return Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [if (canCreate) create, modes],
+              ),
             );
           },
         ),
