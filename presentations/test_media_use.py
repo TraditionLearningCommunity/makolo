@@ -42,10 +42,12 @@ class PresentationMediaUseTests(TestCase):
             owner_profile=self.owner, created_by=self.owner, title="Atelier P2",
             status=ActivityStatus.PUBLISHED,
         )
+        from activities.models import OccurrenceStatus
         self.occurrence = create_occurrence(
             activity=self.activity,
             start_at=timezone.now() + timedelta(days=3),
             timezone="Africa/Lubumbashi",
+            status=OccurrenceStatus.SCHEDULED,
         )
         self.asset = self._asset("image1.png")
 

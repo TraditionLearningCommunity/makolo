@@ -288,6 +288,20 @@ class Z8SecondarySurfacesAPIContractTests(TestCase):
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as document:
             document.writestr(
+                "[Content_Types].xml",
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+                '</Types>',
+            )
+            document.writestr(
+                "_rels/.rels",
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+                '</Relationships>',
+            )
+            document.writestr(
                 "word/document.xml",
                 (
                     '<w:document xmlns:w="http://schemas.openxmlformats.org/'

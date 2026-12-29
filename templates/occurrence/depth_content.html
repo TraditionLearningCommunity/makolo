@@ -25,7 +25,7 @@
   <div class="grid gap-3 lg:grid-cols-2">
   {% for item in rows %}
     <article class="mk-panel p-5">
-      <h3 class="text-lg font-bold">{{ item.label|default:item.name|default:item.key|default:"Élément métier" }}</h3>
+      <h3 class="text-lg font-bold">{% if item.label %}{{ item.label }}{% elif item.name %}{{ item.name }}{% elif item.key %}{{ item.key }}{% else %}Élément métier{% endif %}</h3>
       <dl class="mt-3 space-y-2 text-sm">
         {% for key, value in item.items %}
           {% if key != "units" and key != "assignments" and key != "links" and key != "id" %}

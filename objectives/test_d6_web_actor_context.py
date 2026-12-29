@@ -6,6 +6,7 @@ another Profile or confers a Mandate.
 """
 from django.test import TestCase
 from django.urls import reverse
+from django.utils.html import escape
 
 from accounts.models import User
 from authorization.constants import SystemRoleCode
@@ -108,7 +109,7 @@ class D6WebActorContextTests(TestCase):
             str(self.pa.pk),
         )
         self.assertContains(
-            detail, self.dossier_url(self.da) + self.scope(self.a),
+            detail, escape(self.dossier_url(self.da) + self.scope(self.a)),
         )
         self.assertEqual(
             self.client.get(self.project_url(self.pb) + self.scope(self.a)).status_code,

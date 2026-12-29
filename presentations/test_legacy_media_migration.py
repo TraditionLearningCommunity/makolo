@@ -31,7 +31,8 @@ class LegacyPresentationMediaMigrationTests(TestCase):
             username="presentation-migration-owner", password="test-strong",
         )
         UserProfile.objects.create(user=owner, public_profile=True, searchable=True)
-        activity = Activity.objects.create(
+        from activities.services import create_activity
+        activity = create_activity(
             owner_profile=owner, created_by=owner,
             title="Legacy presentation", status=ActivityStatus.PUBLISHED,
             visibility=ActivityVisibility.PUBLIC,

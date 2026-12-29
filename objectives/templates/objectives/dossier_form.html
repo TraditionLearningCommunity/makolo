@@ -15,6 +15,7 @@
     <div>
       <p class="mk-organizer__eyebrow">Objectif concret</p>
       <h1>Créer un dossier</h1>
+      {% if space_context_label %}<p>{{ space_context_label }}</p>{% endif %}
     </div>
     <div class="mk-organizer__heading-mark" aria-hidden="true"><i data-lucide="folder-plus"></i></div>
   </header>

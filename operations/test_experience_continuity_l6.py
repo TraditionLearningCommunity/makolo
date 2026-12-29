@@ -8,6 +8,7 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from activities.models import Activity, Occurrence, OccurrenceStatus
 from authorization.constants import SystemRoleCode
@@ -65,7 +66,7 @@ class OccurrenceContinuityL6Tests(TestCase):
         self.assertIsNone(data["context"]["actor_space_id"])
         self.assertEqual(data["surface"], "day_of")
         self.assertTrue(data["live"]["available"])
-        self.assertEqual(data["live"]["ends_at"], self.occurrence.end_at.isoformat())
+        self.assertEqual(parse_datetime(data["live"]["ends_at"]), self.occurrence.end_at)
         self.assertIn("no-store", day["Cache-Control"])
 
         live = self.client.get(f"{self.url}/live/")

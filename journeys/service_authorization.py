@@ -119,6 +119,13 @@ def install_service_authorization_policy():
     def can_access_case(actor, journey, *, write=False, restricted=False):
         if not _is_service(journey):
             return original_can_access_case(actor, journey, write=write, restricted=restricted)
+        # The applicant Space has a read-only institutional case, separate
+        # from the provider's Services operator scope. Reuse the owner gate;
+        # this does not authorize provider mutations or restricted artifacts.
+        if journey.beneficiary_space_id and not write and not restricted:
+            from services.space_beneficiary import can_read_space_service_journey
+            if can_read_space_service_journey(actor, journey):
+                return True
         scope = service_case_scope(actor, journey)
         if scope == CASE_SCOPE_BENEFICIARY:
             return not write

@@ -184,9 +184,10 @@ class ZS5SpaceActionProjectionTests(TestCase):
         self.assertNotIn("token", body)
         self.assertNotIn("credential", body)
         self.assertNotIn("qr", body)
-        # A generic Activity has no canonical non-Event scan POST endpoint yet.
-        self.assertEqual(data["next_scan"]["state"], "unavailable")
-        self.assertNotIn("scan", data["capabilities"])
+        # Generic Activity scanning now delegates to the canonical AccessUse owner.
+        self.assertEqual(data["next_scan"]["state"], "available")
+        self.assertIn("scan", data["capabilities"])
+        self.assertEqual(data["links"]["scan"], f"/api/v1/scanner/occurrences/{self.occurrence.pk}/control/")
 
     def test_toctou_revalidates_revoked_activity_authority(self):
         self.client.force_authenticate(self.operator)

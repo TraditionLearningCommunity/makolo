@@ -93,3 +93,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R03/R09/R11/R14 | [Q08-CI-REQUALIFICATION-29](Q08-CI-REQUALIFICATION-29.md) | 14 SQLite + 1 conditionnel, 36 interactions satisfaites par 32+4, 4 tests ciblés recouvrants ; calendrier/continuité N2 et lanceur conversations corrigés ; CI générale et Android restent |
 
 | R09/R11/R14 | [P14 : continuité et autorisations](Q08-SECURITE-CONTINUITE-PALIER14.md) | 43 méthodes ciblées vérifiées, 40 méthodes de régression via reprises de fixtures/contrat, 9 Playwright + 3 réexécutions, non intégral ; audit fournisseur et appareils restent |
+
+| R03/R09/R10/R14 | [P15 : autorité et contexte](Q08-AUTORITE-CONTEXTE-PALIER15.md) | 84 succès ciblés ; rendu Jour J, lecture Journey Space, contexte Dossier/Projet, fixtures séparées ; PG et CI globale restent |

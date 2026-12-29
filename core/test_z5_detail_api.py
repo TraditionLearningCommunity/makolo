@@ -113,6 +113,8 @@ class Z5DetailAPIContractTests(TestCase):
         )
 
     def test_service_result_is_owner_fact_distinct_from_journey_state(self):
+        grant_activity_role(profile=self.user, activity=self.activity,
+                            role=SystemRoleCode.ACTIVITY_SERVICE_MANAGER, granted_by=self.user)
         service = create_service_details(
             activity=self.activity, actor=self.user,
             service_kind=ServiceKind.OTHER,
@@ -394,8 +396,8 @@ class Z5DetailAPIContractTests(TestCase):
         self.assertIn("open_day_of", allowed.json()["data"]["capabilities"])
         self.assertIn("day_of", allowed.json()["data"]["links"])
 
-        journey.status = JourneyStatus.CANCELLED
-        journey.save(update_fields=["status", "updated_at"])
+        from journeys.services import cancel_journey
+        cancel_journey(journey=journey, actor=self.user)
         cancelled = self.client.get(url)
         self.assertEqual(cancelled.status_code, 200)
         self.assertNotIn("open_day_of", cancelled.json()["data"]["capabilities"])

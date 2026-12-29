@@ -70,6 +70,14 @@ class Task19AuditRegressionTests(TestCase):
             role_code=SystemRoleCode.MARKETING,
         )
 
+        # Responsibilities accumulate; adding Marketing must not revoke Finance.
+        self.assertTrue(can(self.member, PermissionCode.FINANCE_VIEW, self.space))
+        self.assertTrue(can(self.member, PermissionCode.MARKETING_MANAGE, self.space))
+        from authorization.models import Mandate, MandateStatus
+        from authorization.services import revoke_mandate
+        finance = Mandate.objects.get(profile=self.member, space=self.space,
+                                     role__code=SystemRoleCode.FINANCE, status=MandateStatus.ACTIVE)
+        revoke_mandate(mandate=finance, actor=self.owner)
         self.assertFalse(can(self.member, PermissionCode.FINANCE_VIEW, self.space))
         self.assertTrue(can(self.member, PermissionCode.MARKETING_MANAGE, self.space))
 

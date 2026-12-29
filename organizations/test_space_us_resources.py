@@ -58,14 +58,9 @@ class SpaceUsResourcesTests(TestCase):
         )
 
     def _snapshot(self, space, *, variant="complete"):
-        return PassportSnapshot.objects.create(
-            subject_kind=PublicSubjectKind.SPACE,
-            space=space,
-            public_identifier=space.slug,
-            variant=variant,
-            payload={},
-            payload_hash="0" * 64,
-        )
+        from sharing.passport import build_space_passport
+        from sharing.passport_documents import issue_passport_snapshot
+        return issue_passport_snapshot(build_space_passport(space, variant=variant))
 
     def _template(self, space):
         template = PresentationTemplate.objects.create(
@@ -231,7 +226,7 @@ class SpaceUsResourcesTests(TestCase):
         asset = self._asset(self.space)
         asset.file.save("preview.png", ContentFile(b"not-a-real-png"), save=True)
         path = (
-            f"/api/v1/organizations/workspaces/{self.space.slug}/us/resources/"
+            f"/api/v1/presentations/spaces/{self.space.slug}/"
             f"assets/{asset.pk}/file/"
         )
 

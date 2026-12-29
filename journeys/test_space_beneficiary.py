@@ -67,6 +67,8 @@ class SpaceBeneficiaryJourneyTests(TestCase):
         self.assertEqual(journey.beneficiary_display_name, self.space.name)
         self.assertEqual(Journey.objects.count(), 1)
         self.assertTrue(can_access_case(self.owner, journey))
+        self.assertFalse(can_access_case(self.owner, journey, write=True))
+        self.assertFalse(can_access_case(self.owner, journey, restricted=True))
         self.assertTrue(can_access_case(self.member, journey))
         self.assertFalse(can_access_case(self.member, journey, write=True))
         self.assertFalse(can_access_case(self.member, journey, restricted=True))

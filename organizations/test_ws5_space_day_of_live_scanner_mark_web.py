@@ -199,8 +199,18 @@ class WS5SpaceDayOfLiveScannerMarkWebTests(TestCase):
             ),
             {"token": "not-a-real-credential"},
         )
-        self.assertEqual(action.status_code, 400)
+        # A non-empty unknown token receives the canonical negative owner result.
+        self.assertEqual(action.status_code, 200)
+        self.assertFalse(action.json()["accepted"])
         self.assertEqual(action.json()["result"], "invalid_credential")
+        self.assertFalse(action.json()["checkpoint_observed"])
+        self.assertNotIn("not-a-real-credential", action.content.decode())
+        malformed = self.client.post(
+            self._url("organizations:space-occurrence-scanner-action", self.occurrence),
+            {"token": ""},
+        )
+        self.assertEqual(malformed.status_code, 400)
+        self.assertFalse(malformed.json()["accepted"])
 
     def test_scanner_get_does_not_survive_authority_revocation_on_post(self):
         self.client.force_login(self.scanner)
