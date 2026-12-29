@@ -1,0 +1,55 @@
+Using existing test database for alias 'default' ('/tmp/makolo-p29-proof/final.sqlite3')...
+test_all_day_has_date_without_invented_midnight (core.test_live_planned_timing_web.LivePlannedTimingWebTests.test_all_day_has_date_without_invented_midnight) ... ok
+test_exact_planned_times_use_occurrence_timezone_and_machine_dates (core.test_live_planned_timing_web.LivePlannedTimingWebTests.test_exact_planned_times_use_occurrence_timezone_and_machine_dates) ... ok
+test_exact_start_with_missing_end_remains_open (core.test_live_planned_timing_web.LivePlannedTimingWebTests.test_exact_start_with_missing_end_remains_open) ... ok
+test_beneficiary_cannot_publish_live (core.test_occurrence_experience_web.CanonicalOccurrenceWebTests.test_beneficiary_cannot_publish_live) ... WARNING django.request: Forbidden (Permission denied): /me/occurrences/51b7b175-404d-4132-a179-577092ea6478/day-of/
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/views/generic/base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/utils/decorators.py", line 48, in _wrapper
+    return bound_method(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/views/decorators/cache.py", line 80, in _view_wrapper
+    response = view_func(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/contrib/auth/mixins.py", line 73, in dispatch
+    return super().dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/views/generic/base.py", line 144, in dispatch
+    return handler(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-current/core/occurrence_experience_web.py", line 88, in post
+    set_occurrence_live_enabled(
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py", line 81, in inner
+    return func(*args, **kwds)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-current/activities/services.py", line 566, in set_occurrence_live_enabled
+    raise PermissionDenied("Vous ne pouvez pas configurer Makolo Live pour cette Occurrence.")
+django.core.exceptions.PermissionDenied: Vous ne pouvez pas configurer Makolo Live pour cette Occurrence.
+ok
+test_owner_can_opt_into_live_and_beneficiary_can_then_read (core.test_occurrence_experience_web.CanonicalOccurrenceWebTests.test_owner_can_opt_into_live_and_beneficiary_can_then_read) ... ok
+test_personal_day_of_exists_without_live (core.test_occurrence_experience_web.CanonicalOccurrenceWebTests.test_personal_day_of_exists_without_live) ... WARNING django.request: Not Found: /me/occurrences/38ca9269-5eba-4edc-a58c-d4207fe55d2e/live/
+ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 1.725s
+
+OK
+Preserving test database for alias 'default' ('/tmp/makolo-p29-proof/final.sqlite3')...
+Found 6 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: allauth, channels, drf_spectacular, facebook, google, messages, microsoft, openid_connect, projector, rest_framework, rest_framework_simplejwt, staticfiles
+[Ligne longue de rendu ou valeur fixture omise]
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+System check identified no issues (0 silenced).

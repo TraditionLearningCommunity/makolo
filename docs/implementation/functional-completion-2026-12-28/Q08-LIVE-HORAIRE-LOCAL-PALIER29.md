@@ -1,0 +1,5 @@
+# Palier 29 — Temps prévu lisible dans Makolo Live (Q06/Q08, R09/R10/R14)
+
+Un défaut de restitution a été reproduit sur la véritable page Live : l'ISO brut de l'horaire prévu apparaît comme texte au visiteur. Correction limitée au template : un élément time conserve la date ISO lisible par machine ; le texte visible présente la date et l'heure dans le fuseau validé de l'Occurrence, avec le fuseau indiqué. Une journée entière présente la date sans inventer minuit. Une fin indéterminée reste « À préciser ». Les projections planned/unknown, le calendrier métier, l'activation Live, les autorisations et l'absence de faits observés restent inchangés.
+
+Baseline horaire exact : 1 échec. Suite finale 6/6 Django (1,725 s), trois nouveaux scénarios et trois contrôles canoniques incluant refus de publication par le bénéficiaire et absence de Live lorsque non activé. Une date seule sans phase Live reste correctement 404. Aucune recette sur appareil ou production, aucune nouvelle IA. [Journaux](preuves/palier-29/), longues lignes de rendu/données de fixture omises.

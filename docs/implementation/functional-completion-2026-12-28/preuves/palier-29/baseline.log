@@ -1,0 +1,40 @@
+Using existing test database for alias 'default' ('/tmp/makolo-p29-proof/baseline.sqlite3')...
+test_date_only_is_not_midnight_and_missing_end_is_not_invented (core.test_live_planned_timing_web.LivePlannedTimingWebTests.test_date_only_is_not_midnight_and_missing_end_is_not_invented) ... WARNING django.request: Not Found: /me/occurrences/46bcf371-5479-4162-a393-b27f1891702e/live/
+FAIL
+test_exact_planned_times_use_occurrence_timezone_and_machine_dates (core.test_live_planned_timing_web.LivePlannedTimingWebTests.test_exact_planned_times_use_occurrence_timezone_and_machine_dates) ... FAIL
+
+======================================================================
+FAIL: test_date_only_is_not_midnight_and_missing_end_is_not_invented (core.test_live_planned_timing_web.LivePlannedTimingWebTests.test_date_only_is_not_midnight_and_missing_end_is_not_invented)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/core/test_live_planned_timing_web.py", line 57, in test_date_only_is_not_midnight_and_missing_end_is_not_invented
+    occurrence, response, planned = self.read_live(
+                                    ^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-current/core/test_live_planned_timing_web.py", line 36, in read_live
+    self.assertEqual(response.status_code, 200)
+AssertionError: 404 != 200
+
+======================================================================
+FAIL: test_exact_planned_times_use_occurrence_timezone_and_machine_dates (core.test_live_planned_timing_web.LivePlannedTimingWebTests.test_exact_planned_times_use_occurrence_timezone_and_machine_dates)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/core/test_live_planned_timing_web.py", line 52, in test_exact_planned_times_use_occurrence_timezone_and_machine_dates
+    self.assertContains(response, f'<time datetime="{planned[key]}">{human}</time>', html=True)
+AssertionError: False is not true : Couldn't find '<time datetime="2026-12-29T12:22:43.385872+00:00">29/12/2026 à 14:22</time>' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.734s
+
+FAILED (failures=2)
+Preserving test database for alias 'default' ('/tmp/makolo-p29-proof/baseline.sqlite3')...
+Found 2 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: allauth, channels, drf_spectacular, facebook, google, messages, microsoft, openid_connect, projector, rest_framework, rest_framework_simplejwt, staticfiles
+[Ligne longue de rendu ou valeur fixture omise]
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+System check identified no issues (0 silenced).

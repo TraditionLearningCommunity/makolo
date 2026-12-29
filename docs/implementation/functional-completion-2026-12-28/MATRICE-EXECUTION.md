@@ -121,3 +121,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R01/R02/R14 | [P27 : contrats Mark déterministes](Q08-MARK-DETERMINISTE-CONTRATS-PALIER27.md) | 6 échecs reproduits, 4/6 puis 2/2 Django ; tests seulement, refus et non-mutation préservés, aucune IA |
 
 | Q01/Q08, intégrité des migrations | [P28 : fixture Exchange](Q08-FIXTURE-MIGRATION-EXCHANGE-PALIER28.md) | collision UNIQUE reproduite au setup après TransactionTestCase, probe corrigé 2/2 ; seule fixture changée, migration complète en cours |
+
+| R09/R10/R14 | [P29 : horaire Live](Q08-LIVE-HORAIRE-LOCAL-PALIER29.md) | ISO brut reproduit ; affichage local et attribut machine, 6/6 Django ; état prévu/observé inchangé |
