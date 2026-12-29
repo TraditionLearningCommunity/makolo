@@ -57,6 +57,12 @@ void main() {
         payload: serverField(),
         receivedAt: first,
       );
+      // Drift's integer timestamp comes back as a local DateTime. Verify
+      // that the same UTC instant is accepted without rebinding any root.
+      final readRoot = await repository.readItems(query);
+      expect(readRoot, isNotNull);
+      expect(readRoot!.receivedAt.isAtSameMomentAs(first), isTrue);
+      expect(readRoot.receivedAt.isUtc, isFalse);
       final reserve = DiscoveryUnseenReserve(rootReceivedAt: first)
         ..observe([candidate('a'), candidate('b')]);
       reserve.reveal(['a'], count: 1);

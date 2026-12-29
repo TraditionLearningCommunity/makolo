@@ -6,10 +6,12 @@ Replay with isolated synthetic seeded DB, server port 8875.
 from playwright.sync_api import sync_playwright, expect
 from pathlib import Path
 from urllib.parse import urlparse
-import re,json,base64,traceback,sys,os
+import re,json,base64,traceback,sys,os,tempfile
 BASE='http://127.0.0.1:8875'; PASSWORD='Makolo-E2E-2026!'
 ROOT=Path(os.environ.get('MAKOLO_RECIPE_ROOT','.'))
-OUTPUT=Path(os.environ.get('MAKOLO_RECIPE_OUTPUT','/tmp'))
+# Keep explicit operator output; otherwise use an exclusive private directory.
+OUTPUT=Path(os.environ['MAKOLO_RECIPE_OUTPUT']) if 'MAKOLO_RECIPE_OUTPUT' in os.environ else Path(tempfile.mkdtemp(prefix='makolo-recipe-'))
+print('Recipe evidence directory:', OUTPUT, flush=True)
 PNG=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l0cAAAAASUVORK5CYII=')
 results=[]
 def nav(p,path):

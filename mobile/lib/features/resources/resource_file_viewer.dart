@@ -29,6 +29,7 @@ class ResourceFileViewer extends StatefulWidget {
 
 class _ResourceFileViewerState extends State<ResourceFileViewer> {
   String? _path;
+  Future<String>? _textContent;
   String? _error;
   bool _loading = true;
   double? _progress;
@@ -79,6 +80,7 @@ class _ResourceFileViewerState extends State<ResourceFileViewer> {
       }
       setState(() {
         _path = path;
+        _textContent = null;
         _loading = false;
         _progress = null;
       });
@@ -150,8 +152,10 @@ class _ResourceFileViewerState extends State<ResourceFileViewer> {
       return const Center(child: Text('Fichier indisponible.'));
     }
     if (_textPreview) {
+      // Subscribe as soon as the read starts, and retain the same Future
+      // across rebuilds so a quick I/O failure reaches the reader's error UI.
       return FutureBuilder<String>(
-        future: File(path).readAsString(),
+        future: _textContent ??= File(path).readAsString(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return const Center(child: Text('Document illisible.'));

@@ -1,0 +1,1 @@
+PASS: strict DateTime equality rejects UTC vs local; exact instant accepts same root, rejects root +1s

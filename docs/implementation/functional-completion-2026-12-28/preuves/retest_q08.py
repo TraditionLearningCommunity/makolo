@@ -1,6 +1,6 @@
 from playwright.sync_api import sync_playwright,expect
 from urllib.parse import urlparse
-import json,re,os
+import json,re,os,tempfile
 from pathlib import Path
 BASE='http://127.0.0.1:8875'; PASSWORD='Makolo-E2E-2026!'
 def login(p,email='participant@e2e.makolo.test'):
@@ -88,4 +88,7 @@ with sync_playwright() as pw:
   p.go_back();p.wait_for_url('**/spaces/makolo-e2e-events/')
   go(p,'/spaces/makolo-e2e-events/us/');expect(p.get_by_role('heading',name=re.compile('Qui sommes-nous'))).to_be_visible();return p.url
  step('W12',w12);c.close();b.close()
-open(str(Path(os.environ.get('MAKOLO_RECIPE_OUTPUT','/tmp'))/'retest-results.json'),'w').write(json.dumps(out,ensure_ascii=False,indent=2))
+# Keep explicit operator output; otherwise use an exclusive private directory.
+OUTPUT=Path(os.environ['MAKOLO_RECIPE_OUTPUT']) if 'MAKOLO_RECIPE_OUTPUT' in os.environ else Path(tempfile.mkdtemp(prefix='makolo-recipe-'))
+(OUTPUT/'retest-results.json').write_text(json.dumps(out,ensure_ascii=False,indent=2))
+print('Recipe evidence directory:', OUTPUT, flush=True)

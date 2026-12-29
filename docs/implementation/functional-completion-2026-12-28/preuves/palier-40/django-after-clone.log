@@ -1,0 +1,9 @@
+Exact local synthetic clone, all migrations applied; TestCase transaction tests only.
+test_space_and_platform_connections_never_leak_into_personal_page (core.test_w8_personal_interoperability.W8PersonalConnectionsWebTests.test_space_and_platform_connections_never_leak_into_personal_page) ... ok
+test_web_source_action_renders_only_sourced_leads_in_query_context (discovery.api.test_c5_owner_actions.DiscoveryConnectedActionsTests.test_web_source_action_renders_only_sourced_leads_in_query_context) ... ok
+test_quota_and_network_errors_are_not_mislabelled_key_repair (discovery.api.test_c8_recovery_remainders.DiscoveryOwnerRecoveryTests.test_quota_and_network_errors_are_not_mislabelled_key_repair) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 2.294s
+
+OK

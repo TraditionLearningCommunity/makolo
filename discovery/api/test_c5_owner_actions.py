@@ -284,6 +284,7 @@ class DiscoveryConnectedActionsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Référence externe")
         self.assertContains(response, "https://example.org/reference")
-        self.assertContains(response, "pistes fournies par un service externe")
+        self.assertContains(response, "Ces résultats proviennent de sites externes et n’ont pas été vérifiés par Makolo.")
+        self.assertContains(response, "Consultez la source avant toute démarche.")
         self.assertNotContains(response, "TEST-C5-KEY")
         self.assertEqual(response["Cache-Control"], "private, no-store")

@@ -248,7 +248,9 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
       final root = await widget.repository.readItems(
         query.copyWith(page: 1, clearContinuation: true),
       );
-      if (root != null && root.receivedAt == _unseenReserve!.rootReceivedAt) {
+      if (root != null &&
+          _unseenReserve!.rootReceivedAt?.isAtSameMomentAs(root.receivedAt) ==
+              true) {
         return;
       }
       _unseenReserve = null;
@@ -674,7 +676,10 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                 currentReserve != null &&
                 _query.page == 1 &&
                 projection != null &&
-                currentReserve.rootReceivedAt != projection.receivedAt;
+                currentReserve.rootReceivedAt?.isAtSameMomentAs(
+                      projection.receivedAt,
+                    ) !=
+                    true;
             final reserve = rootChanged ? null : currentReserve;
             if (rootChanged) {
               WidgetsBinding.instance.addPostFrameCallback((_) {

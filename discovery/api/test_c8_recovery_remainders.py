@@ -51,6 +51,9 @@ class DiscoveryOwnerRecoveryTests(TestCase):
                 "consent": True,
             },
         )
+        # The DRF client authentication alone does not establish a Django
+        # Web session for the LoginRequiredMixin-protected source route.
+        self.client.force_login(self.actor)
         for technical, expected in (
             ("rate_limited", "rate_limited"),
             ("network_unavailable", "network_unavailable"),

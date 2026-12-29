@@ -15,8 +15,9 @@ abstract final class PresentationHarness {
         await exercise(tester);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
-        // Drift defers query unsubscribe cleanup by a zero-duration timer.
-        await tester.pump();
+        // Drift uses a zero-duration timer, not just a microtask.
+        // A null pump duration does not advance Flutter's fake clock.
+        await tester.pump(Duration.zero);
       }
     });
   }

@@ -56,10 +56,9 @@ void main() {
       findsNothing,
     );
     expect(find.byKey(const Key('discover-primary-n2')), findsNothing);
-    final save = tester.widget<IconButton>(
-      find.byKey(const Key('discover-save-n2')),
-    );
-    expect(save.onPressed, isNull);
+    // Stage08 removes sensitive actions until this exact owner context
+    // is revalidated; there is no disabled placeholder to interact with.
+    expect(find.byKey(const Key('discover-save-n2')), findsNothing);
     expect(saved, isFalse);
     expect(opened, isFalse);
   });

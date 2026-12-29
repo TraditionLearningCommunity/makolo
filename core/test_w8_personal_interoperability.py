@@ -265,11 +265,14 @@ class W8PersonalConnectionsWebTests(TestCase):
         )
 
         self.client.force_login(self.user)
-        response = self.client.get(reverse("core:participant-connections"))
-
+        url = reverse("core:participant-connections")
+        catalogue = self.client.get(url)
+        self.assertContains(catalogue, "Services à découvrir")
+        response = self.client.get(f"{url}?tab=mine")
         self.assertContains(response, "Ma connexion")
-        self.assertNotContains(response, "Connexion Espace privée")
-        self.assertNotContains(response, "Connexion Platform privée")
+        for page in (catalogue, response):
+            self.assertNotContains(page, "Connexion Espace privée")
+            self.assertNotContains(page, "Connexion Platform privée")
 
     def test_personal_primary_navigation_remains_five_destinations(self):
         self.client.force_login(self.user)

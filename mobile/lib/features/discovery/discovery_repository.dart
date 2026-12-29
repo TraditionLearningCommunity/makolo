@@ -757,7 +757,7 @@ class DiscoveryRepository {
     final root = await _readStoredItems(rootQuery);
     if (root == null ||
         reserve.rootReceivedAt == null ||
-        reserve.rootReceivedAt != root.receivedAt) {
+        !reserve.rootReceivedAt!.isAtSameMomentAs(root.receivedAt)) {
       return;
     }
     final payload = reserve.toPayload(

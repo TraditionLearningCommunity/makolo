@@ -11,6 +11,8 @@ import 'package:makolo_mobile/features/resources/resource_file_viewer.dart';
 import 'package:makolo_mobile/features/resources/resource_repository.dart';
 import 'package:makolo_mobile/repositories/personal_repository.dart';
 
+import 'support/presentation_harness.dart';
+
 class _ReaderRepository extends ResourceRepository {
   _ReaderRepository({
     required super.database,
@@ -40,18 +42,21 @@ class _ReaderRepository extends ResourceRepository {
     required bool textPreview,
     TransferProgress? onProgress,
   }) async {
-    final directory = await Directory.systemTemp.createTemp(
+    final directory = Directory.systemTemp.createTempSync(
       'makolo-resource-reader-test-',
     );
+    addTearDown(() {
+      if (directory.existsSync()) directory.deleteSync(recursive: true);
+    });
     final file = File('${directory.path}/Document-v$versionNumber.txt');
-    await file.writeAsString('Lecture DOCX Makolo');
+    file.writeAsStringSync('Lecture DOCX Makolo');
     onProgress?.call(18, 18);
     return file.path;
   }
 }
 
 void main() {
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'Document detail uses Passport-like actions and opens the main file inside Makolo',
     (tester) async {
       final database = MakoloDatabase.memory();
@@ -63,63 +68,65 @@ void main() {
         profileId: 'profile-a',
       );
 
-      await store.putProjection(
-        kind: ResourceRepository.detailProjectionKind,
-        resourceKey: 'asset-reader',
-        schemaVersion: 1,
-        payload: {
-          'id': 'asset-reader',
-          'title': 'Compte rendu',
-          'asset_kind_label': 'Autre',
-          'sensitivity': 'normal',
-          'sensitivity_label': 'Normale',
-          'status': 'active',
-          'current_version': {
-            'id': 'version-reader',
-            'version': 1,
-            'current': true,
-            'mime_type':
-                'application/vnd.openxmlformats-officedocument.'
-                'wordprocessingml.document',
-            'validity': {'state': 'current'},
-            'provenance': {'kind': 'unknown'},
+      await tester.runAsync(
+        () => store.putProjection(
+          kind: ResourceRepository.detailProjectionKind,
+          resourceKey: 'asset-reader',
+          schemaVersion: 1,
+          payload: {
+            'id': 'asset-reader',
+            'title': 'Compte rendu',
+            'asset_kind_label': 'Autre',
+            'sensitivity': 'normal',
+            'sensitivity_label': 'Normale',
+            'status': 'active',
+            'current_version': {
+              'id': 'version-reader',
+              'version': 1,
+              'current': true,
+              'mime_type':
+                  'application/vnd.openxmlformats-officedocument.'
+                  'wordprocessingml.document',
+              'validity': {'state': 'current'},
+              'provenance': {'kind': 'unknown'},
+              'links': {
+                'download':
+                    '/api/v1/me/resources/versions/'
+                    '00000000-0000-0000-0000-000000000001/download/',
+              },
+            },
+            'versions': {
+              'items': [
+                {
+                  'id': 'version-reader',
+                  'version': 1,
+                  'current': true,
+                  'mime_type':
+                      'application/vnd.openxmlformats-officedocument.'
+                      'wordprocessingml.document',
+                  'validity': {'state': 'current'},
+                  'provenance': {'kind': 'unknown'},
+                  'links': {
+                    'download':
+                        '/api/v1/me/resources/versions/'
+                        '00000000-0000-0000-0000-000000000001/download/',
+                  },
+                },
+              ],
+            },
             'links': {
-              'download':
+              'reuse_in_journey':
                   '/api/v1/me/resources/versions/'
-                  '00000000-0000-0000-0000-000000000001/download/',
+                  '00000000-0000-0000-0000-000000000001/reuse/',
+              'add_version':
+                  '/api/v1/me/resources/'
+                  '00000000-0000-0000-0000-000000000002/versions/',
+              'archive':
+                  '/api/v1/me/resources/'
+                  '00000000-0000-0000-0000-000000000002/archive/',
             },
           },
-          'versions': {
-            'items': [
-              {
-                'id': 'version-reader',
-                'version': 1,
-                'current': true,
-                'mime_type':
-                    'application/vnd.openxmlformats-officedocument.'
-                    'wordprocessingml.document',
-                'validity': {'state': 'current'},
-                'provenance': {'kind': 'unknown'},
-                'links': {
-                  'download':
-                      '/api/v1/me/resources/versions/'
-                      '00000000-0000-0000-0000-000000000001/download/',
-                },
-              },
-            ],
-          },
-          'links': {
-            'reuse_in_journey':
-                '/api/v1/me/resources/versions/'
-                '00000000-0000-0000-0000-000000000001/reuse/',
-            'add_version':
-                '/api/v1/me/resources/'
-                '00000000-0000-0000-0000-000000000002/versions/',
-            'archive':
-                '/api/v1/me/resources/'
-                '00000000-0000-0000-0000-000000000002/archive/',
-          },
-        },
+        ),
       );
 
       await tester.pumpWidget(
@@ -151,10 +158,22 @@ void main() {
       expect(find.text('Normale'), findsNothing);
 
       await tester.tap(find.text('Version 1'));
-      await tester.pumpAndSettle();
-
+      // The real text-file read is OS I/O. Let it complete in the real
+      // async zone while pumping the widget, with a bounded visible test.
+      final content = find.text('Lecture DOCX Makolo');
+      for (
+        var attempt = 0;
+        attempt < 80 && content.evaluate().isEmpty;
+        attempt++
+      ) {
+        await tester.pump(const Duration(milliseconds: 25));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      await tester.pump();
       expect(find.byType(ResourceFileViewer), findsOneWidget);
-      expect(find.text('Lecture DOCX Makolo'), findsOneWidget);
+      expect(content, findsOneWidget);
 
       await tester.pageBack();
       await tester.pumpAndSettle();

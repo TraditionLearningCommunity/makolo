@@ -13,30 +13,33 @@ import 'package:makolo_mobile/sync/sync_status.dart';
 
 import 'dio_testing.dart';
 import 'fakes.dart';
+import 'support/presentation_harness.dart';
 
 void main() {
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'offline notification settings show owner snapshot without mutation',
     (tester) async {
       final database = MakoloDatabase.memory();
       addTearDown(database.close);
       final store = ProfileStore(database, 'profile-a');
-      await store.putProjection(
-        kind: NotificationRepository.preferencesProjectionKind,
-        schemaVersion: 1,
-        payload: {
-          'push_notifications': true,
-          'email_notifications': true,
-          'sms_notifications': false,
-          'security_notifications': true,
-          'event_notifications': true,
-          'service_notifications': false,
-          'opportunity_notifications': true,
-          'marketing_notifications': false,
-          'quiet_hours_enabled': false,
-          'quiet_hours_start': null,
-          'quiet_hours_end': null,
-        },
+      await tester.runAsync(
+        () => store.putProjection(
+          kind: NotificationRepository.preferencesProjectionKind,
+          schemaVersion: 1,
+          payload: {
+            'push_notifications': true,
+            'email_notifications': true,
+            'sms_notifications': false,
+            'security_notifications': true,
+            'event_notifications': true,
+            'service_notifications': false,
+            'opportunity_notifications': true,
+            'marketing_notifications': false,
+            'quiet_hours_enabled': false,
+            'quiet_hours_start': null,
+            'quiet_hours_end': null,
+          },
+        ),
       );
       final repository = NotificationRepository(
         database: database,
@@ -66,8 +69,6 @@ void main() {
       expect(email.onChanged, isNull);
       await tester.scrollUntilVisible(find.text('Heures calmes'), 200);
       expect(find.text('Heures calmes'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
     },
   );
 
@@ -176,7 +177,7 @@ void main() {
         );
       }
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
+      await tester.pump(Duration.zero);
     }
   });
 }
