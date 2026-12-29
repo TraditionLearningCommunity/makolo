@@ -1,10 +1,11 @@
+import { staticAsset } from '../helpers/static-assets.mjs';
 import { test, expect } from '../fixtures/makolo.mjs';
 import { login } from '../helpers/auth.mjs';
 
 async function setup(page) {
   await login(page, 'empty.participant@e2e.makolo.test');
   await page.goto('/me/');
-  await expect(page.locator('script[src*="makolo-interactions-f2.js"]')).toHaveCount(1);
+  await expect(staticAsset(page, 'js/makolo-interactions-f2.js')).toHaveCount(1);
 }
 
 test('F2 selection is local and supports explicit clearing', async ({ page }) => {

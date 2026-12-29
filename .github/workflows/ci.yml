@@ -468,13 +468,14 @@ jobs:
           payments.test_task25_manual
           payments.test_task25_concurrency
           payments.tests
-      - name: Run Subscription S1/S2 PostgreSQL regressions
+      - name: Run Subscription and Membership PostgreSQL regressions
         run: >-
           python manage.py test
           subscriptions.tests
           subscriptions.test_s2_runtime
           subscriptions.test_s2_grant_regressions
           subscriptions.test_s2_concurrency
+          loyalty.test_membership_concurrency
 
   e2e:
     if: ${{ github.event_name == 'push' || github.event.pull_request.draft == false }}

@@ -1,3 +1,4 @@
+import { staticAsset } from '../helpers/static-assets.mjs';
 import { test, expect } from '../fixtures/makolo.mjs';
 import { login } from '../helpers/auth.mjs';
 
@@ -14,8 +15,8 @@ test('Group 1: every principal Web surface shares a single interaction styleshee
   await login(page, 'participant@e2e.makolo.test');
   for (const item of primary) {
     await page.goto(item.path);
-    await expect(page.locator('link[href*="makolo-interactions.css"]')).toHaveCount(1);
-    await expect(page.locator('script[src*="makolo-interactions-f2.js"]')).toHaveCount(1);
+    await expect(staticAsset(page, 'css/makolo-interactions.css')).toHaveCount(1);
+    await expect(staticAsset(page, 'js/makolo-interactions-f2.js')).toHaveCount(1);
     if (item.surface === 'discover') {
       await expect(page.locator('.mk-discovery-workspace')).toBeVisible();
     } else {
@@ -60,16 +61,20 @@ test('Group 1: Now and Ongoing retain owner actions with shared presentation', a
 test('Group 1: Moi and Mark use canonical text/primary action components', async ({ page }) => {
   await login(page, 'participant@e2e.makolo.test');
   await page.goto('/me/moi/');
-  await expect(page.locator('head link[href*="me-n1.css"]')).toHaveCount(1);
-  await expect(page.locator('main link[href*="me-n1.css"]')).toHaveCount(0);
+  await expect(staticAsset(page, 'css/me-n1.css', 'head')).toHaveCount(1);
+  await expect(staticAsset(page, 'css/me-n1.css', 'main')).toHaveCount(0);
   const passport = page.getByRole('link', { name: /Modifier mon passeport/ });
   await expect(passport).toHaveClass(/mk-action-button/);
   await expect(passport).toHaveAttribute('data-variant', 'link');
   await page.goto('/mark/');
-  const continueButton = page.getByRole('button', { name: 'Continuer' });
-  await expect(continueButton).toHaveClass(/mk-action-button/);
-  await expect(continueButton).toHaveAttribute('data-variant', 'primary');
-  await expect(continueButton.locator('..')).toHaveAttribute('method', 'post');
+  // Mark retains its dedicated compose control, not the former generic Continue.
+  const send = page.getByRole('button', { name: 'Envoyer votre demande', exact: true });
+  await expect(send).toHaveClass(/mk-mark-send/);
+  await expect(send).toHaveAttribute('type', 'submit');
+  await expect(page.locator('form[data-mk-mark-form]')).toHaveAttribute('method', 'post');
+  await expect(send).toBeDisabled();
+  await page.getByRole('textbox', { name: 'Votre demande', exact: true }).fill('Retrouve mon billet');
+  await expect(send).toBeEnabled();
 });
 
 test('Group 1: mobile Web keeps action targets accessible @mobile', async ({ page }) => {
@@ -78,7 +83,7 @@ test('Group 1: mobile Web keeps action targets accessible @mobile', async ({ pag
   for (const [path,role,accessible] of [
     ['/discover/', 'button', 'Découvrir'],
     ['/me/moi/', 'link', /Modifier mon passeport/],
-    ['/mark/', 'button', 'Continuer'],
+    ['/mark/', 'button', 'Envoyer votre demande'],
   ]) {
     await page.goto(path);
     const action = page.getByRole(role, { name: accessible }).first();
@@ -94,9 +99,9 @@ test('Group 1: mobile Web keeps action targets accessible @mobile', async ({ pag
 
 test('Group 1: public Discover receives the same shared control CSS and behavior', async ({ page }) => {
   await page.goto('/discover/');
-  await expect(page.locator('link[href*="makolo-interactions.css"]')).toHaveCount(1);
-  await expect(page.locator('script[src*="makolo-interactions.js"]')).toHaveCount(1);
-  await expect(page.locator('script[src*="makolo-interactions-f2.js"]')).toHaveCount(1);
+  await expect(staticAsset(page, 'css/makolo-interactions.css')).toHaveCount(1);
+  await expect(staticAsset(page, 'js/makolo-interactions.js')).toHaveCount(1);
+  await expect(staticAsset(page, 'js/makolo-interactions-f2.js')).toHaveCount(1);
   const search = page.locator('#discovery-search-form');
   await expect(search).toHaveAttribute('method', 'get');
   const action = search.getByRole('button', { name: 'Découvrir' });

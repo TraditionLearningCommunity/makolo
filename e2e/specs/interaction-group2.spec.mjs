@@ -1,3 +1,4 @@
+import { staticAsset } from '../helpers/static-assets.mjs';
 import { test, expect } from '../fixtures/makolo.mjs';
 import { login } from '../helpers/auth.mjs';
 
@@ -26,15 +27,15 @@ test('Group 2 secondary screens consume the same global interaction foundation',
   for (const path of SECONDARY) {
     const response = await page.goto(path);
     expect(response?.status(), path).toBeLessThan(500);
-    await expect(page.locator('link[href*="makolo-interactions.css"]'), path).toHaveCount(1);
-    await expect(page.locator('script[src*="makolo-interactions-f2.js"]'), path).toHaveCount(1);
+    await expect(staticAsset(page, 'css/makolo-interactions.css'), path).toHaveCount(1);
+    await expect(staticAsset(page, 'js/makolo-interactions-f2.js'), path).toHaveCount(1);
   }
 });
 
 test('Mes ressources exposes the three personal resource families without mixing their lists', async ({ page }) => {
   await login(page, 'participant@e2e.makolo.test');
   await page.goto('/library/');
-  await expect(page.getByRole('heading', { name: 'Mes ressources' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mes ressources', exact: true, level: 1 })).toBeVisible();
   await expect(page.getByText('Mes documents', { exact: true })).toBeVisible();
   await expect(page.getByText('Mes preuves', { exact: true })).toBeVisible();
   await expect(page.getByText('Mes titres', { exact: true })).toBeVisible();
@@ -130,7 +131,7 @@ test('Group 2 secondary controls remain usable in compact browser @mobile', asyn
 test('Group 2 Connections uses external layout CSS and shared owner-backed actions', async ({ page }) => {
   await login(page, 'participant@e2e.makolo.test');
   await page.goto('/me/connections/');
-  await expect(page.locator('head link[href*="personal-connections-layout.css"]')).toHaveCount(1);
+  await expect(staticAsset(page, 'css/personal-connections-layout.css', 'head')).toHaveCount(1);
   await expect(page.locator('[data-mk-surface="connections"]')).toBeVisible();
   await expect(page.locator('[data-mk-surface="connections"] style')).toHaveCount(0);
   await expect(page.locator('.mk-cx-tabs.mk-interaction-tabs')).toHaveCount(1);
@@ -155,7 +156,7 @@ test('Group 2 Notifications filters are shared tabs while read commands stay POS
 test('Group 2 secondary Me choices reuse shared link controls', async ({ page }) => {
   await login(page, 'participant@e2e.makolo.test');
   await page.goto('/me/moi/choix/');
-  await expect(page.locator('head link[href*="me-n1.css"]')).toHaveCount(1);
+  await expect(staticAsset(page, 'css/me-n1.css', 'head')).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Modifier' }).first()).toHaveClass(/mk-action-button/);
   await expect(page.locator('.mk-me-choices .mk-action-button[data-variant="link"]').first()).toBeVisible();
 });
@@ -185,7 +186,7 @@ test('Group 2 History, personal resources and Conversations reuse native owner-b
 test('Group 2 account switching uses shared inverse actions and external composition', async ({ page }) => {
   await login(page, 'participant@e2e.makolo.test');
   await page.goto('/account/switch/');
-  await expect(page.locator('head link[href*="account-switcher-layout.css"]')).toHaveCount(1);
+  await expect(staticAsset(page, 'css/account-switcher-layout.css', 'head')).toHaveCount(1);
   const add = page.getByRole('button', { name: '+ Ajouter un compte' });
   await expect(add).toHaveClass(/mk-action-button/);
   await expect(add).toHaveAttribute('data-variant', 'inverse');
@@ -200,7 +201,7 @@ test('Group 2 auxiliary Groups and Tickets reuse shared actions and preserve own
   for (const path of ['/groups/', '/tickets/']) {
     const response = await page.goto(path);
     expect(response?.status(), path).toBeLessThan(500);
-    await expect(page.locator('head link[href*="makolo-interactions.css"]')).toHaveCount(1);
+    await expect(staticAsset(page, 'css/makolo-interactions.css', 'head')).toHaveCount(1);
     await expect(page.locator('main, [role="main"]').first()).toBeVisible();
   }
   await page.goto('/groups/');
@@ -213,7 +214,7 @@ test('Group 2 private Passport history composes shared controls without exposing
   await login(page, 'participant@e2e.makolo.test');
   const response = await page.goto('/passport/me/history/');
   expect(response?.status()).toBeLessThan(500);
-  await expect(page.locator('head link[href*="makolo-interactions.css"]')).toHaveCount(1);
+  await expect(staticAsset(page, 'css/makolo-interactions.css', 'head')).toHaveCount(1);
   const revocations = page.getByRole('button', { name: /Révoquer/ });
   for (const button of await revocations.all()) {
     await expect(button).toHaveClass(/mk-action-button/);

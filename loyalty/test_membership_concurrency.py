@@ -1,8 +1,11 @@
 """Real PostgreSQL concurrency: exactly one subscription and one bonus."""
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from importlib import import_module
 from threading import Barrier
+from unittest import skipUnless
 
+from django.apps import apps
 from django.db import close_old_connections, connection, connections
 from django.test import TransactionTestCase
 
@@ -11,13 +14,14 @@ from .services import activate_membership, request_membership
 from .tests import LoyaltyFixtureMixin, User
 
 
+@skipUnless(connection.vendor == "postgresql", "Row locks qualified on PostgreSQL.")
 class MembershipConcurrencyTests(LoyaltyFixtureMixin, TransactionTestCase):
     def setUp(self):
+        # TransactionTestCase flushes migration-seeded catalog rows.
+        import_module("authorization.migrations.0002_seed_roles_and_backfill").seed_and_backfill(apps, None)
         self.build_fixture()
 
     def test_paid_join_and_activation_retries_are_idempotent(self):
-        if connection.vendor != "postgresql":
-            self.skipTest("Row locks qualified on PostgreSQL.")
         plan = MembershipPlan.objects.create(
             program=self.program, name="Concurrent paid plan", code="PAID",
             price=Decimal("10.00"), currency="USD", duration_days=30,

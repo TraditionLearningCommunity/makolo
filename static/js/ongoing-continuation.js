@@ -1,6 +1,28 @@
 /* En cours N1: auto continuation, native owner cards, no numbered pagination. */
 (() => {
   "use strict";
+  const calendar = document.getElementById("ongoing-calendar");
+  const openCalendar = () => {
+    const target = document.getElementById("ongoing-calendar");
+    if (!target) return;
+    if (window.matchMedia("(max-width: 959px)").matches &&
+        target.closest(".mk-workspace")?.classList.contains("mk-ongoing-n2-active")) {
+      document.getElementById("ongoing-n2-close")?.click();
+    }
+    target.open = true;
+  };
+  const revealCalendar = () => {
+    if (window.location.hash === "#ongoing-calendar") openCalendar();
+  };
+  revealCalendar();
+  if (!document.documentElement.dataset.ongoingCalendarAnchorBound) {
+    document.documentElement.dataset.ongoingCalendarAnchorBound = "1";
+    window.addEventListener("hashchange", revealCalendar);
+    document.addEventListener("click", (event) => {
+      const link = event.target.closest?.('a[href$="#ongoing-calendar"]');
+      if (link && link.pathname === window.location.pathname) openCalendar();
+    });
+  }
   const sentinel = document.getElementById("ongoing-infinite");
   const stream = document.getElementById("ongoing-stream");
   const status = document.getElementById("ongoing-infinite-status");
@@ -12,7 +34,6 @@
   let failed = false;
   let observer;
 
-  const calendar = document.getElementById("ongoing-calendar");
   const calendarList = document.getElementById("ongoing-calendar-moments");
   const calendarEmpty = document.getElementById("ongoing-calendar-empty");
   const renderCalendar = () => {

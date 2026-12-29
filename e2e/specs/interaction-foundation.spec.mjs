@@ -1,3 +1,4 @@
+import { staticAsset } from '../helpers/static-assets.mjs';
 import { test, expect } from '../fixtures/makolo.mjs';
 import { login } from '../helpers/auth.mjs';
 
@@ -25,7 +26,7 @@ async function mountMenu(page) {
 test('shared menu opens after page load and restores focus on Escape', async ({ page }) => {
   await login(page, 'empty.participant@e2e.makolo.test');
   await page.goto('/me/');
-  await expect(page.locator('link[href*="makolo-interactions.css"]')).toHaveCount(1);
+  await expect(staticAsset(page, 'css/makolo-interactions.css')).toHaveCount(1);
   await mountMenu(page);
   const trigger = page.getByRole('button', { name: 'Actions sur le Dossier' });
   const panel = page.locator('#fixture-panel');

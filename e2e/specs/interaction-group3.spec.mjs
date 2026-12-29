@@ -1,3 +1,4 @@
+import { staticAsset } from '../helpers/static-assets.mjs';
 import { test, expect } from '../fixtures/makolo.mjs';
 import { login } from '../helpers/auth.mjs';
 
@@ -7,7 +8,7 @@ test('Group 3 Space Work and owner depth navigation use the shared interaction l
   await login(page, 'owner@e2e.makolo.test');
   const response = await page.goto(SPACE + 'work/');
   expect(response?.status()).toBe(200);
-  await expect(page.locator('link[href*="makolo-interactions.css"]')).toHaveCount(1);
+  await expect(staticAsset(page, 'css/makolo-interactions.css')).toHaveCount(1);
   await expect(page.locator('[data-ws3-work]')).toBeVisible();
   const oldActions = page.locator('[data-ws3-work] a.mk-btn');
   await expect(oldActions).toHaveCount(0);
@@ -22,6 +23,9 @@ test('Group 3 Space Work and owner depth navigation use the shared interaction l
 test('Group 3 scanner hidden command stays hidden despite shared action CSS', async ({ page }) => {
   await login(page, 'owner@e2e.makolo.test');
   await page.goto(SPACE + 'control/');
+  // Control is contextual: select the intended activity before scanning.
+  await page.getByRole('link', { name: /Festival Makolo E2E.*Ouvrir le scanner/ }).click();
+  await expect(page).toHaveURL(/\/control\/[^/]+\/$/);
   const next = page.locator('#scan-next');
   await expect(next).toHaveClass(/mk-action-button/);
   await expect(next).toBeHidden();
@@ -57,7 +61,7 @@ test('Group 3 Space Work compact controls do not overflow the viewport @mobile',
 test('Group 3 personal scanner retains owner commands without exposing next-scan early', async ({ page }) => {
   await login(page, 'scanner@e2e.makolo.test');
   await page.goto('/scanner/');
-  await expect(page.locator('link[href*="makolo-interactions.css"]')).toHaveCount(1);
+  await expect(staticAsset(page, 'css/makolo-interactions.css')).toHaveCount(1);
   const cards = page.locator('article');
   if (await cards.count()) {
     const go = cards.first().getByRole('link', { name: /Scanner/ });

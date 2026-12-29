@@ -34,3 +34,7 @@ R01–R14, OFR-01, COL-01 et ACC sont détaillés dans la matrice, qui conserve 
 ## Mise au point de fin de palier 12
 
 Les rapports Q04 finale, Q05 économique, Q06 interopération et History/Sync et Q07 arbitrage détaillent les contre-vérifications de clôture. Les réponses négatives de propriétaire sont préservées, notamment les trois tests de Promotion qui échouaient sur jointure nullable en PostgreSQL avant correction. La reconstruction des assets frontend depuis le lockfile a réussi après les corrections, sans delta de fichiers distribués ni du lockfile. Le résultat de la CI de la révision de clôture fera l’objet d’un relevé séparé, sans réouvrir la conception.
+
+## Complément de qualification du 29 décembre
+
+Voir [Q08-CI-REQUALIFICATION-29](Q08-CI-REQUALIFICATION-29.md) : révision intégrée p12 non certifiée par la CI nocturne. Calendrier et navigation En cours, lanceur Conversations mobile et assertions datées corrigés ; première tranche requalifiée sur SQLite et Chromium isolés. L’audit Pillow reste bloquant tant qu’aucune version corrigée n’est disponible. Les 66 anomalies historiques Django et parcours E2E restants ne sont pas déclarés corrigés par ce lot. Aucun déploiement.

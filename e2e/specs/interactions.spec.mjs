@@ -170,17 +170,26 @@ test('expanded personal surfaces keep context while compact links stay available
 
   await page.goto('/me/ongoing/');
   await expect(page.locator('.mk-workspace')).toHaveAttribute('data-workspace-layout', 'master-detail');
-  const expandedItem = page.locator('.mk-ongoing-card--expanded').first();
-  const compactItem = page.locator('.mk-ongoing-card--compact').first();
+  const expandedItem = page.locator('.mk-ongoing-card--expanded[href]').first();
+  const compactItem = expandedItem.locator('..').locator('.mk-ongoing-card--compact');
   await expect(expandedItem).toBeVisible();
   await expect(compactItem).toBeHidden();
 
   const originalUrl = page.url();
   const selectedTitle = await expandedItem.getByRole('heading').textContent();
-  await expandedItem.click();
+  const unit = expandedItem.locator('..');
+  await unit.locator('[data-ongoing-focus-trigger]').click();
   await expect(page).toHaveURL(originalUrl);
-  await expect(page.locator('#ongoing-dates')).toBeVisible();
   await expect(page.locator('#ongoing-detail-body')).toContainText(selectedTitle.trim());
+  await page.locator('#ongoing-n2-close').click();
+  await page.getByRole('link', { name: 'Voir les dates', exact: true }).click();
+  await expect(page.locator('#ongoing-calendar')).toHaveAttribute('open', '');
+  await expect(page.locator('#ongoing-calendar .mk-ongoing-calendar__panel')).toBeVisible();
+  await page.locator('#ongoing-calendar summary').click();
+  const ownerHref = await expandedItem.getAttribute('href');
+  expect(ownerHref).toBeTruthy();
+  await expandedItem.click();
+  await expect(page).toHaveURL(new URL(ownerHref, originalUrl).href);
 
   await page.goto('/me/moi/');
   await expect(page.locator('.mk-me-grid')).toHaveCSS('display', 'grid');

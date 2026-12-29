@@ -27,7 +27,7 @@
         <a href="{% url 'discovery:home' %}?focus=search" aria-label="Rechercher sur Makolo" class="mk-icon-btn"><i data-lucide="search"></i></a>
         <a href="{% url 'discovery:home' %}?filters=open" aria-label="Ajuster la recherche" class="mk-icon-btn"><i data-lucide="sliders-horizontal"></i></a>
       {% elif not space_console and not space_context and personal_nav.owner == 'ongoing' and personal_nav.is_primary %}
-        <a href="{% url 'core:participant-ongoing' %}#ongoing-dates" aria-label="Voir les dates" class="mk-icon-btn"><i data-lucide="calendar-days"></i></a>
+        <a href="{% url 'core:participant-ongoing' %}#ongoing-calendar" aria-label="Voir les dates" class="mk-icon-btn"><i data-lucide="calendar-days"></i></a>
       {% endif %}
 
       {% if request.user.is_authenticated %}

@@ -1,0 +1,6 @@
+Running 4 tests using 1 worker
+[1/4] [chromium-desktop] › e2e/specs/interaction-group1.spec.mjs:61:1 › Group 1: Moi and Mark use canonical text/primary action components
+[2/4] [chromium-desktop] › e2e/specs/interaction-group2.spec.mjs:35:1 › Mes ressources exposes the three personal resource families without mixing their lists
+[3/4] [chromium-desktop] › e2e/specs/interaction-group3.spec.mjs:23:1 › Group 3 scanner hidden command stays hidden despite shared action CSS
+[4/4] [chromium-mobile] › e2e/specs/interaction-group1.spec.mjs:80:1 › Group 1: mobile Web keeps action targets accessible @mobile
+  4 passed (20.0s)

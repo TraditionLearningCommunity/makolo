@@ -169,6 +169,10 @@ test('narrow screens show one active window and stay inside the viewport @mobile
   const windows=page.locator('.mk-messaging-windows .mk-exchange-window');
   await expect(windows.first()).toBeHidden();await expect(windows.last()).toBeVisible();
   const box=await windows.last().boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(390);
+  const launch=await page.locator('.mk-messaging-launch').boundingBox();
+  expect(box.y+box.height).toBeLessThanOrEqual(launch.y);
+  await windows.last().getByRole('textbox',{name:'Message',exact:true}).fill('Brouillon mobile');
+  await expect(windows.last().getByRole('textbox',{name:'Message',exact:true})).toHaveValue('Brouillon mobile');
 });
 
 

@@ -1,0 +1,39 @@
+Running 36 tests using 1 worker
+[1/36] [chromium-desktop] › e2e/specs/interaction-f2.spec.mjs:11:1 › F2 selection is local and supports explicit clearing
+[2/36] [chromium-desktop] › e2e/specs/interaction-f2.spec.mjs:41:1 › F2 local query filters only acquired corpus and restores stable order
+[3/36] [chromium-desktop] › e2e/specs/interaction-f2.spec.mjs:81:1 › F2 preview uses native dialog and restores trigger focus
+[4/36] [chromium-desktop] › e2e/specs/interaction-f2.spec.mjs:101:1 › F2 inline editor discards draft without posting owner form
+[5/36] [chromium-desktop] › e2e/specs/interaction-f2.spec.mjs:127:1 › F2 reorder keeps DOM unchanged until owner confirms and provides keyboard alternative
+[6/36] [chromium-desktop] › e2e/specs/interaction-f2.spec.mjs:159:1 › F2 move cannot register without fallback and confirms only after owner reply
+[7/36] [chromium-desktop] › e2e/specs/interaction-f2.spec.mjs:206:1 › F2 context restore refuses another actor scope and preserves local choices
+[8/36] [chromium-desktop] › e2e/specs/interaction-f2.spec.mjs:247:1 › F2 right-click opens only opt-in contextual menu, not inputs
+[9/36] [chromium-desktop] › e2e/specs/interaction-f2.spec.mjs:274:1 › F2 semantic icon registry and shared button tokens are available globally
+[10/36] [chromium-desktop] › e2e/specs/interaction-foundation.spec.mjs:26:1 › shared menu opens after page load and restores focus on Escape
+[11/36] [chromium-desktop] › e2e/specs/interaction-foundation.spec.mjs:46:1 › shared menu keyboard arrows skip disabled actions and closes on outside click
+[12/36] [chromium-desktop] › e2e/specs/interaction-group1.spec.mjs:13:1 › Group 1: every principal Web surface shares a single interaction stylesheet
+[13/36] [chromium-desktop] › e2e/specs/interaction-group1.spec.mjs:28:1 › Group 1: Discover uses shared action skins but preserves owner-backed GET search
+[14/36] [chromium-desktop] › e2e/specs/interaction-group1.spec.mjs:45:1 › Group 1: Now and Ongoing retain owner actions with shared presentation
+[15/36] [chromium-desktop] › e2e/specs/interaction-group1.spec.mjs:61:1 › Group 1: Moi and Mark use canonical text/primary action components
+[16/36] [chromium-desktop] › e2e/specs/interaction-group1.spec.mjs:96:1 › Group 1: public Discover receives the same shared control CSS and behavior
+[17/36] [chromium-desktop] › e2e/specs/interaction-group2.spec.mjs:24:1 › Group 2 secondary screens consume the same global interaction foundation
+[18/36] [chromium-desktop] › e2e/specs/interaction-group2.spec.mjs:35:1 › Mes ressources exposes the three personal resource families without mixing their lists
+[19/36] [chromium-desktop] › e2e/specs/interaction-group2.spec.mjs:57:1 › Group 2 owner-backed search uses common fields without client-only ranking
+[20/36] [chromium-desktop] › e2e/specs/interaction-group2.spec.mjs:83:1 › Group 2 actions on Settings and organizer remain owner/CSRF backed
+[21/36] [chromium-desktop] › e2e/specs/interaction-group2.spec.mjs:98:1 › Group 2 Dossier and Projet create forms preserve real native submission
+[22/36] [chromium-desktop] › e2e/specs/interaction-group2.spec.mjs:131:1 › Group 2 Connections uses external layout CSS and shared owner-backed actions
+[23/36] [chromium-desktop] › e2e/specs/interaction-group2.spec.mjs:141:1 › Group 2 Notifications filters are shared tabs while read commands stay POST
+[24/36] [chromium-desktop] › e2e/specs/interaction-group2.spec.mjs:156:1 › Group 2 secondary Me choices reuse shared link controls
+[25/36] [chromium-desktop] › e2e/specs/interaction-group2.spec.mjs:165:1 › Group 2 History, personal resources and Conversations reuse native owner-backed tabs
+[26/36] [chromium-desktop] › e2e/specs/interaction-group2.spec.mjs:186:1 › Group 2 account switching uses shared inverse actions and external composition
+[27/36] [chromium-desktop] › e2e/specs/interaction-group2.spec.mjs:199:1 › Group 2 auxiliary Groups and Tickets reuse shared actions and preserve owner routes
+[28/36] [chromium-desktop] › e2e/specs/interaction-group2.spec.mjs:213:1 › Group 2 private Passport history composes shared controls without exposing revocation actions
+[29/36] [chromium-desktop] › e2e/specs/interaction-group3.spec.mjs:7:1 › Group 3 Space Work and owner depth navigation use the shared interaction layer
+[30/36] [chromium-desktop] › e2e/specs/interaction-group3.spec.mjs:23:1 › Group 3 scanner hidden command stays hidden despite shared action CSS
+[31/36] [chromium-desktop] › e2e/specs/interaction-group3.spec.mjs:35:1 › Group 3 native Space selection disclosure remains keyboard-accessible
+[32/36] [chromium-desktop] › e2e/specs/interaction-group3.spec.mjs:58:1 › Group 3 personal scanner retains owner commands without exposing next-scan early
+[33/36] [chromium-mobile] › e2e/specs/interaction-f2.spec.mjs:295:1 › F2 shared primary button and preview remain accessible on compact Web @mobile
+[34/36] [chromium-mobile] › e2e/specs/interaction-group1.spec.mjs:76:1 › Group 1: mobile Web keeps action targets accessible @mobile
+[35/36] [chromium-mobile] › e2e/specs/interaction-group2.spec.mjs:114:1 › Group 2 secondary controls remain usable in compact browser @mobile
+[36/36] [chromium-mobile] › e2e/specs/interaction-group3.spec.mjs:46:1 › Group 3 Space Work compact controls do not overflow the viewport @mobile
+  4 failed
+  32 passed (2.8m)

@@ -1,0 +1,8 @@
+Running 4 tests using 1 worker
+[1/4] [chromium-desktop] › e2e/specs/interaction-f2.spec.mjs:11:1 › F2 selection is local and supports explicit clearing
+[2/4] [chromium-desktop] › e2e/specs/interaction-foundation.spec.mjs:26:1 › shared menu opens after page load and restores focus on Escape
+[3/4] [chromium-desktop] › e2e/specs/interactions.spec.mjs:167:1 › expanded personal surfaces keep context while compact links stay available
+[4/4] [chromium-mobile] › e2e/specs/conversations-messaging.spec.mjs:165:1 › narrow screens show one active window and stay inside the viewport @mobile
+  4 passed (16.2s)
+253 static files copied to '/workspace/scratch/8c5255c688af/makolo-current/staticfiles', 1207 post-processed.
+Static manifest validation passed for 11 critical assets.

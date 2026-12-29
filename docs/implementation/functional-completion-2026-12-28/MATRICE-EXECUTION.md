@@ -89,3 +89,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R13 | Q07/ARBITRAGE-FINAL.md | 9/9, préparation et blocage conservatoire ; six familles d'arbitrages propriétaires avant exécuteur |
 | R03–R08/R12 | Q05-QUALIFICATION-ECONOMIQUE-FINALE.md | Promotion Activity préservée, tests Finance/Automation/Subscriptions ciblés, autres gestes spécialisés/appareils/fournisseurs restent limités |
 | R09/R10/R14 | Q06-Q08-CONTINUITE-HISTORY-SYNC.md | 65/65 Flutter, GET transport lié Profile, 403/404 et anti-résurrection ; appareil et toutes combinaisons non certifiées |
+
+| R03/R09/R11/R14 | [Q08-CI-REQUALIFICATION-29](Q08-CI-REQUALIFICATION-29.md) | 14 SQLite + 1 conditionnel, 36 interactions satisfaites par 32+4, 4 tests ciblés recouvrants ; calendrier/continuité N2 et lanceur conversations corrigés ; CI générale et Android restent |

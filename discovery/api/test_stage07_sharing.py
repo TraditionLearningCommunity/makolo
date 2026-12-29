@@ -73,7 +73,7 @@ class DiscoveryStage07SharingTests(TestCase):
         self.assertEqual(resolved.status_code, 200)
         self.assertEqual(resolved.json()["family"], "opportunity")
         self.assertEqual(resolved.json()["id"], str(self.opportunity.pk))
-        self.assertEqual(resolved["Cache-Control"], "no-store")
+        self.assertEqual(resolved["Cache-Control"], "private, no-store")
 
         envelope = ShareEnvelope.objects.first()
         envelope.status = ShareStatus.REVOKED
