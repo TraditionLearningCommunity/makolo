@@ -88,7 +88,14 @@ test('Group 1: mobile Web keeps action targets accessible @mobile', async ({ pag
     await page.goto(path);
     const action = page.getByRole(role, { name: accessible }).first();
     await expect(action).toBeVisible();
-    const dimensions = await action.evaluate((node) => {
+    const dimensions = await action.evaluate(async (node) => {
+      // Measure the settled target, not a fractional translateY during page entrance.
+      const pageEntrance = node.closest('.mk-page');
+      if (pageEntrance) {
+        const entranceAnimations = pageEntrance.getAnimations().filter(animation =>
+          ['mk-page-in', 'mk-page-in-accessible'].includes(animation.animationName));
+        await Promise.all(entranceAnimations.map(animation => animation.finished));
+      }
       const box = node.getBoundingClientRect();
       return { height: box.height, width: box.width };
     });

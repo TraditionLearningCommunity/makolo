@@ -6,14 +6,17 @@ import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/continuity/conversation_details_screen.dart';
 import 'package:makolo_mobile/features/continuity/conversation_repository.dart';
 
+import 'support/presentation_harness.dart';
+
 void main() {
   late MakoloDatabase database;
   late ProfileStore store;
   late ConversationRepository repository;
 
-  setUp(() {
+  setUp(() async {
     database = MakoloDatabase.memory();
     store = ProfileStore(database, 'profile-a');
+    await database.customSelect('SELECT 1').getSingle();
     repository = ConversationRepository(
       database: database,
       store: store,
@@ -69,72 +72,79 @@ void main() {
     },
   );
 
-  testWidgets('detail hero and restricted members are local-first', (
-    tester,
-  ) async {
-    await putDetail();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ConversationDetailsScreen(
-          repository: repository,
-          conversationId: 'conv-1',
+  PresentationHarness.testWithLocalStorage(
+    'detail hero and restricted members are local-first',
+    (tester) async {
+      await tester.runAsync(putDetail);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConversationDetailsScreen(
+            repository: repository,
+            conversationId: 'conv-1',
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Salon des mines'), findsOneWidget);
-    expect(
-      find.text('Préparer la participation et suivre les décisions.'),
-      findsOneWidget,
-    );
-    expect(find.byKey(const Key('conversation-details-tabs')), findsOneWidget);
-    expect(find.text('Liste privée'), findsOneWidget);
-    expect(find.text('Partager'), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Salon des mines'), findsOneWidget);
+      expect(
+        find.text('Préparer la participation et suivre les décisions.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('conversation-details-tabs')),
+        findsOneWidget,
+      );
+      expect(find.text('Liste privée'), findsOneWidget);
+      expect(find.text('Partager'), findsNothing);
+    },
+  );
 
-  testWidgets('restricted members show the confirmed personal participation', (
-    tester,
-  ) async {
-    await putDetail(
-      people: const [
-        {
-          'id': 'profile-a',
-          'participation_id': 'participation-a',
-          'identifier': 'marie',
-          'label': 'Marie',
-          'is_me': true,
-          'status': 'active',
-        },
-      ],
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ConversationDetailsScreen(
-          repository: repository,
-          conversationId: 'conv-1',
+  PresentationHarness.testWithLocalStorage(
+    'restricted members show the confirmed personal participation',
+    (tester) async {
+      await tester.runAsync(
+        () => putDetail(
+          people: const [
+            {
+              'id': 'profile-a',
+              'participation_id': 'participation-a',
+              'identifier': 'marie',
+              'label': 'Marie',
+              'is_me': true,
+              'status': 'active',
+            },
+          ],
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Marie'), findsOneWidget);
-    expect(find.text('@marie · Vous'), findsOneWidget);
-    expect(find.text('Aucun participant ajouté'), findsNothing);
-    expect(
-      find.byKey(const Key('conversation-invite-identifier')),
-      findsNothing,
-    );
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConversationDetailsScreen(
+            repository: repository,
+            conversationId: 'conv-1',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Marie'), findsOneWidget);
+      expect(find.text('@marie · Vous'), findsOneWidget);
+      expect(find.text('Aucun participant ajouté'), findsNothing);
+      expect(
+        find.byKey(const Key('conversation-invite-identifier')),
+        findsNothing,
+      );
+    },
+  );
 
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'detail avoids duplicate identity and empty invitation sections',
     (tester) async {
-      await putDetail(
-        scope: 'explicit',
-        title: 'Salon des mines',
-        purpose: 'Salon des mines',
-        canManage: true,
+      await tester.runAsync(
+        () => putDetail(
+          scope: 'explicit',
+          title: 'Salon des mines',
+          purpose: 'Salon des mines',
+          canManage: true,
+        ),
       );
       await tester.pumpWidget(
         MaterialApp(
@@ -155,71 +165,72 @@ void main() {
       await tester.tap(find.text('Paramètres'));
       await tester.pumpAndSettle();
       expect(find.text('Gérer les demandes d’entrée'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
-  testWidgets('authorized media index and personal settings are separate', (
-    tester,
-  ) async {
-    await putDetail(
-      scope: 'direct',
-      people: const [
-        {'label': 'Vous', 'is_me': true},
-        {'label': 'Marie', 'is_me': false},
-      ],
-      media: const [
-        {
-          'id': 'media-1',
-          'kind': 'image',
-          'name': 'salon.jpg',
-          'mime_type': 'image/jpeg',
-        },
-      ],
-      resources: const [
-        {
-          'id': 'resource-1',
-          'kind': 'text',
-          'title': 'Préparer mon badge',
-          'description': 'Consignes pratiques',
-        },
-      ],
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ConversationDetailsScreen(
-          repository: repository,
-          conversationId: 'conv-1',
+  PresentationHarness.testWithLocalStorage(
+    'authorized media index and personal settings are separate',
+    (tester) async {
+      await tester.runAsync(
+        () => putDetail(
+          scope: 'direct',
+          people: const [
+            {'label': 'Vous', 'is_me': true},
+            {'label': 'Marie', 'is_me': false},
+          ],
+          media: const [
+            {
+              'id': 'media-1',
+              'kind': 'image',
+              'name': 'salon.jpg',
+              'mime_type': 'image/jpeg',
+            },
+          ],
+          resources: const [
+            {
+              'id': 'resource-1',
+              'kind': 'text',
+              'title': 'Préparer mon badge',
+              'description': 'Consignes pratiques',
+            },
+          ],
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Marie'), findsOneWidget);
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConversationDetailsScreen(
+            repository: repository,
+            conversationId: 'conv-1',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Marie'), findsOneWidget);
 
-    await tester.tap(find.text('Médias'));
-    await tester.pumpAndSettle();
-    expect(find.text('salon.jpg'), findsOneWidget);
+      await tester.tap(find.text('Médias'));
+      await tester.pumpAndSettle();
+      expect(find.text('salon.jpg'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Ressources'));
-    await tester.tap(find.text('Ressources'));
-    await tester.pumpAndSettle();
-    expect(find.text('Préparer mon badge'), findsOneWidget);
+      await tester.ensureVisible(find.text('Ressources'));
+      await tester.tap(find.text('Ressources'));
+      await tester.pumpAndSettle();
+      expect(find.text('Préparer mon badge'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Paramètres'));
-    await tester.tap(find.text('Paramètres'));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const Key('conversation-detail-setting-mute')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('conversation-detail-setting-archive')),
-      findsOneWidget,
-    );
-    final mute = tester.widget<SwitchListTile>(
-      find.byKey(const Key('conversation-detail-setting-mute')),
-    );
-    expect(mute.value, isTrue);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      await tester.ensureVisible(find.text('Paramètres'));
+      await tester.tap(find.text('Paramètres'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('conversation-detail-setting-mute')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('conversation-detail-setting-archive')),
+        findsOneWidget,
+      );
+      final mute = tester.widget<SwitchListTile>(
+        find.byKey(const Key('conversation-detail-setting-mute')),
+      );
+      expect(mute.value, isTrue);
+    },
+  );
 }

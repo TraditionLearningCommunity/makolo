@@ -143,3 +143,9 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 
 
 | R11/R14 / Q08 | [P36 : proximité et composition spatiale](Q08-DECOUVRIR-PROXIMITE-PALIER36.md) | P33 CI 176 PASS/2 skips, 1 échec ancien libellé. Contrat état owner vérifié, vrai défaut CSS grille large corrigé, Chromium desktop/mobile et build PASS; comparateurs pixel locaux stricts non verts, aucune baseline modifiée. |
+
+| Q01/Q08 | [P37 : diagnostics CI et fixtures mobiles](Q08-CI-DIAGNOSTICS-PALIER37.md) | Audits indépendants malgré vulnérabilité Pillow non corrigée ; lifecycle Drift ajusté dans quatre fichiers, format 4/4 ; qualification Flutter restante, aucune exemption sécurité. |
+
+| Q01/Q08 | [P38 : PostgreSQL identity](Q08-CI-POSTGRESQL-PALIER38.md) | 247 tests collectés dans un ordre strictement identique, création de base une fois au lieu de deux ; cinq autres lanes inchangées ; exécution intégrée restante. |
+
+| R11/R14/Q08 | [P39 : E2E proximité et cible tactile](Q08-CI-E2E-PALIER39.md) | P36 175 PASS/2 échecs/2 skips ; référence exacte runner examinée, attente des animations finies sans relâchement du seuil 44 px ; test ciblé 1/1 normal et 1/1 réduit ; six lanes PostgreSQL P36 vertes, CI globale restante. |

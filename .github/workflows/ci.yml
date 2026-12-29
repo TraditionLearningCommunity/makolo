@@ -196,7 +196,10 @@ jobs:
         run: |
           python manage.py check
           python manage.py migrate --noinput
-      - name: Run authority, Groups, geography, Activities and Discovery PostgreSQL tests
+      # Identity's two former invocations have identical ordered test IDs
+      # when combined. The first contains no TransactionTestCase-only classes;
+      # run once on a fresh DB instead of recreating the same schema.
+      - name: Run identity, Discovery, Journey, Request and Access PostgreSQL tests
         if: ${{ matrix.shard == 'identity' }}
         run: >-
           python manage.py test
@@ -217,10 +220,6 @@ jobs:
           discovery.test_manual_access_grants
           events.test_activity_bridge
           core.test_manual_access_attribution
-      - name: Run Journey, Request and Access PostgreSQL tests
-        if: ${{ matrix.shard == 'identity' }}
-        run: >-
-          python manage.py test
           authorization.test_journey_access_scope
           journeys.tests
           access.tests

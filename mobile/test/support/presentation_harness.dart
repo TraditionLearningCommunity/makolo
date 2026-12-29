@@ -4,6 +4,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/design/makolo_theme.dart';
 
 abstract final class PresentationHarness {
+  /// Explicitly dispose local-first subscribers before Flutter verifies
+  /// fake-clock invariants and the test closes its real Drift database.
+  static void testWithLocalStorage(
+    String description,
+    Future<void> Function(WidgetTester tester) exercise,
+  ) {
+    testWidgets(description, (tester) async {
+      try {
+        await exercise(tester);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        // Drift defers query unsubscribe cleanup by a zero-duration timer.
+        await tester.pump();
+      }
+    });
+  }
+
   static Future<void> pump(
     WidgetTester tester, {
     required Widget child,
