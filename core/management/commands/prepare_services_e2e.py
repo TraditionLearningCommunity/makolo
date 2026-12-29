@@ -18,16 +18,14 @@ from journeys.collaboration_models import (
     JourneyAssignment,
     JourneyAssignmentResponsibility,
     JourneyAssignmentStatus,
-    JourneyBlocker,
     JourneyBlockerCategory,
     JourneyBlockerSeverity,
-    JourneyBlockerStatus,
     JourneyStep,
     JourneyStepKind,
     JourneyStepOrigin,
     JourneyStepStatus,
 )
-from journeys.collaboration_services import create_artifact
+from journeys.collaboration_services import create_artifact, create_blocker
 from journeys.models import Journey, JourneyStatus, WorkflowKind
 from organizations.models import Organization, Team, TeamMembership, TeamMembershipStatus
 from services.models import ServiceCurrentOutcome, ServiceDetails, ServiceJourneyContext, ServiceKind
@@ -156,14 +154,13 @@ class Command(BaseCommand):
             status_changed_by=manager,
             status_reason="e2e_services_ready",
         )
-        JourneyBlocker.objects.create(
+        create_blocker(
             journey=journey,
+            actor=manager,
             step=step,
             category=JourneyBlockerCategory.MISSING_DOCUMENT,
             severity=JourneyBlockerSeverity.HIGH,
             title="Document complémentaire requis",
-            status=JourneyBlockerStatus.ACTIVE,
-            detected_by=manager,
         )
         restricted = create_artifact(
             journey=journey,

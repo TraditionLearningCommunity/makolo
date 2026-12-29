@@ -1,0 +1,9 @@
+# Palier 21 — Mark, Découvrir et obstacles Services
+
+Parent préparé : e2780e9cb734e44fe7cfab2317e9f6f4da86318c. Trois échecs P16 reproduits sur les routes réelles avec fixtures de transport et de service nécessaires. Deux attentes anciennes (Mark et Discover) recalées sans changer le runtime : une saisie naturelle déclenche un POST et une redirection 302 conservant le texte littéral, pas un résultat inventé ; Discover présente un corpus borné à un résultat puis zéro avec contrainte contradictoire, sans relaxation implicite.
+
+Le troisième défaut concerne Services : le template bénéficiaire ne restituait plus le titre d'un obstacle actif lorsque le flux service remplaçait la présentation générique. Un nouveau test Django l'a reproduit à partir d'une étape, d'un Requirement réel et d'un obstacle. Le correctif restitue uniquement le titre pertinent, avec continuation vers les pièces si appropriée, sans répéter la présentation des étapes ni divulguer les détails internes. Django demeure propriétaire de la résolution. Le dépôt d'un fichier ne satisfait pas le Requirement, ne crée pas d'Evidence acceptée et ne supprime pas l'obstacle implicitement.
+
+Qualification finale : 6/6 Django. Chromium 3/4 puis 1/1 reprise (seul libellé pluriel du contrôle « 0 résultats » corrigé) : quatre scénarios distincts réussis. Dépôt/consultation/rechargement côté bénéficiaire, confidentialité manager/facilitateur et autre Profile 404, obstacle actif après dépôt et résolution propriétaire contrôlée. Lecture SQLite indépendante en recette : document draft, étape blocked, obstacle active. [Compteurs](preuves/palier-21/compteurs.txt). Syntaxe Node et diff-check réussis.
+
+Aucun fournisseur IA, migration, main, déploiement ou donnée réelle. Chromium local n'atteste pas Android/Flutter, Firefox, PostgreSQL ou CI globale.

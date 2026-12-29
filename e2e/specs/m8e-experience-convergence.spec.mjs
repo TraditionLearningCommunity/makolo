@@ -88,20 +88,43 @@ test('Makolo Mark starts from one natural-language intake and stays conservative
   await page.goto('/mark/');
 
   await expect(page.getByRole('heading', { name: 'Qu’est-ce que vous avez en tête ?' })).toBeVisible();
-  const input = page.getByLabel('Ce que vous voulez donner à Makolo');
+  const input = page.getByLabel('Votre demande', { exact: true });
   await expect(input).toBeVisible();
-  await input.fill('Je cherche quelque chose à faire ce soir');
-  await page.getByRole('button', { name: 'Continuer' }).click();
+  const intent = 'Je cherche quelque chose à faire ce soir';
+  await input.fill(intent);
+  const submitted = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/mark/' && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Envoyer votre demande', exact: true }).click();
+  expect((await submitted).status()).toBe(302);
   await expect(page).toHaveURL(/\/discover\/\?q=/);
+  expect(new URL(page.url()).searchParams.get('q')).toBe(intent);
+  await expect(page.locator('#discover-query')).toHaveValue(intent);
 });
 
 
 test('bounded Discover names the real end of the current corpus', async ({ page }) => {
   await page.goto('/discover/?q=Discovery+Event+E2E&when=tomorrow&vertical=event');
-  await expect(page.getByRole('heading', { name: 'Discovery Event E2E' })).toBeVisible();
-  await expect(page.getByText('Vous avez vu ce qui est pertinent ici.')).toBeVisible();
-  await expect(page.getByText(/ne relâche pas vos critères en silence/i)).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Modifier ma recherche' })).toBeVisible();
+  const results = page.getByRole('region', { name: 'Résultats de découverte' });
+  await expect(page.getByRole('heading', { name: '1 résultat', exact: true })).toBeVisible();
+  await expect(results.getByRole('heading', { name: 'Discovery Event E2E', exact: true })).toBeVisible();
+  await expect(results.getByRole('article')).toHaveCount(1);
+  await expect(results.getByRole('status').filter({ hasText: 'Vous avez tout exploré.' })).toBeVisible();
+  await expect(results.locator('a[rel="next"]')).toHaveCount(0);
+  await results.getByRole('link', { name: 'Modifier ma recherche' }).click();
+  // The fixture occurs tomorrow, so deliberately requiring today must yield
+  // an honest empty result rather than an implicit relaxation of the filter.
+  await expect(page.locator('#discover-query')).toHaveValue('Discovery Event E2E');
+  await expect(page.getByLabel('Quand', { exact: true })).toHaveValue('tomorrow');
+  await expect(page.getByLabel('Type', { exact: true })).toHaveValue('event');
+  await page.getByLabel('Quand', { exact: true }).selectOption('today');
+  await page.getByRole('button', { name: 'Appliquer', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '0 résultats', exact: true })).toBeVisible();
+  await expect(results.getByRole('heading', { name: 'Aucun résultat pour ces critères.' })).toBeVisible();
+  await expect(results.getByRole('article')).toHaveCount(0);
+  const query = new URL(page.url()).searchParams;
+  expect(query.get('q')).toBe('Discovery Event E2E');
+  expect(query.get('when')).toBe('today');
+  expect(query.get('vertical')).toBe('event');
 });
 
 

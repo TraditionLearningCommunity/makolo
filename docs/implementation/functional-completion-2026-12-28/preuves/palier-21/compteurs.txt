@@ -1,0 +1,28 @@
+
+[baseline2.log]
+Running 3 tests using 1 worker
+  3 failed
+
+[django-baseline.log]
+FAIL: test_participant_obstacle_visible_and_document_does_not_resolve_it (services.test_task34a_requirements.ServiceHorizontalRequirementTests.test_participant_obstacle_visible_and_document_does_not_resolve_it)
+Ran 1 test in 0.973s
+FAILED (failures=1)
+Found 1 test(s).
+System check identified no issues (0 silenced).
+
+[django-final.log]
+Ran 6 tests in 1.975s
+OK
+Found 6 test(s).
+System check identified no issues (0 silenced).
+
+[final.log]
+Running 4 tests using 1 worker
+  1 failed
+  3 passed (30.6s)
+
+[retry.log]
+Running 1 test using 1 worker
+  1 passed (6.1s)
+
+Persistance SQLite isolée : document draft, étape blocked, obstacle active. 6/6 Django, 4 Chromium distincts, node×2 et diff-check OK.

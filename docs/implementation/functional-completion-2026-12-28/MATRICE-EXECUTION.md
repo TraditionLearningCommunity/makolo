@@ -105,3 +105,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R03/R11/R14 | [P19 : Space Now et Nous](Q08-WS2-WS4-REQUALIFICATION-PALIER19.md) | 4 échecs E2E et 1 Django reproduits ; 4 Chromium et 26 Django réussis après réalignement des tests aux contrats, aucun changement runtime ; CI/appareil non attestés |
 
 | R14, transversal navigation | [P20 : clavier et shell](Q08-CLAVIER-NAVIGATION-PALIER20.md) | 2 échecs P16 reproduits, puis deux défauts runtime clavier corrigés ; 4/4 Chromium final, CSP intacte, mobile testé ; CI globale/appareil restent |
+
+| R01/R02/R11/R14 | [P21 : Mark, Découvrir, Services](Q08-MARK-DISCOVER-SERVICES-PALIER21.md) | 3 échecs P16 reproduits ; 4 Chromium et 6 Django ; obstacle actif restitué, aucune satisfaction implicite du Requirement ; Mark/Discover déterministes |

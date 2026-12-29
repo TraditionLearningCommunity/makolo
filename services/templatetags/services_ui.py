@@ -1,5 +1,6 @@
 from django import template
 
+from journeys.collaboration_models import JourneyBlockerStatus
 from journeys.models import WorkflowKind
 
 from services.requirement_services import derive_requirement_consequence
@@ -113,6 +114,7 @@ def service_participant_workspace(context, journey):
         "requirements": requirement_rows,
         "steps": steps,
         "blockers": blockers,
+        "active_blockers": [blocker for blocker in blockers if blocker.status == JourneyBlockerStatus.ACTIVE],
         "artifacts": artifacts,
         "notes": notes,
         "obligations": obligations,

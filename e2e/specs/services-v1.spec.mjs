@@ -17,8 +17,30 @@ test('participant can use the seeded Services V1 workspace', async ({ page }) =>
   await page.goto(`/me/journeys/${JOURNEY_ID}/`);
 
   await expect(page.getByText('Accompagnement Services V1 E2E')).toBeVisible();
-  await expect(page.getByText('Document complémentaire requis')).toBeVisible();
+  const blockers = page.getByRole('region', { name: 'Ce qui bloque' });
+  await expect(blockers.getByText('Document complémentaire requis', { exact: true })).toBeVisible();
   await expect(page.getByText('Fournir le document demandé', { exact: true })).toBeVisible();
+  await expect(blockers.getByRole('link', { name: 'Préparer la pièce' })).toHaveAttribute('href', '#service-documents-title');
+  await blockers.getByRole('link', { name: 'Préparer la pièce' }).click();
+  const pieces = page.getByRole('region', { name: 'Pièces de ma demande' });
+  await pieces.getByRole('link', { name: 'Ajouter une pièce' }).click();
+  await expect(page.getByRole('heading', { name: 'Ajouter un document' })).toBeVisible();
+  await page.getByLabel('Nom du document').fill('Document complémentaire E2E');
+  await page.getByLabel('Type de document').selectOption('other');
+  const stepPicker = page.getByLabel('Étape liée');
+  const requestedStep = stepPicker.locator('option').filter({ hasText: 'Fournir le document demandé' });
+  await expect(requestedStep).toHaveCount(1);
+  await stepPicker.selectOption(await requestedStep.getAttribute('value'));
+  await page.getByLabel('Fichier').setInputFiles({
+    name: 'piece-e2e.txt', mimeType: 'text/plain', buffer: Buffer.from('Pièce synthétique de recette.'),
+  });
+  await page.getByRole('button', { name: 'Ajouter le document' }).click();
+  await expect(page).toHaveURL(new RegExp(`/me/journeys/${JOURNEY_ID}/$`));
+  await expect(pieces.getByText('Document complémentaire E2E', { exact: true })).toBeVisible();
+  await expect(blockers.getByText('Document complémentaire requis', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(pieces.getByText('Document complémentaire E2E', { exact: true })).toBeVisible();
+  await expect(blockers.getByText('Document complémentaire requis', { exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
 
