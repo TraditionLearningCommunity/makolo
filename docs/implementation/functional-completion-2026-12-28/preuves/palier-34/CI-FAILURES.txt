@@ -1,0 +1,25 @@
+1. discovery_stage08_action_boundary_test.dart: cold-start offline N2 keeps facts but never grants owner N3 — Expected: exactly one matching candidate
+2. transverse_retrieval_screen_test.dart: offline Search only returns synced personal owner results — Expected: exactly one matching candidate
+3. discovery_presented_window_test.dart: Discovery rotates old raw pages while preserving latest 50 facts and cursor — Expected: null
+4. resource_detail_uniformity_test.dart: Document detail uses Passport-like actions and opens the main file inside Makolo — pumpAndSettle timed out
+5. migration_test.dart: v1 to v2 keeps an outbox row while adding last_error_code — SqliteException(1): while executing, no such table: main.projection_snapshots, SQL logic error (code 1)
+6. c7_space_owner_continuity_test.dart: Space projection observed while sync is offline is read-only — Expected: exactly one matching candidate
+7. conversation_point_ux_test.dart: a confirmed long reply wraps on a narrow screen — Pending timers:
+8. journey_n3_2027_experience_test.dart: local Ongoing cover remains visible before detail acquisition — Pending timers:
+9. journey_n3_2027_experience_test.dart: technical Readiness checks do not create a false preparation — 'package:flutter_test/src/binding.dart': Failed assertion: line 2479 pos 12: '!inTest': is not true.
+10. conversation_point_ux_test.dart: a poll uses full-row choices and contextual Point actions — TimeoutException after 0:10:00.000000: Test timed out after 10 minutes.
+11. journey_n3_2027_experience_test.dart: small screens expose scrollable, owner-linked resources — Pending timers:
+12. journey_n3_2027_experience_test.dart: Form submission next link opens its known Form owner — 'package:flutter_test/src/binding.dart': Failed assertion: line 2479 pos 12: '!inTest': is not true.
+13. conversation_point_ux_test.dart: a free-text Question is answered inside the fil without a dialog — TimeoutException after 0:10:00.000000: Test timed out after 10 minutes.
+14. discovery_unseen_repository_test.dart: unseen reserve persists per Profile and cannot rebind to a new root — Expected: Set:['a']
+15. journey_n3_2027_experience_test.dart: Payment action only opens a known obligation — Pending timers:
+16. notification_preferences_screen_test.dart: offline notification settings show owner snapshot without mutation — Expected: exactly one matching candidate
+17. space_us_surface_test.dart: Nous is readable at width 360.0 — Expected: '/space/atelier/us/settings'
+18. space_us_surface_test.dart: Nous identity truncates presentation visually, not owner facts — Expected: a value less than <260>
+19. space_us_surface_test.dart: activity-only projection never shows institution data — Expected: exactly one matching candidate
+20. space_us_surface_test.dart: Nous keeps secondary administration routes out of the hub — type '_Map<String, dynamic>' is not a subtype of type 'Map<String, String>' of 'other'
+21. space_us_surface_test.dart: Nous switches to the shared grid and keeps owner handoffs — Bad state: No element
+22. space_us_surface_test.dart: Nous switching respects reduced motion on small text-scaled view — Expected: exactly one matching candidate
+23. settings_screen_test.dart: privacy settings hand off to the existing Profile owner — Bad state: No element
+24. conversation_details_screen_test.dart: detail hero and restricted members are local-first — Pending timers:
+25. conversation_mature_repository_test.dart: C1: failed first list load finishes with an actionable error — Expected: no matching candidates

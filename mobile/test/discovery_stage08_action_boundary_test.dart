@@ -53,7 +53,7 @@ void main() {
     expect(find.text('Offre connue hors ligne'), findsWidgets);
     expect(
       find.textContaining('Une connexion et une vérification'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.byKey(const Key('discover-primary-n2')), findsNothing);
     final save = tester.widget<IconButton>(

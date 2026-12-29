@@ -59,12 +59,22 @@ class _ConversationListScreenState extends State<ConversationListScreen>
   String _spaceSearch = '';
   bool _spaceEnsureBusy = false;
   String? _spaceEnsureError;
+  late Stream<StoredProjection?> _listStream;
+  late Stream<OwnerSourceState> _listSourceStream;
+  late Stream<StoredProjection?> _invitationStream;
+
+  void _bindListStreams() {
+    _listStream = widget.repository.watchList();
+    _listSourceStream = widget.repository.watchListSource();
+    _invitationStream = widget.repository.watchInvitations();
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (widget.spaceId == null) {
+      _bindListStreams();
       unawaited(_acquireOrRefresh());
     } else {
       _loadSpaceRows();
@@ -130,6 +140,7 @@ class _ConversationListScreenState extends State<ConversationListScreen>
       _spaceEnsureError = null;
       if (widget.spaceId == null) {
         _spaceRows = null;
+        _bindListStreams();
         unawaited(_acquireOrRefresh());
       } else {
         _loadSpaceRows();
@@ -372,10 +383,13 @@ class _ConversationListScreenState extends State<ConversationListScreen>
   Widget build(BuildContext context) {
     if (widget.spaceId != null) return _spaceList(context);
     return StreamBuilder<StoredProjection?>(
-      stream: widget.repository.watchList(),
+      // Reuse the subscription across rebuilds. A new repository resets
+      // StreamBuilder's retained snapshot so another Profile cannot inherit it.
+      key: ValueKey(_listStream),
+      stream: _listStream,
       builder: (context, projectionSnapshot) {
         return StreamBuilder<OwnerSourceState>(
-          stream: widget.repository.watchListSource(),
+          stream: _listSourceStream,
           initialData: OwnerSourceState.unknown,
           builder: (context, sourceSnapshot) {
             final projection = projectionSnapshot.data;
@@ -422,7 +436,7 @@ class _ConversationListScreenState extends State<ConversationListScreen>
                 title: const Text('Conversations'),
                 actions: [
                   StreamBuilder<StoredProjection?>(
-                    stream: widget.repository.watchInvitations(),
+                    stream: _invitationStream,
                     builder: (context, snapshot) {
                       final count =
                           _ConversationInvitation.fromProjection(snapshot.data)
@@ -457,7 +471,7 @@ class _ConversationListScreenState extends State<ConversationListScreen>
               body:
                   (source.lastErrorCode != 'permission_denied' &&
                       source.lastErrorCode != 'not_found' &&
-                      (available || (_attemptedRefresh && !_refreshing)))
+                      available)
                   ? _ConversationListBody(
                       repository: widget.repository,
                       items: items,
@@ -513,6 +527,19 @@ class _ConversationListBodyState extends State<_ConversationListBody> {
   List<_ConversationSummary> _archived = const [];
   String _tab = 'all';
   bool _archiveLoading = false;
+  late Stream<StoredProjection?> _invitationStream;
+  late Stream<OwnerSourceState> _invitationSourceStream;
+
+  void _bindInvitationStreams() {
+    _invitationStream = widget.repository.watchInvitations();
+    _invitationSourceStream = widget.repository.watchInvitationsSource();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _bindInvitationStreams();
+  }
 
   Future<void> _loadArchive() async {
     if (_archiveLoading) return;
@@ -573,6 +600,7 @@ class _ConversationListBodyState extends State<_ConversationListBody> {
   void didUpdateWidget(covariant _ConversationListBody oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository != widget.repository) {
+      _bindInvitationStreams();
       _debounce?.cancel();
       _searchGeneration++;
       _remote = const [];
@@ -664,13 +692,14 @@ class _ConversationListBodyState extends State<_ConversationListBody> {
       identityCounts[key] = (identityCounts[key] ?? 0) + 1;
     }
     return StreamBuilder<StoredProjection?>(
-      stream: widget.repository.watchInvitations(),
+      key: ValueKey(_invitationStream),
+      stream: _invitationStream,
       builder: (context, invitationsSnapshot) {
         final invitations = _ConversationInvitation.fromProjection(
           invitationsSnapshot.data,
         );
         return StreamBuilder<OwnerSourceState>(
-          stream: widget.repository.watchInvitationsSource(),
+          stream: _invitationSourceStream,
           initialData: OwnerSourceState.unknown,
           builder: (context, invitationSourceSnapshot) {
             return Center(
@@ -1469,6 +1498,15 @@ class _ConversationDetailScreenState extends State<ConversationDetailScreen> {
   String? _handledFocus;
   String? _justPublishedPointId;
   Map<String, dynamic> _activeComposer = const {};
+  late Stream<StoredProjection?> _detailStream;
+  late Stream<OwnerSourceState> _detailSourceStream;
+  Stream<List<ConversationOutgoing>>? _outgoingStream;
+
+  void _bindDetailStreams() {
+    _detailStream = widget.repository.watchDetail(widget.id);
+    _detailSourceStream = widget.repository.watchDetailSource(widget.id);
+    _outgoingStream = widget.repository.delivery?.watchOutgoing(widget.id);
+  }
 
   Future<void> _openResponseMedia(_ConversationPoint point, String mode) async {
     await showModalBottomSheet<void>(
@@ -1548,6 +1586,7 @@ class _ConversationDetailScreenState extends State<ConversationDetailScreen> {
   void initState() {
     super.initState();
     _timelineScroll.addListener(_trackTimelinePosition);
+    _bindDetailStreams();
     unawaited(_acquireOrRefresh());
   }
 
@@ -1655,6 +1694,7 @@ class _ConversationDetailScreenState extends State<ConversationDetailScreen> {
       if (oldWidget.id != widget.id ||
           oldWidget.repository != widget.repository ||
           oldWidget.representedSpaceId != widget.representedSpaceId) {
+        _bindDetailStreams();
         _compressionState.clear();
         _revealedPerSegment.clear();
         _timelinePositioned = false;
@@ -2585,10 +2625,11 @@ class _ConversationDetailScreenState extends State<ConversationDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<StoredProjection?>(
-      stream: widget.repository.watchDetail(widget.id),
+      key: ValueKey(_detailStream),
+      stream: _detailStream,
       builder: (context, projectionSnapshot) {
         return StreamBuilder<OwnerSourceState>(
-          stream: widget.repository.watchDetailSource(widget.id),
+          stream: _detailSourceStream,
           initialData: OwnerSourceState.unknown,
           builder: (context, sourceSnapshot) {
             final projection = projectionSnapshot.data;
@@ -2781,11 +2822,7 @@ class _ConversationDetailScreenState extends State<ConversationDetailScreen> {
                   Expanded(
                     child: available && permitted
                         ? StreamBuilder<List<ConversationOutgoing>>(
-                            stream:
-                                widget.repository.delivery?.watchOutgoing(
-                                  widget.id,
-                                ) ??
-                                Stream.value(const <ConversationOutgoing>[]),
+                            stream: _outgoingStream,
                             builder: (context, outgoingSnapshot) => _timeline(
                               context,
                               detail,

@@ -27,6 +27,8 @@ Map<String, dynamic> _item(int index) => {
 };
 
 Map<String, dynamic> _page(int page, int start, String? next) => {
+  'surface': 'discover_me',
+  'actor': {'type': 'profile', 'id': 'profile-a'},
   'viewer': {'type': 'profile', 'id': 'profile-a'},
   'page': page,
   'page_size': 24,

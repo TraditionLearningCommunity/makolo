@@ -22,9 +22,11 @@ void main() {
   late MakoloDatabase database;
   late ProfileStore store;
 
-  setUp(() {
+  setUp(() async {
     database = MakoloDatabase.memory();
     store = ProfileStore(database, 'profile-a');
+    // Open the real Drift database outside testWidgets' fake clock.
+    await database.customSelect('SELECT 1').getSingle();
   });
 
   tearDown(() async {
@@ -217,27 +219,56 @@ void main() {
       expect((invitations?.payload['results'] as List), isEmpty);
     },
   );
+  // Advance frames until a specific owner-backed UI result is rendered.
+  // Unlike a wall-clock delay inside runAsync this drives FakeAsync timers.
+  Future<void> pumpUntilVisible(WidgetTester tester, Finder target) async {
+    for (var frame = 0; frame < 120; frame++) {
+      await tester.pump(const Duration(milliseconds: 25));
+      if (target.evaluate().isNotEmpty) return;
+    }
+    expect(target, findsOneWidget);
+  }
+
   testWidgets('C1: failed first list load finishes with an actionable error', (
     tester,
   ) async {
-    final repository = repositoryFor(
-      (_) async => MockResponse('{"code":"server_error"}', 500),
-    );
+    var recovered = false;
+    var listRequests = 0;
+    final repository = repositoryFor((request) async {
+      if (request.url.path == '/api/v1/conversations/') {
+        listRequests++;
+        if (recovered) {
+          return const MockResponse('{"results":[],"count":0}', 200);
+        }
+      }
+      return const MockResponse('{"code":"server_error"}', 500);
+    });
 
-    await PresentationHarness.pump(
-      tester,
-      child: ConversationListScreen(repository: repository, onOpen: (_) {}),
-    );
-    await tester.runAsync(
-      () async => Future<void>.delayed(const Duration(milliseconds: 150)),
-    );
-    await tester.pump();
+    try {
+      await PresentationHarness.pump(
+        tester,
+        child: ConversationListScreen(repository: repository, onOpen: (_) {}),
+      );
+      await pumpUntilVisible(tester, find.byType(MakoloErrorState));
+      expect(find.byType(MakoloLoadingState), findsNothing);
+      expect(find.byType(MakoloErrorState), findsOneWidget);
+      expect(find.text('Réessayer'), findsOneWidget);
+      expect(find.text('Aucune conversation à afficher.'), findsNothing);
+      expect(listRequests, 1);
 
-    expect(find.byType(MakoloLoadingState), findsNothing);
-    expect(find.byType(MakoloErrorState), findsOneWidget);
-    expect(find.text('Réessayer'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
+      recovered = true;
+      await tester.tap(find.text('Réessayer'));
+      await pumpUntilVisible(
+        tester,
+        find.text('Aucune conversation à afficher.'),
+      );
+      expect(find.byType(MakoloErrorState), findsNothing);
+      expect(find.byType(MakoloLoadingState), findsNothing);
+      expect(listRequests, 2);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    }
   });
 
   testWidgets(

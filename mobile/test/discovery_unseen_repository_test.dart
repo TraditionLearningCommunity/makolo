@@ -24,7 +24,9 @@ Map<String, dynamic> candidate(String key) => {
 };
 
 Map<String, dynamic> serverField() => {
-  'viewer': {'id': 'profile-a'},
+  'surface': 'discover_me',
+  'actor': {'type': 'profile', 'id': 'profile-a'},
+  'viewer': {'type': 'profile', 'id': 'profile-a'},
   'page': 1,
   'page_size': 24,
   'count': 2,

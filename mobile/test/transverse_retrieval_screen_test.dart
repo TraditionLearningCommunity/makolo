@@ -37,6 +37,20 @@ void main() {
         'page': {'offset': 0, 'limit': 24, 'has_more': false},
       },
     );
+    await ProfileStore(db, 'bob').putProjection(
+      kind: 'personal.history',
+      resourceKey: 'offset:0:limit:24',
+      schemaVersion: 1,
+      payload: {
+        'items': [
+          {
+            'source': {'kind': 'journey', 'id': 'private-journey'},
+            'title': 'Atelier privé de Bob',
+          },
+        ],
+        'page': {'offset': 0, 'limit': 24, 'has_more': false},
+      },
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: TransverseRetrievalScreen(
@@ -47,7 +61,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Atelier mémorable'), findsOneWidget);
-    expect(find.textContaining('Actualisation indisponible'), findsOneWidget);
+    expect(find.text('Atelier privé de Bob'), findsNothing);
+    expect(find.textContaining('Actualisation indisponible'), findsNothing);
   });
 
   testWidgets(
