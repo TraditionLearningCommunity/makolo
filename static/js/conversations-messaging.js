@@ -82,18 +82,22 @@
       header.append(button('−', () => { if(!this.minimized)this.savedScroll=this.log.scrollTop;this.minimized = !this.minimized; this.root.dataset.minimized = this.minimized;if(!this.minimized)requestAnimationFrame(()=>{this.log.scrollTop=this.savedScroll||0;this.render();}); }));
       header.append(button('×', () => { this.dispose(); onClose?.(); if(this.restoreFocus?.isConnected && this.restoreFocus.offsetParent)this.restoreFocus.focus();else launch.focus(); }));
       header.lastChild.setAttribute('aria-label', 'Fermer la discussion'); header.children[2].setAttribute('aria-label', 'Réduire ou restaurer la discussion');this.closeButton=header.lastChild;
-      this.select = el('select'); this.select.setAttribute('aria-label', 'Choisir la Discussion'); this.select.addEventListener('change', () => this.openPoint(this.select.value));
+      this.select = el('select'); this.select.disabled = true; this.select.setAttribute('aria-label', 'Choisir la Discussion'); this.select.addEventListener('change', () => this.openPoint(this.select.value));
       const controls = el('div', null, 'mk-exchange-controls');this.controls=controls; this.search = el('input'); this.search.type = 'search'; this.search.placeholder = 'Dans les messages…'; this.search.setAttribute('aria-label', 'Rechercher dans les messages');
       controls.append(this.search, button('Rechercher', () => this.find()), button('Effacer', () => { this.search.value = '';this.searchResults.replaceChildren();this.moreSearch.hidden=true;this.render(); }));
       this.status = el('p', '', 'mk-messaging-status'); this.status.setAttribute('role', 'status');
       this.log = el('div', null, 'mk-exchange-log'); this.log.setAttribute('role', 'log'); this.log.setAttribute('aria-label', 'Messages');this.log.setAttribute('aria-busy','true'); this.log.tabIndex = 0;
       this.newMessages = button('Nouveaux messages ↓', () => { this.log.scrollTop = this.log.scrollHeight; this.newMessages.hidden = true; }); this.newMessages.hidden = true;
       this.older = button('Messages précédents', () => this.history()); this.older.hidden = true;
-      this.form = el('form'); this.context = el('div', null, 'mk-exchange-compose-context'); this.context.hidden = true;
-      this.input = el('textarea'); this.input.rows = 2; this.input.maxLength = 5000; this.input.placeholder = 'Écrire un message…'; this.input.setAttribute('aria-label', 'Message');
+      // Do not accept a draft before the owner resolves its actual Point.
+      // openPoint establishes the Profile/Point key and restores its draft
+      // before enabling the composer. A slow detail response cannot erase
+      // text entered into an as-yet unbound window.
+      this.form = el('form'); this.form.hidden = true; this.context = el('div', null, 'mk-exchange-compose-context'); this.context.hidden = true;
+      this.input = el('textarea'); this.input.disabled = true; this.input.rows = 2; this.input.maxLength = 5000; this.input.placeholder = 'Écrire un message…'; this.input.setAttribute('aria-label', 'Message');
       this.input.addEventListener('input', () => { this.reference = null; this.saveDraft(); realtime.send('typing', this.point); });
       this.input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && matchMedia('(pointer:fine)').matches) { event.preventDefault(); this.form.requestSubmit(); } });
-      this.submit = el('button', 'Envoyer'); this.submit.type = 'submit';
+      this.submit = el('button', 'Envoyer'); this.submit.type = 'submit'; this.submit.disabled = true;
       this.attach = el('input'); this.attach.type = 'file'; this.attach.hidden = true; this.attach.addEventListener('change', () => this.chooseFile(this.attach.files[0]));
       this.voiceButton = button('Vocal', () => this.voice()); this.voiceButton.hidden = true;
       this.referenceButton = button('Référence', () => this.referenceOptions());
@@ -135,13 +139,16 @@
         if (detail.focused_point?.kind === 'exchange') targets.set(detail.focused_point.id, detail.focused_point);
         for (const p of targets.values()) { const option = el('option', p.title || 'Discussion'); option.value = p.id; this.select.append(option); }
         if (!targets.size) { this.status.textContent = 'Aucune Discussion accessible. Ouvrez la conversation pour consulter ses Points.'; this.form.hidden = true; return; }
+        this.select.disabled = false;
         await this.openPoint(targets.has(initialPoint) ? initialPoint : targets.keys().next().value);
       } catch (error) { this.failure(error); }
     }
     async openPoint(point) {
       if (this.point) {this.scrollPositions.set(this.point,this.log.scrollTop);this.mediaDrafts.set(this.point,this.file); this.saveDraft(); if (![...views].some(v => v !== this && v.point === this.point)) realtime.send('unsubscribe', this.point); }
       this.point = point;this.input.value='';this.mentions=[];this.links=[];this.reference=null;this.file=this.mediaDrafts.get(point)||null;this.userReading=false;this.durableSequence=0;this.readSequence=0;this.lastRender=null;this.rowHeights.clear();this.scope = null; this.select.value = point; this.rows.clear(); this.version = 0; this.before = null; this.reply = this.edit = null; this.context.hidden = true; this.render(); this.restoreDraft();if(this.file)this.showContext(this.file.name);
-      this.form.hidden = !(this.capabilities.exchange_targets || []).some(p => p.id === point);
+      const canCompose = (this.capabilities.exchange_targets || []).some(p => p.id === point);
+      this.form.hidden = !canCompose;
+      this.input.disabled = this.submit.disabled = !canCompose;
       this.attachButton.hidden = !(this.capabilities.media_kinds || []).length;
       this.voiceButton.hidden = !(this.capabilities.media_kinds || []).some(k => ['voice','audio'].includes(k)) || !window.MediaRecorder || !navigator.mediaDevices;
       realtime.send('subscribe', point);realtime.sendConversation('subscribe',this.conversation); realtime.connect();
@@ -249,7 +256,7 @@
     }
     async mutate(path, method, body) { try { const result = await request(path, method, body); if (result.entry) this.rows.set(result.entry.id, result.entry); this.render(); await this.sync(); return true; } catch (error) { this.failure(error); return false; } }
     async send() {
-      if (this.busy || !this.point || (!this.input.value.trim() && !this.file && !this.links.length)) return;
+      if (this.busy || !this.point || this.form.hidden || this.input.disabled || (!this.input.value.trim() && !this.file && !this.links.length)) return;
       this.busy = true;this.select.disabled=true; this.submit.disabled = true;
       const text = this.input.value, point = this.point;
       this.reference ||= uid(); this.saveDraft();

@@ -129,3 +129,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R11/R14 | [P30 : visualisation Découvrir](Q08-DECOUVRIR-QUALIFICATION-VISUELLE-PALIER30.md) | Dates locales et champ recherche corrigés ; 17/17 Django, 2/2 Chromium desktop/mobile, captures avant/après et géométrie ; baseline CI conservée |
 
 | Q01/Q08, migration financière | [P31 : Commerce](Q08-MIGRATION-FINANCIERE-COMMERCE-PALIER31.md) | 83→4 migrations ciblées, 0 Authorization ; 1/1 test réel, assertions intactes et catalogue conservé ; downgrade général non certifié |
+
+| R14 / Q08, continuité Discussions | [P32 : brouillon HTMX](Q08-DISCUSSIONS-BROUILLON-PALIER32.md) | Course du compositeur avant Point reproduite 1/1 ; 6/6 Chromium, brouillon Profile/Point et swap vérifiés ; CI globale restante |
