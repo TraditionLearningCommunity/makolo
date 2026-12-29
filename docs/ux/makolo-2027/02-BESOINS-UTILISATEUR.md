@@ -196,3 +196,53 @@ Q01/R14 : socle, UX-001–008 et PER. Q02/OFR-01/COL-01 : PER-007, ECO-001/003, 
 3. Les domaines déjà décrits ne constituent pas un ordre de recréation. Chaque besoin doit d'abord retrouver propriétaire, surface, route existante, profondeur et résultat. Un besoin incomplet peut nécessiter raccord, pas nouveau modèle.
 4. Les capacités IA explicitement reportées ne sont pas des exigences de fermeture fonctionnelle. Conservation stricte des bibliothèques et abstractions.
 5. Les états de couverture des besoins restant inconnus sont à résoudre dans les autres lots documentaires (code, endpoints, projections, Web et Flutter, tests associés). L'inventaire ne certifie ni le code courant ni l'exécution. Reprendre les identifiants afin de ne pas multiplier artificiellement les besoins simplement par variation d'écran.
+
+
+## Phase II — besoins complémentaires et refinements de qualification
+
+Le [CSV canonique](02-BESOINS-DETAIL.csv) conserve les 135 lignes historiques, leur texte et leur preuve, et ajoute des renvois aux décisions : y compris les principes de conservation des propriétaires pour les besoins sans modification proposée. Les compléments ne sont pas autant de nouvelles fonctionnalités ; certains précisent un besoin existant ou une condition de preuve. Les décisions ne sont pas validées.
+
+| ID | Besoin | Destination | État / preuve | Décisions et besoins historiques |
+| --- | --- | --- | --- | --- |
+| NC01 | Accéder directement à une action connue sans connaître la taxonomie | Recherche/Mark/destination owner | code lu | C01 ; NOW-003/DIS-009, S041 |
+| NC02 | Réutiliser une version de pièce autorisée au lieu de la ressaisir ou ré-uploader | Resource/Requirement | code lu | C02 ; B206 ; ME-004, S060 |
+| NC03 | Reprendre une saisie interrompue dans la même version avec manquants compréhensibles | En cours/Form/Mark | code et tests lus | C03 ; B201 ; B202 ; V07–V10/V15, S053/S060 |
+| NC04 | Éviter frappe répétée des coordonnées ordinaires consenties | Form/Profile | proposition à qualifier | C04 ; PER-004, D/B1 |
+| NC05 | Effectuer une série réellement répétitive d'actions autorisées sans répétition inutile | Métier/Pilotage | besoin à valider | C05 ; V24/V25, S029 |
+| NC06 | N'être sollicité qu'au moment où un fait exige une action pertinente | Now/En cours/Notifications | code/tests lus | C06 ; NOW-002/004, S059 |
+| NC07 | Comprendre et corriger une action sans répétition d'effet ni annulation fictive | destination owner | code/tests lus | C07 ; V18/V19, S068 |
+| NC08 | Comparer ce qui importe à la décision et identifier les éléments manquants | Découvrir/Journey/Métier/Pilotage | code lu, hypothèse de gain | C08 ; DIS-005, S070 |
+| NB201 | Reprendre composition multimodale avec pièces et vrai reçu | Mark/Brouillons | code et tests lus | B201 ; B207 ; S053/V14/V31 |
+| NB202 | Savoir quel travail local reste sur son appareil et ce qui peut être repris ailleurs | Brouillons/owner | code local lu; Web JS non trouvé | B202 ; V07–V10,V14, S053 |
+| NB203 | Retrouver une action owner sur un autre appareil sans écraser silencieusement l'autre travail | Journey/Form/Resource | code lu, scénario nouveau | B203 ; V15–V17/V33,S005/S008 |
+| NB204 | Empêcher appareil perdu/révoqué ou autre profil d'accéder aux données et reprendre ce qui est légitimement disponible | Compte/owner autorisé | code/tests lus | B204 ; PER-003/006,V06/17 |
+| NB205 | Conserver contexte et identité owner d'un handoff transversal | destination normale | code/contrats lus | B205 ; V14/16/20/22,S005/S022 |
+| NB206 | Reprendre transfert ambigu ou interrompu sans réimporter et sans double effet | Files/Resource/Mark | code/tests lus | B206 ; V17/18/31, S053 |
+| NB207 | Obtenir le même résultat métier par Web et mobile avec présentation adaptée | owner Web/mobile | code lu, parité à qualifier | B207 ; V25/V29/30, S053 |
+| ND01 | Créer et récupérer son compte autonome | Auth/Connexions/Moi | Statique, sources D §2 ; tests account non exécutés | P2D01 ; Accounts, canal de récupération si choisi ; affine PER-002/PER-003 |
+| ND02 | Gérer ses appareils et sessions sans ambiguïté | Connexions / Accounts | Statique ; V23 et B2 | P2D02 ; Accounts, token_store, Notification owner ; affine PER-006/PER-008/UX-004 |
+| ND03 | Retrouver travail sans mélange de Profile ou origine | Runtime puis parcours owner | Statique, tests exacts source; V08/V09 à compléter matériel | P2D03 ; D/E/B2, OS ; affine PER-006/UX-004/UX-005 |
+| ND04 | Contrôler l'audience et informations partagées | Moi, Nous, Sharing, Resources | Statique et contrats ; V17 | P2D04 ; Sharing, Accounts, Trust, Resource ; affine PER-005/ME-004/SPC-010 |
+| ND05 | Connaître la validité d'un accès et agir si autorisé | Journey, Access, Authorization | Statique; V19/V20 et V24 | P2D05 ; AccessOwner, Sync, Authorization ; affine PER-007/DAY-004/ECO-002 |
+| ND06 | Comprendre conséquence, confirmer seulement nécessaire | Owner concerné | Documentaire ; V18/V27 | P2D06 ; Owners Commerce/Payment/Mandate/Accounts ; affine JOU-014/ME-005 |
+| ND07 | Se protéger via authentification moderne facultative | Auth/Connexions | Statique ; pas de passkey déclarée | P2D07 ; Accounts, OS WebAuthn / domaines ; affine PER-002/PER-003 |
+| ND08 | Vérifier un titre ou une preuve sans divulguer davantage | Resources, Trust, Proof, Access | Contrat et code Access, V15/V19 | P2D08 ; Trust/Requirement/Access ; affine JOU-014/ME-004 |
+| ND09 | Diagnostic fiable sans surveillance | Support/qualification debug | Statique et références MASVS/ASVS | P2D09 ; E et D; observabilité conditionnelle ; affine PER-008/NOT-001/UX-004 |
+| NB101 | Acquérir texte/photo/document/audio/QR/localisation si utile | Owner prévu | Statique, tests fakes, V13/V20/V31 | B101 ; Owners B2/C/Access et OS ; affine MK-002/UX-007 |
+| NB102 | Ouvrir destination canonique sûre depuis OS | Route owner / login puis owner | Statique et tests présents ; V22/V32 | B102 ; B1/D, Django owner ; affine MK-006/UX-007/PER-006 |
+| NB103 | Être averti utilement et discrètement | Inbox / destination pertinente | Statique, V22 + lock-screen à tester | B103 ; Notifications/Accounts, FCM optionnel ; affine NOT-001/NOT-002 |
+| NB104 | Consulter un aperçu fiable sans ouvrir app | Now / destination owner | Écart statique host, V32 ; aucune reproduction | B104 ; Now, Ambient, D/E ; affine NOW-002/ME-005/UX-007 |
+| NB105 | Accéder rapidement à Mark/Scanner | Mark/Scanner canonique | Proposition, manifest inspecté | B105 ; B102, OS ; affine MK-001/UX-007 |
+| NB106 | Conserver gestes/accessibilité quelles capacités OS | Navigation et Auth | Statique, V29 et V30 | B106 ; A, D, E, OS ; affine UX-006/UX-007 |
+| NB107 | Suivre opération commencée si utile | Jour J / Live / notification | Proposition conditionnelle sans mesure | B107 ; E, D, owner, OS ; affine DAY-003/DAY-007 |
+| NB108 | Utiliser Makolo sans matériel/service rare | Android shell / Web | Statique et options en réserve | B108 ; E, B1/D, service optionnel ; affine UX-007/UX-008 |
+| NE01 | Premier contenu utile sans attente superflue. | Accueil/Now/destination entrante | D main.dart/runtime_builder/launch_gate; H durée | E01 ; Runtime+Keystore; optional push/diag ; affine PER-001/UX-001 |
+| NE02 | Lecture fluide et stable sur appareil modeste. | Now/Découvrir/En cours/Métier | D now/discovery; H latence | E02 ; Flutter rendering et composants ; affine UX-003/UX-006/SPC-013 |
+| NE03 | Actualiser et transmettre sans gaspillage ou duplication. | Toute surface owner/sync | D sync and lifecycle coalescence; H coût global | E03 ; SyncEngine/API/outbox ; affine UX-002/UX-004/TALK-004 |
+| NE04 | Accéder aux médias utiles et protéger les originaux sur disque contraint. | Documents/Ressources/Mark/Conversation | D limites et staging; H pics | E04 ; FileStore/cache/API owner ; affine ME-004/MK-002/UX-007 |
+| NE05 | Reprendre activité au bon moment sans vider batterie. | Notifications/Conversation/En cours/Now | D timer, scheduler; H conso | E05 ; WorkManager & FCM facultatif ; affine NOT-001/NOT-002/TALK-004 |
+| NE06 | Retrouver une réponse owner rapide même avec corpus riche. | API projections, Web et mobile | D Z12 source et tests; H p95 | E06 ; Django/PG/DRF ; affine DIS-002/SPC-011/UX-002 |
+| NE07 | Continuer après une mise à jour ou migration sans perte du travail. | Runtime, En cours, Mark, Documents | D tests v1→v2 ; matériel non certifié | E07 ; Drift, Keystore, backend compatibility ; affine PER-006/UX-005 |
+| NE08 | Utiliser Makolo lisiblement et sans ambiguïté malgré besoins d'accessibilité et variation de langue/date. | Toutes destinations critiques | D locales et reduceMotion; H couverture | E08 ; Flutter Semantics/intl, Web accessibility ; affine UX-006/UX-008/ONG-003 |
+| NE09 | Pouvoir utiliser une release fiable et maintenable. | CI et parcours synthétiques | C P47, D sources ; tests supplémentaires non exécutés | E09 ; SDK/CI, scripts, PG, appareils ; affine UX-004/UX-008 |
+| NE10 | Obtenir un diagnostic utile sans surveillance ni fuite. | Diagnostic local ou rapport agrégé | D source et tests no-op; H redaction intégrale | E10 ; CrashReporter/Diagnostics, facultatif Sentry ; affine PER-008/UX-004 |

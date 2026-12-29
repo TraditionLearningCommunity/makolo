@@ -568,3 +568,53 @@ S = une intervention bornée, souvent 0,5–2 jours pour un pilote après accord
 | 23. Critères de validation (lot 11) | V08/09/24/27 |
 | 24. Priorité | P0 hors implémentation |
 | 25. Décision recommandée | Reporter décision métier, conserver UI |
+
+
+## Phase II — décisions complémentaires (propositions)
+
+La matrice CSV commune conserve les 25 champs historiques de phase I dans un schéma étendu de 31 champs du mandat plus surface et compatibilité métier. Les 18 fiches D01–D18 ci-dessus restent historiques et non validées ; les nouvelles dimensions explicites non mesurées ne deviennent pas des faits. **Les fiches exhaustives II sont dans le [CSV canonique](10-MATRICE-DECISIONS.csv)** ; le tableau de navigation résume les mêmes entrées, pas une deuxième source de décision. Toutes les propositions II sont à revue ; l'absence de preuve n'est pas une anomalie confirmée.
+
+| ID | Chantier / besoin | Solution | Priorité | Validation cible | Statut |
+| --- | --- | --- | --- | --- | --- |
+| C01 | C / NC01 ; NOW-003 ; DIS-009 | Consolider liens et alias autorisés ; rejeter palette universelle concurrente | P2 | Q2C01, V14, V22 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| C02 | C / NC02 ; ME-004 ; JOU-001 | Réutiliser owner et distinguer pièce de preuve et satisfaction | P1 | Q2C02, V15, V17 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| C03 | C / NC03 ; JOU-001 | Piloter reprise et présentation par sections sur owner stable | P1 | Q2C03, V15, V31 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| C04 | C / NC04 ; PER-004 | Pilote champs ordinaires; exclure KYC/preuve/secret et autre acteur | P2 | Q2C04, V06,V29 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| C05 | C / NC05 | Pilote seulement action réversible répétée mesurée; pas batch mandat/paiement/Access arbitraire | P3 | Q2C05,V24,V25 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| C06 | C / NC06 ; NOW-002 ; NOW-004 | Conserver automation owner existante et only notifications pertinentes | P1 | Q2C06,V22,V28 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| C07 | C / NC07 ; ONG-004 | Consolider message de conséquence, pas undo universel | P1 | Q2C07,V18,V19,V21 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| C08 | C / NC08 ; DIS-005 | Conserver comparaison déterministe simple ; rejeter solveur universel | P2 | Q2C08,V15,V25,V29 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| B201 | B2 / NB201 ; NC03 | Qualifer reprise/choix des pièces et chaînes owner existantes; pas QR/localisation automatique | P1 | Q2B201,V14,V31 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| B202 | B2 / NB202 ; PER-006 | Conserver local par défaut, reporter synchronisation universelle des brouillons | P1 | Q2B202,V07–V10,V14 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| B203 | B2 / NB203 ; ONG-005 | Qualifer égalité des résultats et conflit; ajouter revision seulement si défaut reproduit et revue | P1 | Q2B203,V15–V17,V33 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| B204 | B2 / NB204 ; PER-003 ; PER-006 | Coordonner avec D, tester appareil réel, ne jamais promettre remote wipe offline | P0 avant bêta (critère, pas défaut prouvé) | Q2B204,V06,V16,V17,V24 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| B205 | B2 / NB205 ; DIS-009 ; NOW-003 ; ME-007 | Qualifer transitions contractuelles et refus; aucun domaine orchestration ajouté | P1 | Q2B205,V14,V16,V20,V22 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| B206 | B2 / NB206 ; NC02 | Qualifier envoi et reçu; n'introduire upload résumable que besoin quantifié | P1 | Q2B206,V17,V18,V31 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| B207 | B2 / NB207 ; NB201 | Qualifier même fixture, Web/mobile, différences documentées; aucun moteur UI partagé | P2 | Q2B207,V25,V29–V30 | Proposition non validée ; lecture statique, aucun nouveau scénario exécuté. |
+| P2D01 | D / ND01 ; PER-002 ; PER-003 | Conserver flow local et qualifier récupération, rendre conséquence explicite sans formulaire forcé | P1 | Q2D01 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| P2D02 | D / ND02 ; PER-006 ; PER-008 ; UX-004 | Consolider gestion owner existante, vérifier révocation ciblée avant proposition supplémentaire | P0 | Q2D02 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| P2D03 | D / ND03 ; PER-006 ; UX-004 ; UX-005 | Qualifier perte clé, changement de scope et transfer OEM ; définir règles de purge réversibles | P0 | Q2D03 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| P2D04 | D / ND04 ; PER-005 ; ME-004 ; SPC-010 | Consolider contrôles d'audience et minimisation, décider retention/portabilité par owner | P1 | Q2D04 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| P2D05 | D / ND05 ; PER-007 ; DAY-004 ; ECO-002 | Qualifier révocation/reprise/concurrence avec exacts refus | P0 | Q2D05 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| P2D06 | D / ND06 ; JOU-014 ; ME-005 | Matrice D ; pas de moteur générique de risque ni annulation mensongère | P1 | Q2D06 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| P2D07 | D / ND07 ; PER-002 ; PER-003 | Pilote conditionnel après domaine, politique de récupération et bibliothèque validée | P2 | Q2D07 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| P2D08 | D / ND08 ; JOU-014 ; ME-004 | Conserver et consolider ; reporter VC externe tant que B3 non justifié | P2 | Q2D08 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| P2D09 | D / ND09 ; PER-008 ; NOT-001 ; UX-004 | Consolider qualification E ; ne pas affaiblir CI | P0 | Q2D09 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| B101 | B1 / NB101 ; MK-002 ; UX-007 | Qualifier/reforcer adaptateurs existants, pas de SAAS ni AI | P1 | Q2B101 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| B102 | B1 / NB102 ; MK-006 ; UX-007 ; PER-006 | Consolider résolution et tester domaines/signature/versions | P0 | Q2B102 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| B103 | B1 / NB103 ; NOT-001 ; NOT-002 | Consolider notifications et canal/lock-screen ; direct reply seulement pilote conversation | P1 | Q2B103 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| B104 | B1 / NB104 ; NOW-002 ; ME-005 ; UX-007 | Consolider snapshot et clear ; afficher vrai calme seulement s'il est établi ; aucune DB métier ambiante | P1 | Q2B104 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| B105 | B1 / NB105 ; MK-001 ; UX-007 | Piloter 1-2 entrées statiques non sensibles ; pas de dynamic historique ni tile pour ouvrir | P2 | Q2B105 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| B106 | B1 / NB106 ; UX-006 ; UX-007 | Consolider respect OS, ne pas créer autre moteur de navigation | P1 | Q2B106 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| B107 | B1 / NB107 ; DAY-003 ; DAY-007 | Reporter ; petit pilote seulement si suivi réel documenté et budgets E | P3 | Q2B107 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| B108 | B1 / NB108 ; UX-007 ; UX-008 | Reporter NFC/iOS/tiles ; rejeter tile simple lanceur | P3 | Q2B108 | Proposition phase II ; validation humaine non donnée ; aucune implémentation. |
+| E01 | E / NE01 ; PER-001 ; UX-001 | Tracer phases, séparer seulement bootstrap facultatif prouvé coûteux du chemin utile, sécuriser l'ingress unique. | P1 | Q2E01, réutiliser V01–V03 et V09 ; 30 départs par classe ; refus attendu. | Proposition documentaire non validée, non exécutée |
+| E02 | E / NE02 ; UX-003 ; UX-006 ; SPC-013 | Profil UI/raster/mémoire, extraire seulement hot path ; garder moteur. | P1 | Q2E02 et V29/V30/V33 ; latence frame et mémoire classées. | Proposition documentaire non validée, non exécutée |
+| E03 | E / NE03 ; UX-002 ; UX-004 ; TALK-004 | Budget global par motif, priorité mutation sensible + racines, reprise du delta, conserver authority/scope. | P0/P1 | Q2E03, V05/V06/V16/V18/V21/V22; compteur fake transport + matériel. | Proposition documentaire non validée, non exécutée |
+| E04 | E / NE04 ; ME-004 ; MK-002 ; UX-007 | Budget octets/stockage et vérification metadata+compteur; prioriser preview, annuler, ne pas auto-delete original. | P0/P1 | Q2E04 avec V13/V17/V31, faible disque et coupure. | Proposition documentaire non validée, non exécutée |
+| E05 | E / NE05 ; NOT-001 ; NOT-002 ; TALK-004 | Borner tâches par scope/capacité ; vérifier arrêt old runtime ; split/retard seulement opérations légitimes. | P1 | Q2E05 avec V06/V21/V22, réel Android Doze. | Proposition documentaire non validée, non exécutée |
+| E06 | E / NE06 ; DIS-002 ; SPC-011 ; UX-002 | Recette tailles réalistes et charge 1/10/30 ; corriger N+1/payload prouvé au owner. | P1 | Q2E06, V12/V15/V19/V25, données synthétiques. | Proposition documentaire non validée, non exécutée |
+| E07 | E / NE07 ; PER-006 ; UX-005 | Tester N-1/N, reprise et crash/pression durant migration, comparer données/outbox sans exposer contenu. | P0 | Q2E07, V07–V09/V31, Android install N-1 et upgrade réel. | Proposition documentaire non validée, non exécutée |
+| E08 | E / NE08 ; UX-006 ; UX-008 ; ONG-003 | Conserver repères, fix overflow et labels prouvés ; localisation par parcours, QA date timezone. | P0/P1 | Q2E08, V29/V30; FR/EN, timezone, text x2, TalkBack. | Proposition documentaire non validée, non exécutée |
+| E09 | E / NE09 ; UX-004 ; UX-008 | Baseline tests et inventory des tests sélection/exécution ; gate exact et blocages explicites ; pas de rerun aveugle. | P0 | Q2E09, V34 et gates P47. Tous requis réussis au SHA release, sinon blocker. | Proposition documentaire non validée, non exécutée |
+| E10 | E / NE10 ; PER-008 ; UX-004 | Allowlist dès collecte et redaction événement complet, TTL/quota borné; export explicite et test canari; reporter OTel multi-service. | P0/P1 | Q2E10 : canaris synthétiques, transport fictif et Sentry absent; 0 donnée interdite. | Proposition documentaire non validée, non exécutée |

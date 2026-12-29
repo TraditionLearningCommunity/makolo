@@ -151,3 +151,554 @@ Existence/identité du blob vérifiées via connecteur au SHA c150120 ; pour les
 - [space_work_g3_depth_test.dart](https://github.com/TraditionLearningCommunity/makolo/blob/c150120d4f91f98c2f1fde636338512ef2d52aa5/mobile/test/space_work_g3_depth_test.dart) — `17cfdfa5f5f6a33aaf966781e4ea5ca1dc80989c`
 - [space_work_g4_depth_test.dart](https://github.com/TraditionLearningCommunity/makolo/blob/c150120d4f91f98c2f1fde636338512ef2d52aa5/mobile/test/space_work_g4_depth_test.dart) — `42d5e48281a876c5c70bd29c244971936359430f`
 - [space_work_mt7_test.dart](https://github.com/TraditionLearningCommunity/makolo/blob/c150120d4f91f98c2f1fde636338512ef2d52aa5/mobile/test/space_work_mt7_test.dart) — `4c5ba47e27d695bcc87e3ec773cc386f234c959f`
+
+
+## Phase II — prolongement canonique des scénarios (non exécutés)
+
+Les cas V01–V34 historiques sont conservés. Les nouveaux Q2... sont des extensions discriminantes de ces situations, pas une nouvelle qualification de ce qui a déjà été couvert. Préconditions synthétiques ; aucun paiement, envoi réel, données de production ou accès hors mandat. Tests réels seulement après autorisation, mêmes niveaux U/W/I/A qu'en phase I ; les budgets II-04 sont des objectifs proposés. Voir [matrice](10-MATRICE-DECISIONS.md).
+
+### Q2C01 — Complète V14/V22
+
+- **Préconditions :** Profil autorisé et cible connue, autre cible cachée
+- **Étapes :** chronométrer chemin normal puis recherche/Mark; choisir cible, retour
+- **Résultat attendu :** même destination/resultat, refus cible cachée
+- **Invariants métier :** owner seul décide; aucun nouvel objet
+- **Sécurité :** Scope Profile/Space; zero fuite existence
+- **Performance (objectif proposé) :** p50/p90 temps actif/détours, même succès
+- **Comportement interdit :** inventer action ou relancer navigation automatiquement
+- **Environnement :** Web + Android modeste, fixture synthétique
+- **Niveau / état :** Prévu W/I/A, non exécuté
+- **Décisions :** C01
+
+### Q2C02 — Complète V15/V17
+
+- **Préconditions :** Deux versions de PDF, une autorisée et une révoquée
+- **Étapes :** préparer Requirement, sélectionner référence autorisée, comparer avec réimport; révoquer pendant choix
+- **Résultat attendu :** version exacte transmise si owner le permet; refused sinon, saisie reste
+- **Invariants métier :** possession ≠ preuve/satisfaction
+- **Sécurité :** vérifier droit actuel, pas upload implicite
+- **Performance (objectif proposé) :** octets et temps actif, au moins une ressaisie évitée si possible, même succès
+- **Comportement interdit :** faux readiness, ancienne version cachée
+- **Environnement :** API recette, Web et Flutter, PG si mutation
+- **Niveau / état :** Prévu W/I/A, non exécuté
+- **Décisions :** C02
+
+### Q2C03 — Précise V07–V10/V15
+
+- **Préconditions :** FormVersion publiée, saisie partielle, faible stockage
+- **Étapes :** écrire, interrompre process, relancer ; owner change/retire request, reprendre puis confirmer
+- **Résultat attendu :** récupérer dernière écriture confirmée, signaler quota ou conflit réel
+- **Invariants métier :** aucune soumission/Readiness locale
+- **Sécurité :** même actor, droits et version
+- **Performance (objectif proposé) :** durée reprise; 0 perte d'écriture déclarée confirmée
+- **Comportement interdit :** recommencer/valider silencieusement; cacher required
+- **Environnement :** Android kill, Web reload, API environnement isolé
+- **Niveau / état :** Prévu W/I/A, non exécuté
+- **Décisions :** C03 ; B202
+
+### Q2C04 — Prolonge V06/V29
+
+- **Préconditions :** Profil A données ordinaires, Profil B ; autofill OS optionnel
+- **Étapes :** ouvrir formulaire, accepter puis modifier valeur; changer Profile; désactiver autofill
+- **Résultat attendu :** valeur modifiable et saisie manuelle, jamais données A sous B
+- **Invariants métier :** préfill ≠ preuve ni vérification
+- **Sécurité :** aucun auto-fill de champs sensibles ni partage implicite
+- **Performance (objectif proposé) :** champs et temps saisis ; même exactitude
+- **Comportement interdit :** conserver secret ou pré-remplir source étrangère
+- **Environnement :** Android/iOS si hôte; lecteur écran, Web
+- **Niveau / état :** Prévu W/I/A, non exécuté
+- **Décisions :** C04
+
+### Q2C05 — Précise V24/V25
+
+- **Préconditions :** Owner d'action ordinaire, trois objets dont un droit révoqué, action batch envisagée
+- **Étapes :** sélectionner, examiner conséquence, révoquer droit, confirmer en recette; injecter échec
+- **Résultat attendu :** résultat par objet, refus attendu, atomicité conforme owner
+- **Invariants métier :** chaque objet même autorité requise
+- **Sécurité :** pas transfert de Mandate/Payment/Access implicite
+- **Performance (objectif proposé) :** mesurer gestes/temps et nombre erreurs, pas valider gain si erreur accrue
+- **Comportement interdit :** action batch arbitraire/rollback mensonger
+- **Environnement :** API PostgreSQL isolée, Web/mobile si pilote validé
+- **Niveau / état :** Prévu U/I/A, non exécuté
+- **Décisions :** C05
+
+### Q2C06 — Prolonge V22/V28
+
+- **Préconditions :** Mêmes faits et événement redélivré, préférence mail/push désactivée
+- **Étapes :** consommer événement deux fois, modifier règle et autorité, revenir dans Now
+- **Résultat attendu :** une notification légitime si condition, aucune répétition sans cause ni envoi externe réel
+- **Invariants métier :** notifications ≠ vérité; règle owner scoping
+- **Sécurité :** no payload sensible ou destinataire implicite
+- **Performance (objectif proposé) :** compter interventions/notifications par fait
+- **Comportement interdit :** rappel inventé, e-mail réel, déclenchement cross-Space
+- **Environnement :** Django/PostgreSQL synthetic, Flutter lecture
+- **Niveau / état :** Prévu U/I, non exécuté
+- **Décisions :** C06
+
+### Q2C07 — Prolonge V18/V19/V21
+
+- **Préconditions :** brouillon réversible et paiement/accès synthétique irréversible, réponse interrompue
+- **Étapes :** annuler texte local; tenter annuler opération confirmée; perdre réponse puis même-key retry
+- **Résultat attendu :** brouillon corrigé, action owner explicite, reçu réconcilié sans doublon
+- **Invariants métier :** compensation distincte, aucun paiement réel
+- **Sécurité :** confirmation selon risque, autorité à jour
+- **Performance (objectif proposé) :** temps actif et 0 double effet
+- **Comportement interdit :** Undo fictif ou retry nouveau key de même intention
+- **Environnement :** API PG recette, Web/Android; provider sandbox
+- **Niveau / état :** Prévu U/I/A, non exécuté
+- **Décisions :** C07
+
+### Q2C08 — Précise V15/V25/V29
+
+- **Préconditions :** Deux offres avec conditions différentes et un fait absent
+- **Étapes :** comparer dans la destination, ouvrir détails, modifier filtre, choisir manuellement
+- **Résultat attendu :** faits correctement présentés, manque ni résultat assimilé à impossible
+- **Invariants métier :** aucun score/Readiness fabriqué
+- **Sécurité :** autorisation et min disclosure
+- **Performance (objectif proposé) :** mesurer erreurs de compréhension, temps et lisibilité
+- **Comportement interdit :** ranking caché et décision automatique
+- **Environnement :** Web/mobile petit écran, lecteur écran
+- **Niveau / état :** Prévu W/A, non exécuté
+- **Décisions :** C08
+
+### Q2B201 — Prolonge V14/V31, couvre B02–B08 de S053
+
+- **Préconditions :** Mark personnel/Space, mock texte deux images PDF et audio; réseau limité
+- **Étapes :** capturer, refuser microphone puis texte, enregistrer, kill, reprendre; envoyer après sélection; perte réponse
+- **Résultat attendu :** pièces intactes, même composition restaurée, reçu exact et aucun faux acte
+- **Invariants métier :** reçu ≠ exécution, pas IA obligatoire
+- **Sécurité :** scope et autorisation, aucun upload avant choix
+- **Performance (objectif proposé) :** octets/temps de reprise, 0 recapture si staging confirmé
+- **Comportement interdit :** perte audio faute transcription, duplication ou succès fictif
+- **Environnement :** Android matériel, Chrome/Web mobile; fichiers synthétiques
+- **Niveau / état :** Prévu W/I/A, non exécuté
+- **Décisions :** B201 ; B206
+
+### Q2B202 — Complète V07–V10/V14
+
+- **Préconditions :** Appareil A brouillon privé non soumis, B même Profile authentifié
+- **Étapes :** A compose et sauvegarde; B ouvre; A ferme/reprend et soumet explicitement; B relit résultat owner
+- **Résultat attendu :** B ne lit pas le brouillon privé par défaut, A retrouve composition si stockage conservé, B seulement résultat autorisé
+- **Invariants métier :** état local vs synchronisable distinct
+- **Sécurité :** aucun upload de brouillon privé ni token
+- **Performance (objectif proposé) :** mesurer reprise locale et propriétaire séparément
+- **Comportement interdit :** sync automatique, promesse de récupération après désinstallation
+- **Environnement :** 2 appareils, Web/mobile, API recette
+- **Niveau / état :** Prévu I/A, non exécuté
+- **Décisions :** B202
+
+### Q2B203 — Complète V15/V33
+
+- **Préconditions :** Deux appareils autorisés, même FormVersion / Resource ; modifications concurrentes
+- **Étapes :** A et B chargent, modifient simultanément, soumettent puis reconnecter A
+- **Résultat attendu :** état owner exact, conflit explicite si non commutatif, aucun écrasement silencieux non prévu ; caractériser comportement actuel
+- **Invariants métier :** owner valide FormVersion et écritures
+- **Sécurité :** même Profile, droits et révision
+- **Performance (objectif proposé) :** temps à convergence p95, octets, erreurs
+- **Comportement interdit :** LWW universel ou état optimiste comme résultat
+- **Environnement :** API PG concurrente, Web + Android
+- **Niveau / état :** Prévu I/A, non exécuté
+- **Décisions :** B203
+
+### Q2B204 — Prolonge V06/V17/V24
+
+- **Préconditions :** A et B même utilisateur, autre Profile C, mandat/sécurité révocable, données synthétiques
+- **Étapes :** A offline, révocation A depuis B, A reconnecte et tente action/route; C login, A réinstallation isolée
+- **Résultat attendu :** owner refuse action après révocation, C aucune fuite; restauration owner autorisée seulement
+- **Invariants métier :** token, Profile, Space et origine exacts; pas de remote wipe garantie
+- **Sécurité :** zéro lecture étrangère et effet révoqué, secret non copié
+- **Performance (objectif proposé) :** temps retrait après reconnexion et reprise; aucun polling infini
+- **Comportement interdit :** contourner auth, exposer cache lockscreen ou promettre effacement offline
+- **Environnement :** 2 Android dont partagé, Web, API recette
+- **Niveau / état :** Prévu I/A, non exécuté
+- **Décisions :** B204
+
+### Q2B205 — Prolonge V14/V16/V20/V22
+
+- **Préconditions :** Mark + Discovery + Journey + ressource synthétiques, route invalidée pendant navigation
+- **Étapes :** suivre handoffs prévus selon capacités ; refuser rôle, revenir, changer Space
+- **Résultat attendu :** identité de cible, actor, retour et état correct; réfus owner
+- **Invariants métier :** pas transition métier inventée ni transfert de droits
+- **Sécurité :** contrôler lien avant ouvrir et ne pas divulguer objet caché
+- **Performance (objectif proposé) :** compter reprises de recherche et navigations
+- **Comportement interdit :** route profonde grant implicite
+- **Environnement :** API/Flutter widget/Web Android
+- **Niveau / état :** Prévu W/I/A, non exécuté
+- **Décisions :** B205 ; C01
+
+### Q2B206 — Prolonge V17/V18/V31
+
+- **Préconditions :** Document synthétique important, A stockage presque plein, interruption réseau et request key stable
+- **Étapes :** commencer transfert, annuler après commit simulé, reprendre ; tester autre payload/key et fichier origine
+- **Résultat attendu :** réception réconciliée, brouillon/pièce préservés selon politique, validation version
+- **Invariants métier :** pas upload de pièce non choisie ; si accepté, reçu seul
+- **Sécurité :** scope, provenance et limites de taille
+- **Performance (objectif proposé) :** octets transferés, zéro double effet, pas perte pièce privée
+- **Comportement interdit :** rejouer key modifiée; recopier originaux pour simple thumbnail
+- **Environnement :** Android appareil modeste, Web, serveur test; proxy réseau
+- **Niveau / état :** Prévu I/A, non exécuté
+- **Décisions :** B206 ; C07
+
+### Q2B207 — Complète V25/V29/V30
+
+- **Préconditions :** Mêmes fixtures et rights personnels et collectifs dans Web/Flutter
+- **Étapes :** ouvrir Mark/Now/Métier, déposer intention et reprendre résultat owner par autre client; couper capacité native
+- **Résultat attendu :** même conséquence owner, différences de présentation légitimes, fallback chemin standard
+- **Invariants métier :** sémantique et permissions conformes chaque archétype
+- **Sécurité :** pas de données autre contexte
+- **Performance (objectif proposé) :** temps et réussite tâches par client, non égalité pixels
+- **Comportement interdit :** déduire parité globale du seul test e2e historique
+- **Environnement :** desktop/mobile Web, Android, iOS si disponible
+- **Niveau / état :** Prévu W/I/A, non exécuté
+- **Décisions :** B207
+
+### Q2D01 — V01 prolongé : récupération et fournisseur absent
+
+- **Préconditions :** Compte synthétique avec et sans e-mail vérifié ; GMS/SMTP facultatifs ; canal test
+- **Étapes :** Inscrire sans email/phone ; login manuel ; demander reset pour email connu/vérifié et inconnu ; simuler canal non disponible ; vérifier réponse neutre
+- **Résultat attendu :** Compte autonome ; demande neutre, aucun succès d'envoi fictif ; avertissement de récupération clair
+- **Invariants métier :** Accounts seul ; aucune identité civile obligatoire
+- **Sécurité :** Pas d'énumération, de secret ni d'email réel
+- **Performance (objectif proposé) :** Mesurer étapes et durée de création/login ; pas de requêtes excessives
+- **Comportement interdit :** Bloquer inscription sans IdP ; débloquer par fausse preuve
+- **Environnement :** Django/PG test, Web, Android API24/28 sans GMS
+- **Niveau / état :** I/W/A ; proposé non exécuté
+- **Décisions :** P2D01
+
+### Q2D02 — V23 prolongé : perte appareil et sessions multiples
+
+- **Préconditions :** Deux appareils A/B et comptes tests ; endpoints session/push identifiés ; owner de test
+- **Étapes :** Créer sessions, sortir A hors réseau, retirer appareil depuis B selon owner disponible, reconnecter A ; vérifier état de session et endpoint séparément
+- **Résultat attendu :** Local fermé immédiatement ; révocation distante réellement vérifiée si capacité présente, sinon gap ; aucune réactivation silencieuse
+- **Invariants métier :** Session ≠ PushEndpoint ≠ Mandate
+- **Sécurité :** Données sensibles de A indisponibles selon owner/état ; refus sans scope
+- **Performance (objectif proposé) :** Aucun polling permanent ; mesurer délai après reconnexion
+- **Comportement interdit :** Prétendre logout à distance alors que réseau absent
+- **Environnement :** PG et deux Android synthétiques + Web
+- **Niveau / état :** I/A ; proposé non exécuté
+- **Décisions :** P2D02
+
+### Q2D03 — V08/V09/V31 prolongés : Keystore et restore appareil
+
+- **Préconditions :** A et B identités, ancienne base synthétique, clés et outbox ; backup/transfer laboratoire
+- **Étapes :** Tester migration conforme ; verrouiller clé ; tenter changement d'origine ; transfert OEM et relogin ; ouvrir autre Profile ; retour au premier avec autorisation
+- **Résultat attendu :** DB originale préservée, refus clé perdue ; aucune ancienne data autre scope/transfert ; seules données autorisées restaurées
+- **Invariants métier :** Séparation origine/Profile ; jamais suppression pour déblocage
+- **Sécurité :** Pas de clair, token, QR, private data inter-profile ; limiter copies
+- **Performance (objectif proposé) :** Mesurer taille stockage et temps reprise, sans retarder lancement non concerné
+- **Comportement interdit :** Remplacer original, utiliser cache de mauvais compte, restaurer droits
+- **Environnement :** Android réel deux fabricants API31+ et ancien appareil, PG isolé
+- **Niveau / état :** I/A ; proposé non exécuté
+- **Décisions :** P2D03
+
+### Q2D04 — V17 prolongé : divulgation minimale et destinataires
+
+- **Préconditions :** Profile et Space synthétiques, document versionné privé, lien révocable owner
+- **Étapes :** Partager uniquement champs/version choisis, vérifier visibilité avant/après changement audience puis révoquer ; tester copie déjà reçue selon contrat
+- **Résultat attendu :** Tiers voit minimum, lien révoqué inaccessible ; expliquer limite copies externes
+- **Invariants métier :** Sharing/Trust/Resource owners, autorité non transférée
+- **Sécurité :** Aucune donnée hors audience ni changement de propriétaire par groupe
+- **Performance (objectif proposé) :** Pas de copie excessive, mesurer octets/champs demandés
+- **Comportement interdit :** Divulguer tout Profile ; prétendre effacer une copie réelle
+- **Environnement :** Django/PG, Web et Flutter de recette
+- **Niveau / état :** I/W/A ; proposé non exécuté
+- **Décisions :** P2D04
+
+### Q2D05 — V19/V24 prolongés : révocation multi-client et concurrence
+
+- **Préconditions :** Accès synthétique owner borné et deux clients autorisés, révocation contrôlée
+- **Étapes :** Ouvrir credential puis suspendre, révoquer ou expirer côté owner, reprendre hors/avec réseau, tester deux usages concurrents en sandbox
+- **Résultat attendu :** Ancienne représentation n'est pas validité ; refus selon contrat et owner, une consommation au plus
+- **Invariants métier :** Access, Credential, Use distincts, aucune Permission déduite
+- **Sécurité :** Zéro présentation au mauvais scope et double use ; état inconnu non confirmé
+- **Performance (objectif proposé) :** Mesurer délai convergence au retour réseau ; pas de polling permanent
+- **Comportement interdit :** Scanner local confirme sans contrat ou réactivation implicite
+- **Environnement :** PG transaction, Android physique, Flutter test
+- **Niveau / état :** I/A ; proposé non exécuté
+- **Décisions :** P2D05
+
+### Q2D06 — V18/V27 prolongés : confirmation et conséquences
+
+- **Préconditions :** Brouillon réversible, action sensible et transaction simulée ; policy ratifiée future
+- **Étapes :** Modifier brouillon et annuler ; action sensible afficher impact et confirmer ; couper réseau puis rejouer ; tentative annulation irréversible ; fusion préparée
+- **Résultat attendu :** Undo seulement réel, confirmation owner exacte, statut inconnu jusqu'à réponse, fusion refusée si incomplète
+- **Invariants métier :** Owner action, idempotence, aucune mutation inventée
+- **Sécurité :** Second défi si politique l'exige ; pas de transfert d'autorité
+- **Performance (objectif proposé) :** Nombre de confirmations et étapes, erreurs comparées ; garantie sécurité non négociable
+- **Comportement interdit :** Supprimer historique/contrôles pour raccourcir parcours
+- **Environnement :** Web/Flutter + PG sandbox, aucune transaction réelle
+- **Niveau / état :** I/W/A ; proposé non exécuté
+- **Décisions :** P2D06
+
+### Q2D07 — Nouveau, pilote passkeys/step-up conditionnel
+
+- **Préconditions :** Domaine/owner/flow ratifiés, credentials tests, Android API24/28+ et Web
+- **Étapes :** Ajouter méthode facultative ; vérifier login/annulation sans IdP, perte credential, retrait et recovery ; action sensible avec preuve locale seule
+- **Résultat attendu :** Alternative autonome, recovery autorisée uniquement ; local biométrie jamais mandat
+- **Invariants métier :** Accounts propriétaire, Profile unique
+- **Sécurité :** Challenge serveur et origine ; pas de reactivation implicite
+- **Performance (objectif proposé) :** Comparer temps, taux d'abandon et récupération, pas d'objectif avant preuve
+- **Comportement interdit :** Forcer hardware/GMS/IdP ; accepter succès local comme serveur
+- **Environnement :** Android et navigateur Web de test, backend isolé
+- **Niveau / état :** I/A ; proposé conditionnel non exécuté
+- **Décisions :** P2D07
+
+### Q2D08 — V15/V19 prolongés : preuve, validité et visibilité
+
+- **Préconditions :** Proof/Trust/Access synthétiques, lecteur autorisé et tiers ; VC externe non requis
+- **Étapes :** Afficher preuve ciblée, modifier audience, expirer/révoquer et vérifier ; tester Requirement sans preuve acceptée
+- **Résultat attendu :** La provenance/validité vérifiable selon owner ; preuve ≠ Readiness/Access
+- **Invariants métier :** Trust et Requirement distincts ; vérification n'accorde aucun droit
+- **Sécurité :** Donnée minimale, tiers refusé
+- **Performance (objectif proposé) :** Mesurer champs/temps de vérification ; pas de nouveau crypto
+- **Comportement interdit :** Afficher un score global ou preuve locale comme acceptation
+- **Environnement :** PG/Flutter/Web sandbox
+- **Niveau / état :** I/W ; proposé non exécuté
+- **Décisions :** P2D08
+
+### Q2D09 — Nouveau : observabilité et dépendances de sécurité
+
+- **Préconditions :** Environnement synthétique et données sensibles fictives, Sentry no-op/option test, CI actuelle
+- **Étapes :** Provoquer erreur contrôlée ; inspecter payloads redigés et diagnostics locaux ; désactiver fournisseur ; vérifier gate dépendances sans exécuter attaque
+- **Résultat attendu :** App fonctionne sans fournisseur, aucun secret contenu ni donnée réelle ; CI verdict exact sans contournement
+- **Invariants métier :** Owner et qualité restent distincts
+- **Sécurité :** Secrets, conversations, path QR absents des traces diffusées
+- **Performance (objectif proposé) :** Mesurer volume/CPU du diagnostic ; pas de collecte continue
+- **Comportement interdit :** Fausse qualification, export données réelles, désactivation contrôle sécurité
+- **Environnement :** Flutter/Django isolés et CI, audit MASVS/ASVS futur
+- **Niveau / état :** U/I ; proposé non exécuté
+- **Décisions :** P2D09
+
+### Q2B101 — V13/V20/V31 prolongés : OS URI et arrêt process, permissions
+
+- **Préconditions :** Android réel, Profile A/B, médias/fichiers fictifs, storage limité
+- **Étapes :** Partager texte/fichier, refuser caméra et location, interrompre picker/envoi, redémarrer et reprendre ; switch Profile ; tester URI fournisseur expirée
+- **Résultat attendu :** Preview/staging et erreurs normalisées ; reprise sans double, aucun fichier A vers B ; repli texte/picker selon owner
+- **Invariants métier :** Mark/Resource/Scanner owners, jamais Readiness inventée
+- **Sécurité :** Permission contextuelle, aucune capture ou upload automatique
+- **Performance (objectif proposé) :** Temps de reprise, bytes/mémoire et étapes ; limites E
+- **Comportement interdit :** Demander permissions globales, perdre autres champs, scanner faux succès
+- **Environnement :** Android API24/33/35 réel, faible RAM, PG isolé, doubles fakes utiles
+- **Niveau / état :** U/I/A ; proposé non exécuté
+- **Décisions :** B101
+
+### Q2B102 — V22/V32 prolongés : App Links vérifiés + cold/warm
+
+- **Préconditions :** Domaine et signature de recette validés, URL publique et privée fictives, mauvais Profile
+- **Étapes :** Ouvrir lien valide depuis app fermée, chaleureuse et login requis ; suivre URL invalide/révoquée, changer Space, retour arrière
+- **Résultat attendu :** Destination prévue ou refusal/repli sûr ; public sans auth si owner le permet
+- **Invariants métier :** Lien ne crée ni autorité ni mutation
+- **Sécurité :** Pas de données privées divulguées, vérification scopes et lien valide
+- **Performance (objectif proposé) :** Mesurer délai ouverture utile, pas de full refresh inutile
+- **Comportement interdit :** Forcer URL inconnue ou ouvrir privé avant auth
+- **Environnement :** Android réel 24/31/35 et deux launchers ; Web fallback
+- **Niveau / état :** I/A ; proposé non exécuté
+- **Décisions :** B102
+
+### Q2B103 — V22 prolongé : lock-screen, doublons et push absent
+
+- **Préconditions :** 2 Profiles, notifications test, appareil verrouillable, FCM optionnel
+- **Étapes :** Refuser permission, receive duplicate synthétique, désactiver FCM, changer Profile, lockscreen et tap ancienne notification
+- **Résultat attendu :** Inbox utilisable ; alertes discrètes/dédupliquées ; scope auth owner revalidé
+- **Invariants métier :** Notification = signal ; read state owner
+- **Sécurité :** Pas de contenu privé ni fausse confirmation ; ancienne notif ne réactive rien
+- **Performance (objectif proposé) :** Alertes par événement, bytes/battery, pas de polling
+- **Comportement interdit :** Afficher conversation sensible sur écran verrouillé ; confirmer paiement inline
+- **Environnement :** Android API24/26/33+ réel, test backend, pas d'envoi réel
+- **Niveau / état :** I/A ; proposé non exécuté
+- **Décisions :** B103
+
+### Q2B104 — V02/V32 prolongés : absence et vieillissement widget
+
+- **Préconditions :** Widget opt-in synthétique, profile A/B, aucune puis projection autorisée puis stale
+- **Étapes :** Installer widget vide, publier snapshot minimal, offline long, fermer session ou changer Profile, tap, retirer widget
+- **Résultat attendu :** Message neutre sans fait ; expiration/clear et tap auth ; vrai calme seulement établi et pas d'affichage ancien comme normal
+- **Invariants métier :** Snapshot ≠ owner ; Now stable
+- **Sécurité :** Zéro titre privé, QR, détail de paiement hors app ; pas d'effet de mutation
+- **Performance (objectif proposé) :** Coût idle quasi nul à mesurer, refresh borné ; aucune attente de lancement
+- **Comportement interdit :** Affirmer calme sans donnée, afficher autre Profile, poller continuellement
+- **Environnement :** Android réel deux launchers API24/26/33+
+- **Niveau / état :** I/A ; proposé non exécuté
+- **Décisions :** B104
+
+### Q2B105 — Nouveau : raccourci pilote opt-in et repli
+
+- **Préconditions :** Validation pilote ; launcher API25/26+, API24 et compte non autorisé
+- **Étapes :** Comparer ouverture shell et raccourci Mark ; pin avec consentement ; switch compte, ancien raccourci, absence support
+- **Résultat attendu :** Même destination, auth selon state ; aucune ressource privée exposée, fallback shell
+- **Invariants métier :** Aucune mutation/autorité par shortcut
+- **Sécurité :** Libellé non privé ; compte actuel vérifié
+- **Performance (objectif proposé) :** Temps et étapes vs shell, coût idle à mesurer
+- **Comportement interdit :** Supprimer Mark du shell ; générer raccourcis à chaque contexte
+- **Environnement :** Android API24/25/26, launcher réel, scénario synthétique
+- **Niveau / état :** I/A ; proposé conditionnel non exécuté
+- **Décisions :** B105
+
+### Q2B106 — V29/V30 prolongés : predictive back, Autofill, biométrie
+
+- **Préconditions :** Grand texte, TalkBack, système API24 et API33/34 ; profil test
+- **Étapes :** Ouvrir formulaire, clavier/autofill actif si dispo, geste back/annulation, interrompre, biométrie refusée, reprendre
+- **Résultat attendu :** Même repères, restauration valide, focus/labels, alternative saisie et auth
+- **Invariants métier :** Protection locale n'est pas décision métier
+- **Sécurité :** Pas de secret clipboard, absence biométrie ne bypass pas owner
+- **Performance (objectif proposé) :** Mesurer retours réussis, temps et erreurs ; aucun layout bloqué
+- **Comportement interdit :** Perdre brouillon ou imposer tactile/animation/biométrie
+- **Environnement :** Android réel, clavier, TalkBack ; widget tests
+- **Niveau / état :** W/A ; proposé non exécuté
+- **Décisions :** B106
+
+### Q2B107 — Nouveau : Live Update pilote conditionnel, API36
+
+- **Préconditions :** Seulement si owner suivi réel et policy opt-in validé, environnement synthétique
+- **Étapes :** Démarrer suivi engagé, refuser/promotion absente, lock screen, donnée vieillie ou révocation, arrêt manuel/fin activité
+- **Résultat attendu :** Aperçu limité, arrêt neutre, notification normale ou app si incapable
+- **Invariants métier :** Live OS distinct Jour J et owner ; aucune décision offline
+- **Sécurité :** Pas de données privées et pas de tracking continu
+- **Performance (objectif proposé) :** Mesurer update count, batterie, délai, bénéfice réouverture ; aucun polling permanent
+- **Comportement interdit :** Live constant pour publicité, état fini affiché actif
+- **Environnement :** Android API36+ OEM réel et API33 fallback ; iOS futur seulement
+- **Niveau / état :** I/A ; proposé conditionnel non exécuté
+- **Décisions :** B107
+
+### Q2B108 — Nouveau complément compatibilité : services facultatifs absents
+
+- **Préconditions :** Android modeste API24, appareil sans GMS/NFC, permissions refusées, Web accessible
+- **Étapes :** Désactiver services optionnels et lancer parcours auth, Now, Mark, Recherche, owner connu ; comparer repli sans widgets/shortcuts
+- **Résultat attendu :** Capacités fondamentales préservées selon contrats ; indiquer uniquement conséquence métier
+- **Invariants métier :** Django autorité, aucun fournisseur métier requis
+- **Sécurité :** Refus matériel ne crée accès ni partage ; données locales isolées
+- **Performance (objectif proposé) :** Startup utile, mémoire, bytes et délai selon E
+- **Comportement interdit :** Obliger compte externe, ouvrir permission au lancement, faux succès
+- **Environnement :** Android réel + émulateur faible, Web de recette
+- **Niveau / état :** I/A ; proposé non exécuté
+- **Décisions :** B108
+
+### Q2E01 — V01/V02/V03/V09 (mesures startup en supplément)
+
+- **Préconditions :** APK profile/release, Profile synthétique scope vérifié, public/local connus; 30 répétitions chaque classe.
+- **Étapes :** Démarrer après force-stop, puis retour chaud, réseau 400kbit/s ou absent ; désactiver fournisseur optionnel simulé ; ouvrir lien entrant légitime.
+- **Résultat attendu :** Premier contenu local utile, destination et état owner gardés ; échec optionnel sans blocage ; erreur binding explicite.
+- **Invariants métier :** Liaison/session et données exactes avant private; inconnu≠calme.
+- **Sécurité :** Aucune ancienne DB/Profile, aucune exécution de lien non autorisé.
+- **Performance (objectif proposé) :** TTID p95≤2.5s et utile local≤3.5s, warm≤1.5s, propositions à calibrer.
+- **Comportement interdit :** Bypass binding, spinner masquant erreurs, inventer calme ou login.
+- **Environnement :** Android A0/A1/A2 physique, hors production, DevTools/ADB.
+- **Niveau / état :** Intégration+appareil, proposé non exécuté
+- **Décisions :** E01
+
+### Q2E02 — V05/V29/V30/V33 (profil rendu)
+
+- **Préconditions :** APK profile, collections synthétiques 10/100/500 selon fenêtre, textscale1/2, CPU modeste.
+- **Étapes :** Scroll, retour et reprise 10 cycles, ouvrir liste/média/Now ; tracer UI/raster/build/PSS en 60 Hz; tester text scale et orientation.
+- **Résultat attendu :** Stable ancre, repères, aucune action cachée ; pas perte d'état.
+- **Invariants métier :** Owner actions/continuations intactes ; révocation prime.
+- **Sécurité :** Pas de donnée autre contexte lors recycler widgets.
+- **Performance (objectif proposé) :** ≥95% frames ≤16.7ms à 60Hz, gel≤250ms hors OS; PSS≤250MiB lecture, croissance≤10% après stabilisation, P.
+- **Comportement interdit :** Optimisation en cachant données ou désactivant a11y.
+- **Environnement :** Android A0/A1/A2, profile mode.
+- **Niveau / état :** Widget+profil matériel, proposé non exécuté
+- **Décisions :** E02
+
+### Q2E03 — V05/V06/V16/V18/V21/V22 (budget et coalescence)
+
+- **Préconditions :** Mock transport instrumenté, 2 Profile/Space et versions, backlog owner ; signaux simultanés.
+- **Étapes :** Déclencher resume/push/reconnect, même source et demandes répétées ; intercaler invalidation, 429/503/403 et changement Profile ; delta 200+ messages.
+- **Résultat attendu :** GET équivalents coalescés, dernier état owner et backlog repris, refus connu non répété, erreur ciblée.
+- **Invariants métier :** Scope/source/generation, autorité revocation, idempotence.
+- **Sécurité :** Aucun ancien token utilisé, pas de cache partagé entre actors.
+- **Performance (objectif proposé) :** 0 GET dupliqué même generation, borne cycle et bytes ; aucun retry en boucle, P.
+- **Comportement interdit :** Déduire accès d'un push, redémarrer toute sync, répéter effet.
+- **Environnement :** Flutter mock, intégration PG en recette, Android réseau dégradé.
+- **Niveau / état :** Unit+integr+appareil, proposé non exécuté
+- **Décisions :** E03
+
+### Q2E04 — V13/V17/V31 (media et pression)
+
+- **Préconditions :** Deux Profiles, fichiers synthétiques petits/gros, cache et staging séparés, disque à 5% libre.
+- **Étapes :** Charger aperçu puis file original, interrompre download, restart, remplir cache, rejouer ; vérifier intégrité et octets.
+- **Résultat attendu :** Quota reconstructible respecté, cache partiel non présenté, originaux/drafts/outbox intacts ; refus manque espace utile.
+- **Invariants métier :** Version owner et fichier exact, possession≠proof.
+- **Sécurité :** Aucune fuite de chemin/contenu ou données Profile voisin.
+- **Performance (objectif proposé) :** 128MiB/60 fichiers retenus et max item20MiB existants, mesurer temporaire et octets par demande ; PSS.
+- **Comportement interdit :** Effacer privé pour quota, traiter média .part comme complet, télécharger original sans raison.
+- **Environnement :** A0/A1 physique et file mock.
+- **Niveau / état :** Unit+intégration+appareil, proposé non exécuté
+- **Décisions :** E04
+
+### Q2E05 — V06/V21/V22 (budget énergétique)
+
+- **Préconditions :** Conversation synthétique, app foreground/background, 2 Profiles, doze/battery saver, réseau coupé/retour.
+- **Étapes :** Acquérir/libérer stream inbox/point, mettre veille, fermer scope puis changer acteur ; observer sockets/timers/WorkManager ; simuler push absent et report OS.
+- **Résultat attendu :** Aucun poll de contexte fermé; reprendre autorisé sans promesse horaire, signal non vérité.
+- **Invariants métier :** Owner exact, task lifecycle lié scope et autorité.
+- **Sécurité :** Pas de tâche Profile précédent, pas de donnée sensible lock screen.
+- **Performance (objectif proposé) :** 0 poll de contexte fermé ; sur 30min veille, comparer mAh vs témoin; cible ≤2 points/h supplémentaires, P.
+- **Comportement interdit :** Maintenir service pour retention, auto-confirm délai ou paiement.
+- **Environnement :** Android A0/A1/A2 physique, outil OS; mock optional signal.
+- **Niveau / état :** Intégration et vrai appareil, proposé non exécuté
+- **Décisions :** E05
+
+### Q2E06 — V12/V15/V19/V25 (charge et query growth)
+
+- **Préconditions :** PG16 synthétique avec 1/20/100 éléments selon contrats, 2 rôles, fixtures isolées ; warm et cold séparés.
+- **Étapes :** Capturer requêtes/rows/latence/payload, EXPLAIN lecture, 1/10/30 utilisateurs, refus/revocation; comparer Z12 invariants.
+- **Résultat attendu :** Pas de croissance N+1 par ligne, réponse bornée et owner, aucun extra-family superflu quand budget plein.
+- **Invariants métier :** Readiness/Access/Capacity owner, exact pagination; transaction correcte.
+- **Sécurité :** No-store données sensibles, aucune prérelation non visible.
+- **Performance (objectif proposé) :** Z12 1→20 accès <=+1 SQL; objectif p95≤500ms serveur chaud, P95/99 et octets, budgets II-04.
+- **Comportement interdit :** Cache global d'autorité, retirer validations, EXPLAIN ANALYZE mutation réelle.
+- **Environnement :** Django PG16/recette sans production; Playwright mesures client séparées.
+- **Niveau / état :** Test ciblé+charge/SQL, proposé non exécuté
+- **Décisions :** E06
+
+### Q2E07 — V07/V08/V09/V31 (upgrade réel)
+
+- **Préconditions :** Ancien APK validé et candidat, stockage chiffré de Profiles synthétiques, backup isolation ; outbox en attente et brouillons légitimes.
+- **Étapes :** Installer ancien, préparer état, upgrade interrompu puis relancer ; tester clé/origine absente et replay, migration N-1/N ; lecture autorisée.
+- **Résultat attendu :** Données intactes et migration vérifiée, refus sans effacement; aucun envoi avec mauvais Profile.
+- **Invariants métier :** Origin binding, schema compatibility et décision owner.
+- **Sécurité :** Aucune suppression ou mélange ; pas stocker secrets dans rapports.
+- **Performance (objectif proposé) :** 100% drafts/outbox légitimes conservés, mesure timing pas seuil compensatoire.
+- **Comportement interdit :** Réinitialiser base/Keystore, contourner binding, considérer build = migration.
+- **Environnement :** Android physique, versions exactes, données synthétiques.
+- **Niveau / état :** Intégration/appareil réel requis, proposé non exécuté
+- **Décisions :** E07
+
+### Q2E08 — V29/V30 (i18n et a11y approfondie)
+
+- **Préconditions :** Parcours synthétique FR/EN, 360dp text x2, TalkBack, clavier Web, clair/sombre, CDF/USD et zone date limite.
+- **Étapes :** Remplir formulaire, lire Now, Access et page paiement sans envoyer, changer locale et timezone, rotation et retour ; vérifier semantics, focus/contrast, date-only/deadline et montant.
+- **Résultat attendu :** Libellés/focus cohérents sans overflow; format monnaie/date exact, aucune valeur owner modifiée; support de locale honnête.
+- **Invariants métier :** Sémantique métier et valeur Decimal conservées.
+- **Sécurité :** Confidentialité/confirmations non supprimées sous a11y.
+- **Performance (objectif proposé) :** Aucune action essentielle inaccessible à x2; Web WCAG2.2 AA applicable, zone 48dp proposée mobile.
+- **Comportement interdit :** Texte tronqué/icone ambiguë, modifier échéance owner par locale, déclarer EN/RTL sans preuve.
+- **Environnement :** Android TalkBack A0/A1 et Web Playwright clavier, iOS reporté.
+- **Niveau / état :** Widget+manuel réel/axe selon Web, proposé non exécuté
+- **Décisions :** E08
+
+### Q2E09 — V34 (gate industrialisation et compat)
+
+- **Préconditions :** SHA candidat avec verrouillages versions, baseline et catalogue exact suites, données synthétiques.
+- **Étapes :** Vérifier scopes code/docs, exécuter tests ciblés puis toutes lanes requises, comparer inventaire découvert/exécuté/skip, codegen format Golden si retrouvé, PG/Web/Flutter/Android ; enregistrer causes échecs.
+- **Résultat attendu :** Evidence par SHA et périmètre, suite complète réellement verte ou blocker clair, tests non désactivés.
+- **Invariants métier :** Invariant owners/architecture et rollback/compat.
+- **Sécurité :** Pas de merge/deploy rouge, secrets et logs redacted.
+- **Performance (objectif proposé) :** Mesurer temps CI et sélection exhaustive ; budget ne compense jamais test manquant.
+- **Comportement interdit :** Skip/timeout camouflage, réécrire golden sans revue, utiliser tests anciens comme exact SHA.
+- **Environnement :** CI/outils repo et appareil; distinct du chantier corrections actuel.
+- **Niveau / état :** Gate release, proposé non exécuté
+- **Décisions :** E09
+
+### Q2E10 — Nouveau privacy observabilité; liens V08/V17/V21
+
+- **Préconditions :** Transport fictif, CrashReporter no-op et activé, canaris synthétiques pour URL/query/tag/error/stack/path/payload; réseau désactivé.
+- **Étapes :** Produire crash/échec sync, analyser événement exporté; désactiver service et simuler timeout; vérifier rotation/purge buffer et usage normal.
+- **Résultat attendu :** Aucun canari dans export, allowlist uniquement, no-op fonctionnel, pas de retard imposé au travail utile.
+- **Invariants métier :** L'observabilité ne décide aucune action ou autorisation.
+- **Sécurité :** Zéro contenu, coordonnées, ID durable, token, path privé, URL query; pas de log sensible dans preuves.
+- **Performance (objectif proposé) :** Mesurer overhead temps/octet, quota, pas de ping permanent.
+- **Comportement interdit :** Sentry obligatoire, upload automatique privé, collecte de parcours.
+- **Environnement :** Tests unit/integ transport mock, profile laboratoire, pas export externe.
+- **Niveau / état :** Unit+intégration+privacy review, proposé non exécuté
+- **Décisions :** E10

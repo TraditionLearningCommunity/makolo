@@ -1,4 +1,43 @@
-# 12 — Synthèse, décisions ouvertes et feuille de route
+# 12 — Synthèse, décisions ouvertes et feuille de route Makolo 2027 unifiée
+
+> Phase I + II, **propositions soumises à revue ; aucun GO d'implémentation.** Le mandat d'achèvement fonctionnel et la correction des CI se poursuivent à part. L'étude ne rend ni une CI rouge acceptable, ni une proposition obligatoire.
+
+## 0. Séquence unifiée (prioritaire sur l'ordre historique de la phase I)
+
+L'ordre de la phase I proposait un pilote Now immédiatement après fixation de la référence. La phase II montre que l'isolation, la révocation, la continuité des mutations, les tests matériels et l'instrumentation légère affectent toutes les surfaces, pas seulement Now. La recommandation D13 n'est pas annulée : **intercaler une qualification du socle de confiance/continuité et la mesure de référence** avant d'implémenter le pilote ; celui-ci reste une excellente surface d'évaluation et peut être qualifié en parallèle (si GO), sans être le premier développement imposé. Motifs : [II-03](phase-2/03-CONFIANCE-PROTECTION.md), [II-04](phase-2/04-PERFORMANCE-RESSOURCES.md), [II-05](phase-2/05-QUALITE-INDUSTRIELLE.md), [II-07](phase-2/07-CONTINUITE-ECOSYSTEME.md), [II-08](phase-2/08-AUTONOMIE-ARBITRAGES.md). Statut de la révision : proposition non validée.
+
+| Porte | Résultat à obtenir | Dépendances et ordre | Sortie / risques non acceptables |
+|---|---|---|---|
+| R0 : référence fonctionnelle + revue | Relever SHA exact qualifié de l'achèvement en cours ; sécuriser le périmètre de chaque pilote après GO. | Q01–Q08 hors étude ; arbitres Q07, CI et Android réels. Aucune implémentation d'étude tant que non validée. | Journal exact des tests, skips, non-exécutions et erreurs ; pas de contournement. Des propositions peuvent être révisées si code fonctionnel évolue. |
+| R1 : socle protecteur | Éprouver origine/Scope, runtime, reprise, outbox et état sensible ; définir matrice confirmations/risque, repli des services facultatifs. | D05/D06/D07/D18, D et B2 ; coordination avec E tests, accès owner et contrôle négatif. Mesurer route locale et réseau sans télémétrie privée. | Aucune fuite, fausse validation, double mutation, perte de travail confirmé, reprise non autorisée ; pas d'activation d'une fonctionnalité sensible non certifiée. |
+| R2 : qualité et référence sur appareils | Mesurer les trajets réels : démarrage, premier résultat utile, formulaire, Mark, Documents, Now, accès et parcours Web ; créer une base comparative et objectifs modestes. | E et C en parallèle avec R1 sur données synthétiques ; reuse tests, profile builds, appareils physiques, PG. | Mesures portant le SHA, état cache/réseau/appareil, données et variance ; pas d'optimisation à l'aveugle ni métrique de rétention. |
+| R3 : simplification concrète à coût faible | (a) Now (y compris projection/widget ambient si retenu) inconnu ≠ calme, état partiel et repères fixes ; (b) reprise locale de formulaire et réemploi d'une version exacte ; (c) liens directs et indications d'action propriétaire. | D01–D04/D06/D09/D13/D14, C et B2. Pilotes indépendants si isolation qualifiée ; pas de création de kernel. | Comparaison baseline/candidat, diminution d'un geste inutile ou ressaisie vérifiée, sécurité et a11y non dégradées ; abandon si gain non substantiel. |
+| R4 : amélioration mesurée du socle | Corriger les problèmes de ressource effectivement démontrés : startups facultatifs, coalescence, cache/médias, poll/annulation, tailles projection/SQL. | Lots II-04/05 + D/B2 ; mesures R2, scope R1. Les optimisations serveur sont des propositions distinctes nécessitant validation ; pas de deuxième sync. | Seuils et régressions testés, conservation originaux, cohérence owner, budget coût complet. Une limite de débit ne modifie aucune vérité métier. |
+| R5 : intégration native ciblée | D'abord qualifier les entrées et capacités déjà déclarées (Mark, partage, scanner, notifications, widgets), puis proposer raccourci utile ; pas de nouvel écran. | B1 + D et E + A repères ; resolver/permissions OS/owner stables ; pilote sur appareil puis repli ordinaire. | Affichage verrouillé expurgé, widget sans fausse sérénité (source statique du lot B1 à qualifier), deep link revalidé, aucun droit déduit, destination habituelle conservée ; pas de dépendance obligatoire. |
+| R6 : continuité écosystème | Éprouver handoffs autorisés entre capacités et Web/mobile et multi-session, concurrence/révocation, transfert explicite uniquement si besoin démontré et autorisé. | B2, C et D ; R1, R3, R5 si entrée native. D15 : pas de CRDT universel, aucun sync de brouillon privé implicite. | Deux appareils et Web reproduisent mêmes résultats owner ; conflit détecté, version et original préservés, device loss/recovery et absence de fournisseur vérifiées. |
+| R7 : industrialisation et décision bêta | Rejouer scénarios canoniques et tests existants exacts, mesurer gains/risques/coûts et compatibilité, corriger écarts réellement observés. | E qualité avec tous les lots retenus ; la recette technique n'autorise ni paiement réel ni déploiement. | Aucun P0 ouvert sur parcours livré ; résultats honnêtes et limites, acceptation direction produit ; ni branche main ni production modifiées par le présent mandat. |
+
+Les portes ne sont pas des sprints calendaires. Les corrections fonctionnelles en cours ne sont pas retardées pour attendre R0–R7. Les actions coût/temps sont des ordres de grandeur de qualification à estimer après référence, sans achat ou engagement. Reporter B3 et F sans dépendance ; refuser l'ajout d'un moteur universel, d'une synchronisation intégrale ou d'une télémétrie intrusive. Reconsidérer un pilote seulement avec écart reproductible, coût supportable et résultat attendu. [Matrice](10-MATRICE-DECISIONS.md) et [scénarios](11-SCENARIOS-QUALIFICATION.md) sont canoniques.
+
+## Questions ouvertes unifiées (go/no-go)
+
+| Question | Responsable / moment | Critère de décision |
+|---|---|---|
+| O01 — Validation des recommandations et sélection de pilotes | Direction produit, avant changement d'étude | Distinguer règles validées par mandat (autonomie, B3/F reportés, séparation owner) et nouvelles solutions encore proposées. Choisir par besoin, pas technologie. |
+| O02 — Référence fonctionnelle et sécurité | Qualification en cours, puis R1 | CI exacte ; traiter alertes authentiques et échecs sans les masquer ; Q07 reste arbitrage distinct ; pas de mise en bêta fondée seulement sur compile APK. |
+| O03 — Appareil et données de recette | Direction technique/produit R0/R2 | Android modeste+récent et legacy attesté, deux installations isolées, Web/PG synthétique ; iOS réel si projet/hôte et environnement disponibles. Aucune manipulation disruptive de données réelles. |
+| O04 — Politique de récupération et sessions | Accounts + sécurité, R1 | Identifiant/mot de passe autonome ; moyen vérifié et récupération proportionnée, limites explicites si aucun moyen ; pas de contournement par fournisseur ou profil. |
+| O05 — Versions, réutilisation et sensibilité | Owners Forms/Requirement/Resource/Proof/Access, R1/R3 | Version et provenance contrôlées ; consentement/contextes ; seuils de fraîcheur/confirmation d'après contrat, pas de TTL universel. |
+| O06 — Priorités de simplification | Produit R2/R3 | Trois tâches réellement coûteuses sur appareil modeste, même résultat et même autorité ; comparatifs et critères objectifs. |
+| O07 — Rétention et continuité privée | Produit + owners D/B2, R6 | Brouillon local non diffusé, cycle de vie, export volontaire ou état synchronisable uniquement si besoin et consentement légitimes ; gestion appareil partagé/perdu. |
+| O08 — Télémétrie et coûts | Technique + direction R2 | Mesures essentielles, redaction, durée de rétention, coûts/quotas réels avant service supplémentaire ; diagnostic local possible. |
+| O09 — Intégrations facultatives | B1/D après R1/R3 | Versions et capacités réellement disponibles, repli, pas d'exposition verrouillée, coût maintenance ; les fonctions de base demeurent. |
+| O10 — Passage à bêta | Direction produit R7 | Preuves des améliorations retenues et de la qualification existante ; publier les limites. Toute mise en production relève d'une autorisation distincte. |
+
+---
+
+## Historique de l'étude de phase I (inchangé quant à ses résultats)
+
 
 > Statut : dossier de revue humaine, **aucune implémentation autorisée par ce document**. Base de lecture c150120d4f91f98c2f1fde636338512ef2d52aa5, PR #522. La validation de l'étude n'est pas une certification de la version fonctionnelle. Voir [document maître](README.md), puis [matrice](10-MATRICE-DECISIONS.md).
 

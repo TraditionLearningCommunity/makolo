@@ -1,4 +1,41 @@
-# Makolo 2027 — étude intégrale de l'expérience Flutter
+# Makolo 2027 — Programme d'étude unifié (phases I et II)
+
+**Direction produit : Gilbert BEMWIZ.** Statut : études documentaires proposées pour revue humaine. **Aucune implémentation issue de ces études avant validation explicite.** Les corrections et qualifications fonctionnelles antérieures continuent indépendamment. [PR #522](https://github.com/TraditionLearningCommunity/makolo/pull/522), branche `fix/discover-a-continuation-context-20261014`. Phase I publiée au [commit e4c90d4](https://github.com/TraditionLearningCommunity/makolo/commit/e4c90d4cc07ead912092af28f7ef4abf7c9fa7ba) ; base étudiée en phase II [3a7132a4](https://github.com/TraditionLearningCommunity/makolo/commit/3a7132a4b6e70d20caab6dfd4bf4fa6a63f2de23). Main n'est pas une cible de cette mission.
+
+## Décision directrice
+
+D'abord un produit autonome. Ensuite un produit ouvert. Enfin un produit augmenté. Les fonctions essentielles doivent exister sans plateforme métier tierce ; standards, bibliothèques et capacités natives restent utiles lorsqu'ils respectent les contrats, droits, coût et repli. Aucune intégration IA dans ce mandat. La modernisation repose sur les capacités et kernels existants, pas sur un moteur universel, une refonte ou un transfert des vérités métier au client.
+
+## Accès canonique aux résultats
+
+| Document commun | Rôle |
+|---|---|
+| [Cartographie des sources](01-SOURCES-ET-CONTRATS.md) | Références phase I et annexes de preuve des dix lots II ; SHA et niveau de consultation. |
+| [Besoins](02-BESOINS-UTILISATEUR.md) · [catalogue CSV](02-BESOINS-DETAIL.csv) | Identifiants historiques préservés, besoins complémentaires et renvois aux décisions de conservation, correction ou report. |
+| [Composants](07-COMPOSANTS-ET-COMPOSITIONS.md) · [architecture locale](09-ARCHITECTURE-LOCALE.md) | Acquis phase I et frontières enrichies par l'étude II ; pas de nouvelles classes décidées. |
+| [Décisions](10-MATRICE-DECISIONS.md) · [matrice commune CSV](10-MATRICE-DECISIONS.csv) | Source canonique des fiches, D01–D18 préservées et propositions II (31 champs mandat + surface et compatibilité métier). Aucun GO impliqué. |
+| [Qualification](11-SCENARIOS-QUALIFICATION.md) | V01–V34 conservés et scénarios II reliés à la matrice ; pas de scénario nouveau exécuté. |
+| [Feuille de route commune et questions ouvertes](12-SYNTHESE-FEUILLE-DE-ROUTE.md) | Arbitrages et séquence révisée à partir de l'ensemble des chantiers, gates bêta et décisions reportées. |
+
+## Chantiers
+
+| Chantier | Étude | Statut du produit |
+|---|---|---|
+| A — expérience adaptative | Phase I, 12 lots ci-dessous | Documentée, non implémentée dans cette étude |
+| C — effort | [II-02](phase-2/02-REDUCTION-EFFORT.md) | Réutilisation/confirmation et automatismes à qualifier |
+| D — confiance | [II-03](phase-2/03-CONFIANCE-PROTECTION.md) | Protection, identité et frontières à qualifier |
+| E — performance et qualité | [II-04](phase-2/04-PERFORMANCE-RESSOURCES.md), [II-05](phase-2/05-QUALITE-INDUSTRIELLE.md) | Budgets proposés, CI de référence distincte ; appareil non certifié |
+| B1 — natif | [II-06](phase-2/06-INTEGRATION-NATIVE.md) | Capabilities et repli, tests physiques à conduire après autorisation |
+| B2 — continuité | [II-07](phase-2/07-CONTINUITE-ECOSYSTEME.md) | Mark et handoff, classification des états, pas sync universel |
+| B3 — interopérabilité métier externe | Reporté | Aucun raccordement proposé |
+| F — intelligence artificielle | Reporté | Aucun LLM, agent, modèle génératif ou fournisseur requis |
+
+[Phase II : index, dix lots et synthèse](phase-2/README.md). [Autonomie et arbitrages](phase-2/08-AUTONOMIE-ARBITRAGES.md). La phase I est intégralement conservée ci-dessous comme référentiel historique de revue ; en cas de différence d'ordre proposé, la **séquence unifiée** du document 12 fait foi pour la proposition actuelle, sans valider de réalisation.
+
+---
+
+## Phase I — accès et synthèse historiques
+
 
 **Document maître et index de revue.** Direction produit : Gilbert BEMWIZ. Mandat du 29 décembre 2026. Révision étudiée : [c150120d4f91f98c2f1fde636338512ef2d52aa5](https://github.com/TraditionLearningCommunity/makolo/commit/c150120d4f91f98c2f1fde636338512ef2d52aa5), [PR #522 ouverte](https://github.com/TraditionLearningCommunity/makolo/pull/522), branche `fix/discover-a-continuation-context-20261014` ; base main constatée à l'ouverture `c08012ae7684350d9a1e5dec42bd58ffba17f9fc`. Cette étude ne redéfinit pas l'architecture métier, ne modifie aucune application, ne lance aucune expérimentation produit, ne fusionne ni ne déploie. Les travaux fonctionnels Q01–Q08 préexistants restent distincts. Toute proposition d'évolution Flutter ci-dessous reste conditionnelle à revue et validation explicite.
 
