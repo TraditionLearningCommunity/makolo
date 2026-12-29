@@ -99,3 +99,5 @@ Pour les preuves précises et commits, chaque rapport par lot conserve le contex
 | R09/R10/R14, Q05 | [P16 : Jour J et Subscriptions](Q08-JOUR-J-SUBSCRIPTIONS-PALIER16.md) | 11 scénarios Chromium satisfaits via reprises, 10/10 Django puis 1/1 ; gates, placement et fin corrigés ; PG/full CI/appareil restent |
 
 | R01/R02/R11/R14 | [P17 : Mark, ACK et Forms](Q08-MARK-ACK-FORMS-PALIER17.md) | 5 échecs reproduits, 9 scénarios Chromium vérifiés via 8+1, 5 contrôles Node du registre exact ; pas de changement métier, CI globale distincte |
+
+| R14, transversal Objectives/Trust | [P18 : Dossier, Projet, Trust](Q08-DOSSIER-OBJECTIVES-TRUST-PALIER18.md) | 4 échecs P16 reproduits ; 6 Chromium distincts par 3+1+2. Clic avant JS et axe nested-interactive réellement corrigés, confidentialité vérifiée ; CI globale et appareil restent |

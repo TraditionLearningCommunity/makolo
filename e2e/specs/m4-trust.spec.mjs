@@ -11,6 +11,7 @@ async function openTrustJourneyFromHistory(page) {
 
 
 test('M4 verification, verified-experience feedback and Proof remain contextual', async ({ page }) => {
+  test.setTimeout(60000);
   await login(page, 'owner@e2e.makolo.test');
   await page.goto('/trust/spaces/makolo-e2e-events/verification/request/');
   await page.locator('[name="claim_type"]').selectOption('organization_identity');
@@ -36,7 +37,10 @@ test('M4 verification, verified-experience feedback and Proof remain contextual'
   await expect(page.getByRole('link', { name: 'Donner mon retour', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Voir mon attestation', exact: true })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Donner mon retour', exact: true }).click();
+  const feedbackLink = page.getByRole('link', { name: 'Donner mon retour', exact: true });
+  await feedbackLink.focus();
+  await expect(feedbackLink).toBeFocused();
+  await Promise.all([page.waitForURL(/\/trust\/journeys\/[0-9a-f-]+\/feedback\/$/i), page.keyboard.press('Enter')]);
   await page.locator('[name="delivery"]').selectOption('yes');
   await page.locator('[name="overall_sentiment"]').selectOption('positive');
   await page.locator('[name="comment"]').fill('Expérience Trust E2E vérifiée.');
@@ -45,8 +49,18 @@ test('M4 verification, verified-experience feedback and Proof remain contextual'
 
   await openTrustJourneyFromHistory(page);
   await page.getByRole('link', { name: 'Voir mon attestation', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Vérification', exact: true })).toBeVisible();
-  await expect(page.locator('p').filter({ hasText: 'Type : Journey accomplie' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Preuve valide', exact: true })).toBeVisible();
+  await expect(page.getByText('Journey accomplie', { exact: true })).toBeVisible();
+  await expect(page.getByText('Trust expérience E2E', { exact: true })).toBeVisible();
+  const publicProofURL = page.url();
+  await page.context().clearCookies();
+  const publicReading = await page.goto(publicProofURL);
+  expect(publicReading.status()).toBe(200);
+  await expect(page.getByRole('heading', { name: 'Preuve valide', exact: true })).toBeVisible();
+  await expect(page.getByText('Journey accomplie', { exact: true })).toBeVisible();
+  await expect(page.getByText('Trust expérience E2E', { exact: true })).toBeVisible();
+  await expect(page.getByText('participant@e2e.makolo.test', { exact: false })).toHaveCount(0);
+  await expect(page.getByText('Expérience Trust E2E vérifiée.', { exact: true })).toHaveCount(0);
 
   await page.goto('/trust/spaces/makolo-e2e-events/');
   await expect(page.getByText(/1 expériences sur 365 jours/)).toBeVisible();

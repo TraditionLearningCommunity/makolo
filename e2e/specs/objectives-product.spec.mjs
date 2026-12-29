@@ -35,7 +35,10 @@ function visibleJourneysSection(page) {
 }
 
 async function linkJourney(page, name) {
-  await page.locator('[data-dialog-open="dossier-link"]').click();
+  const opener = page.locator('[data-dialog-open="dossier-link"]');
+  await expect(opener).toBeEnabled();
+  await opener.click();
+  await expect(page.locator('#dossier-link')).toBeVisible();
   await page.locator('#dossier-link select[name="journey"]').selectOption({
     label: name,
   });
@@ -45,11 +48,11 @@ async function linkJourney(page, name) {
 test('one Objectives organizer shares its icon views and filters across actor scopes', async ({ page }) => {
   await login(page, 'owner@e2e.makolo.test');
   for (const route of [
-    '/objectives/',
-    '/objectives/?context=space&space=makolo-e2e-events',
+    '/objectives/organizer/',
+    '/objectives/organizer/?context=space&space=makolo-e2e-events',
   ]) {
     await page.goto(route);
-    await expect(page.getByRole('heading', { name: 'Mes démarches' })).toBeVisible();
+    await expect(page.locator('[data-organizer]').getByRole('heading', { name: 'Mes démarches', exact: true })).toBeVisible();
     await expect(page.locator('[data-filter-relation]')).toHaveCount(0);
     await expect(page.locator('[data-filter-placement]')).toHaveCount(1);
     await expect(page.getByRole('note', { name: /Espace actif/i })).toHaveCount(0);
@@ -57,6 +60,8 @@ test('one Objectives organizer shares its icon views and filters across actor sc
       const button = page.locator('[data-view="' + mode + '"]');
       await expect(button).toHaveAttribute('aria-label', /\S/);
       await expect(button).toHaveText('');
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
     }
     await expectNoHorizontalOverflow(page);
   }
@@ -71,10 +76,11 @@ test('visitor cannot open private Objectives surfaces', async ({ page }) => {
 });
 
 test('participant can compose a Dossier, dependencies and a Project', async ({ page }) => {
+  test.setTimeout(60000);
   await login(page, 'participant@e2e.makolo.test');
-  await page.goto('/objectives/');
+  await page.goto('/objectives/organizer/');
 
-  await expect(page.getByRole('heading', { name: 'Mes démarches' })).toBeVisible();
+  await expect(page.locator('[data-organizer]').getByRole('heading', { name: 'Mes démarches', exact: true })).toBeVisible();
   await page.getByRole('link', { name: /Créer un dossier/i }).click();
 
   await page.locator('input[name="title"]').fill('Préparer le départ D6 bis');
@@ -83,6 +89,20 @@ test('participant can compose a Dossier, dependencies and a Project', async ({ p
   await expect(page.getByRole('heading', { name: 'Préparer le départ D6 bis' })).toBeVisible();
   const dossierUrl = page.url();
 
+  // Delay only the actual deferred workspace script to prove SSR cannot lose
+  // an early click before the handler is attached.
+  let release, seen;
+  const scriptReady = new Promise(resolve => { seen = resolve; });
+  const scriptGate = new Promise(resolve => { release = resolve; });
+  const scriptURL = /\/static\/js\/dossier-workspace(?:\.[a-f0-9]+)?\.js$/;
+  await page.route(scriptURL, async route => { seen(); await scriptGate; await route.continue(); });
+  try {
+    await page.reload({ waitUntil: 'commit' });
+    await scriptReady;
+    await expect(page.locator('[data-dialog-open="dossier-link"]')).toBeDisabled();
+  } finally { release(); }
+  await expect(page.locator('[data-dialog-open="dossier-link"]')).toBeEnabled();
+  await page.unroute(scriptURL);
   await linkJourney(page, 'Accompagnement Services V1 E2E');
   await expect(visibleJourneysSection(page).getByText('Accompagnement Services V1 E2E', { exact: true })).toBeVisible();
 
@@ -99,14 +119,27 @@ test('participant can compose a Dossier, dependencies and a Project', async ({ p
   await expect(page.locator('.mk-dossier__dep-list')).toContainText('Inscription communautaire E2E');
   await expect(page.locator('.mk-dossier__dep-list')).toContainText('Accompagnement Services V1 E2E');
   await expect(page.locator('.mk-dossier__dep-list')).toContainText('est requis avant');
+  const graph = page.getByRole('group', { name: 'Graphe des dépendances visibles' });
+  await expect(graph.getByRole('link', { name: 'Ouvrir Inscription communautaire E2E' })).toBeVisible();
+  const edge = graph.getByRole('button', { name: /Prérequis : Inscription communautaire E2E avant Accompagnement Services V1 E2E/ });
+  await edge.focus();
+  await expect(edge).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.mk-dossier__graph-detail')).toContainText('Inscription communautaire E2E → Accompagnement Services V1 E2E');
 
   await page.locator('[data-dialog-open="dossier-link"]').click();
   const nativeJourneySelect = page.locator('#dossier-link select[name="journey"]');
   await nativeJourneySelect.focus();
   await expect(nativeJourneySelect).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(page.locator('#dossier-link [data-dialog-close]')).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(page.locator('#dossier-link button[type="submit"]')).toBeFocused();
-  await page.locator('#dossier-link [data-dialog-close]').click();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('#dossier-link [data-dialog-close]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#dossier-link')).not.toBeVisible();
+  await expect(page.locator('[data-dialog-open="dossier-link"]')).toBeFocused();
   await expectNoSeriousAxeViolations(page);
 
   await page.goto('/objectives/projects/new/');
@@ -166,6 +199,7 @@ test('authorized Space owner can create Space Dossier and Project', async ({ pag
 });
 
 test('membership alone is not Dossier authority and Dossier access does not reveal a private Journey', async ({ page }) => {
+  test.setTimeout(60000);
   await login(page, 'staff@e2e.makolo.test');
   await page.goto('/objectives/new/?context=space&space=makolo-e2e-services');
   await page.locator('input[name="title"]').fill('Dossier confidentiel D6 bis');
@@ -202,8 +236,8 @@ test('membership alone is not Dossier authority and Dossier access does not reve
 
 test('@mobile Objectives Dossier and Project surfaces remain touch-usable without horizontal overflow', async ({ page }) => {
   await login(page, 'participant@e2e.makolo.test');
-  await page.goto('/objectives/');
-  await expect(page.getByRole('heading', { name: 'Mes démarches' })).toBeVisible();
+  await page.goto('/objectives/organizer/');
+  await expect(page.locator('[data-organizer]').getByRole('heading', { name: 'Mes démarches', exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await expectTouchTargets(page);
   await expectNoSeriousAxeViolations(page);

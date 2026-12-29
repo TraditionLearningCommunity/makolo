@@ -457,7 +457,7 @@
       const {positions, width, height} = graphPositions();
       const svg = svgEl('svg', {
         viewBox: '0 0 ' + width + ' ' + height,
-        role: 'img', 'aria-label': 'Graphe des dépendances visibles',
+        role: 'group', 'aria-label': 'Graphe des dépendances visibles',
         tabindex: '0',
       });
       const defs = svgEl('defs');
@@ -580,6 +580,7 @@
       append(stage, graph);
       const detail = el('p', 'mk-dossier__graph-detail',
         'Sélectionnez une flèche pour comprendre un prérequis, ou une démarche pour l’ouvrir.');
+      detail.setAttribute('aria-live', 'polite');
       append(stage, detail);
     }
     append(stage, el('h3', 'mk-dossier__subhead', 'Lecture accessible des dépendances'));
@@ -640,4 +641,9 @@
     close.addEventListener('click', () => close.closest('dialog')?.close());
   }
   render();
+  // SSR buttons must not accept an action before their deferred handlers and
+  // workspace are ready; an early click otherwise disappears during navigation.
+  for (const button of root.querySelectorAll('button[data-dialog-open], button[data-dossier-view]')) {
+    button.disabled = false;
+  }
 })();

@@ -30,7 +30,7 @@
         <i data-lucide="message-circle" aria-hidden="true"></i> Échanges
       </a>
       {% if edit_form %}
-        <button type="button" class="mk-dossier__quiet mk-action-button" data-variant="ghost" data-dialog-open="dossier-edit">
+        <button type="button" class="mk-dossier__quiet mk-action-button" data-variant="ghost" data-dialog-open="dossier-edit" disabled>
           <i data-lucide="pencil" aria-hidden="true"></i> Modifier
         </button>
       {% endif %}
@@ -38,42 +38,42 @@
   </header>
   <div class="mk-dossier__actions">
     {% if link_form %}
-      <button type="button" class="mk-dossier__primary mk-action-button" data-variant="primary" data-dialog-open="dossier-link">
+      <button type="button" class="mk-dossier__primary mk-action-button" data-variant="primary" data-dialog-open="dossier-link" disabled>
         <i data-lucide="link"></i> Lier une démarche
       </button>
-      <button type="button" class="mk-dossier__secondary mk-action-button" data-variant="secondary" data-dialog-open="dossier-dependency">
+      <button type="button" class="mk-dossier__secondary mk-action-button" data-variant="secondary" data-dialog-open="dossier-dependency" disabled>
         <i data-lucide="git-branch"></i> Ajouter une dépendance
       </button>
     {% endif %}
     {% if project_form %}
-      <button type="button" class="mk-dossier__secondary mk-action-button" data-variant="secondary" data-dialog-open="dossier-project">
+      <button type="button" class="mk-dossier__secondary mk-action-button" data-variant="secondary" data-dialog-open="dossier-project" disabled>
         <i data-lucide="folder-input"></i> Organiser dans un Projet
       </button>
     {% endif %}
     {% if lifecycle_form %}
-      <button type="button" class="mk-dossier__secondary mk-action-button" data-variant="secondary" data-dialog-open="dossier-lifecycle">
+      <button type="button" class="mk-dossier__secondary mk-action-button" data-variant="secondary" data-dialog-open="dossier-lifecycle" disabled>
         <i data-lucide="circle-dot"></i> Changer l’état
       </button>
     {% endif %}
     {% if assignment_form %}
-      <button type="button" class="mk-dossier__secondary mk-action-button" data-variant="secondary" data-dialog-open="dossier-assign">
+      <button type="button" class="mk-dossier__secondary mk-action-button" data-variant="secondary" data-dialog-open="dossier-assign" disabled>
         <i data-lucide="users"></i> Coordination
       </button>
     {% endif %}
     {% if authority_form %}
-      <button type="button" class="mk-dossier__secondary mk-action-button" data-variant="secondary" data-dialog-open="dossier-authority">
+      <button type="button" class="mk-dossier__secondary mk-action-button" data-variant="secondary" data-dialog-open="dossier-authority" disabled>
         <i data-lucide="shield-check"></i> Autorisations
       </button>
     {% endif %}
   </div>
   <div class="mk-dossier__tabs mk-interaction-tabs" role="group" aria-label="Vues du Dossier">
-    <button type="button" data-dossier-view="overview" aria-pressed="true" aria-label="Vue d’ensemble" title="Vue d’ensemble">
+    <button type="button" data-dossier-view="overview" aria-pressed="true" aria-label="Vue d’ensemble" title="Vue d’ensemble" disabled>
       <i data-lucide="layout-dashboard" aria-hidden="true"></i></button>
-    <button type="button" data-dossier-view="list" aria-pressed="false" aria-label="Liste" title="Liste">
+    <button type="button" data-dossier-view="list" aria-pressed="false" aria-label="Liste" title="Liste" disabled>
       <i data-lucide="list" aria-hidden="true"></i></button>
-    <button type="button" data-dossier-view="timeline" aria-pressed="false" aria-label="Chronologie" title="Chronologie">
+    <button type="button" data-dossier-view="timeline" aria-pressed="false" aria-label="Chronologie" title="Chronologie" disabled>
       <i data-lucide="calendar-range" aria-hidden="true"></i></button>
-    <button type="button" data-dossier-view="dependencies" aria-pressed="false" aria-label="Dépendances" title="Dépendances">
+    <button type="button" data-dossier-view="dependencies" aria-pressed="false" aria-label="Dépendances" title="Dépendances" disabled>
       <i data-lucide="git-branch" aria-hidden="true"></i></button>
   </div>
   <section class="mk-dossier__body">
