@@ -378,28 +378,42 @@ def _rule_profile_ids(rule, *, at=None):
     return set()
 
 
-def resolve_audience_ids(audience_set: ConversationAudienceSet, *, at=None):
+def resolve_audience_ids(audience_set: ConversationAudienceSet, *, at=None, read_cache=None):
     if audience_set.status != ConversationAudienceStatus.ACTIVE:
         return set()
+    # Only a caller-owned read cache; canonical resolution still re-evaluates
+    # on every new request. Share the viewer boundary across its audience sets.
+    conversation = audience_set.conversation
+    at = at or timezone.now()
+    key = ("conversation_viewer_ids", conversation.pk, at)
+    if read_cache is None:
+        viewers = conversation_viewer_ids(conversation, at=at)
+    else:
+        if key not in read_cache:
+            read_cache[key] = conversation_viewer_ids(conversation, at=at)
+        viewers = read_cache[key]
     include = set()
     exclude = set()
     rules = audience_set.rules.select_related(
         "profile", "group", "activity", "occurrence", "action_proposal__need"
     ).all()
     for rule in rules:
-        values = _rule_profile_ids(rule, at=at)
+        values = (
+            viewers if rule.kind == ConversationAudienceRuleKind.ALL_CONVERSATION_VIEWERS
+            else _rule_profile_ids(rule, at=at)
+        )
         if rule.operation == ConversationAudienceRuleOperation.INCLUDE:
             include |= values
         else:
             exclude |= values
     # Audience rules can narrow a Conversation, never grant access outside its live boundary.
-    return (include - exclude) & conversation_viewer_ids(audience_set.conversation, at=at)
+    return (include - exclude) & viewers
 
 
-def profile_in_audience(profile, audience_set: ConversationAudienceSet, *, at=None) -> bool:
+def profile_in_audience(profile, audience_set: ConversationAudienceSet, *, at=None, read_cache=None) -> bool:
     if not getattr(profile, "is_authenticated", False) or not getattr(profile, "is_active", False):
         return False
-    return profile.pk in resolve_audience_ids(audience_set, at=at)
+    return profile.pk in resolve_audience_ids(audience_set, at=at, read_cache=read_cache)
 
 
 @transaction.atomic
