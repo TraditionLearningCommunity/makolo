@@ -9,6 +9,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils.crypto import constant_time_compare, salted_hmac
 
+from funding.models import FundingContribution
 from groups.models import GroupSnapshot, GroupSnapshotMember
 from payments.models import FinancialAllocationLine
 from sharing.models import PassportSnapshot
@@ -20,7 +21,7 @@ from .models import AccountMergeRequest, AccountMergeReviewCheckpoint
 from .merge_identity_review import identity_plan_observation
 from .merge_interest_choices import private_interest_plan_observation
 
-PLAN_VERSION = 4
+PLAN_VERSION = 5
 MAX_ROWS_PER_OWNER_RELATION = 256
 
 # These owner save contracts explicitly forbid rewriting their
@@ -36,6 +37,9 @@ HISTORICAL_ORIGINALS = (
     # The F3 allocation line is an immutable audited fact; a retained
     # beneficiary reference is not a new right or a transferable balance.
     ("payments.financialallocationline.beneficiary_profile", FinancialAllocationLine, "beneficiary_profile_id"),
+    # Funding's original contributor is immutable. An observed obligation
+    # link does not establish a payment, entitlement or new payer identity.
+    ("funding.fundingcontribution.contributor_profile", FundingContribution, "contributor_profile_id"),
 )
 
 
@@ -45,7 +49,14 @@ def _historical_preservations(source_ids):
         # Credential lifecycle is owner-controlled; bind only its opaque
         # state revision, without title, statement or private identifiers
         # beyond the exact internal reference being preserved.
-        fields = ("pk", field, "status", "revoked_at", "updated_at") if model is Credential else ("pk", field)
+        if model is Credential:
+            fields = ("pk", field, "status", "revoked_at", "updated_at")
+        elif model is FundingContribution:
+            # The owner may link the obligation once. Observe only that
+            # reference, never its payload, amount, title or client reference.
+            fields = ("pk", field, "payment_obligation_id")
+        else:
+            fields = ("pk", field)
         rows = list(model.objects.filter(**{f"{field}__in": source_ids})
                     .order_by("pk").values_list(*fields)[:MAX_ROWS_PER_OWNER_RELATION + 1])
         if len(rows) > MAX_ROWS_PER_OWNER_RELATION:
@@ -63,6 +74,12 @@ def _historical_preservations(source_ids):
         if model is Credential:
             entry["opaque_owner_revision"] = salted_hmac(
                 "makolo.merge.credential-original-observation.v1",
+                json.dumps(rows, default=str, separators=(",", ":")),
+                algorithm="sha256",
+            ).hexdigest()
+        elif model is FundingContribution:
+            entry["opaque_owner_revision"] = salted_hmac(
+                "makolo.merge.funding-original-observation.v1",
                 json.dumps(rows, default=str, separators=(",", ":")),
                 algorithm="sha256",
             ).hexdigest()
@@ -152,7 +169,7 @@ def build_merge_dry_run_plan(*, actor, request_id):
         "mutations": [],
     }
     plan["observation_fingerprint"] = salted_hmac(
-        "makolo.merge.plan-observation.v4",
+        "makolo.merge.plan-observation.v5",
         json.dumps(plan, sort_keys=True, separators=(",", ":")),
         algorithm="sha256",
     ).hexdigest()
