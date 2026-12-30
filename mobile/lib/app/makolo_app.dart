@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:go_router/go_router.dart';
 
 import '../design/behavior_states.dart';
 import '../design/makolo_theme.dart';
@@ -14,6 +15,20 @@ import 'providers.dart';
 import 'router.dart';
 import 'runtime/backend_storage_binding.dart';
 import 'sync_lifecycle.dart';
+
+// Route identity belongs to this authenticated/guest runtime, not to a
+// transient rebuild of the app (e.g. push registration completion). A new
+// runtime receives a new router; the old router is disposed after its last
+// listener is removed.
+final _runtimeRouterProvider = Provider.autoDispose
+    .family<GoRouter, AppRuntime>((ref, runtime) {
+      final router = createMakoloRouter(
+        runtime,
+        onAuthenticationChanged: () => ref.invalidate(appRuntimeProvider),
+      );
+      ref.onDispose(router.dispose);
+      return router;
+    });
 
 class MakoloApp extends ConsumerWidget {
   const MakoloApp({super.key});
@@ -74,10 +89,7 @@ class MakoloApp extends ConsumerWidget {
         if (runtime.isAuthenticated) {
           ref.watch(pushEndpointRegistrationProvider);
         }
-        final router = createMakoloRouter(
-          runtime,
-          onAuthenticationChanged: () => ref.invalidate(appRuntimeProvider),
-        );
+        final router = ref.watch(_runtimeRouterProvider(runtime));
 
         Widget buildConfiguredApp(LaunchPreferencesSnapshot preferences) {
           return MaterialApp.router(
