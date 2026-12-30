@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 from core.api.projections import projection_envelope
 from .models import ActivityStatus, ActivityVisibility
 from .personal_projection import personal_activity_item, personal_activity_manage_ids
+from .personal_occurrence import can_prepare_personal_occurrences
 from .selectors import personal_operating_activities
 from .services import create_activity, update_personal_activity_draft
 
@@ -77,7 +78,10 @@ class PersonalActivityDraftAPIView(APIView):
         manage_ids = personal_activity_manage_ids(request.user)
         if activity.pk not in manage_ids:
             raise PermissionDenied("Modification non autorisée.")
-        response = Response(personal_activity_item(activity, profile=request.user, manage_ids=manage_ids))
+        item = personal_activity_item(activity, profile=request.user, manage_ids=manage_ids)
+        if can_prepare_personal_occurrences(request.user, activity):
+            item["links"]["occurrences"] = reverse("activities_api:personal-occurrences", kwargs={"activity_id": activity.pk})
+        response = Response(item)
         response["Cache-Control"] = "private, no-store"
         return response
 

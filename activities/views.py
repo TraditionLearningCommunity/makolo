@@ -18,6 +18,7 @@ from .models import ActivityStatus
 from .services import create_activity, update_personal_activity_draft
 from .selectors import personal_operating_activities
 from .personal_projection import personal_activity_item, personal_activity_manage_ids
+from .personal_occurrence import can_prepare_personal_occurrences
 
 
 class ActivityCreateView(LoginRequiredMixin, FormView):
@@ -204,7 +205,7 @@ class PersonalActivityDraftView(LoginRequiredMixin, FormView):
         return {key: getattr(self.activity, key) for key in ("title", "short_description", "description", "visibility")}
 
     def get_context_data(self, **kwargs):
-        return super().get_context_data(activity=self.activity, **kwargs)
+        return super().get_context_data(activity=self.activity, can_prepare_dates=can_prepare_personal_occurrences(self.request.user, self.activity), **kwargs)
 
     def form_valid(self, form):
         try:

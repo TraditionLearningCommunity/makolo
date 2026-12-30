@@ -454,6 +454,23 @@ class OccurrenceDetailAPIView(APIView):
         if live_link:
             links["live"] = live_link
 
+        # The ordinary personal Occurrence preserves the participant handoffs.
+        # Its owner handoffs are admitted only by the existing Q06 composition,
+        # without copying operational facts or deriving rights from ownership.
+        if _authenticated(request.user) and activity.is_personal:
+            from scanner.permissions import user_can_scan_activity
+            from operations.occurrence_experience import resolve_occurrence_experience
+
+            if structural_visibility or user_can_scan_activity(request.user, activity, occurrence=occurrence):
+                experience = resolve_occurrence_experience(
+                    occurrence=occurrence, viewer=request.user, surface="day_of", observed_at=observed_at,
+                )
+                if experience and experience.get("relations", {}).get("organizer"):
+                    for key in ("day_of", "live", "scanner"):
+                        if experience["links"].get(key):
+                            links[f"owner_{key}"] = experience["links"][key]
+                            capabilities.append(f"open_owner_{key}")
+
         data = {
             "identity": {"kind": "occurrence", "id": str(occurrence.pk)},
             "activity": {

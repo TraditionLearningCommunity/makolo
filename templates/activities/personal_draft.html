@@ -4,6 +4,7 @@
 <div class="mx-auto max-w-3xl space-y-5 pb-10">
   <a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal' %}">Mes activités</a>
   <header><span class="mk-kicker">Brouillon</span><h1 class="mk-page-title">{{ activity.title }}</h1></header>
+  {% if can_prepare_dates %}<a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal-occurrences' activity.pk %}">Préparer les dates</a>{% endif %}
   <form method="post" class="mk-panel space-y-5 p-5">
     {% csrf_token %}
     {{ form.non_field_errors }}
