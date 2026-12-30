@@ -532,8 +532,15 @@ class OperationsSubscriptionReviewQueueView(SubscriptionOperationsPermissionMixi
             .order_by("created_at")
         )
         paginator = Paginator(queryset, 30)
-        context["page_obj"] = paginator.get_page(self.request.GET.get("page"))
+        page = paginator.get_page(self.request.GET.get("page"))
+        context["page_obj"] = page
         context["review_form"] = SubscriptionReviewForm()
+        context["support_visible_subscription_ids"] = set()
+        if any(can(self.request.user, code) for code in SUPPORT_VIEW_PERMISSIONS):
+            visible = subscriptions_visible_to_actor(self.request.user)
+            context["support_visible_subscription_ids"] = set(visible.filter(
+                pk__in=[assessment.transition.subscription_id for assessment in page],
+            ).values_list("pk", flat=True))
         return context
 
 
@@ -544,7 +551,7 @@ class OperationsSubscriptionReviewDecisionView(SubscriptionOperationsPermissionM
         form = SubscriptionReviewForm(request.POST)
         if form.is_valid():
             try:
-                assessment = review_subscription_requirement(
+                transition = review_subscription_requirement(
                     actor=request.user,
                     assessment_id=assessment_id,
                     state=form.cleaned_data["state"],
@@ -555,10 +562,17 @@ class OperationsSubscriptionReviewDecisionView(SubscriptionOperationsPermissionM
                 messages.error(request, "; ".join(exc.messages))
             else:
                 messages.success(request, "Décision de review enregistrée et auditée.")
-                return redirect(
-                    "operations:subscription-detail",
-                    subscription_id=assessment.transition.subscription_id,
-                )
+                if (
+                    any(can(request.user, code) for code in SUPPORT_VIEW_PERMISSIONS)
+                    and subscriptions_visible_to_actor(request.user).filter(
+                        pk=transition.subscription_id,
+                    ).exists()
+                ):
+                    return redirect(
+                        "operations:subscription-detail",
+                        subscription_id=transition.subscription_id,
+                    )
+                return redirect("operations:subscription-reviews")
         else:
             messages.error(request, "La décision de review est invalide.")
         return redirect("operations:subscription-reviews")
