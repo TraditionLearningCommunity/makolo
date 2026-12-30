@@ -11,6 +11,9 @@ import 'package:makolo_mobile/network/makolo_api_client.dart';
 import 'package:makolo_mobile/platform/sharing/share_gateway.dart';
 
 import 'fakes.dart';
+import 'support/presentation_harness.dart';
+
+final _dbWidget = PresentationHarness.testWithLocalStorage;
 
 MakoloApiClient _testApi() => MakoloApiClient(
   baseUri: Uri.parse('https://makolo.test/'),
@@ -59,15 +62,11 @@ class _RecordingShareGateway implements ShareGateway {
 }
 
 void main() {
-  testWidgets(
+  _dbWidget(
     'cached proofs stay quiet on transport errors and disappear after revocation',
     (tester) async {
       final database = MakoloDatabase.memory();
       addTearDown(database.close);
-      addTearDown(() async {
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump(const Duration(milliseconds: 1));
-      });
       final store = ProfileStore(database, 'profile-a');
       final repository = TrustResourceRepository(
         database: database,
@@ -152,7 +151,7 @@ void main() {
     },
   );
 
-  testWidgets('Mes preuves is a searchable local-first Trust collection', (
+  _dbWidget('Mes preuves is a searchable local-first Trust collection', (
     tester,
   ) async {
     final database = MakoloDatabase.memory();
@@ -251,13 +250,9 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(find.text('Mes preuves'), findsOneWidget);
     expect(find.text('Service complété'), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Mes titres keeps issuer status and type distinct', (
-    tester,
-  ) async {
+  _dbWidget('Mes titres keeps issuer status and type distinct', (tester) async {
     final database = MakoloDatabase.memory();
     addTearDown(database.close);
     final store = ProfileStore(database, 'profile-a');
@@ -327,10 +322,9 @@ void main() {
     expect(find.byTooltip('Rechercher'), findsOneWidget);
     expect(find.byTooltip('Actualiser'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('proof detail is read-only and exposes public verification', (
+  _dbWidget('proof detail is read-only and exposes public verification', (
     tester,
   ) async {
     final database = MakoloDatabase.memory();
@@ -411,10 +405,9 @@ void main() {
     expect(openedPassport, isTrue);
     await tester.tap(find.text('Voir la démarche'));
     expect(openedJourney, isTrue);
-    await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('revoked title detail keeps statement issuer and revocation', (
+  _dbWidget('revoked title detail keeps statement issuer and revocation', (
     tester,
   ) async {
     final database = MakoloDatabase.memory();
@@ -483,6 +476,5 @@ void main() {
     expect(find.byTooltip('Partager le lien de vérification'), findsOneWidget);
     expect(find.text('Modifier'), findsNothing);
     expect(find.text('Supprimer'), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
