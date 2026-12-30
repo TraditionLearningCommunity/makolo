@@ -18,9 +18,10 @@
       <p>{{ item.current_consent_count }} consentement{{ item.current_consent_count|pluralize }} sur {{ item.participant_count }}.</p>
       {% if item.all_consents_current %}
         <p>Tous les comptes ont confirmé leur préparation. La fusion elle-même n’est pas encore disponible.</p>
+        <p>Ces confirmations établissent le contrôle de chaque compte, pas une identité commune. La continuité de certaines responsabilités nécessite des preuves et validations supplémentaires selon les règles des domaines. Aucun document d’identité civile n’est imposé pour cette préparation.</p>
         {% if item.known and item.is_destination %}
           {% if item.reviewed %}
-            <p role="status">Préparation examinée. Les originaux historiques restent intacts. Les décisions des domaines doivent encore être qualifiées avant toute fusion. Aucun compte ni patrimoine n’a été modifié.</p>
+            <p role="status">Préparation examinée. L’examen de préparation est enregistré, sans confirmation finale. Les originaux historiques restent intacts. Les décisions des domaines doivent encore être qualifiées avant toute fusion. Aucun compte ni patrimoine n’a été modifié.</p>
           {% else %}
             <form method="post">
               {% csrf_token %}

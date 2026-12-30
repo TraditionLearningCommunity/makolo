@@ -8,6 +8,8 @@ import json
 from datetime import timedelta
 from uuid import UUID
 
+from allauth.account.models import EmailAddress
+from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -15,6 +17,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
 from .models import AccountMergeParticipant, AccountMergeRequest, AccountMergeStatus
+from .merge_security_epoch import (ensure_account_merge_epoch, lock_existing_account_merge_epochs, read_account_merge_epoch)
 
 
 REQUEST_TTL = timedelta(days=7)
@@ -41,6 +44,7 @@ def _lock_users(ids):
     )
     if {row.pk for row in rows} != set(ids):
         raise ValidationError("Un compte de la demande est indisponible.")
+    lock_existing_account_merge_epochs(ids)
     return {row.pk: row for row in rows}
 
 
@@ -74,12 +78,18 @@ def _fingerprint(request, participant_ids, user):
         sorted(str(value) for value in participant_ids),
         str(request.expires_at.isoformat()), str(user.pk),
         user.username, user.username_configured, user.password,
+        user.username_changed_at.isoformat() if user.username_changed_at else None,
         user.email, user.email_verified, user.phone, user.phone_verified,
         user.is_active, user.is_staff, user.is_superuser, user.require_2fa,
         user.account_locked_until.isoformat() if user.account_locked_until else None,
+        read_account_merge_epoch(user.pk),
+        # Existing authentication/recovery bindings; never read provider
+        # token or extra_data, and never return raw identifiers to participants.
+        list(SocialAccount.objects.filter(user=user).order_by("pk").values_list("pk", "provider", "uid")),
+        list(EmailAddress.objects.filter(user=user).order_by("pk").values_list("pk", "email", "verified", "primary")),
     ]
     return salted_hmac(
-        "makolo.accounts.merge-consent.v1",
+        "makolo.accounts.merge-consent.v3",
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         algorithm="sha256",
     ).hexdigest()
@@ -87,8 +97,9 @@ def _fingerprint(request, participant_ids, user):
 
 def _record_consent(participant, request, ids, user, now):
     participant.consented_at = now
+    participant.consent_revision += 1
     participant.consent_fingerprint = _fingerprint(request, ids, user)
-    participant.save(update_fields=["consented_at", "consent_fingerprint"])
+    participant.save(update_fields=["consented_at", "consent_revision", "consent_fingerprint"])
 
 
 def _check_open(request, now):
@@ -118,6 +129,8 @@ def create_merge_request(*, actor, source_user_ids, password):
     ).exists():
         raise ValidationError("Un des comptes participe déjà à une demande en cours.")
 
+    for user_id in sorted(ids):
+        ensure_account_merge_epoch(user_id)
     request = AccountMergeRequest.objects.create(
         target_id=target_id, expires_at=now + REQUEST_TTL,
     )
@@ -168,7 +181,8 @@ def locked_source_preparation_scope(*, actor, request_id):
     now = timezone.now()
     _check_open(request, now)
     participants = list(request.participants.select_for_update().order_by("user_id"))
-    if not all(p.consented_at is not None and _eligible(users[p.user_id], now)
+    if not all(p.consented_at is not None and p.consent_revision > 0
+               and _eligible(users[p.user_id], now)
                and constant_time_compare(p.consent_fingerprint, _fingerprint(request, ids, users[p.user_id]))
                for p in participants):
         raise ValidationError("Tous les comptes doivent confirmer la préparation.")
@@ -185,6 +199,7 @@ def accept_merge_request(*, actor, request_id, password):
     for user in users.values():
         _check_eligible(user, now)
     _reauthenticate(users[actor_id], password, now)
+    ensure_account_merge_epoch(actor_id)
     participant = request.participants.select_for_update().get(user_id=actor_id)
     _record_consent(participant, request, ids, users[actor_id], now)
     return participant
@@ -226,6 +241,7 @@ def merge_consent_summary(*, actor, request_id):
     current = sum(
         1 for participant in participants
         if participant.consented_at is not None
+        and participant.consent_revision > 0
         and _eligible(participant.user, now)
         and constant_time_compare(
             participant.consent_fingerprint,

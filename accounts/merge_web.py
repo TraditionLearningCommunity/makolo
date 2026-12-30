@@ -20,7 +20,7 @@ from .merge_consents import (
     withdraw_merge_request,
 )
 from .merge_preparation import open_merge_requests, participant_preparation_status
-from .merge_plan import build_merge_dry_run_plan
+from .merge_plan import record_merge_review_checkpoint
 from .merge_interest_choices import own_private_interest_choices, record_private_interest_choice
 from .merge_ownership_handoff import own_ownership_handoff
 
@@ -146,7 +146,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                     # advisory review only with the remembered scope.
                     if row.target_id != request.user.pk or not set(row.participants.values_list("user_id", flat=True)) <= set(known):
                         raise PermissionDenied
-                    build_merge_dry_run_plan(actor=request.user, request_id=row.pk)
+                    record_merge_review_checkpoint(actor=request.user, request_id=row.pk)
                     return self._render(request, review_id=row.pk)
                 else:
                     withdraw_merge_request(actor=request.user, request_id=request_id)

@@ -1,0 +1,33 @@
+Using existing test database for alias 'default'...
+FFF.
+======================================================================
+FAIL: test_linked_authenticator_invalidates_existing_preparation_consent (accounts.test_q07_identity_revision.IdentityRevisionProbe.test_linked_authenticator_invalidates_existing_preparation_consent)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "accounts/test_q07_identity_revision.py", line 36, in test_linked_authenticator_invalidates_existing_preparation_consent
+    self.assertFalse(merge_consent_summary(actor=self.source, request_id=self.req.pk)["all_consents_current"])
+AssertionError: True is not false
+
+======================================================================
+FAIL: test_new_preparation_consent_changes_plan_observation (accounts.test_q07_identity_revision.IdentityRevisionProbe.test_new_preparation_consent_changes_plan_observation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "accounts/test_q07_identity_revision.py", line 41, in test_new_preparation_consent_changes_plan_observation
+    self.assertNotEqual(original, self.plan()["observation_fingerprint"])
+AssertionError: 'd61d3bed0a3f12f34c7582287b98df302435810459682c8bf1e2bf418d4a5874' == 'd61d3bed0a3f12f34c7582287b98df302435810459682c8bf1e2bf418d4a5874'
+
+======================================================================
+FAIL: test_source_choice_changes_observation_without_disclosure (accounts.test_q07_identity_revision.IdentityRevisionProbe.test_source_choice_changes_observation_without_disclosure)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "accounts/test_q07_identity_revision.py", line 52, in test_source_choice_changes_observation_without_disclosure
+    self.assertNotEqual(original, plan["observation_fingerprint"])
+AssertionError: '956abda821780d8f8d3e8f65d6ed2a9adf727e2544e8f8feb6997fcc3f0fe09f' == '956abda821780d8f8d3e8f65d6ed2a9adf727e2544e8f8feb6997fcc3f0fe09f'
+
+----------------------------------------------------------------------
+Ran 4 tests in 1.696s
+
+FAILED (failures=3)
+Preserving test database for alias 'default'...
+Found 4 test(s).
+System check identified no issues (0 silenced).

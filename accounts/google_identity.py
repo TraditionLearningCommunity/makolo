@@ -6,6 +6,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .models import User
+from .merge_security_epoch import advance_account_merge_epoch
 
 
 class GoogleLinkRequired(Exception):
@@ -93,6 +94,7 @@ def link_existing_google(*, uid, claims, password=None, authenticated_user=None)
                 elif not address.verified:
                     address.verified = True
                     address.save(update_fields=["verified"])
+            advance_account_merge_epoch(owner.pk)
             return account
     except IntegrityError as exc:
         existing = SocialAccount.objects.filter(provider="google", uid=uid).first()

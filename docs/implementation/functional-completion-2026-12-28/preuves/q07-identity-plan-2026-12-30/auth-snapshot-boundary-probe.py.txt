@@ -1,0 +1,22 @@
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from accounts.google_identity import link_existing_google
+from accounts.merge_consents import accept_merge_request, create_merge_request, merge_consent_summary
+
+class SnapshotBoundaryProbe(TestCase):
+    def test_link_unlink_without_reproof_can_restore_equal_snapshot(self):
+        User = get_user_model()
+        password = "Synthetic-boundary-password!"
+        target = User.objects.create_user(username="snapshot-limit-target", password=password)
+        source = User.objects.create_user(username="snapshot-limit-source", password=password)
+        req = create_merge_request(actor=target, source_user_ids=[source.pk], password=password)
+        accept_merge_request(actor=source, request_id=req.pk, password=password)
+        def current():
+            return merge_consent_summary(actor=source, request_id=req.pk)["all_consents_current"]
+        self.assertTrue(current())
+        association = link_existing_google(uid="synthetic-snapshot-boundary", claims={}, authenticated_user=source)
+        self.assertFalse(current())
+        association.delete()
+        # This is the boundary being demonstrated, NOT an expected secure
+        # final-plan behavior. Both current snapshots are equal again.
+        self.assertTrue(current())

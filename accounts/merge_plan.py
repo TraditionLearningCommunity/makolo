@@ -3,20 +3,22 @@
 Only invariant preservation is settled here. A proposal never effects deletion,
 transfer, grant, source deactivation, or final confirmation.
 """
-from hashlib import sha256
 import json
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.utils.crypto import constant_time_compare, salted_hmac
 
 from groups.models import GroupSnapshot, GroupSnapshotMember
 from sharing.models import PassportSnapshot
 
 from .merge_preflight import build_merge_preflight
 from .merge_consents import _actor_id, _uuid
-from .models import AccountMergeRequest
+from .models import AccountMergeRequest, AccountMergeReviewCheckpoint
+from .merge_identity_review import identity_plan_observation
+from .merge_interest_choices import private_interest_plan_observation
 
-PLAN_VERSION = 1
+PLAN_VERSION = 2
 MAX_ROWS_PER_OWNER_RELATION = 256
 
 # These three models' owner save contracts explicitly forbid rewriting their
@@ -89,20 +91,38 @@ def build_merge_dry_run_plan(*, actor, request_id):
     row = AccountMergeRequest.objects.get(pk=request_id)
     if row.target_id != actor_id:
         raise PermissionDenied
-    source_ids = list(row.participants.exclude(user_id=row.target_id).values_list("user_id", flat=True))
+    # Preflight has locked all participating users/request/participants and
+    # confirmed current security state. Keep private owner revisions opaque.
+    participants = list(row.participants.select_related("user").order_by("user_id"))
+    source_ids = [p.user_id for p in participants if p.user_id != row.target_id]
+    consent_epoch = salted_hmac(
+        "makolo.merge.plan-consent-epoch.v2",
+        json.dumps([(p.user_id, p.consented_at, p.consent_revision, p.consent_fingerprint)
+                    for p in participants], default=str, separators=(",", ":")),
+        algorithm="sha256",
+    ).hexdigest()
+    identity = identity_plan_observation(participants=participants)
+    interest_revision = private_interest_plan_observation(request=row, participants=participants)
     originals = _historical_preservations(source_ids)
     blockers = set(preflight["blockers"])
     if any(part["status"] == "owner_scope_cap_exceeded" for part in originals):
         blockers.add("historical_original_scope_incomplete")
+    if not identity["individual_claim_scope_complete"]:
+        blockers.add("identity_claim_scope_incomplete")
+    if not interest_revision["scope_complete"]:
+        blockers.add("private_interest_choice_scope_incomplete")
     plan = {
         "schema_version": PLAN_VERSION,
         "request_id": str(row.pk),
         "preflight_fingerprint": preflight["inventory_fingerprint"],
+        "opaque_consent_epoch": consent_epoch,
+        "private_interest_proposals": interest_revision,
         "status": "partial_owner_review",
         "identity": {
             "retain_target_user_id": str(row.target_id),
             "target_identity_rewrite_authorized": False,
             "source_deactivation_authorized": False,
+            **identity,
         },
         "immutable_originals": originals,
         "compatible_target_declarations": _personal_preservations(preflight["personal_collision_review"]),
@@ -111,7 +131,33 @@ def build_merge_dry_run_plan(*, actor, request_id):
         "execution_available": False,
         "mutations": [],
     }
-    plan["observation_fingerprint"] = sha256(json.dumps(
-        plan, sort_keys=True, separators=(",", ":")
-    ).encode()).hexdigest()
+    plan["observation_fingerprint"] = salted_hmac(
+        "makolo.merge.plan-observation.v2",
+        json.dumps(plan, sort_keys=True, separators=(",", ":")),
+        algorithm="sha256",
+    ).hexdigest()
     return plan
+
+
+
+@transaction.atomic
+def record_merge_review_checkpoint(*, actor, request_id):
+    """Durable advisory review by destination, not agreement to execute.
+
+    Persist only a keyed digest and monotone version, never the private plan,
+    source choices, identity claims or a final confirmation. The request lock
+    held by build_merge_dry_run_plan serializes competing review submissions.
+    """
+    plan = build_merge_dry_run_plan(actor=actor, request_id=request_id)
+    latest = AccountMergeReviewCheckpoint.objects.filter(
+        request_id=plan["request_id"],
+    ).order_by("-sequence").first()
+    digest = plan["observation_fingerprint"]
+    if latest and latest.schema_version == PLAN_VERSION and constant_time_compare(
+        latest.observation_fingerprint, digest
+    ):
+        return latest
+    return AccountMergeReviewCheckpoint.objects.create(
+        request_id=plan["request_id"], sequence=latest.sequence + 1 if latest else 1,
+        schema_version=PLAN_VERSION, observation_fingerprint=digest,
+    )

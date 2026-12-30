@@ -59,3 +59,9 @@ python manage.py test accounts.test_account_merge_interest_choices accounts.test
 - Ce sont des preuves locales ciblées, pas le résultat des CI de GitHub ni une qualification complète de Q07. Aucun déploiement, aucune fusion réelle, aucun déclassement des portes de sécurité. L'implémentation finale multicomptes reste indisponible.
 
 Le raccordement des responsabilités Groups et Espace est documenté dans [OWNERSHIP-CONTINUITY-REVIEW.md](OWNERSHIP-CONTINUITY-REVIEW.md#30-décembre-2026--raccordement-propriétaire-source-et-vérification-des-garde-fous). Il s'agit d'une consultation privée et d'un handoff vers les propriétaires existants, non d'une disposition de continuité acquise ou d'un transfert exécuté par Accounts.
+
+## Examen de préparation v2 (30/12/2026)
+
+La troisième tranche Q07 est exposée dans [IDENTITY-SECURITY-REVIEW-V2.md](IDENTITY-SECURITY-REVIEW-V2.md). Elle fait progresser la qualification des consentements et l'examen de préparation versionné, sans transformer les preuves de contrôle de comptes ou les vérifications individuelles de Trust en preuve d'identité commune. Le plan v2 conserve une empreinte opaque des consentements et observations propriétaires utiles ; l'examen par la destination est durable et idempotent, sans confirmation finale ni contenu privé transféré. Les autres blocages demeurent. Voir les résultats et limites dans le document dédié.
+
+Le traitement borné des événements propriétaires de liaison/récupération à génération monotone est documenté dans [SECURITY-EPOCH-OWNER.md](SECURITY-EPOCH-OWNER.md). Les consentements de préparation HMAC v3 nécessitent une preuve courante de cette nouvelle portée. Le checkpoint demeure une observation versionnée non exécutable ; aucun passage automatique à une confirmation définitive.

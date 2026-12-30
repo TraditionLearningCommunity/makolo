@@ -1,0 +1,661 @@
+{
+  "base": "2136f6e0d0b31df3549294ab3a2c0078864af80e",
+  "prior_q07": "0740800",
+  "candidate_original": "b53aeb5433ed79625e405abac3ff6c252385ddcc",
+  "tested_tree": "5a4245d40bb60a5f58909bb72ab515284e013b3a",
+  "tested_candidate": "69b20d7fdc19d613b7c57a54e6025549acbc5632",
+  "prior_blob_checks": [
+    {
+      "path": "accounts/merge_consents.py",
+      "q07": "0f0ba30e157ca2c63e127363119b8c3a184c8977",
+      "head": "0f0ba30e157ca2c63e127363119b8c3a184c8977"
+    },
+    {
+      "path": "accounts/merge_web.py",
+      "q07": "9dfb0db3053c62850e2a24c1e22c8fc2d67bbc7f",
+      "head": "9dfb0db3053c62850e2a24c1e22c8fc2d67bbc7f"
+    },
+    {
+      "path": "accounts/merge_ownership_handoff.py",
+      "q07": "c22003b2ecc560ad4a60faf63e47c7648774810e",
+      "head": "c22003b2ecc560ad4a60faf63e47c7648774810e"
+    },
+    {
+      "path": "accounts/models.py",
+      "q07": "1799c3dabeaa9bf17171b08b68be411a243af199",
+      "head": "1799c3dabeaa9bf17171b08b68be411a243af199"
+    },
+    {
+      "path": "accounts/merge_interest_choices.py",
+      "q07": "4f379e3dae2bb043f95536b777ba4f4cd575811e",
+      "head": "4f379e3dae2bb043f95536b777ba4f4cd575811e"
+    },
+    {
+      "path": "accounts/migrations/0016_account_merge_interest_choice.py",
+      "q07": "8e33ec1b667e0427b0b3d458017fc03937fcdda8",
+      "head": "8e33ec1b667e0427b0b3d458017fc03937fcdda8"
+    },
+    {
+      "path": "accounts/profile_visibility.py",
+      "q07": "529e563d9b1167f0ae78b8561f369841064d0c69",
+      "head": "529e563d9b1167f0ae78b8561f369841064d0c69"
+    },
+    {
+      "path": "accounts/test_account_merge_interest_choices.py",
+      "q07": "614a321d8819e134d936c0069b3a156b7d3dc6bd",
+      "head": "614a321d8819e134d936c0069b3a156b7d3dc6bd"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-interests-2026-12-30/pg-88.txt",
+      "q07": "215d79398986bffcec1af772f4d923077ce732a6",
+      "head": "215d79398986bffcec1af772f4d923077ce732a6"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-interests-2026-12-30/baseline-revisions.txt",
+      "q07": "a2b85ef446e5a0d520c29f581f170af637f910fa",
+      "head": "a2b85ef446e5a0d520c29f581f170af637f910fa"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/Q07/OWNERSHIP-CONTINUITY-REVIEW.md",
+      "q07": "5ca1a828d557e8e1179b60a84178a10723ecff8e",
+      "head": "5ca1a828d557e8e1179b60a84178a10723ecff8e"
+    },
+    {
+      "path": "accounts/test_account_merge_ownership_handoff.py",
+      "q07": "76e31c09cef0f423c1cf0ff6129119596c97b670",
+      "head": "76e31c09cef0f423c1cf0ff6129119596c97b670"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/Q07/PERSONAL-COLLISION-REVIEW.md",
+      "q07": "a78ab833dca26515f418395b35022ec31f7e247a",
+      "head": "a78ab833dca26515f418395b35022ec31f7e247a"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/Q07/ARBITRAGE-FINAL.md",
+      "q07": "29ac825a072d19f16a41b96c38f74e76f09863c2",
+      "head": "29ac825a072d19f16a41b96c38f74e76f09863c2"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/Q07/PARTIAL-OWNER-PLAN.md",
+      "q07": "1ea437c4f2b30a5e3afd1f2fd62804ef15fba0e6",
+      "head": "1ea437c4f2b30a5e3afd1f2fd62804ef15fba0e6"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-interests-2026-12-30/baseline-revision-probe.py.txt",
+      "q07": "ab3b4b64028aea7f5dd61d6766266a35ef1e4865",
+      "head": "ab3b4b64028aea7f5dd61d6766266a35ef1e4865"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-interests-2026-12-30/pg-premiere-tentative-extension.txt",
+      "q07": "b99f12695694375dbd623749ba926fecadf23496",
+      "head": "b99f12695694375dbd623749ba926fecadf23496"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-interests-2026-12-30/pg-intermediaire.txt",
+      "q07": "14d49c95d0d2d0d091550d047b2615fa41d483a4",
+      "head": "14d49c95d0d2d0d091550d047b2615fa41d483a4"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-interests-2026-12-30/sqlite-intermediaire.txt",
+      "q07": "96ee7da2510b981276686eef16e3cb6ea830a600",
+      "head": "96ee7da2510b981276686eef16e3cb6ea830a600"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-interests-2026-12-30/sqlite-final.txt",
+      "q07": "7ba20bf5e06999b6aa17cc7e9604bf2f0a885a40",
+      "head": "7ba20bf5e06999b6aa17cc7e9604bf2f0a885a40"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-ownership-handoff-2026-12-30/baseline-group-red.txt",
+      "q07": "1a4439f1b63e39ca904c999135d450154bdee1c5",
+      "head": "1a4439f1b63e39ca904c999135d450154bdee1c5"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-interests-2026-12-30/pg-reutilisation-base.txt",
+      "q07": "6cdfcd44aa4c192e692bdc5db079b83d61488ba0",
+      "head": "6cdfcd44aa4c192e692bdc5db079b83d61488ba0"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-interests-2026-12-30/registre-et-migrations.txt",
+      "q07": "343b3153cf09ab02b3365af2c95cd18365ea2741",
+      "head": "343b3153cf09ab02b3365af2c95cd18365ea2741"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-interests-2026-12-30/pg-final.txt",
+      "q07": "77c56e559d89e14bd3b02c16833af0d00e46c8be",
+      "head": "77c56e559d89e14bd3b02c16833af0d00e46c8be"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-ownership-handoff-2026-12-30/registre-et-migrations.txt",
+      "q07": "343b3153cf09ab02b3365af2c95cd18365ea2741",
+      "head": "343b3153cf09ab02b3365af2c95cd18365ea2741"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-ownership-handoff-2026-12-30/pg-final.txt",
+      "q07": "f740341d965b4bbb3f2dcedfdabd6c791a377884",
+      "head": "f740341d965b4bbb3f2dcedfdabd6c791a377884"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-ownership-handoff-2026-12-30/baseline-space-red.txt",
+      "q07": "95c13977f7522a1bd23704a0d6059af5a42dc804",
+      "head": "95c13977f7522a1bd23704a0d6059af5a42dc804"
+    },
+    {
+      "path": "organizations/team_responsibilities.py",
+      "q07": "7b29221dd2d7c165bad0a32b4a73f4f14fbecd6c",
+      "head": "7b29221dd2d7c165bad0a32b4a73f4f14fbecd6c"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-ownership-handoff-2026-12-30/sqlite-final.txt",
+      "q07": "f5446ba9cb6d2d32ca4136a2752e72cb7535ccd4",
+      "head": "f5446ba9cb6d2d32ca4136a2752e72cb7535ccd4"
+    },
+    {
+      "path": "organizations/test_q07_space_owner_guard.py",
+      "q07": "d3e6eb9ce4dbf72f451269ec32a6a7271d1a5b3c",
+      "head": "d3e6eb9ce4dbf72f451269ec32a6a7271d1a5b3c"
+    },
+    {
+      "path": "groups/services.py",
+      "q07": "5e2da6e4d655482b1db76e9949102ef36592567d",
+      "head": "5e2da6e4d655482b1db76e9949102ef36592567d"
+    },
+    {
+      "path": "groups/test_q07_owner_transfer_guards.py",
+      "q07": "b61e0cd7c132964e67efc93b3811b29bd2774531",
+      "head": "b61e0cd7c132964e67efc93b3811b29bd2774531"
+    },
+    {
+      "path": "topics/services.py",
+      "q07": "f414b4e5419b265da6713b138c013a3680f2cb54",
+      "head": "f414b4e5419b265da6713b138c013a3680f2cb54"
+    },
+    {
+      "path": "templates/accounts/merge_preparation.html",
+      "q07": "1b2df108c7d6a01360d2cc92f1b6259a998d6328",
+      "head": "1b2df108c7d6a01360d2cc92f1b6259a998d6328"
+    }
+  ],
+  "delta_collision_checks": [
+    {
+      "path": "accounts/merge_identity_review.py",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "a501b97175ffc4f977f1127b773602d5ce059c48",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "accounts/apps.py",
+      "status": "modified",
+      "base": "9b3fc5a44939430bfb326ca9a33f80e99b06b5be",
+      "head": "9b3fc5a44939430bfb326ca9a33f80e99b06b5be",
+      "target": "b9bcb51bc733598b7968d81a6a51d33b87ff32bd",
+      "baseErr": false,
+      "headErr": false
+    },
+    {
+      "path": "accounts/email_verification.py",
+      "status": "modified",
+      "base": "82ee969c1d0ad8dac0b76ae2850d6ff35ccde0a6",
+      "head": "82ee969c1d0ad8dac0b76ae2850d6ff35ccde0a6",
+      "target": "ebe0d684512eedff6d74adb07fec0af50b8e20bd",
+      "baseErr": false,
+      "headErr": false
+    },
+    {
+      "path": "accounts/merge_consents.py",
+      "status": "modified",
+      "base": "0f0ba30e157ca2c63e127363119b8c3a184c8977",
+      "head": "0f0ba30e157ca2c63e127363119b8c3a184c8977",
+      "target": "37ff7974dc9148efde17ccaa8151708ce33cc5f4",
+      "baseErr": false,
+      "headErr": false
+    },
+    {
+      "path": "accounts/google_identity.py",
+      "status": "modified",
+      "base": "119472132bc03cb5f106094781c52057a78b2790",
+      "head": "119472132bc03cb5f106094781c52057a78b2790",
+      "target": "c33df817e86be419d795ce5a45f82b38b62d13d7",
+      "baseErr": false,
+      "headErr": false
+    },
+    {
+      "path": "accounts/merge_interest_choices.py",
+      "status": "modified",
+      "base": "4f379e3dae2bb043f95536b777ba4f4cd575811e",
+      "head": "4f379e3dae2bb043f95536b777ba4f4cd575811e",
+      "target": "b200964b660fab9a6de03b687c9e9c8e8fe28907",
+      "baseErr": false,
+      "headErr": false
+    },
+    {
+      "path": "accounts/merge_security_epoch.py",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "09967042dd4ece29fe300ead9d02d446321a6094",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "accounts/merge_web.py",
+      "status": "modified",
+      "base": "9dfb0db3053c62850e2a24c1e22c8fc2d67bbc7f",
+      "head": "9dfb0db3053c62850e2a24c1e22c8fc2d67bbc7f",
+      "target": "35064b2818f6f1ba90cfc396918de6bb565c74a8",
+      "baseErr": false,
+      "headErr": false
+    },
+    {
+      "path": "accounts/merge_plan.py",
+      "status": "modified",
+      "base": "a2585f99261233f3b7d77042c197edc9d6f7eae2",
+      "head": "a2585f99261233f3b7d77042c197edc9d6f7eae2",
+      "target": "3f04cd89691b4347c28aeae79da455923eafebea",
+      "baseErr": false,
+      "headErr": false
+    },
+    {
+      "path": "accounts/merge_inventory.py",
+      "status": "modified",
+      "base": "c17a08b9405484369bc20960e905813aca301490",
+      "head": "c17a08b9405484369bc20960e905813aca301490",
+      "target": "63fb7dee7ec3ba885981a893a7f17fdcfce15b9f",
+      "baseErr": false,
+      "headErr": false
+    },
+    {
+      "path": "accounts/merge_preflight.py",
+      "status": "modified",
+      "base": "6965b41df9431aabd20fec74d88c0afe6a6952df",
+      "head": "6965b41df9431aabd20fec74d88c0afe6a6952df",
+      "target": "ac0345da988815363f782388a7b5e83d6772eda3",
+      "baseErr": false,
+      "headErr": false
+    },
+    {
+      "path": "accounts/migrations/0017_account_merge_review_checkpoint.py",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "7b61fec6b6f06c00e5bd0c698a98b291988165bf",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "accounts/test_q07_security_epoch.py",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "eab4762c5c8fc615edb406cc28c6e96c20121265",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "accounts/services.py",
+      "status": "modified",
+      "base": "353797f9622a081a5b36a911395b6f7215d15efe",
+      "head": "353797f9622a081a5b36a911395b6f7215d15efe",
+      "target": "cec40244d73bfa6cfc133cebd2f15d0e1e943175",
+      "baseErr": false,
+      "headErr": false
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/Q07/ARBITRAGE-FINAL.md",
+      "status": "modified",
+      "base": "29ac825a072d19f16a41b96c38f74e76f09863c2",
+      "head": "29ac825a072d19f16a41b96c38f74e76f09863c2",
+      "target": "40e4c5af73672b3ac2de99872c1f77cc663da522",
+      "baseErr": false,
+      "headErr": false
+    },
+    {
+      "path": "accounts/test_q07_identity_revision.py",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "2d2760b4d6cb4a2924094a32ff9e2204d0c6677e",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "accounts/models.py",
+      "status": "modified",
+      "base": "1799c3dabeaa9bf17171b08b68be411a243af199",
+      "head": "1799c3dabeaa9bf17171b08b68be411a243af199",
+      "target": "3f699305e7f8b71cf4fee443a540b220577b509a",
+      "baseErr": false,
+      "headErr": false
+    },
+    {
+      "path": "accounts/migrations/0018_account_merge_security_epoch.py",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "225aed31c4440d1f6463f5d6e64475ca9e21abb9",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-identity-plan-2026-12-30/auth-snapshot-boundary.txt",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "b7f0e08a823cb33b1306d1e4714e95a7bcbbcb25",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/Q07/IDENTITY-SECURITY-REVIEW-V2.md",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "41fbd6d3df0d1a068f6df0be3d664f389d67d38b",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/Q07/SECURITY-EPOCH-OWNER.md",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "39e12fc49d2b3260a2ae317a220c0394e2ee6b9b",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/Q07/PARTIAL-OWNER-PLAN.md",
+      "status": "modified",
+      "base": "1ea437c4f2b30a5e3afd1f2fd62804ef15fba0e6",
+      "head": "1ea437c4f2b30a5e3afd1f2fd62804ef15fba0e6",
+      "target": "097d5b58b1e7478a8b8a8936b52b202442cdd53c",
+      "baseErr": false,
+      "headErr": false
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-identity-plan-2026-12-30/auth-snapshot-boundary-probe.py.txt",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "1fb119efd8c314c1c1b322af6744ec50810cd6fe",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-identity-plan-2026-12-30/baseline-red.txt",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "38fb942856895cc9a1a2e1dfe675fe19345e44c4",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-security-epoch-2026-12-30/registre-et-migrations.txt",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "355bb03ecd731a128dc5fbaa5ab58462752ed59e",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-identity-plan-2026-12-30/sqlite-final.txt",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "f688ef1dfe1ab0a5d439e5cbeac54ef6e4bb7660",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-identity-plan-2026-12-30/registre-et-migrations.txt",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "4fba725590dabc613f630333b5962fbd8c010c0a",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-security-epoch-2026-12-30/pg-final.txt",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "5370bff1544a7b037e488a816d808690df4ac17f",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-identity-plan-2026-12-30/pg-final.txt",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "1f4737843d4df4000f977822b05cd1e3a561d27c",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-security-epoch-2026-12-30/sqlite-final.txt",
+      "status": "added",
+      "base": null,
+      "head": null,
+      "target": "201393e3613e798a3bbf4c04097dbd980c8dab51",
+      "baseErr": true,
+      "headErr": true
+    },
+    {
+      "path": "templates/accounts/merge_preparation.html",
+      "status": "modified",
+      "base": "1b2df108c7d6a01360d2cc92f1b6259a998d6328",
+      "head": "1b2df108c7d6a01360d2cc92f1b6259a998d6328",
+      "target": "178b0b73d4d1c9980b2d4d0d5919e1380de95472",
+      "baseErr": false,
+      "headErr": false
+    }
+  ],
+  "applied_blobs": [
+    {
+      "path": "accounts/merge_identity_review.py",
+      "sha": "a501b97175ffc4f977f1127b773602d5ce059c48",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/apps.py",
+      "sha": "b9bcb51bc733598b7968d81a6a51d33b87ff32bd",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/email_verification.py",
+      "sha": "ebe0d684512eedff6d74adb07fec0af50b8e20bd",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/merge_consents.py",
+      "sha": "37ff7974dc9148efde17ccaa8151708ce33cc5f4",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/google_identity.py",
+      "sha": "c33df817e86be419d795ce5a45f82b38b62d13d7",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/merge_interest_choices.py",
+      "sha": "b200964b660fab9a6de03b687c9e9c8e8fe28907",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/merge_security_epoch.py",
+      "sha": "09967042dd4ece29fe300ead9d02d446321a6094",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/merge_web.py",
+      "sha": "35064b2818f6f1ba90cfc396918de6bb565c74a8",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/merge_plan.py",
+      "sha": "3f04cd89691b4347c28aeae79da455923eafebea",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/merge_inventory.py",
+      "sha": "63fb7dee7ec3ba885981a893a7f17fdcfce15b9f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/merge_preflight.py",
+      "sha": "ac0345da988815363f782388a7b5e83d6772eda3",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/migrations/0017_account_merge_review_checkpoint.py",
+      "sha": "7b61fec6b6f06c00e5bd0c698a98b291988165bf",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/test_q07_security_epoch.py",
+      "sha": "082f88f8467fc2af9fd99eae33c9edb7d71d9863",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/services.py",
+      "sha": "cec40244d73bfa6cfc133cebd2f15d0e1e943175",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/Q07/ARBITRAGE-FINAL.md",
+      "sha": "40e4c5af73672b3ac2de99872c1f77cc663da522",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/test_q07_identity_revision.py",
+      "sha": "280c75f2ac6b0266a9a042640316d824472036b8",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/models.py",
+      "sha": "3f699305e7f8b71cf4fee443a540b220577b509a",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/migrations/0018_account_merge_security_epoch.py",
+      "sha": "225aed31c4440d1f6463f5d6e64475ca9e21abb9",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-identity-plan-2026-12-30/auth-snapshot-boundary.txt",
+      "sha": "b7f0e08a823cb33b1306d1e4714e95a7bcbbcb25",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/Q07/IDENTITY-SECURITY-REVIEW-V2.md",
+      "sha": "41fbd6d3df0d1a068f6df0be3d664f389d67d38b",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/Q07/SECURITY-EPOCH-OWNER.md",
+      "sha": "39e12fc49d2b3260a2ae317a220c0394e2ee6b9b",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/Q07/PARTIAL-OWNER-PLAN.md",
+      "sha": "097d5b58b1e7478a8b8a8936b52b202442cdd53c",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-identity-plan-2026-12-30/auth-snapshot-boundary-probe.py.txt",
+      "sha": "1fb119efd8c314c1c1b322af6744ec50810cd6fe",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-identity-plan-2026-12-30/baseline-red.txt",
+      "sha": "38fb942856895cc9a1a2e1dfe675fe19345e44c4",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-security-epoch-2026-12-30/registre-et-migrations.txt",
+      "sha": "355bb03ecd731a128dc5fbaa5ab58462752ed59e",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-identity-plan-2026-12-30/sqlite-final.txt",
+      "sha": "f688ef1dfe1ab0a5d439e5cbeac54ef6e4bb7660",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-identity-plan-2026-12-30/registre-et-migrations.txt",
+      "sha": "4fba725590dabc613f630333b5962fbd8c010c0a",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-security-epoch-2026-12-30/pg-final.txt",
+      "sha": "5370bff1544a7b037e488a816d808690df4ac17f",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-identity-plan-2026-12-30/pg-final.txt",
+      "sha": "1f4737843d4df4000f977822b05cd1e3a561d27c",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "docs/implementation/functional-completion-2026-12-28/preuves/q07-security-epoch-2026-12-30/sqlite-final.txt",
+      "sha": "201393e3613e798a3bbf4c04097dbd980c8dab51",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "templates/accounts/merge_preparation.html",
+      "sha": "178b0b73d4d1c9980b2d4d0d5919e1380de95472",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/test_q07_epoch_m21_integration.py",
+      "sha": "7e0a39d9a4f28be94ca03ea9c9934d95f340cabf",
+      "mode": "100644",
+      "type": "blob"
+    },
+    {
+      "path": "accounts/test_account_merge_interest_choices.py",
+      "sha": "4ee07574946b5291da2b5afdc44ee741bbb988d8",
+      "mode": "100644",
+      "type": "blob"
+    }
+  ],
+  "additional_notes": "Original 31-path delta; three fixture files adjusted after teardown failure, one already included. Prior Topics fixture receives a test-only change; new cross-probe adds one file. All production changes from earlier exact owner candidate."
+}

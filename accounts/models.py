@@ -610,6 +610,7 @@ class AccountMergeParticipant(UUIDModel):
         related_name="merge_participations",
     )
     consented_at = models.DateTimeField(null=True, blank=True)
+    consent_revision = models.PositiveIntegerField(default=0)
     consent_fingerprint = models.CharField(max_length=64, blank=True, default="")
 
     class Meta:
@@ -656,3 +657,37 @@ class AccountMergeInterestChoice(UUIDModel):
         if not self._state.adding:
             raise ValidationError("Une disposition enregistrée reste historique.")
         return super().save(*args, **kwargs)
+
+
+
+class AccountMergeReviewCheckpoint(UUIDModel):
+    """Append-only observation of a preparation review, never final consent."""
+
+    request = models.ForeignKey(AccountMergeRequest, on_delete=models.PROTECT,
+                                related_name="review_checkpoints")
+    sequence = models.PositiveIntegerField()
+    schema_version = models.PositiveIntegerField()
+    observation_fingerprint = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["request", "sequence"],
+                                    name="acct_merge_review_seq_unique"),
+            models.CheckConstraint(condition=Q(sequence__gt=0, schema_version__gt=0),
+                                   name="acct_merge_review_positive"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Un examen enregistré reste historique.")
+        return super().save(*args, **kwargs)
+
+
+class AccountMergeSecurityEpoch(models.Model):
+    """Technical monotone binding/recovery generation owned by one account."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, primary_key=True,
+                                on_delete=models.CASCADE, related_name="merge_security_epoch")
+    generation = models.PositiveBigIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)

@@ -204,7 +204,7 @@ class ConcurrentInterestChoiceTests(TransactionTestCase):
                     return "stale"
                 return "recorded"
             finally:
-                close_old_connections()
+                connection.close()
 
         with ThreadPoolExecutor(max_workers=2) as executor:
             first = executor.submit(attempt, "exclude")

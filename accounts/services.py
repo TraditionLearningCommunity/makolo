@@ -17,6 +17,7 @@ from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 from accounts.models import NotificationPreference, UserDevice, UserProfile, UserSession
+from accounts.merge_security_epoch import advance_account_merge_epoch
 
 
 logger = logging.getLogger("makolo")
@@ -90,6 +91,7 @@ def reset_password(*, uid: str, token: str, new_password: str):
     validate_password(new_password, user=user)
     user.set_password(new_password)
     user.save(update_fields=["password", "updated_at"])
+    advance_account_merge_epoch(user.pk)
     blacklist_user_refresh_tokens(user)
     return user
 
@@ -102,6 +104,7 @@ def change_password(*, user, current_password: str, new_password: str):
     validate_password(new_password, user=locked)
     locked.set_password(new_password)
     locked.save(update_fields=["password", "updated_at"])
+    advance_account_merge_epoch(locked.pk)
     blacklist_user_refresh_tokens(locked)
     return locked
 

@@ -1,0 +1,6 @@
+363 objects imported automatically (use -v 2 for details).
+
+registered 373 direct 317 indirect 97
+unclassified [] stale [] unclassified indirect [] stale indirect []
+[{'key': 'accounts.accountmergesecurityepoch.user', 'model': 'accounts.accountmergesecurityepoch', 'field': 'user', 'target': 'accounts.user', 'direction': 'incoming', 'kind': 'OneToOneField', 'table': 'accounts_accountmergesecurityepoch', 'column': 'user_id', 'nullable': False, 'unique': True, 'on_delete': 'CASCADE', 'through': None, 'auto_created': False, 'managed': True, 'constraints': [], 'unique_together': [], 'candidate': 'technical_review'}]
+No changes detected

@@ -39,7 +39,7 @@ def _policy_snapshot(owner, interest):
 def _observation(request, owner, participants, interest):
     return _token("makolo.merge.interest.observation.v1", [
         request.pk, request.target_id, request.expires_at,
-        [(p.user_id, p.consented_at, p.consent_fingerprint) for p in participants],
+        [(p.user_id, p.consented_at, p.consent_revision, p.consent_fingerprint) for p in participants],
         interest.pk, interest.profile_id, interest.topic_id, interest.topic.updated_at,
         interest.topic.is_active, interest.updated_at, interest.is_public,
         _policy_snapshot(owner, interest),
@@ -100,3 +100,37 @@ def record_private_interest_choice(*, actor, request_id, interest_id, revision, 
         scope_fingerprint=current["fingerprint"], disposition=disposition,
         sequence=current["next_sequence"],
     )
+
+
+
+def private_interest_plan_observation(*, request, participants):
+    """Internal opaque observation only; no private choice or label returned.
+
+    The caller already holds all participant/request locks. The bounded owner
+    review contains proposed dispositions, never authorization to transfer.
+    """
+    parts = []
+    complete = True
+    for participant in participants:
+        if participant.user_id == request.target_id:
+            continue
+        ids = list(participant.interest_choices.order_by("interest_id")
+                   .values_list("interest_id", flat=True).distinct()[:MAX_INTERESTS + 1])
+        if len(ids) > MAX_INTERESTS:
+            complete = False
+            parts.append((participant.pk, "scope_cap_exceeded"))
+            continue
+        owner = participant.user
+        resolver = ProfileVisibilityResolver(owner=owner, viewer=None)
+        for interest_id in ids:
+            latest = participant.interest_choices.filter(interest_id=interest_id).order_by("-sequence").first()
+            interest = (ProfileInterest.objects.filter(pk=interest_id, profile=owner)
+                        .select_related("topic").only("id", "profile", "topic", "updated_at", "is_public",
+                                                       "topic__updated_at", "topic__is_active").first())
+            observed = _observation(request, owner, participants, interest) if interest else None
+            current = bool(interest and interest.topic.is_active and not resolver.interest(interest)
+                           and constant_time_compare(latest.scope_fingerprint, observed))
+            parts.append((participant.pk, interest_id, latest.pk, latest.sequence,
+                          latest.scope_fingerprint, latest.disposition, observed, current))
+    return {"scope_complete": complete,
+            "opaque_revision": _token("makolo.merge.interest.plan-observation.v1", parts)}

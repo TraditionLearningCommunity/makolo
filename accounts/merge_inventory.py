@@ -98,7 +98,8 @@ _CANDIDATES = {
 # non-executable dispositions: classification never authorizes a field move.
 _REVIEW_ADDITIONS = {
     "technical_review": """
-        account.emailaddress.user accounts.user.groups accounts.user.user_permissions accounts.user_groups.user
+        account.emailaddress.user accounts.accountmergesecurityepoch.user
+        accounts.user.groups accounts.user.user_permissions accounts.user_groups.user
         accounts.user_user_permissions.user socialaccount.socialaccount.user token_blacklist.outstandingtoken.user
     """,
     "identity_review": """

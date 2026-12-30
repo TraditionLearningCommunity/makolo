@@ -49,6 +49,7 @@ def build_merge_preflight(*, actor, request_id):
     participants = list(request.participants.select_for_update().order_by("user_id"))
     if not all(
         participant.consented_at is not None
+        and participant.consent_revision > 0
         and _eligible(users[participant.user_id], now)
         and constant_time_compare(
             participant.consent_fingerprint,

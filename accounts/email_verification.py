@@ -17,6 +17,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
 from .models import EmailVerificationRequest, User
+from .merge_security_epoch import advance_account_merge_epoch, recovery_binding_snapshot
 from .services import email_delivery_mode
 
 logger = logging.getLogger("makolo")
@@ -141,6 +142,7 @@ def confirm_email(token):
         raise ValidationError("Cette adresse ne peut pas être utilisée. Choisissez-en une autre.")
     try:
         with transaction.atomic():
+            before = recovery_binding_snapshot(user)
             user.email = row.email
             user.email_verified = True
             user.save(update_fields=["email", "email_verified", "updated_at"])
@@ -157,5 +159,7 @@ def confirm_email(token):
             row.email = ""
             row.fingerprint = ""
             row.save(update_fields=["digest", "email", "fingerprint"])
+            if recovery_binding_snapshot(user) != before:
+                advance_account_merge_epoch(user.pk)
     except IntegrityError as exc:
         raise ValidationError("Cette adresse ne peut pas être utilisée. Choisissez-en une autre.") from exc
