@@ -15,11 +15,6 @@ from objectives.readiness import resolve_owned_dossiers_readiness
 from objectives.selectors import owned_dossiers_for_profile, owned_projects_for_profile
 from payments.models import PaymentStatus
 from journeys.models import Journey
-from journeys.collaboration_models import (
-    JourneyArtifact,
-    JourneyArtifactSensitivity,
-    JourneyArtifactStatus,
-)
 from payments.selectors import get_payments_visible_to
 from preparation.contextual_actions import (
     ContextualAction,
@@ -584,21 +579,9 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
     # exposed. The download endpoint independently rechecks authorization.
     artifact_media_by_journey = {}
     if journey_ids:
-        artifacts = (
-            JourneyArtifact.objects.filter(
-                journey_id__in=journey_ids,
-                journey__beneficiary=profile,
-                status__in=[
-                    JourneyArtifactStatus.DRAFT,
-                    JourneyArtifactStatus.SUBMITTED,
-                    JourneyArtifactStatus.IN_REVIEW,
-                    JourneyArtifactStatus.ACCEPTED,
-                    JourneyArtifactStatus.REJECTED,
-                ],
-            )
-            .exclude(sensitivity=JourneyArtifactSensitivity.RESTRICTED)
-            .order_by("journey_id", "-uploaded_at", "-created_at")
-        )
+        from journeys.selectors import now_artifact_previews_for_beneficiary
+
+        artifacts = now_artifact_previews_for_beneficiary(profile, journey_ids)
         for artifact in artifacts:
             existing = artifact_media_by_journey.setdefault(
                 str(artifact.journey_id), []

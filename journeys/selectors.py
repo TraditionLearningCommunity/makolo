@@ -1,4 +1,5 @@
-from django.db.models import Q
+from django.db.models import F, Q, Window
+from django.db.models.functions import RowNumber
 
 from authorization.constants import PermissionCode
 from authorization.services import activity_ids_with_permission
@@ -58,4 +59,46 @@ def journey_for_ticket_order(order):
         .prefetch_related("requests")
         .filter(pk=order.journey_id)
         .first()
+    )
+
+
+def now_artifact_previews_for_beneficiary(profile, journey_ids):
+    """Now's existing three newest available, non-restricted artifacts per Journey.
+
+    The beneficiary predicate and status/sensitivity rules apply before the
+    window. Each file is still authorized by the owner service when requested.
+    This is an overview selector, not an export or storage permission.
+    """
+    from .collaboration_models import (
+        JourneyArtifact,
+        JourneyArtifactSensitivity,
+        JourneyArtifactStatus,
+    )
+
+    if not journey_ids or not getattr(profile, "is_authenticated", False):
+        return JourneyArtifact.objects.none()
+    return (
+        JourneyArtifact.objects.filter(
+            journey_id__in=journey_ids,
+            journey__beneficiary=profile,
+            status__in=[
+                JourneyArtifactStatus.DRAFT,
+                JourneyArtifactStatus.SUBMITTED,
+                JourneyArtifactStatus.IN_REVIEW,
+                JourneyArtifactStatus.ACCEPTED,
+                JourneyArtifactStatus.REJECTED,
+            ],
+        )
+        .exclude(sensitivity=JourneyArtifactSensitivity.RESTRICTED)
+        .exclude(file="")
+        .annotate(
+            preview_row=Window(
+                expression=RowNumber(),
+                partition_by=[F("journey_id")],
+                order_by=[F("uploaded_at").desc(), F("created_at").desc(), F("pk").asc()],
+            )
+        )
+        .filter(preview_row__lte=3)
+        .only("id", "journey_id", "file", "mime_type", "title")
+        .order_by("journey_id", "-uploaded_at", "-created_at", "id")
     )
