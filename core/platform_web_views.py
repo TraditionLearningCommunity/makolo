@@ -106,42 +106,85 @@ class PlatformInvestigateView(PlatformView):
     module = None
     page = "investigate"
     heading = "Investiguer"
+    page_size = 20
+    max_page = 100
 
     def get_context_data(self, **kwargs):
+        from django.db.models import Q
+
         context = super().get_context_data(**kwargs)
         q = (self.request.GET.get("q") or "").strip()[:100]
+        try:
+            page_number = max(1, min(self.max_page, int(self.request.GET.get("page") or "1")))
+        except ValueError:
+            page_number = 1
         context["query"] = q
+        context["investigation_page"] = page_number
         allowed = {item["key"] for item in self.platform_modules}
         context["operations_search_allowed"] = "operations" in allowed
+        context["opportunity_search_allowed"] = "opportunity_curation" in allowed
+        context["recognition_search_allowed"] = "recognition_governance" in allowed
         context["can_opportunity_merge"] = can(self.request.user, PermissionCode.OPPORTUNITIES_MERGE)
+        more = False
+        offset = (page_number - 1) * self.page_size
+
+        def page_rows(key, queryset):
+            nonlocal more
+            rows = list(queryset[offset:offset + self.page_size + 1])
+            more |= len(rows) > self.page_size
+            context[key] = rows[:self.page_size]
+
         if q:
-            if "operations" in allowed:
-                context["investigation_spaces"] = get_operations_organizations(self.request.user).filter(
-                    slug__icontains=q
-                )[:20]
-                context["investigation_incidents"] = get_operations_incidents(self.request.user).filter(
-                    title__icontains=q
-                ).order_by("-created_at")[:20]
-                context["investigation_events"] = get_operations_events(self.request.user).filter(
-                    title__icontains=q
-                )[:20]
-            if "opportunity_curation" in allowed:
+            if context["operations_search_allowed"]:
+                page_rows(
+                    "investigation_spaces",
+                    get_operations_organizations(self.request.user).filter(
+                        Q(name__icontains=q) | Q(slug__icontains=q)
+                    ).order_by("name", "pk"),
+                )
+                page_rows(
+                    "investigation_incidents",
+                    get_operations_incidents(self.request.user).filter(
+                        title__icontains=q
+                    ).order_by("-created_at", "pk"),
+                )
+                page_rows(
+                    "investigation_events",
+                    get_operations_events(self.request.user).filter(
+                        title__icontains=q
+                    ).order_by("-created_at", "pk"),
+                )
+            if context["opportunity_search_allowed"]:
                 from opportunities.models import Opportunity
-                context["investigation_opportunities"] = Opportunity.objects.filter(
-                    current_revision__title__icontains=q
-                ).select_related("current_revision")[:20]
-            if "recognition_governance" in allowed:
+                page_rows(
+                    "investigation_opportunities",
+                    Opportunity.objects.filter(
+                        current_revision__title__icontains=q
+                    ).select_related("current_revision").order_by("current_revision__title", "pk"),
+                )
+            if context["recognition_search_allowed"]:
                 from recognition.models import RecognitionPolicy
-                context["investigation_policies"] = RecognitionPolicy.objects.filter(
-                    name__icontains=q
-                )[:20]
+                page_rows(
+                    "investigation_policies",
+                    RecognitionPolicy.objects.filter(
+                        name__icontains=q
+                    ).order_by("name", "pk"),
+                )
+            if page_number > 1:
+                context["investigation_previous"] = page_number - 1
+            if more and page_number < self.max_page:
+                context["investigation_next"] = page_number + 1
+            elif more:
+                context["investigation_limit_reached"] = True
+        context["investigation_has_sources"] = bool(
+            allowed & {"operations", "opportunity_curation", "recognition_governance"}
+        )
         context["coverage"] = (
-            "Recherche owner-fédérée partielle : Operations (Space slug, Event ou incident), "
+            "Recherche owner-fédérée partielle : Operations (Space par nom ou identifiant, Event ou incident), "
             "Opportunity et Recognition selon permission. Aucun Profile, Payment, Evidence, "
             "Credential ou contenu privé n'est indexé."
         )
         return context
-
 
 
 class PlatformSpaceInvestigationView(PlatformView):
