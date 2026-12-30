@@ -11,6 +11,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 
 from groups.models import GroupSnapshot, GroupSnapshotMember
 from sharing.models import PassportSnapshot
+from trust.credential_models import Credential
 
 from .merge_preflight import build_merge_preflight
 from .merge_consents import _actor_id, _uuid
@@ -18,35 +19,50 @@ from .models import AccountMergeRequest, AccountMergeReviewCheckpoint
 from .merge_identity_review import identity_plan_observation
 from .merge_interest_choices import private_interest_plan_observation
 
-PLAN_VERSION = 2
+PLAN_VERSION = 3
 MAX_ROWS_PER_OWNER_RELATION = 256
 
-# These three models' owner save contracts explicitly forbid rewriting their
+# These owner save contracts explicitly forbid rewriting their
 # originals. This is not a blanket interpretation of "historical" candidates.
 HISTORICAL_ORIGINALS = (
     ("groups.groupsnapshot.created_by", GroupSnapshot, "created_by_id"),
     ("groups.groupsnapshotmember.profile", GroupSnapshotMember, "profile_id"),
     ("sharing.passportsnapshot.profile", PassportSnapshot, "profile_id"),
+    ("trust.credential.subject_profile", Credential, "subject_profile_id"),
+    ("trust.credential.issuer_profile", Credential, "issuer_profile_id"),
+    ("trust.credential.issued_by", Credential, "issued_by_id"),
+    ("trust.credential.revoked_by", Credential, "revoked_by_id"),
 )
 
 
 def _historical_preservations(source_ids):
     result = []
     for relation, model, field in HISTORICAL_ORIGINALS:
+        # Credential lifecycle is owner-controlled; bind only its opaque
+        # state revision, without title, statement or private identifiers
+        # beyond the exact internal reference being preserved.
+        fields = ("pk", field, "status", "revoked_at", "updated_at") if model is Credential else ("pk", field)
         rows = list(model.objects.filter(**{f"{field}__in": source_ids})
-                    .order_by("pk").values_list("pk", field)[:MAX_ROWS_PER_OWNER_RELATION + 1])
+                    .order_by("pk").values_list(*fields)[:MAX_ROWS_PER_OWNER_RELATION + 1])
         if len(rows) > MAX_ROWS_PER_OWNER_RELATION:
             result.append({"relation": relation, "status": "owner_scope_cap_exceeded", "records": []})
             continue
-        result.append({
+        entry = {
             "relation": relation,
             "status": "observed_exact_original_references",
             "records": [
                 {"record_id": str(record_id), "original_actor_id": str(actor_id),
                  "disposition": "retain_original_reference", "rewrite_authorized": False}
-                for record_id, actor_id in rows
+                for record_id, actor_id, *_ in rows
             ],
-        })
+        }
+        if model is Credential:
+            entry["opaque_owner_revision"] = salted_hmac(
+                "makolo.merge.credential-original-observation.v1",
+                json.dumps(rows, default=str, separators=(",", ":")),
+                algorithm="sha256",
+            ).hexdigest()
+        result.append(entry)
     return result
 
 
@@ -132,7 +148,7 @@ def build_merge_dry_run_plan(*, actor, request_id):
         "mutations": [],
     }
     plan["observation_fingerprint"] = salted_hmac(
-        "makolo.merge.plan-observation.v2",
+        "makolo.merge.plan-observation.v3",
         json.dumps(plan, sort_keys=True, separators=(",", ":")),
         algorithm="sha256",
     ).hexdigest()

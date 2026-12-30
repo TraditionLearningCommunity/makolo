@@ -65,3 +65,7 @@ Le raccordement des responsabilités Groups et Espace est documenté dans [OWNER
 La troisième tranche Q07 est exposée dans [IDENTITY-SECURITY-REVIEW-V2.md](IDENTITY-SECURITY-REVIEW-V2.md). Elle fait progresser la qualification des consentements et l'examen de préparation versionné, sans transformer les preuves de contrôle de comptes ou les vérifications individuelles de Trust en preuve d'identité commune. Le plan v2 conserve une empreinte opaque des consentements et observations propriétaires utiles ; l'examen par la destination est durable et idempotent, sans confirmation finale ni contenu privé transféré. Les autres blocages demeurent. Voir les résultats et limites dans le document dédié.
 
 Le traitement borné des événements propriétaires de liaison/récupération à génération monotone est documenté dans [SECURITY-EPOCH-OWNER.md](SECURITY-EPOCH-OWNER.md). Les consentements de préparation HMAC v3 nécessitent une preuve courante de cette nouvelle portée. Le checkpoint demeure une observation versionnée non exécutable ; aucun passage automatique à une confirmation définitive.
+
+## Conservation Credential — plan v3
+
+Le [raccordement Trust](CREDENTIAL-PRESERVATION-V3.md) ajoute quatre références Credential immuables, une observation opaque de son cycle de vie et une qualification du verrou propriétaire PostgreSQL. Aucun rattachement du Credential à la cible ni identité commune n'est inféré. Les checkpoints v2 restent historiques; le plan v3 demeure partiel et non exécutable.
