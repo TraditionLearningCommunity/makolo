@@ -57,13 +57,21 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                     ownership_handoff = own_ownership_handoff(actor=request.user, request_id=row.pk)
                 except ValidationError:
                     ownership_handoff = None
+            # Historical receipt: same destination and consent/device scope as
+            # review POST, never a fresh observation or owner detail.
+            review_receipt = None
+            if all_known and summary["all_consents_current"] and row.target_id == request.user.pk:
+                review_receipt = row.review_checkpoints.order_by("-sequence").values(
+                    "sequence", "created_at",
+                ).first()
             preparations.append({
                 **summary,
                 "private_interests": private_interests,
                 "private_interests_error": private_interests_error,
                 "ownership_handoff": ownership_handoff,
                 "known": all_known,
-                "reviewed": row.pk == review_id,
+                "reviewed": row.pk == review_id and review_receipt is not None,
+                "review_receipt": review_receipt,
                 "destination": known[row.target_id].username if all_known else None,
                 "source_names": [
                     known[value].username for value in participants if value != row.target_id

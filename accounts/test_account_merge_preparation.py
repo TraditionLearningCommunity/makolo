@@ -5,7 +5,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from accounts.device_accounts import DEVICE_COOKIE_NAME, _hash_device_key
-from accounts.models import AccountMergeRequest, UserDevice
+from accounts.models import AccountMergeRequest, AccountMergeReviewCheckpoint, UserDevice
 
 
 PASSWORD = "Local-preparation-test-password-2026!"
@@ -186,3 +186,79 @@ class AccountMergePreparationTests(TestCase):
         self.assertEqual(withdrawn.status_code, 302)
         row.refresh_from_db()
         self.assertEqual(row.status, "declined")
+
+
+    def test_review_receipt_survives_reload_but_never_becomes_final_consent(self):
+        self.assertEqual(self.create().status_code, 302)
+        row = AccountMergeRequest.objects.get()
+        self.login(self.source)
+        self.assertEqual(self.client.post(self.path, {
+            "action": "consent", "request_id": row.pk, "password": PASSWORD,
+            "profile": self.source.pk,
+        }).status_code, 302)
+        self.login(self.target)
+        self.assertNotContains(self.client.get(self.path), "Dernier examen enregistré")
+        # An old schema receipt does not certify a current plan.
+        old = AccountMergeReviewCheckpoint.objects.create(
+            request=row, sequence=1, schema_version=1, observation_fingerprint="a" * 64,
+        )
+        page = self.client.get(self.path)
+        self.assertContains(page, "Dernier examen enregistré : n° 1")
+        self.assertNotContains(page, old.observation_fingerprint)
+        self.assertContains(page, "Ce reçu est historique")
+        self.assertContains(page, "ne constitue ni une confirmation finale")
+        action = {"action": "review", "request_id": row.pk, "profile": self.target.pk}
+        response = self.client.post(self.path, action)
+        self.assertContains(response, "Préparation examinée")
+        self.assertContains(response, "Dernier examen enregistré : n° 2")
+        latest = row.review_checkpoints.get(sequence=2)
+        reloaded = self.client.get(self.path)
+        self.assertContains(reloaded, "Dernier examen enregistré : n° 2")
+        self.assertNotContains(reloaded, "Préparation examinée")
+        self.assertNotContains(reloaded, latest.observation_fingerprint)
+        self.assertContains(reloaded, "Réexaminer les conséquences")
+        self.assertContains(self.client.post(self.path, action), "Dernier examen enregistré : n° 2")
+        self.assertEqual(row.review_checkpoints.count(), 2)
+        for actor in (self.source, self.outsider):
+            self.login(actor)
+            self.assertNotContains(self.client.get(self.path), "Dernier examen enregistré")
+            self.assertEqual(self.client.post(self.path, {**action, "profile": actor.pk}).status_code, 403)
+        self.login(self.target, remembered=False)
+        self.assertNotContains(self.client.get(self.path), "Dernier examen enregistré")
+        self.assertEqual(self.client.post(self.path, action).status_code, 403)
+        self.login(self.target)
+        self.assertContains(self.client.get(self.path), "Dernier examen enregistré : n° 2")
+        self.login(self.source)
+        self.assertEqual(self.client.post(self.path, {
+            "action": "withdraw", "request_id": row.pk, "profile": self.source.pk,
+        }).status_code, 302)
+        self.login(self.target)
+        self.assertNotContains(self.client.get(self.path), "Dernier examen enregistré")
+        self.assertEqual(self.client.post(self.path, action).status_code, 403)
+        self.assertEqual(row.review_checkpoints.count(), 2)
+        for actor in (self.source, self.target):
+            actor.refresh_from_db()
+            self.assertTrue(actor.is_active)
+
+
+    def test_receipt_hidden_after_security_revision_and_expiry(self):
+        from django.utils import timezone
+
+        self.assertEqual(self.create().status_code, 302)
+        row = AccountMergeRequest.objects.get()
+        self.login(self.source)
+        self.assertEqual(self.client.post(self.path, {
+            "action": "consent", "request_id": row.pk, "password": PASSWORD,
+            "profile": self.source.pk,
+        }).status_code, 302)
+        self.login(self.target)
+        action = {"action": "review", "request_id": row.pk, "profile": self.target.pk}
+        self.assertContains(self.client.post(self.path, action), "Dernier examen enregistré : n° 1")
+        self.source.set_password("Different-local-test-password")
+        self.source.save(update_fields=["password"])
+        self.assertNotContains(self.client.get(self.path), "Dernier examen enregistré")
+        self.assertEqual(self.client.post(self.path, action).status_code, 400)
+        AccountMergeRequest.objects.filter(pk=row.pk).update(expires_at=timezone.now())
+        self.assertNotContains(self.client.get(self.path), "Dernier examen enregistré")
+        self.assertEqual(self.client.post(self.path, action).status_code, 403)
+        self.assertEqual(row.review_checkpoints.count(), 1)

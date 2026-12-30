@@ -22,14 +22,17 @@
         {% if item.known and item.is_destination %}
           {% if item.reviewed %}
             <p role="status">Préparation examinée. L’examen de préparation est enregistré, sans confirmation finale. Les originaux historiques restent intacts. Les décisions des domaines doivent encore être qualifiées avant toute fusion. Aucun compte ni patrimoine n’a été modifié.</p>
-          {% else %}
-            <form method="post">
-              {% csrf_token %}
-              <input type="hidden" name="profile" value="{{ request.user.pk }}">
-              <input type="hidden" name="request_id" value="{{ item.request_id }}">
-              <button type="submit" name="action" value="review" class="mk-action-button" data-variant="secondary">Examiner les conséquences de la préparation</button>
-            </form>
           {% endif %}
+          {% if item.review_receipt %}
+            <p>Dernier examen enregistré : n° {{ item.review_receipt.sequence }}, le {{ item.review_receipt.created_at|date:"d/m/Y à H:i" }}.</p>
+            <p>Ce reçu est historique. Il ne garantit pas que les conséquences restent inchangées et ne constitue ni une confirmation finale ni une autorisation de fusion.</p>
+          {% endif %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <button type="submit" name="action" value="review" class="mk-action-button" data-variant="secondary">{% if item.review_receipt %}Réexaminer les conséquences de la préparation{% else %}Examiner les conséquences de la préparation{% endif %}</button>
+          </form>
         {% endif %}
       {% elif not item.known %}
         <p>Retrouvez tous les comptes concernés sur cet appareil pour confirmer.</p>
