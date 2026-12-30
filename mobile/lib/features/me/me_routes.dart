@@ -17,6 +17,7 @@ import '../continuity/objective_create_screen.dart';
 import '../continuity/objective_repository.dart';
 import 'me_screen.dart';
 import 'personal_activities_screen.dart';
+import 'personal_scanner_dates_screen.dart';
 import 'me_passport_screen.dart';
 import 'me_profile_screen.dart';
 import 'me_saved_screen.dart';
@@ -192,6 +193,13 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
             runtime: runtime,
           ),
           routes: [
+            GoRoute(
+              path: 'scanner-dates',
+              builder: (context, state) => PersonalScannerDatesScreen(
+                key: ObjectKey(runtime),
+                runtime: runtime,
+              ),
+            ),
             GoRoute(
               path: 'new',
               builder: (context, state) => PersonalActivityEditorScreen(

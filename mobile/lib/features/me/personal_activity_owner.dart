@@ -3,6 +3,7 @@ import '../../app/runtime/app_runtime.dart';
 import '../../network/api_error.dart';
 
 const personalActivitiesPath = 'api/v1/activities/personal/';
+const personalScannerDatesPath = 'api/v1/scanner/personal-occurrences/';
 
 class PersonalActivityItem {
   PersonalActivityItem.fromJson(Map<String, dynamic> json, String profileId)
@@ -52,9 +53,14 @@ class PersonalActivityItem {
 }
 
 class PersonalActivityPage {
-  const PersonalActivityPage(this.items, this.hasMore);
+  const PersonalActivityPage(
+    this.items,
+    this.hasMore, {
+    this.hasScannerDates = false,
+  });
   final List<PersonalActivityItem> items;
   final bool hasMore;
+  final bool hasScannerDates;
 }
 
 /// The owner explicitly sends no-store. Nothing here persists potentially
@@ -117,6 +123,9 @@ class PersonalActivityOwner {
           )
           .toList(),
       page['has_more'] as bool,
+      hasScannerDates:
+          (data['links'] as Map?)?['scanner_occurrences'] ==
+          '/$personalScannerDatesPath',
     );
   }
 

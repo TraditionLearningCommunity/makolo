@@ -16,16 +16,21 @@ class PersonalActivitiesScreen extends StatefulWidget {
       _PersonalActivitiesScreenState();
 }
 
-class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen> {
+class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
+    with WidgetsBindingObserver {
   late final _owner = PersonalActivityOwner(widget.runtime);
   final _query = TextEditingController();
   List<PersonalActivityItem>? _items;
   bool _busy = false, _more = false, _failed = false, _invalidated = false;
   String _state = '', _appliedQuery = '';
   int _offset = 0;
+  bool _hasScannerDates = false;
+  bool _foreground = true, _refreshWhenIdle = false;
+  int _scannerGeneration = 0;
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.runtime.actorContext?.addListener(_actorChanged);
     _load();
   }
@@ -35,12 +40,33 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen> {
       setState(() {
         _invalidated = true;
         _items = null;
+        _hasScannerDates = false;
       });
     }
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _foreground = true;
+      _scannerGeneration++;
+      setState(() => _hasScannerDates = false);
+      if (_busy) {
+        _refreshWhenIdle = true;
+      } else {
+        _load();
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _foreground = false;
+      _scannerGeneration++;
+      setState(() => _hasScannerDates = false);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.runtime.actorContext?.removeListener(_actorChanged);
     _query.dispose();
     super.dispose();
@@ -51,10 +77,12 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen> {
     setState(() {
       _busy = true;
       _failed = false;
+      _hasScannerDates = false;
       if (!append && _appliedQuery != _query.text.trim()) _items = null;
     });
     if (!append) _appliedQuery = _query.text.trim();
     final offset = append ? _offset : 0;
+    final scannerGeneration = _scannerGeneration;
     try {
       final page = await _owner.list(
         query: _appliedQuery,
@@ -66,6 +94,10 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen> {
         _items = [if (append) ...?_items, ...page.items];
         _offset = offset + page.items.length;
         _more = page.hasMore;
+        _hasScannerDates =
+            _foreground &&
+            scannerGeneration == _scannerGeneration &&
+            page.hasScannerDates;
       });
     } on Object catch (error) {
       if (!mounted || _invalidated) return;
@@ -79,7 +111,13 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen> {
         }
       });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        if (_refreshWhenIdle && _foreground) {
+          _refreshWhenIdle = false;
+          _load();
+        }
+      }
     }
   }
 
@@ -117,6 +155,12 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen> {
                   onPressed: () => _open('/me/activities/new'),
                   appearance: MakoloActionAppearance.primary,
                 ),
+                if (_hasScannerDates)
+                  MakoloActionButton(
+                    label: 'Dates à contrôler',
+                    icon: Icons.qr_code_scanner,
+                    onPressed: () => _open('/me/activities/scanner-dates'),
+                  ),
                 TextField(
                   controller: _query,
                   maxLength: 120,
