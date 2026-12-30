@@ -10,7 +10,10 @@ from django.utils import timezone
 
 from authorization.constants import PermissionCode
 from authorization.services import can
-from core.models import DomainEventConsumption, DomainEventOutbox
+from core.models import DomainEventConsumption, DomainEventConsumptionStatus, DomainEventOutbox
+
+
+FAILURE_LIMIT = 30
 
 
 def operator_event_status(actor):
@@ -18,30 +21,37 @@ def operator_event_status(actor):
         raise PermissionDenied("Autorité système Platform requise.")
     event_counts = {
         row["status"]: row["total"]
-        for row in DomainEventOutbox.objects.values("status").annotate(total=Count("id"))
+        for row in DomainEventOutbox.objects.order_by().values("status").annotate(total=Count("id"))
     }
     consumption_counts = {
         row["status"]: row["total"]
-        for row in DomainEventConsumption.objects.values("status").annotate(total=Count("id"))
+        for row in DomainEventConsumption.objects.order_by().values("status").annotate(total=Count("id"))
     }
-    affected = (
-        DomainEventConsumption.objects.filter(status="failed")
-        .select_related("event").order_by("-updated_at")[:30]
+    affected = list(
+        DomainEventConsumption.objects.filter(status=DomainEventConsumptionStatus.FAILED)
+        .order_by("-updated_at", "id").values(
+            "event_id", "event__event_type", "consumer", "attempts",
+            "max_attempts", "status", "updated_at",
+        )[:FAILURE_LIMIT + 1]
     )
     return {
         "observed_at": timezone.now(),
         "event_counts": event_counts,
         "consumption_counts": consumption_counts,
+        "events_observed": bool(event_counts),
+        "consumptions_observed": bool(consumption_counts),
+        "failure_limit": FAILURE_LIMIT,
+        "failures_truncated": len(affected) > FAILURE_LIMIT,
         "failures": [
             {
-                "event_id": str(row.event_id),
-                "event_type": row.event.event_type,
-                "consumer": row.consumer,
-                "attempts": row.attempts,
-                "max_attempts": row.max_attempts,
-                "status": row.status,
-                "last_changed": row.updated_at,
-            } for row in affected
+                "event_id": str(row["event_id"]),
+                "event_type": row["event__event_type"],
+                "consumer": row["consumer"],
+                "attempts": row["attempts"],
+                "max_attempts": row["max_attempts"],
+                "status": row["status"],
+                "last_changed": row["updated_at"],
+            } for row in affected[:FAILURE_LIMIT]
         ],
         "coverage": "Outbox et consommations Domain Events uniquement",
         "requeue_available": False,
