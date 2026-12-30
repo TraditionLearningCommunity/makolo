@@ -20,8 +20,9 @@ from .merge_consents import _actor_id, _uuid
 from .models import AccountMergeRequest, AccountMergeReviewCheckpoint
 from .merge_identity_review import identity_plan_observation
 from .merge_interest_choices import private_interest_plan_observation
+from .merge_open_to_choices import private_open_to_plan_observation
 
-PLAN_VERSION = 5
+PLAN_VERSION = 6
 MAX_ROWS_PER_OWNER_RELATION = 256
 
 # These owner save contracts explicitly forbid rewriting their
@@ -140,6 +141,7 @@ def build_merge_dry_run_plan(*, actor, request_id):
     ).hexdigest()
     identity = identity_plan_observation(participants=participants)
     interest_revision = private_interest_plan_observation(request=row, participants=participants)
+    open_to_revision = private_open_to_plan_observation(request=row, participants=participants)
     originals = _historical_preservations(source_ids)
     blockers = set(preflight["blockers"])
     if any(part["status"] == "owner_scope_cap_exceeded" for part in originals):
@@ -148,12 +150,15 @@ def build_merge_dry_run_plan(*, actor, request_id):
         blockers.add("identity_claim_scope_incomplete")
     if not interest_revision["scope_complete"]:
         blockers.add("private_interest_choice_scope_incomplete")
+    if not open_to_revision["scope_complete"]:
+        blockers.add("private_open_to_choice_scope_incomplete")
     plan = {
         "schema_version": PLAN_VERSION,
         "request_id": str(row.pk),
         "preflight_fingerprint": preflight["inventory_fingerprint"],
         "opaque_consent_epoch": consent_epoch,
         "private_interest_proposals": interest_revision,
+        "private_open_to_proposals": open_to_revision,
         "status": "partial_owner_review",
         "identity": {
             "retain_target_user_id": str(row.target_id),
@@ -169,7 +174,7 @@ def build_merge_dry_run_plan(*, actor, request_id):
         "mutations": [],
     }
     plan["observation_fingerprint"] = salted_hmac(
-        "makolo.merge.plan-observation.v5",
+        "makolo.merge.plan-observation.v6",
         json.dumps(plan, sort_keys=True, separators=(",", ":")),
         algorithm="sha256",
     ).hexdigest()

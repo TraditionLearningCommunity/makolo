@@ -126,12 +126,12 @@ class FundingOriginalPreservationTests(TestCase):
             observation_fingerprint="a" * 64,
         )
         first = record_merge_review_checkpoint(actor=self.target, request_id=self.request.pk)
-        self.assertEqual((first.schema_version, first.sequence), (5, 2))
+        self.assertEqual((first.schema_version, first.sequence), (6, 2))
         self.assertEqual(record_merge_review_checkpoint(
             actor=self.target, request_id=self.request.pk).pk, first.pk)
         self.contribution(self.source, "new")
         second = record_merge_review_checkpoint(actor=self.target, request_id=self.request.pk)
-        self.assertEqual((second.schema_version, second.sequence), (5, 3))
+        self.assertEqual((second.schema_version, second.sequence), (6, 3))
         self.assertNotEqual(second.observation_fingerprint, first.observation_fingerprint)
         old.refresh_from_db()
         self.assertEqual((old.schema_version, old.sequence, old.observation_fingerprint), (4, 1, "a" * 64))

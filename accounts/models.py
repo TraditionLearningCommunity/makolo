@@ -660,6 +660,38 @@ class AccountMergeInterestChoice(UUIDModel):
 
 
 
+class AccountMergeOpenToChoice(UUIDModel):
+    """Append-only proposal, not authority to transfer or activate a solicitation preference."""
+
+    participant = models.ForeignKey(
+        AccountMergeParticipant, on_delete=models.PROTECT, related_name="open_to_choices",
+    )
+    open_to_id = models.UUIDField()
+    sequence = models.PositiveIntegerField()
+    scope_fingerprint = models.CharField(max_length=64)
+    disposition = models.CharField(max_length=24, choices=[
+        ("exclude", "Ne pas proposer le transfert"),
+        ("request_review", "Soumettre à examen propriétaire"),
+    ])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["participant", "open_to_id", "sequence"],
+                                    name="acct_merge_open_to_seq_unique"),
+            models.CheckConstraint(condition=Q(sequence__gt=0),
+                                   name="acct_merge_open_to_seq_positive"),
+            models.CheckConstraint(condition=Q(disposition__in=["exclude", "request_review"]),
+                                   name="acct_merge_open_to_choice_valid"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Une disposition enregistrée reste historique.")
+        return super().save(*args, **kwargs)
+
+
+
 class AccountMergeReviewCheckpoint(UUIDModel):
     """Append-only observation of a preparation review, never final consent."""
 

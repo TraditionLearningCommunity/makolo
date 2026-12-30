@@ -73,6 +73,25 @@
           </form>
         {% endfor %}
       {% endif %}
+      {% if item.private_open_to_error %}<p role="alert">{{ item.private_open_to_error }}</p>{% endif %}
+      {% if item.private_open_to %}
+        <h3 class="font-bold">Vos disponibilités non publiques</h3>
+        <p>Vous seul voyez ces propositions. Elles n'activent aucune disponibilité et n'autorisent aucune sollicitation sur le compte conservé.</p>
+        {% for choice in item.private_open_to %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="open_to_id" value="{{ choice.open_to_id }}">
+            <input type="hidden" name="revision" value="{{ choice.revision }}">
+            <fieldset><legend>{{ choice.label }}</legend>
+              <label class="block"><input type="radio" name="disposition" value="exclude" required {% if choice.disposition == "exclude" %}checked{% endif %}> Ne pas proposer le transfert</label>
+              <label class="block"><input type="radio" name="disposition" value="request_review" required {% if choice.disposition == "request_review" %}checked{% endif %}> Soumettre à examen propriétaire</label>
+            </fieldset>
+            <button type="submit" name="action" value="open-to-choice" class="mk-action-button" data-variant="secondary">Enregistrer ma proposition</button>
+          </form>
+        {% endfor %}
+      {% endif %}
       {% if item.known and not item.all_consents_current %}
         <form method="post" class="space-y-3">
           {% csrf_token %}
