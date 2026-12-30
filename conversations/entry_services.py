@@ -57,11 +57,24 @@ def lock_point(point_id):
     return ConversationPoint.objects.select_for_update(of=("self",)).select_related("conversation__policy").get(pk=point_id)
 
 
-def entries_for(profile, point):
-    if point.kind != "exchange" or not point_visible_to(profile, point):
+def entries_for(
+    profile, point, *, at=None, visibility_cache=None, audience_cache=None,
+    history_cache=None, manage_cache=None,
+):
+    if point.kind != "exchange" or not point_visible_to(
+        profile, point, at=at, visibility_cache=visibility_cache,
+        audience_cache=audience_cache, history_cache=history_cache,
+    ):
         raise PermissionDenied("Échange inaccessible.")
     rows = PointExchangeEntry.objects.filter(point=point)
-    if not can_manage_conversation(profile, point.conversation):
+    key = (profile.pk, point.conversation_id)
+    if manage_cache is None:
+        manager = can_manage_conversation(profile, point.conversation)
+    else:
+        if key not in manage_cache:
+            manage_cache[key] = can_manage_conversation(profile, point.conversation)
+        manager = manage_cache[key]
+    if not manager:
         if point.response_visibility == "respondent_and_authorities":
             rows = rows.filter(author=profile)
         elif point.response_visibility != "point_viewers":
