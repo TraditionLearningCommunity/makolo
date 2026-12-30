@@ -128,6 +128,7 @@ class PlatformTrustCaseView(LoginRequiredMixin, TemplateView):
                     decision_form=form, error_message="Ce dossier a changé. Actualisez-le avant de décider."
                 ), status=409)
             before = current.status
+            before_version = current.updated_at
             # Owner services are idempotent in isolation; Platform must not
             # present a repeated submission as a new audited decision.
             already_done = (
@@ -162,6 +163,15 @@ class PlatformTrustCaseView(LoginRequiredMixin, TemplateView):
                     decision_form=form, error_message=str(detail)
                 ), status=409)
             current.refresh_from_db()
+            # A terminal report triage is an owner-authorized no-op, not a
+            # new decision. A distinct returned owner object (e.g. opening a
+            # Dispute) remains meaningful even when the original case is unchanged.
+            if (type(outcome) is type(current) and outcome.pk == current.pk
+                    and current.status == before and current.updated_at == before_version):
+                return self.render_to_response(self.get_context_data(
+                    decision_form=form,
+                    error_message="Le dossier n'a pas changé. Aucune nouvelle décision n'a été enregistrée."
+                ), status=409)
             audit_action(
                 actor=request.user,
                 action=f"platform.trust.{self.case_type}.{action}",
