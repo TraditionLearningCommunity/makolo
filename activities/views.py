@@ -4,7 +4,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect
 from django.http import Http404
 from django import forms
-from django.views.generic import FormView
+from django.core.paginator import Paginator
+from django.views.generic import FormView, TemplateView
 
 from authorization.constants import PermissionCode
 from authorization.services import can
@@ -12,9 +13,11 @@ from authorization.selectors import has_direct_space_permission
 from organizations.models import Organization, SpaceArchetype
 from subscriptions.ux_continuation import action_subscription_handoff, is_subscription_denial
 
-from .forms import ActivityCreateForm
+from .forms import ActivityCreateForm, PersonalActivityDraftForm
 from .models import ActivityStatus
-from .services import create_activity
+from .services import create_activity, update_personal_activity_draft
+from .selectors import personal_operating_activities
+from .personal_projection import personal_activity_item, personal_activity_manage_ids
 
 
 class ActivityCreateView(LoginRequiredMixin, FormView):
@@ -29,6 +32,9 @@ class ActivityCreateView(LoginRequiredMixin, FormView):
 
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
+        if self.request.GET.get("personal") == "1":
+            form.fields["organization"].queryset = Organization.objects.none()
+            form.fields["organization"].widget = forms.HiddenInput()
         space = self._context_space()
         if space is not None and space.archetype == SpaceArchetype.COMMERCE:
             form.fields["organization"].queryset = Organization.objects.filter(pk=space.pk)
@@ -37,6 +43,8 @@ class ActivityCreateView(LoginRequiredMixin, FormView):
 
     def _context_space(self):
         """Contextual creation is a suggestion, never a Mandate."""
+        if self.request.GET.get("personal") == "1":
+            return None
         slug = (self.request.GET.get("space") or "").strip()
         if not slug:
             return None
@@ -92,6 +100,8 @@ class ActivityCreateView(LoginRequiredMixin, FormView):
         # generic invalid choice. The submitted identifier is never trusted as
         # proof of authority.
         raw_space_id = (request.POST.get("organization") or "").strip()
+        if request.GET.get("personal") == "1" and raw_space_id:
+            raise PermissionDenied("Le contexte personnel ne peut pas changer de porteur.")
         context_space = self._context_space()
         if (
             context_space is not None
@@ -152,4 +162,57 @@ class ActivityCreateView(LoginRequiredMixin, FormView):
                     responsibility="all", origin_section="preparation",
                 ))
             return redirect("organizations:space-work", slug=context_space.slug)
+        if space is None:
+            return redirect("activities:personal-draft", pk=activity.pk)
         return redirect("core:participant-home")
+
+class PersonalActivityListView(LoginRequiredMixin, TemplateView):
+    template_name = "activities/personal_list.html"
+    login_url = "core:login"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        query = (self.request.GET.get("q") or "").strip()[:120]
+        state = self.request.GET.get("state") or ""
+        if state and state not in ActivityStatus.values:
+            state = ""
+        page = Paginator(personal_operating_activities(self.request.user, query=query, state=state), 20).get_page(self.request.GET.get("page"))
+        manage_ids = personal_activity_manage_ids(self.request.user)
+        context.update(
+            page_obj=page,
+            items=[personal_activity_item(row, profile=self.request.user, manage_ids=manage_ids) for row in page],
+            q=query, state=state, states=ActivityStatus.choices,
+        )
+        return context
+
+
+class PersonalActivityDraftView(LoginRequiredMixin, FormView):
+    template_name = "activities/personal_draft.html"
+    form_class = PersonalActivityDraftForm
+    login_url = "core:login"
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated:
+            self.activity = get_object_or_404(
+                personal_operating_activities(request.user), pk=kwargs["pk"], status=ActivityStatus.DRAFT,
+            )
+            if self.activity.pk not in personal_activity_manage_ids(request.user):
+                raise PermissionDenied("Modification non autorisée.")
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_initial(self):
+        return {key: getattr(self.activity, key) for key in ("title", "short_description", "description", "visibility")}
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(activity=self.activity, **kwargs)
+
+    def form_valid(self, form):
+        try:
+            self.activity = update_personal_activity_draft(
+                actor=self.request.user, activity_id=self.activity.pk, **form.cleaned_data,
+            )
+        except ValidationError as exc:
+            form.add_error(None, "; ".join(exc.messages))
+            return self.form_invalid(form)
+        messages.success(self.request, "Brouillon enregistré.")
+        return redirect("activities:personal-draft", pk=self.activity.pk)

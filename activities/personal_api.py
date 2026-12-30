@@ -1,0 +1,91 @@
+from collections.abc import Mapping
+
+from django.core.exceptions import PermissionDenied, ValidationError as DomainValidationError
+from django.shortcuts import get_object_or_404
+from django.urls import reverse
+from django.utils import timezone
+from rest_framework import serializers, status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from core.api.projections import projection_envelope
+from .models import ActivityStatus, ActivityVisibility
+from .personal_projection import personal_activity_item, personal_activity_manage_ids
+from .selectors import personal_operating_activities
+from .services import create_activity, update_personal_activity_draft
+
+
+class PersonalActivityInput(serializers.Serializer):
+    title = serializers.CharField(max_length=220)
+    short_description = serializers.CharField(max_length=320, required=False, allow_blank=True, default="")
+    description = serializers.CharField(required=False, allow_blank=True, default="")
+    visibility = serializers.ChoiceField(choices=ActivityVisibility.choices, default=ActivityVisibility.PRIVATE)
+
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping) and set(data) - set(self.fields):
+            raise serializers.ValidationError({"non_field_errors": ["Le propriétaire et l'état sont déterminés par le serveur."]})
+        return super().to_internal_value(data)
+
+
+class PersonalActivitiesAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        query = (request.query_params.get("q") or "").strip()[:120]
+        state = request.query_params.get("state") or ""
+        if state and state not in ActivityStatus.values:
+            raise serializers.ValidationError({"state": "État inconnu."})
+        try:
+            offset = int(request.query_params.get("offset", 0))
+            limit = int(request.query_params.get("limit", 20))
+        except (ValueError, TypeError) as exc:
+            raise serializers.ValidationError("Pagination invalide.") from exc
+        if offset < 0 or not 1 <= limit <= 50:
+            raise serializers.ValidationError("Pagination invalide.")
+        queryset = personal_operating_activities(request.user, query=query, state=state)
+        manage_ids = personal_activity_manage_ids(request.user)
+        total = queryset.count()
+        rows = list(queryset[offset:offset+limit])
+        data = {
+            "items": [personal_activity_item(row, profile=request.user, manage_ids=manage_ids) for row in rows],
+            "page": {"count": total, "offset": offset, "limit": limit, "has_more": offset+len(rows)<total},
+            "links": {"self": reverse("activities_api:personal")},
+        }
+        response = Response(projection_envelope(projection="activity.personal", data=data, generated_at=timezone.now(), scope="authorized"))
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    def post(self, request):
+        command = PersonalActivityInput(data=request.data)
+        command.is_valid(raise_exception=True)
+        try:
+            activity = create_activity(
+                created_by=request.user, owner_profile=request.user,
+                status=ActivityStatus.DRAFT, **command.validated_data,
+            )
+        except DomainValidationError as exc:
+            raise serializers.ValidationError({"detail": exc.messages}) from exc
+        return Response(personal_activity_item(activity, profile=request.user, manage_ids=personal_activity_manage_ids(request.user)), status=status.HTTP_201_CREATED)
+
+
+class PersonalActivityDraftAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        activity = get_object_or_404(personal_operating_activities(request.user), pk=pk, status=ActivityStatus.DRAFT)
+        manage_ids = personal_activity_manage_ids(request.user)
+        if activity.pk not in manage_ids:
+            raise PermissionDenied("Modification non autorisée.")
+        response = Response(personal_activity_item(activity, profile=request.user, manage_ids=manage_ids))
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    def patch(self, request, pk):
+        command = PersonalActivityInput(data=request.data, partial=True)
+        command.is_valid(raise_exception=True)
+        try:
+            activity = update_personal_activity_draft(actor=request.user, activity_id=pk, **command.validated_data)
+        except DomainValidationError as exc:
+            raise serializers.ValidationError({"detail": exc.messages}) from exc
+        return Response(personal_activity_item(activity, profile=request.user, manage_ids=personal_activity_manage_ids(request.user)))

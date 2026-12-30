@@ -44,6 +44,11 @@
       {% include 'partials/identity_primary_shortcut.html' with href=organizer_url title="Mes démarches" subtitle="Projets, dossiers et démarches" heading_id="me-objectives" only %}
     </section>
 
+    <section class="mk-me-n1-section" aria-labelledby="me-activities">
+      {% url 'activities:personal' as activities_url %}
+      {% include 'partials/identity_primary_shortcut.html' with href=activities_url title="Mes activités" subtitle="Activités que je porte et responsabilités" heading_id="me-activities" only %}
+    </section>
+
     <section class="mk-me-n1-section" aria-labelledby="me-considerations">
       <div class="mk-me-n1-heading">
         <span class="mk-me-n1-icon" aria-hidden="true">◇</span>

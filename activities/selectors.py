@@ -62,3 +62,27 @@ def primary_place_for_occurrence(occurrence):
         .first()
     )
     return link.place if link else None
+
+
+def personal_operating_activities(profile, *, query="", state=""):
+    """Activities personally carried or with explicit Activity-view authority.
+
+    Ownership is a relationship, not an authority grant. Space Activities,
+    beneficiary-only Journeys and platform-wide rights are not this collection.
+    """
+    from django.db.models import Q
+    from authorization.constants import PermissionCode
+    from authorization.selectors import activity_ids_with_direct_permission
+    from .models import Activity
+
+    if not getattr(profile, "is_authenticated", False):
+        return Activity.objects.none()
+    visible_ids = activity_ids_with_direct_permission(profile, PermissionCode.ACTIVITY_VIEW)
+    queryset = Activity.objects.filter(space__isnull=True, owner_profile__isnull=False).filter(
+        Q(owner_profile=profile) | Q(pk__in=visible_ids)
+    ).select_related("owner_profile")
+    if query:
+        queryset = queryset.filter(title__icontains=query)
+    if state:
+        queryset = queryset.filter(status=state)
+    return queryset.order_by("-updated_at", "id")

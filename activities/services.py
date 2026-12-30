@@ -569,3 +569,25 @@ def set_occurrence_live_enabled(*, occurrence, actor, enabled):
         current.live_enabled = enabled
         current.save(update_fields=["live_enabled", "updated_at"])
     return current
+
+
+@transaction.atomic
+def update_personal_activity_draft(*, actor, activity_id, **fields):
+    """Edit the existing personal draft, without publishing or changing owner."""
+    from django.core.exceptions import PermissionDenied
+    from authorization.constants import PermissionCode
+    from authorization.services import can
+
+    if set(fields) - {"title", "short_description", "description", "visibility"}:
+        raise ValidationError("Seuls les champs de préparation du brouillon sont modifiables.")
+    activity = Activity.objects.select_for_update().filter(
+        pk=activity_id, space__isnull=True, owner_profile__isnull=False,
+    ).first()
+    if activity is None or not can(
+        actor, PermissionCode.ACTIVITY_MANAGE, activity=activity,
+        include_platform=False, include_superuser=False,
+    ):
+        raise PermissionDenied("Modification non autorisée.")
+    if activity.status != ActivityStatus.DRAFT:
+        raise ValidationError("Seul un brouillon peut être modifié ici.")
+    return update_activity_common(activity=activity, **fields)

@@ -1,0 +1,34 @@
+{% extends 'base/app.html' %}
+{% block title %}Mes activités | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-4xl space-y-5 pb-10">
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="mk-page-title">Mes activités</h1>
+    <a class="mk-btn mk-btn-primary" href="{% url 'activities:create' %}?personal=1">Créer une activité</a>
+  </header>
+  <form method="get" class="mk-panel flex flex-wrap gap-3 p-4">
+    <div><label for="activity-q" class="sr-only">Rechercher</label><input id="activity-q" name="q" value="{{ q }}" maxlength="120" placeholder="Rechercher une activité" class="mk-interaction-field"></div>
+    <div><label for="activity-state" class="sr-only">État</label><select id="activity-state" name="state" class="mk-interaction-field"><option value="">Tous les états</option>{% for value,label in states %}<option value="{{ value }}" {% if state == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <button class="mk-btn mk-btn-secondary" type="submit">Rechercher</button>
+  </form>
+  <section class="mk-panel overflow-hidden">
+  {% for item in items %}
+    <article class="border-b p-4 last:border-b-0" style="border-color:var(--mk-border)">
+      <h2 class="font-bold">{{ item.title }}</h2>
+      <p class="text-sm">{{ item.state_label }} · {% if item.relationship == 'owner' %}Je porte cette activité{% else %}Responsabilité confiée{% endif %}</p>
+      {% if item.short_description %}<p class="mt-2">{{ item.short_description }}</p>{% endif %}
+      {% if item.links.web_draft %}<a class="mk-btn mk-btn-secondary mt-2" href="{{ item.links.web_draft }}">Reprendre le brouillon</a>{% endif %}
+    </article>
+  {% empty %}
+    <p class="p-5">Aucune activité dans cette sélection.</p>
+  {% endfor %}
+  </section>
+  {% if page_obj.paginator.num_pages > 1 %}
+  <nav class="flex items-center justify-between" aria-label="Pagination">
+    {% if page_obj.has_previous %}<a href="?q={{ q|urlencode }}&amp;state={{ state|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Précédent</a>{% else %}<span></span>{% endif %}
+    <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a href="?q={{ q|urlencode }}&amp;state={{ state|urlencode }}&amp;page={{ page_obj.next_page_number }}">Suivant</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

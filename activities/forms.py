@@ -26,7 +26,7 @@ class ActivityCreateForm(forms.Form):
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        if user and user.is_authenticated:
+        if user and user.is_authenticated and "organization" in self.fields:
             ids = space_ids_with_permission(user, PermissionCode.SPACE_ACTIVITIES_MANAGE)
             queryset = Organization.objects.all() if ids is None else Organization.objects.filter(pk__in=ids)
             self.fields["organization"].queryset = queryset.order_by("name")
@@ -38,3 +38,8 @@ class ActivityCreateForm(forms.Form):
         )
         for field in self.fields.values():
             field.widget.attrs["class"] = f"{field.widget.attrs.get('class', '')} {base_class}".strip()
+
+
+class PersonalActivityDraftForm(ActivityCreateForm):
+    """Same preparation fields, without an operator selector."""
+    organization = None
