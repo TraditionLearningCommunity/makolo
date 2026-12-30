@@ -39,3 +39,35 @@ Les POST Platform demandent une cible, un motif et une confirmation. La Permissi
 La présence des routes/fichiers ci-dessus **ne vaut pas PASS**. Vérifier le dernier HEAD avec les tests ciblés, `manage.py check`, `makemigrations --check`, Security/API Contract, PostgreSQL owners concernés, E2E navigateur, responsive Medium/Wide/Very Wide, clavier, axe, concurrence, IDOR et no-secret leakage. Réconcilier à nouveau `main` si celui-ci avance, puis squash merge seulement lorsque toutes les gates sont vertes. Après merge, vérifier le HEAD et les workflows `main`.
 
 Ce document consigne les surfaces et limites ; il ne remplace pas un rapport de validation.
+
+## L0 — Réconciliation au 30 décembre 2026 (mandat #539)
+
+Référence : `218a10e4d78a8a8f259fb8420c5229cdac1a53b3`, main `c08012ae7684350d9a1e5dec42bd58ffba17f9fc`. #539 = un commit, un fichier canonique §201 (+168/-1), aucune migration. Relecture effective AGENTS.md, blueprint, runbook, §201. Branches ouvertes : #522 (réalisation personnelle), #536 (expérience Jour J empilée sur #522, brouillon), #538 (orchestration documentaire uniquement), #539 (Platform). Aucun état de fusion, déploiement ou qualification globale revendiqué.
+
+### Matrice P1–P11 : état constaté par inspection des fichiers, pas par recette
+
+| P | Existant vérifié | Écart / lot suivant | État |
+|---|---|---|---|
+| P1 | PlatformView, templates/platform/page.html, static/css/platform.css, partials de marque | Consolider shell et composants après réconciliation #522 | Existant à qualifier L8 |
+| P2 | authorization/platform_services.py, core/platform_presentation.py, core/api/platform_views.py; capability-driven, refus staff seul | Cycle mandat réel, séparer bootstrap technique et délégation opérateur, pas de portée territoriale fictive | Partiel L1 |
+| P3 | PlatformHomeView, PlatformOperationsView, PlatformSpaceDecisionView, PlatformEventDecisionView, operations.product_overview/services, events.services | Assistance sans owner établi reste à instruire; vérifier concurrence, refus, audit | Partiel L3 |
+| P4 | PlatformTrustView/CaseView, trust.services/forms, Evidence owner protégé | Tester décision, refus, rétablissement et limite de données | Existant à qualifier L4 |
+| P5 | PlatformCurationView, detail/review/merge et services opportunities | Vérifier transitions, provenance et concurrence | Existant à qualifier L4 |
+| P6 | PlatformSubscriptionsView et handoffs operations.subscription_views | Pas de facturation client; qualifier grant/review, transitions owner | Existant à qualifier L5 |
+| P7 | RecognitionView/Simulation/Action/Availability et recognition.governance_services | Distinguer simulation/publication, audit et économie | Existant à qualifier L5 |
+| P8 | PlatformInteroperabilityView et API owner | États observés, aucune donnée secrète, pas de nouvelle IA | Existant à qualifier L6 |
+| P9 | InvestigateView + Space/Event investigation, lecture bornée | Recherche Profile/Payment/Access/Evidence reste exclue sans contrat owner, tester portée et pagination | Partiel L2 |
+| P10 | PlatformSystemView, PlatformAuditView, core.platform_system_projection | Pas de requeue générique; vérifier états non observés et frontières owner | Existant à qualifier L6 |
+| P11 | E2E platform-mature et platform-operator et CSS dédié | Responsive, focus, accessibilité, intégrité UI réelle | Existant à qualifier L8–L9 |
+
+L7 : qualité produit/réseau seulement sur données réellement observées chez Analytics et owners; aucune métrique inventée. L9 : contrôler les chemins réels, permissions, audit, migration, SQLite et PostgreSQL, E2E. Les contrôles existants `core/test_platform_web.py` (14 méthodes), `authorization/tests.py` (16 méthodes), E2E `e2e/specs/platform-mature.spec.mjs` et `e2e/specs/platform-operator.spec.mjs` existent; absence d'exécution locale à ce stade. À la lecture du connecteur GitHub, zéro workflow pull_request retrouvé pour HEAD #539 ou main de référence; ce n'est pas un PASS.
+
+### Réservations et réconciliation
+
+#522 (2 468 chemins changés lors de la lecture paginée) et candidat consolidé `084a51f3558a192735723be19a7efe94b0f8a482` contiennent des modifications sur authorization/models, services, constants, admin, tests et migrations (0018_project_scope/0019_merge_project_scope_recognition), core/platform_web_views, web_urls, api/platform_urls, templates/platform/page.html et privacy_request; operations/subscription_views et primitives Web communes. Ne pas importer #522 en bloc ni éditer ces fichiers concurremment. Lors de la comparaison des blobs du candidat avec #539, `authorization/platform_services.py` (783e5d9), `core/platform_presentation.py` (fb186c3) et `core/platform_system_projection.py` (dfce253) sont identiques. Le présent document n'est pas dans les chemins modifiés de #522. Réserver uniquement les fichiers nouveaux ciblés de qualification L1 et les trois modules ci-dessus si besoin démontré; demander réconciliation exacte des autres chemins avant changement. Les migrations Authorization sont distinctes : 0018_recognition_permissions existe sur main; ne jamais réintroduire un doublon.
+
+### Fiche L1 première tranche indépendante
+
+Objectif : qualifier l'autorité Platform déjà disponible, sans nouveau RBAC. Acteur de bootstrap technique de test uniquement, Profile synthétique, mandat system PLATFORM et permissions effectives. Sources : authorization/platform_services.py (grant transactionnel, vérification rôle système), authorization/services.py (résolution et révocation), core/platform_presentation.py (menus), core/api/platform_views.py (capacités authentifiées no-store). Les tests existants vérifient déjà staff sans autorité, anonyme, opérateur limité, révocation, refus direct et absence de secret. Première tranche additionnelle : vérifier grant idempotent, rejet rôle autre portée, révocation et réouverture explicite sans réactiver une ancienne ligne, sans exposer une route d'octroi; tests isolés dans un fichier réservé. Les appels de grant dans les fixtures/bootstrap ne sont pas preuve de délégation opérateur; la décision d'autorité indépendante demeure ouverte et ne sera pas inventée. Ne pas publier avant exécution réelle. Aucun modèle, nouveau droit, migration, production ou Flutter.
+
+**Gate L0** : rapport d'inventaire et collision réconciliés, statut fonctionnel partiel explicite. L1–L9 restent ouverts; le passage à une surface partagée exige coordination #522. Pas de merge, push ou déploiement.
