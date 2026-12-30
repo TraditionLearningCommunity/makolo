@@ -1,0 +1,314 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:makolo_mobile/app/runtime/app_runtime.dart';
+import 'package:makolo_mobile/app/session_recovery.dart';
+import 'package:makolo_mobile/auth/token_store.dart';
+import 'package:makolo_mobile/features/me/personal_activities_screen.dart';
+import 'package:makolo_mobile/features/me/personal_activity_owner.dart';
+import 'package:makolo_mobile/network/api_error.dart';
+import 'package:makolo_mobile/network/makolo_api_client.dart';
+
+import 'dio_testing.dart';
+import 'fakes.dart';
+
+const _session = AuthSession(
+  accessToken: 'a',
+  refreshToken: 'r',
+  profileId: 'profile-a',
+);
+const _other = AuthSession(
+  accessToken: 'b',
+  refreshToken: 's',
+  profileId: 'profile-b',
+);
+const _id = '00000000-0000-0000-0000-000000000001';
+const _otherId = '00000000-0000-0000-0000-000000000002';
+Map<String, dynamic> _item({
+  String id = _id,
+  String title = 'Exercice synthétique',
+  bool canEdit = true,
+  bool owner = true,
+}) => {
+  'kind': 'activity',
+  'id': id,
+  'title': title,
+  'short_description': '',
+  'description': '',
+  'owner_profile_id': owner ? 'profile-a' : 'profile-b',
+  'relationship': owner ? 'owner' : 'activity_mandate',
+  'state': 'draft',
+  'state_label': 'Brouillon',
+  'visibility': 'private',
+  'capabilities': [if (canEdit) 'edit_draft'],
+  'links': {
+    'detail': '/api/v1/activities/$id/',
+    'draft': canEdit ? '/api/v1/activities/personal/$id/draft/' : null,
+    'web_draft': null,
+  },
+};
+MockResponse _page(
+  List<Map<String, dynamic>> items, {
+  int offset = 0,
+  bool more = false,
+}) => MockResponse(
+  jsonEncode({
+    'meta': {
+      'projection': 'activity.personal',
+      'scope': 'authorized',
+      'schema_version': 1,
+    },
+    'data': {
+      'items': items,
+      'page': {'offset': offset, 'limit': 20, 'has_more': more},
+    },
+  }),
+  200,
+);
+AppRuntime _runtime(MemoryTokenStore tokens, MockHandler handler) => AppRuntime(
+  tokens: tokens,
+  session: _session,
+  recovery: SessionRecoveryController(),
+  api: MakoloApiClient(
+    baseUri: Uri.parse('https://example.test/'),
+    tokenStore: tokens,
+    dio: MockClient(handler).dio,
+  ),
+);
+void main() {
+  test('owner transport exact fields, explicit filter, server edit link and acknowledgement', () async {
+    final requests = <MockRequest>[];
+    final runtime = _runtime(MemoryTokenStore(session: _session), (
+      request,
+    ) async {
+      requests.add(request);
+      if (request.method == 'GET' && request.url.path.endsWith('/personal/')) {
+        return _page([
+          _item(),
+          _item(id: _otherId, canEdit: false, owner: false),
+        ]);
+      }
+      if (request.method == 'POST') {
+        return MockResponse(jsonEncode(_item()), 201);
+      }
+      return MockResponse(jsonEncode(_item(title: 'Modifié')), 200);
+    });
+    final owner = PersonalActivityOwner(runtime);
+    final page = await owner.list(query: 'atelier', state: 'draft', offset: 0);
+    expect(requests.single.url.queryParameters, {
+      'q': 'atelier',
+      'state': 'draft',
+      'offset': '0',
+      'limit': '20',
+    });
+    expect(page.items.last.relationship, 'activity_mandate');
+    expect(page.items.last.draft, isNull);
+    final created = await owner.save(
+      title: 'Exercice synthétique',
+      shortDescription: '',
+      description: '',
+      visibility: 'private',
+    );
+    expect(requests.last.method, 'POST');
+    expect(jsonDecode(requests.last.body), {
+      'title': 'Exercice synthétique',
+      'short_description': '',
+      'description': '',
+      'visibility': 'private',
+    });
+    final draft = await owner.draft(created.id);
+    final modified = await owner.save(
+      existing: draft,
+      title: 'Modifié',
+      shortDescription: '',
+      description: '',
+      visibility: 'private',
+    );
+    expect(modified.title, 'Modifié');
+    expect(requests.last.url.path, created.draft);
+    expect(requests.last.method, 'PATCH');
+  });
+  test('late result and next command cannot borrow another Profile', () async {
+    final tokens = MemoryTokenStore(session: _session);
+    final reply = Completer<MockResponse>();
+    final started = Completer<void>();
+    int count = 0;
+    final owner = PersonalActivityOwner(
+      _runtime(tokens, (request) async {
+        count++;
+        started.complete();
+        return reply.future;
+      }),
+    );
+    final pending = owner.list(query: '', state: '', offset: 0);
+    await started.future;
+    tokens.session = _other;
+    reply.complete(_page([_item()]));
+    await expectLater(pending, throwsA(isA<MakoloRequestCancelled>()));
+    await expectLater(
+      owner.save(
+        title: 'Ne doit pas partir',
+        shortDescription: '',
+        description: '',
+        visibility: 'private',
+      ),
+      throwsA(isA<MakoloRequestCancelled>()),
+    );
+    expect(count, 1);
+  });
+  testWidgets(
+    'creation confirmed once, list refreshed and owner vs mandate visible',
+    (tester) async {
+      final requests = <MockRequest>[];
+      bool created = false;
+      final runtime = _runtime(MemoryTokenStore(session: _session), (
+        request,
+      ) async {
+        requests.add(request);
+        if (request.method == 'POST') {
+          created = true;
+          return MockResponse(jsonEncode(_item()), 201);
+        }
+        return _page([
+          if (created) _item(),
+          _item(
+            id: _otherId,
+            title: 'Mandat seul',
+            owner: false,
+            canEdit: false,
+          ),
+        ]);
+      });
+      final router = GoRouter(
+        initialLocation: '/me/activities',
+        routes: [
+          GoRoute(
+            path: '/me/activities',
+            builder: (context, state) =>
+                PersonalActivitiesScreen(runtime: runtime),
+            routes: [
+              GoRoute(
+                path: 'new',
+                builder: (context, state) =>
+                    PersonalActivityEditorScreen(runtime: runtime),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      expect(find.text('Mandat seul'), findsOneWidget);
+      expect(find.byTooltip('Modifier le brouillon'), findsNothing);
+      await tester.tap(find.text('Créer une activité'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Titre'),
+        'Exercice synthétique',
+      );
+      await tester.ensureVisible(find.text('Enregistrer le brouillon'));
+      await tester.tap(find.text('Enregistrer le brouillon'));
+      await tester.pumpAndSettle();
+      expect(find.text('Exercice synthétique'), findsOneWidget);
+      expect(find.byTooltip('Modifier le brouillon'), findsOneWidget);
+      expect(requests.where((request) => request.method == 'POST').length, 1);
+      expect(requests.where((request) => request.method == 'GET').length, 2);
+    },
+  );
+  testWidgets('ambiguous creation is never replayed or shown as confirmed', (
+    tester,
+  ) async {
+    int posts = 0;
+    final runtime = _runtime(MemoryTokenStore(session: _session), (
+      request,
+    ) async {
+      posts++;
+      return const MockResponse('{}', 503);
+    });
+    await tester.pumpWidget(
+      MaterialApp(home: PersonalActivityEditorScreen(runtime: runtime)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Titre'),
+      'Essai',
+    );
+    await tester.ensureVisible(find.text('Enregistrer le brouillon'));
+    await tester.tap(find.text('Enregistrer le brouillon'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('n’a pas été confirmé'), findsOneWidget);
+    expect(posts, 1);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Enregistrer le brouillon'),
+          )
+          .onPressed,
+      isNull,
+    );
+  });
+  testWidgets('draft is loaded by owner and a revoked edit clears the form', (
+    tester,
+  ) async {
+    final requests = <MockRequest>[];
+    final runtime = _runtime(MemoryTokenStore(session: _session), (
+      request,
+    ) async {
+      requests.add(request);
+      if (request.method == 'GET') {
+        return MockResponse(jsonEncode(_item()), 200);
+      }
+      return const MockResponse('{"detail":"Refus"}', 403);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PersonalActivityEditorScreen(runtime: runtime, id: _id),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Exercice synthétique'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Titre'),
+      'Révision',
+    );
+    await tester.ensureVisible(find.text('Enregistrer le brouillon'));
+    await tester.tap(find.text('Enregistrer le brouillon'));
+    await tester.pumpAndSettle();
+    expect(requests.map((request) => request.method), ['GET', 'PATCH']);
+    expect(requests.last.url.path, '/api/v1/activities/personal/$_id/draft/');
+    expect(find.text('Cette opération n’est plus autorisée.'), findsOneWidget);
+    expect(find.text('Révision'), findsNothing);
+    expect(find.text('Enregistrer le brouillon'), findsNothing);
+  });
+  test(
+    'owner rejects forged edit destination and unconfirmed response',
+    () async {
+      final bad = _item();
+      (bad['links'] as Map)['draft'] =
+          '/api/v1/activities/personal/$_otherId/draft/';
+      expect(
+        () => PersonalActivityItem.fromJson(bad, 'profile-a'),
+        throwsFormatException,
+      );
+      final owner = PersonalActivityOwner(
+        _runtime(
+          MemoryTokenStore(session: _session),
+          (request) async => MockResponse(jsonEncode(_item()), 200),
+        ),
+      );
+      await expectLater(
+        owner.save(
+          title: 'Test',
+          shortDescription: '',
+          description: '',
+          visibility: 'private',
+        ),
+        throwsFormatException,
+      );
+    },
+  );
+}

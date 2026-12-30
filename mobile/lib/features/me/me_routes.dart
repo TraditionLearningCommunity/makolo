@@ -16,6 +16,7 @@ import '../continuity/objective_organizer_screen.dart';
 import '../continuity/objective_create_screen.dart';
 import '../continuity/objective_repository.dart';
 import 'me_screen.dart';
+import 'personal_activities_screen.dart';
 import 'me_passport_screen.dart';
 import 'me_profile_screen.dart';
 import 'me_saved_screen.dart';
@@ -75,6 +76,10 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
         repository: runtime.personal!,
         api: runtime.api,
         onOpenDestination: (destination) {
+          if (destination.kind == 'personal_activity_collection') {
+            context.push('/me/activities');
+            return true;
+          }
           if (destination.kind == 'history') {
             context.push('/history');
             return true;
@@ -180,6 +185,30 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
         },
       ),
       routes: [
+        GoRoute(
+          path: 'activities',
+          builder: (context, state) => PersonalActivitiesScreen(
+            key: ObjectKey(runtime),
+            runtime: runtime,
+          ),
+          routes: [
+            GoRoute(
+              path: 'new',
+              builder: (context, state) => PersonalActivityEditorScreen(
+                key: ObjectKey(runtime),
+                runtime: runtime,
+              ),
+            ),
+            GoRoute(
+              path: ':id/draft',
+              builder: (context, state) => PersonalActivityEditorScreen(
+                key: ValueKey((runtime, state.pathParameters['id'])),
+                runtime: runtime,
+                id: state.pathParameters['id'],
+              ),
+            ),
+          ],
+        ),
         GoRoute(
           path: 'projects',
           builder: (context, state) => runtime.objectives == null

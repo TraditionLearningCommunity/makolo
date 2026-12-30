@@ -331,6 +331,13 @@ class _MeHubState extends State<MeHub> {
           icon: Icons.handshake_outlined,
           previews: support.items,
         ),
+      // Preserve the established spatial order of existing Moi destinations.
+      _MeEntry(
+        kind: 'personal_activity_collection',
+        title: 'Mes activités',
+        subtitle: 'Activités portées et mandats',
+        icon: Icons.event_note_outlined,
+      ),
     ];
   }
 
