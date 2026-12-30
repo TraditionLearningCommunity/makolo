@@ -88,11 +88,12 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen> {
     try {
       await _owner.check();
     } on Object {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _invalidated = true;
           _items = null;
         });
+      }
       return;
     }
     if (!mounted || _invalidated) return;

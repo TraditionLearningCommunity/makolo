@@ -85,13 +85,15 @@ void main() {
       request,
     ) async {
       requests.add(request);
-      if (request.method == 'GET' && request.url.path.endsWith('/personal/'))
+      if (request.method == 'GET' && request.url.path.endsWith('/personal/')) {
         return _page([
           _item(),
           _item(id: _otherId, canEdit: false, owner: false),
         ]);
-      if (request.method == 'POST')
+      }
+      if (request.method == 'POST') {
         return MockResponse(jsonEncode(_item()), 201);
+      }
       return MockResponse(jsonEncode(_item(title: 'Modifié')), 200);
     });
     final owner = PersonalActivityOwner(runtime);
@@ -257,8 +259,9 @@ void main() {
       request,
     ) async {
       requests.add(request);
-      if (request.method == 'GET')
+      if (request.method == 'GET') {
         return MockResponse(jsonEncode(_item()), 200);
+      }
       return const MockResponse('{"detail":"Refus"}', 403);
     });
     await tester.pumpWidget(
