@@ -119,16 +119,22 @@ def _visible_dependency_situation(readiness, *, observed_at):
     }
 
 
-def dossier_dependency_now_situations(profile, *, observed_at):
-    """One visible live dependency per owned Dossier; no hidden projections."""
+def load_now_dossier_readiness(profile):
+    """Resolve the composition's bounded owner read model once per projection."""
     dossiers = list(
         owned_dossiers_for_profile(profile)
         .filter(lifecycle__in={DossierLifecycle.DRAFT, DossierLifecycle.ACTIVE})
         .order_by("-updated_at", "id")[:18]
     )
-    if not dossiers:
-        return []
-    resolved = resolve_owned_dossiers_readiness(dossiers, viewer=profile)
+    return dossiers, resolve_owned_dossiers_readiness(dossiers, viewer=profile)
+
+
+def dossier_dependency_now_situations(profile, *, observed_at, dossier_readiness_batch=None):
+    """One visible live dependency per owned Dossier; no hidden projections."""
+    dossiers, resolved = (
+        dossier_readiness_batch() if dossier_readiness_batch is not None
+        else load_now_dossier_readiness(profile)
+    )
     situations = []
     for dossier in dossiers:
         item = _visible_dependency_situation(

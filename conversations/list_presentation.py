@@ -112,7 +112,7 @@ def _visible_candidates(profile, conversation, *, visibility_cache, audience_cac
             yield point
 
 
-def _signals_and_preview(profile, conversation):
+def _signals_and_preview(profile, conversation, *, read_caches=None):
     """Only signals from Points and attachments the *current* viewer can read."""
     signal_set = set()
     preview = None
@@ -120,10 +120,9 @@ def _signals_and_preview(profile, conversation):
     seen = 0
     # Per-call caches never survive a response and are never shared across
     # viewers. All decisions are computed by the canonical ACL services.
-    visibility_cache = {}
-    audience_cache = {}
-    history_cache = {}
-    manager_cache = {}
+    visibility_cache, audience_cache, history_cache, manager_cache = (
+        read_caches if read_caches is not None else ({}, {}, {}, {})
+    )
     candidates = _visible_candidates(
         profile, conversation, visibility_cache=visibility_cache,
         audience_cache=audience_cache, history_cache=history_cache,
@@ -160,9 +159,9 @@ def _signals_and_preview(profile, conversation):
     }
 
 
-def conversation_list_card(profile, conversation, *, context_label, latest_result, attention_count):
+def conversation_list_card(profile, conversation, *, context_label, latest_result, attention_count, read_caches=None):
     title, subtitle = _short_identity(conversation, context_label)
-    signals = _signals_and_preview(profile, conversation)
+    signals = _signals_and_preview(profile, conversation, read_caches=read_caches)
     result = (latest_result or "").strip()
     preview = result or signals["point_preview"] or (conversation.purpose or "").strip()
     return {

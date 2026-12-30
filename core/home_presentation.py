@@ -185,19 +185,23 @@ def _journey_actions(profile, *, observed_at, metadata):
     return actions
 
 
-def _dossier_actions(profile, *, observed_at, metadata):
+def _dossier_actions(profile, *, observed_at, metadata, dossier_readiness_batch=None):
     actions = []
-    dossiers = list(
-        owned_dossiers_for_profile(profile)
-        .filter(
-            lifecycle__in={DossierLifecycle.DRAFT, DossierLifecycle.ACTIVE},
+    if dossier_readiness_batch is not None:
+        dossiers, readiness_by_id = dossier_readiness_batch()
+        dossiers = dossiers[:HOME_DOSSIER_CANDIDATE_LIMIT]
+    else:
+        dossiers = list(
+            owned_dossiers_for_profile(profile)
+            .filter(
+                lifecycle__in={DossierLifecycle.DRAFT, DossierLifecycle.ACTIVE},
+            )
+            .order_by("-updated_at", "id")[:HOME_DOSSIER_CANDIDATE_LIMIT]
         )
-        .order_by("-updated_at", "id")[:HOME_DOSSIER_CANDIDATE_LIMIT]
-    )
-    readiness_by_id = resolve_owned_dossiers_readiness(
-        dossiers,
-        viewer=profile,
-    )
+        readiness_by_id = resolve_owned_dossiers_readiness(
+            dossiers,
+            viewer=profile,
+        )
     for dossier in dossiers:
         readiness = readiness_by_id[dossier.pk]
         projected = actions_from_dossier(readiness, observed_at=observed_at)
@@ -623,6 +627,7 @@ def resolve_mature_home_contextual_actions(
     *,
     observed_at=None,
     include_prepared_start=True,
+    dossier_readiness_batch=None,
 ):
     """Compose the canonical cross-domain action context without projecting Web cards.
 
@@ -633,7 +638,10 @@ def resolve_mature_home_contextual_actions(
     metadata = {}
     actions = []
     actions.extend(_journey_actions(profile, observed_at=observed_at, metadata=metadata))
-    actions.extend(_dossier_actions(profile, observed_at=observed_at, metadata=metadata))
+    actions.extend(_dossier_actions(
+        profile, observed_at=observed_at, metadata=metadata,
+        dossier_readiness_batch=dossier_readiness_batch,
+    ))
     if include_prepared_start:
         actions.extend(_prepared_start_actions(profile, observed_at=observed_at, metadata=metadata))
     actions.extend(_conversation_actions(profile, observed_at=observed_at, metadata=metadata))

@@ -8,6 +8,8 @@ import 'package:makolo_mobile/features/preparation/preparation_repository.dart';
 import 'package:makolo_mobile/features/journey/journey_selector.dart';
 import 'package:makolo_mobile/sync/freshness.dart';
 
+import 'support/presentation_harness.dart';
+
 void main() {
   test(
     'Journey source is the canonical keyed owner-backed definition',
@@ -356,7 +358,7 @@ void main() {
     expect(result.nextActionLabel, isNull);
   });
 
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'Journey N3 renders from ProfileStore without any remote client',
     (tester) async {
       final database = MakoloDatabase.memory();
@@ -415,8 +417,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('MON OBJECTIF'), findsOneWidget);
       expect(find.text('Recevoir mon badge'), findsOneWidget);
-      expect(find.text('Où j’en suis'), findsOneWidget);
-      expect(find.text('Envoyer ma demande'), findsOneWidget);
+      expect(find.text('Mon parcours'), findsOneWidget);
+      final step = find.text('Envoyer ma demande');
+      expect(step, findsOneWidget);
+      final row = find.ancestor(of: step, matching: find.byType(ListTile));
+      expect(row, findsOneWidget);
+      expect(
+        find.descendant(of: row, matching: find.text('En cours')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byIcon(Icons.radio_button_checked_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<ListTile>(row).onTap,
+        isNull,
+        reason: 'No owner depth was supplied for this step.',
+      );
     },
   );
 
@@ -579,7 +600,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'Lot B renders Preparation preview from the same Profile database',
     (tester) async {
       final database = MakoloDatabase.memory();

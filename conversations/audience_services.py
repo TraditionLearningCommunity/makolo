@@ -3,7 +3,7 @@ from __future__ import annotations
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q, Value
 from django.utils import timezone
 
 from activities.involvement_models import ActivityInvolvement, ActivityInvolvementStatus
@@ -20,7 +20,7 @@ from .audience_models import (
     ConversationAudienceSet,
     ConversationAudienceStatus,
 )
-from .core_models import ConversationContextKind, ConversationParticipation, ConversationParticipationStatus
+from .core_models import ConversationContext, ConversationContextKind, ConversationParticipation, ConversationParticipationStatus
 from .services import can_manage_conversation
 
 
@@ -287,6 +287,42 @@ def conversation_candidates_for_profile(profile, *, at=None):
         | Q(context__direct_profile_b=profile)
     )
     return qs.filter(candidate)
+
+
+def annotate_explicit_list_viewers(queryset, profile):
+    """Prove two sufficient branches of conversation_viewer_ids in SQL.
+
+    Explicit ACTIVE participation and the DIRECT pair are unconditionally
+    included in that canonical union; its final active-User filter applies
+    to both. Every other candidate still requires the complete resolver.
+    The annotation is scoped to the single list read and current Profile.
+    """
+    active_profile = User.objects.filter(pk=profile.pk, is_active=True)
+    active_participation = ConversationParticipation.objects.filter(
+        conversation_id=OuterRef("pk"), profile_id=profile.pk,
+        profile__is_active=True, status=ConversationParticipationStatus.ACTIVE,
+    )
+    return queryset.annotate(
+        _list_grant_profile=Value(str(profile.pk)),
+        _list_active_profile=Exists(active_profile),
+        _list_active_participation=Exists(active_participation),
+    )
+
+
+def has_explicit_list_viewer_grant(profile, conversation):
+    if (not getattr(profile, "is_authenticated", False)
+            or getattr(conversation, "_list_grant_profile", None) != str(profile.pk)
+            or not getattr(conversation, "_list_active_profile", False)):
+        return False
+    try:
+        context = conversation.context
+    except ConversationContext.DoesNotExist:
+        return False
+    return bool(
+        conversation._list_active_participation
+        or (context.kind == ConversationContextKind.DIRECT
+            and profile.pk in {context.direct_profile_a_id, context.direct_profile_b_id})
+    )
 
 
 def conversation_viewer_ids(conversation, *, at=None):

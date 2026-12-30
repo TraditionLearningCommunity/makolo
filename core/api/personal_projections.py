@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from functools import cache
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -30,7 +31,10 @@ from readiness.selectors import readiness_queryset
 from tickets.models import TransferStatus, WaitlistStatus
 from tickets.selectors import get_ticket_transfers_visible_to, get_waitlist_entries_visible_to
 
-from core.api.now_composition_projection import dossier_dependency_now_situations
+from core.api.now_composition_projection import (
+    dossier_dependency_now_situations,
+    load_now_dossier_readiness,
+)
 from core.home_presentation import resolve_mature_home_contextual_actions
 from core.participant_selectors import participant_active_accesses, participant_active_journeys
 from core.personal_surface_orchestration import (
@@ -434,10 +438,17 @@ def now_continuation_offset(token, *, profile):
 
 def build_personal_now_projection(profile, *, observed_at=None, continuation_offset=0):
     observed_at = observed_at or timezone.now()
+
+    @cache
+    def dossier_readiness_batch():
+        # Local to this viewer's single projection; no cross-request cache.
+        return load_now_dossier_readiness(profile)
+
     result, metadata = resolve_mature_home_contextual_actions(
         profile,
         observed_at=observed_at,
         include_prepared_start=False,
+        dossier_readiness_batch=dossier_readiness_batch,
     )
     actions = pass_now_candidates_through_molongo(result.actions)
     # Current owner-backed waiting must not compete with an intervention
@@ -655,7 +666,10 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
             )
 
     serialized_items = [item for _, item in items]
-    for composed in dossier_dependency_now_situations(profile, observed_at=observed_at):
+    for composed in dossier_dependency_now_situations(
+        profile, observed_at=observed_at,
+        dossier_readiness_batch=dossier_readiness_batch,
+    ):
         # Upgrade an already displayed generic Dossier blocker when the
         # owner's exact visible dependency explains it more precisely. Never
         # replace an action or the privacy-safe hidden-influence signal.

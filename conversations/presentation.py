@@ -8,12 +8,13 @@ from rest_framework.exceptions import NotFound
 from django.utils import timezone
 
 from .attention import ACTION_REASONS, point_attention_reason
-from .audience_services import conversation_candidates_for_profile
+from .audience_services import (
+    annotate_explicit_list_viewers, conversation_candidates_for_profile,
+    has_explicit_list_viewer_grant,
+)
 from .core_models import (
     Conversation,
     ConversationContextKind,
-    ConversationParticipation,
-    ConversationParticipationStatus,
     ConversationUserState,
 )
 from .point_models import (
@@ -152,7 +153,7 @@ def _list_projection_queryset(profile):
         Prefetch("attachments", queryset=ConversationPointAttachment.objects.select_related("response", "exchange_entry")),
     ).order_by("-resolved_at")[:20]
     return (
-        conversation_candidates_for_profile(profile).select_related(
+        annotate_explicit_list_viewers(conversation_candidates_for_profile(profile), profile).select_related(
             "context__space", "context__group", "context__activity", "context__occurrence__activity",
             "context__dossier", "context__project", "context__journey__activity",
             "context__action_proposal__need", "context__direct_profile_a", "context__direct_profile_b",
@@ -163,14 +164,6 @@ def _list_projection_queryset(profile):
                 "user_states",
                 queryset=ConversationUserState.objects.filter(profile=profile),
                 to_attr="m9c_profile_states",
-            ),
-            Prefetch(
-                "explicit_participations",
-                queryset=ConversationParticipation.objects.filter(
-                    profile=profile,
-                    status=ConversationParticipationStatus.ACTIVE,
-                ),
-                to_attr="m9c_active_participations",
             ),
             Prefetch("points", queryset=active_points, to_attr="m9c_active_points"),
             Prefetch("points", queryset=resolved_points, to_attr="m9c_resolved_points"),
@@ -187,8 +180,10 @@ def _profile_state(conversation):
 
 
 def _can_view_list_conversation(profile, conversation):
-    # A prefetched participation is a candidate, not an independent grant.
-    return can_view_conversation(profile, conversation)
+    # SQL proof of two exact sufficient clauses in the canonical viewer
+    # union, not the conservative candidate queryset or stale prefetched
+    # membership. Other candidates always use the canonical full resolver.
+    return has_explicit_list_viewer_grant(profile, conversation) or can_view_conversation(profile, conversation)
 
 
 def _accessible_conversations(profile, *, include_archived=False, limit=300):
@@ -220,18 +215,24 @@ def _latest_resolution_summary(conversation, profile):
     return ""
 
 
-def conversation_rows_for_profile(profile, *, archived=False, only_attention=False, limit=100):
+def conversation_rows_for_profile(profile, *, archived=False, only_attention=False, limit=100, read_caches=None):
     rows = []
     at = timezone.now()
-    audience_membership_cache = {}
-    conversation_visibility_cache = {}
-    conversation_manage_cache = {}
-    conversation_history_cache = {}
+    (conversation_visibility_cache, audience_membership_cache,
+     conversation_history_cache, conversation_manage_cache) = (
+        read_caches if read_caches is not None else ({}, {}, {}, {})
+    )
     for conversation in _accessible_conversations(profile, include_archived=archived, limit=None):
         state = _profile_state(conversation)
         if archived and not (state and state.archived_at):
             continue
         conversation_visibility_cache[(profile.pk, conversation.pk)] = True
+        context = conversation.context
+        if (has_explicit_list_viewer_grant(profile, conversation)
+                and context.kind == ConversationContextKind.DIRECT
+                and profile.pk in {context.direct_profile_a_id, context.direct_profile_b_id}):
+            # The canonical scope check explicitly grants the DIRECT pair.
+            conversation_manage_cache[(profile.pk, conversation.pk)] = True
         attention = 0
         points = getattr(conversation, "m9c_active_points", None)
         if points is None:
@@ -239,6 +240,18 @@ def conversation_rows_for_profile(profile, *, archived=False, only_attention=Fal
                 "visibility_audience", "response_audience", "expected_action_audience", "resolution_audience"
             )[:200]
         for point in points[:200]:
+            point.conversation = conversation
+            # These ordinary open Points can only yield a revisit (not
+            # counted by ACTION_REASONS), or no action. The canonical evaluator
+            # remains authoritative for every possible action.
+            if (
+                point.lifecycle == ConversationPointLifecycle.OPEN
+                and point.kind in {ConversationPointKind.INFORMATION, ConversationPointKind.EXCHANGE}
+                and point.response_mode == "none"
+                and not point.expected_action_audience_id
+                and not point.resolution_audience_id
+            ):
+                continue
             reason = point_attention_reason(
                 profile, point, at=at,
                 audience_membership_cache=audience_membership_cache,
@@ -262,6 +275,8 @@ def conversation_rows_for_profile(profile, *, archived=False, only_attention=Fal
                 card=conversation_list_card(
                     profile, conversation, context_label=context_label,
                     latest_result=latest_result, attention_count=attention,
+                    read_caches=(conversation_visibility_cache, audience_membership_cache,
+                                 conversation_history_cache, conversation_manage_cache),
                 ),
             )
         )

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -90,6 +91,133 @@ void main() {
     repositories.add(repository);
     return repository;
   }
+
+  test(
+    'inbox acquisition distinguishes owner contract and transport failures',
+    () async {
+      var mode = 'timeout';
+      var requests = 0;
+      final repository = repositoryFor((request) async {
+        expect(request.url.path, '/api/v1/conversations/');
+        expect(request.url.queryParameters['limit'], '50');
+        requests++;
+        if (mode == 'timeout') {
+          throw DioException(
+            requestOptions: RequestOptions(path: request.url.toString()),
+            type: DioExceptionType.receiveTimeout,
+          );
+        }
+        if (mode == 'server') {
+          return const MockResponse('{"code":"server_error"}', 500);
+        }
+        if (mode == 'schema') {
+          return const MockResponse('{"results":[],"count":"0"}', 200);
+        }
+        if (mode == 'wrong-profile') {
+          return const MockResponse(
+            '{"viewer_profile_id":"profile-b","results":[{"id":"private-b"}],"count":1}',
+            200,
+          );
+        }
+        return const MockResponse(
+          '{"viewer_profile_id":"profile-a","results":[{"id":"only-a","title":"Échange autorisé"}],"count":1}',
+          200,
+        );
+      });
+
+      for (final entry in {
+        'timeout': 'timeout',
+        'server': 'api_error',
+        'schema': 'contract_error',
+        'wrong-profile': 'contract_error',
+      }.entries) {
+        mode = entry.key;
+        await repository.refreshList();
+        final source = await repository.readListSource();
+        expect(source.lastErrorCode, entry.value, reason: mode);
+        expect(source.lastSuccessAt, isNull, reason: mode);
+        expect(await repository.readList(), isNull, reason: mode);
+        expect(
+          await ProfileStore(
+            database,
+            'profile-b',
+          ).readProjection(ConversationRepository.listProjectionKind),
+          isNull,
+          reason: mode,
+        );
+      }
+      mode = 'valid';
+      await repository.refreshList();
+      final source = await repository.readListSource();
+      expect(source.lastErrorCode, isNull);
+      expect(source.lastSuccessAt, isNotNull);
+      final projection = await repository.readList();
+      expect(projection?.payload['results'], [
+        {'id': 'only-a', 'title': 'Échange autorisé'},
+      ]);
+      expect(
+        await ProfileStore(
+          database,
+          'profile-b',
+        ).readProjection(ConversationRepository.listProjectionKind),
+        isNull,
+      );
+      expect(requests, 5);
+    },
+  );
+
+  dbWidgets(
+    'inbox cold acquisition stays loading during slow valid owner response',
+    (tester) async {
+      var requests = 0;
+      final repository = repositoryFor((request) async {
+        if (request.url.path == '/api/v1/conversations/invitations/') {
+          return const MockResponse('{"results":[],"count":0}', 200);
+        }
+        expect(request.url.path, '/api/v1/conversations/');
+        requests++;
+        await Future<void>.delayed(const Duration(seconds: 6));
+        return const MockResponse(
+          '{"viewer_profile_id":"profile-a","results":[{"id":"only-a","title":"Échange autorisé"}],"count":1}',
+          200,
+        );
+      });
+      await PresentationHarness.pump(
+        tester,
+        child: ConversationListScreen(repository: repository, onOpen: (_) {}),
+      );
+      for (var frame = 0; frame < 10 && requests == 0; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(requests, 1);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.byType(MakoloLoadingState), findsOneWidget);
+      expect(
+        tester
+            .widget<MakoloLoadingState>(find.byType(MakoloLoadingState))
+            .label,
+        'Chargement des conversations…',
+      );
+      expect(
+        find.text('Impossible de charger vos conversations.'),
+        findsNothing,
+      );
+      await tester.pump(const Duration(seconds: 3));
+      for (
+        var frame = 0;
+        frame < 120 && find.text('Échange autorisé').evaluate().isEmpty;
+        frame++
+      ) {
+        await tester.pump(const Duration(milliseconds: 25));
+      }
+      expect(find.text('Échange autorisé'), findsOneWidget);
+      expect(
+        find.text('Impossible de charger vos conversations.'),
+        findsNothing,
+      );
+      expect(await repository.readList(), isNotNull);
+    },
+  );
 
   test(
     'Point response waits for owner confirmation and reprojections',

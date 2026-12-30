@@ -57,16 +57,16 @@ def lock_point(point_id):
     return ConversationPoint.objects.select_for_update(of=("self",)).select_related("conversation__policy").get(pk=point_id)
 
 
-def entries_for(
+def entry_read_scope(
     profile, point, *, at=None, visibility_cache=None, audience_cache=None,
     history_cache=None, manage_cache=None,
 ):
+    """Canonical authorized Entry selection shared by detail and inbox."""
     if point.kind != "exchange" or not point_visible_to(
         profile, point, at=at, visibility_cache=visibility_cache,
         audience_cache=audience_cache, history_cache=history_cache,
     ):
         raise PermissionDenied("Échange inaccessible.")
-    rows = PointExchangeEntry.objects.filter(point=point)
     key = (profile.pk, point.conversation_id)
     if manage_cache is None:
         manager = can_manage_conversation(profile, point.conversation)
@@ -74,11 +74,27 @@ def entries_for(
         if key not in manage_cache:
             manage_cache[key] = can_manage_conversation(profile, point.conversation)
         manager = manage_cache[key]
-    if not manager:
-        if point.response_visibility == "respondent_and_authorities":
-            rows = rows.filter(author=profile)
-        elif point.response_visibility != "point_viewers":
-            rows = rows.none()
+    if manager or point.response_visibility == "point_viewers":
+        return "all"
+    if point.response_visibility == "respondent_and_authorities":
+        return "own"
+    return "none"
+
+
+def entries_for(
+    profile, point, *, at=None, visibility_cache=None, audience_cache=None,
+    history_cache=None, manage_cache=None,
+):
+    scope = entry_read_scope(
+        profile, point, at=at, visibility_cache=visibility_cache,
+        audience_cache=audience_cache, history_cache=history_cache,
+        manage_cache=manage_cache,
+    )
+    rows = PointExchangeEntry.objects.filter(point=point)
+    if scope == "own":
+        return rows.filter(author=profile)
+    if scope == "none":
+        return rows.none()
     return rows
 
 

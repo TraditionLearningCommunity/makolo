@@ -235,11 +235,12 @@ def _serialize_point(point, *, profile, reason=None, section=None):
     }
 
 
-def _serialize_conversation_row(row, profile=None):
+def _serialize_conversation_row(row, profile=None, *, exchange_summary=None):
     conversation = row.conversation
     from .exchange_list_projection import exchange_list_summary
     return {
-        **(exchange_list_summary(profile, conversation) if profile is not None else {}),
+        **(exchange_summary if exchange_summary is not None else
+           exchange_list_summary(profile, conversation) if profile is not None else {}),
         "id": str(conversation.pk),
         "title": conversation.title_override or row.context_label,
         "purpose": conversation.purpose,
@@ -357,6 +358,7 @@ class ConversationListAPIView(ConversationProfileScopeMixin, PrivateNoStoreMixin
             )
             seen = set()
             payload = []
+            selected = []
             for result in search_conversations_for_profile(
                 request.user, q, limit=limit * 2, include_archived=tab == "archived",
             ):
@@ -368,6 +370,7 @@ class ConversationListAPIView(ConversationProfileScopeMixin, PrivateNoStoreMixin
                 if updated_after and conversation.updated_at <= updated_after:
                     continue
                 seen.add(conversation.pk)
+                selected.append(conversation)
                 payload.append({
                     "id": str(conversation.pk),
                     "title": conversation.title_override or result.context_label,
@@ -384,21 +387,37 @@ class ConversationListAPIView(ConversationProfileScopeMixin, PrivateNoStoreMixin
                 })
                 if len(payload) >= limit:
                     break
-            from .exchange_list_projection import exchange_list_summary
-            for item in payload:
-                item.update(exchange_list_summary(request.user, Conversation.objects.select_related("context").get(pk=item["id"])))
+            from .exchange_list_projection import exchange_list_summaries
+            summaries = exchange_list_summaries(request.user, selected)
+            for item, conversation in zip(payload, selected):
+                item.update(summaries[conversation.pk])
             return Response({"viewer_profile_id": str(request.user.pk), "results": payload, "count": len(payload)})
 
+        # Only this owner HTTP read can populate these ACL caches. They are
+        # never persisted or shared with a different profile or request.
+        read_caches = ({}, {}, {}, {})
         rows = conversation_rows_for_profile(
             request.user,
             archived=tab == "archived",
             only_attention=tab == "for-me",
             limit=limit * 2,
+            read_caches=read_caches,
         )
         if updated_after:
             rows = [row for row in rows if row.conversation.updated_at > updated_after]
         rows = rows[:limit]
-        return Response({"viewer_profile_id": str(request.user.pk), "results": [_serialize_conversation_row(row, request.user) for row in rows], "count": len(rows)})
+        from .exchange_list_projection import exchange_list_summaries
+        summaries = exchange_list_summaries(
+            request.user, [row.conversation for row in rows], read_caches=read_caches,
+        )
+        return Response({
+            "viewer_profile_id": str(request.user.pk),
+            "results": [
+                _serialize_conversation_row(row, request.user, exchange_summary=summaries[row.conversation.pk])
+                for row in rows
+            ],
+            "count": len(rows),
+        })
 
 
 class ConversationPointsDepthAPIView(ConversationProfileScopeMixin, PrivateNoStoreMixin, views.APIView):
