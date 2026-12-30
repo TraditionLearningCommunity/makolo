@@ -94,6 +94,7 @@ void main() {
       expect(find.text('42 % renseigné'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(Duration.zero);
     },
   );
 }
