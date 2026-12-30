@@ -88,6 +88,9 @@ final pushEndpointRegistrationProvider = FutureProvider.autoDispose<void>((
     api: api,
     tokens: runtime.tokens,
     source: FirebasePushTokenSource(FirebaseMessaging.instance),
+    session: runtime.session!,
+    canRegister: () => runtime.acceptsPushRegistration,
+    onRegistration: runtime.recordPushRegistration,
   );
   ref.onDispose(registrar.dispose);
   await registrar.start();

@@ -7,9 +7,9 @@ import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/discovery/discovery_repository.dart';
+import 'package:makolo_mobile/network/api_error.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
 import 'package:makolo_mobile/sync/sync_engine.dart';
-import 'package:makolo_mobile/sync/sync_source.dart';
 
 import 'dio_testing.dart';
 import 'fakes.dart';
@@ -227,13 +227,19 @@ void main() {
   );
 
   test(
-    'a late 200 cannot rehydrate a field after a newer owner refusal',
+    'a coalesced late 200 cannot rehydrate a field after a newer owner refusal',
     () async {
       final pending = Completer<MockResponse>();
+      final started = Completer<void>();
       var calls = 0;
       final mock = MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/api/v1/discovery/watches/');
         calls++;
-        if (calls == 1) return pending.future;
+        if (calls == 1) {
+          started.complete();
+          return pending.future;
+        }
         return MockResponse(
           jsonEncode({
             'error': {'code': 'no_longer_allowed'},
@@ -244,36 +250,86 @@ void main() {
       final database = MakoloDatabase.memory();
       addTearDown(database.close);
       final store = ProfileStore(database, 'profile-a');
+      final other = ProfileStore(database, 'profile-b');
+      final api = _api(mock);
+      addTearDown(api.close);
       final engine = SyncEngine(
-        api: _api(mock),
+        api: api,
         database: database,
         store: store,
         profileId: 'profile-a',
       );
-      final source = SyncSourceDefinition.projectionEnvelope(
-        sourceKey: 'discovery-watches',
-        owner: 'Discovery',
-        path: 'api/v1/discovery/watches/',
-        projectionKind: DiscoveryRepository.watchesProjectionKind,
+      final repo = DiscoveryRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+        api: api,
+        sync: engine,
+      );
+      final source = repo.watchesSource();
+      await store.putProjection(
+        kind: source.projectionKind,
+        schemaVersion: 1,
+        payload: {
+          'results': [
+            {'id': 'previous-a'},
+          ],
+        },
+      );
+      await other.putProjection(
+        kind: source.projectionKind,
+        schemaVersion: 1,
+        payload: {
+          'results': [
+            {'id': 'private-b'},
+          ],
+        },
       );
       final older = engine.pullSource(source);
-      final denied = engine.pullSource(source);
-      await expectLater(denied, throwsA(isA<Exception>()));
+      await started.future;
+      final joined = engine.pullSource(source);
+      expect(identical(older, joined), isTrue);
+      expect(calls, 1);
+      // A genuine new generation must not join the older owner request.
+      await engine.invalidate(source);
+      await expectLater(
+        engine.pullSource(source),
+        throwsA(isA<MakoloApiError>().having((e) => e.statusCode, 'HTTP', 404)),
+      );
+      expect(calls, 2);
+      final denied = await repo.readSource(source);
+      expect(denied.ownerUnavailable, isTrue);
+      expect(denied.lastErrorCode, 'not_found');
+      expect(await store.readProjection(source.projectionKind), isNull);
       pending.complete(
         MockResponse(
           jsonEncode({
             'meta': {
-              'projection': 'discovery.watches',
+              'projection': source.projectionKind,
               'schema_version': 1,
               'generated_at': '2026-11-02T11:00:00Z',
             },
-            'data': {'results': <Object>[]},
+            'data': {
+              'results': [
+                {'id': 'late-a', 'title': 'Late private owner fact'},
+              ],
+            },
           }),
           200,
         ),
       );
       await older;
-      expect(await store.readProjection('discovery.watches'), isNull);
+      await joined;
+      expect(calls, 2);
+      expect(await store.readProjection(source.projectionKind), isNull);
+      final after = await repo.readSource(source);
+      expect(after.ownerUnavailable, isTrue);
+      expect(after.lastErrorCode, 'not_found');
+      expect((await other.readProjection(source.projectionKind))?.payload, {
+        'results': [
+          {'id': 'private-b'},
+        ],
+      });
     },
   );
 

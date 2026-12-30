@@ -6,8 +6,10 @@ time. Organizational permissions never grant Passport visibility by themselves.
 """
 from __future__ import annotations
 
+from datetime import timedelta
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 
 from accounts.models import (
     PROFILE_VISIBILITY_FIELDS,
@@ -233,6 +235,15 @@ def replace_profile_visibility(*, owner, target_kind, field_key="", interest=Non
     ]
     for row in entries:
         row.full_clean(validate_unique=False, validate_constraints=False)
+    def signature(row):
+        return (row.kind, row.selected_profile_id, row.selected_space_id,
+                row.selected_team_id, row.selected_group_id)
+
+    if {signature(row) for row in policy.audiences.all()} == {signature(row) for row in entries}:
+        return policy
     policy.audiences.all().delete()
     ProfileVisibilityAudience.objects.bulk_create(entries)
+    # Preserve an observation revision even when audiences change A→B→A.
+    policy.updated_at = max(timezone.now(), policy.updated_at + timedelta(microseconds=1))
+    ProfileVisibilityPolicy.objects.filter(pk=policy.pk).update(updated_at=policy.updated_at)
     return policy

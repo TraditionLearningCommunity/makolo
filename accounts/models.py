@@ -625,3 +625,34 @@ class AccountMergeParticipant(UUIDModel):
                 name="acct_merge_consent_shape",
             ),
         ]
+
+
+class AccountMergeInterestChoice(UUIDModel):
+    """Append-only proposal, not authority to transfer or disclose an Interest."""
+
+    participant = models.ForeignKey(
+        AccountMergeParticipant, on_delete=models.PROTECT, related_name="interest_choices",
+    )
+    interest_id = models.UUIDField()
+    sequence = models.PositiveIntegerField()
+    scope_fingerprint = models.CharField(max_length=64)
+    disposition = models.CharField(max_length=24, choices=[
+        ("exclude", "Ne pas proposer le transfert"),
+        ("request_private", "Proposer un rattachement privé"),
+    ])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["participant", "interest_id", "sequence"],
+                                    name="acct_merge_interest_seq_unique"),
+            models.CheckConstraint(condition=Q(sequence__gt=0),
+                                   name="acct_merge_interest_seq_positive"),
+            models.CheckConstraint(condition=Q(disposition__in=["exclude", "request_private"]),
+                                   name="acct_merge_interest_choice_valid"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Une disposition enregistrée reste historique.")
+        return super().save(*args, **kwargs)

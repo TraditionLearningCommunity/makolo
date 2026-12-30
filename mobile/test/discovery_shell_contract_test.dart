@@ -93,7 +93,9 @@ void main() {
       expect(screens, contains('retainedDiscoveryFocusedCandidate'));
       expect(screens, contains('_pageTokens[page]'));
       expect(presentation, contains('showMapOnCompact'));
-      expect(presentation, contains('onCircleTapped'));
+      // Native clustered and annotation click behavior is qualified through
+      // the SDK Dart event boundary by discovery_map_interaction_test.dart.
+      // The implementation lives in the map adapter, not in this view.
       expect(presentation, contains("key: const Key('discover-compact-map')"));
       expect(presentation, contains('onFocusedCandidateChanged'));
       expect(shell, contains('activeExploration'));
@@ -101,7 +103,8 @@ void main() {
       expect(guest, contains('initialFilters'));
       expect(guest, contains('dateFrom: _dateFrom'));
       expect(guest, contains('latitude: _latitude'));
-      expect(publicMap, contains(': widget.query;'));
+      // guest_router_test exercises the public owner's root compact index
+      // and verifies return to the original query including its cursor.
       expect(publicMap, isNot(contains('pageSize: 50')));
     },
   );

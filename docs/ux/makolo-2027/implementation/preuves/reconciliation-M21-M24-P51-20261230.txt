@@ -1,0 +1,157 @@
+Base 5ef95cfbd95fab069ed0dd5142520cc40c909f20; montage 28fd8015357e14a51a3ed63cbc09bf3f53e0e0b5; API exact d4d2c6efd31b2641377eb949df894e32ca37c028.
+Chemins locaux retirés; résultats des tests de recette synthétique. 31 blobs exacts après tests, zéro divergence. Le premier processus unique a été interrompu au chargement après 76 succès et n'est pas compté. Les trois processus ci-dessous sont terminaux sans échec.
+
+--- montage-part1.log ---
+00:00 +0: loading mobile/test/account_logout_scope_test.dart
+00:00 +0: mobile/test/account_logout_scope_test.dart: secure token store clears only matching remembered lineage
+00:00 +1: mobile/test/account_logout_scope_test.dart: local closure and remembered credential end before remote response
+00:00 +2: mobile/test/account_logout_scope_test.dart: late cleanup cannot invalidate newly active Profile
+00:00 +3: mobile/test/account_logout_scope_test.dart: old runtime logout cannot operate on new Profile
+00:00 +4: mobile/test/account_logout_scope_test.dart: old runtime cannot remove a newer same Profile login or remembered credential
+00:00 +5: mobile/test/account_logout_scope_test.dart: disposed runtime cannot clear a resumed same lineage
+00:00 +6: mobile/test/account_logout_scope_test.dart: rotated credential in same lineage can still be closed
+00:00 +7: mobile/test/account_logout_scope_test.dart: late unauthorized remote cleanup refreshes only captured credentials
+00:00 +8: mobile/test/account_logout_scope_test.dart: atomic local closure preserves different new credentials (API=true)
+00:00 +9: mobile/test/account_logout_scope_test.dart: new login after local closure is not invalidated (API=true)
+00:00 +10: mobile/test/account_logout_scope_test.dart: atomic local closure preserves different new credentials (API=false)
+00:00 +11: mobile/test/account_logout_scope_test.dart: new login after local closure is not invalidated (API=false)
+00:00 +12: mobile/test/account_logout_scope_test.dart: no receipt from older server means no broad cleanup fallback
+00:00 +13: mobile/test/account_logout_scope_test.dart: remote failure does not restore local or remembered session
+00:00 +14: mobile/test/account_logout_scope_test.dart: runtime retains highest observed generation and seals late response at logout
+00:00 +15: mobile/test/account_logout_scope_test.dart: registration receipt rejects legacy, inactive and malformed response
+00:00 +16: mobile/test/account_logout_scope_test.dart: late unauthorized push registration never borrows newer same Profile login
+00:00 +17: loading mobile/test/account_session_test.dart
+00:01 +17: mobile/test/account_session_test.dart: login retries only the read-only profile lookup after a transient failure
+00:01 +18: mobile/test/account_session_test.dart: failed profile confirmation never leaves a partial session
+00:01 +19: mobile/test/account_session_test.dart: a failed credential POST is never automatically replayed
+00:01 +20: mobile/test/account_session_test.dart: TLS errors are not presented as an unreachable server
+00:01 +21: mobile/test/account_session_test.dart: logout removes credentials even when the server is unavailable
+00:01 +22: mobile/test/account_session_test.dart: account switch preserves Profile data and keeps Profiles isolated
+00:01 +23: mobile/test/account_session_test.dart: account action opens chooser without destroying current session
+00:02 +24: loading mobile/test/api_client_test.dart
+00:03 +24: mobile/test/api_client_test.dart: public login uses JSON and stores the returned session
+00:03 +25: mobile/test/api_client_test.dart: authenticated GET carries the current access token
+00:03 +26: mobile/test/api_client_test.dart: authenticated POST preserves owner idempotency headers
+00:03 +27: mobile/test/api_client_test.dart: concurrent 401 responses share a single rotating refresh
+00:03 +28: mobile/test/api_client_test.dart: late 401 reuses an already rotated access token
+00:03 +29: mobile/test/api_client_test.dart: a late 401 never retries a mutation as another Profile
+00:03 +30: mobile/test/api_client_test.dart: late refresh 200 preserves the newly active Profile
+00:03 +31: mobile/test/api_client_test.dart: late refresh 401 preserves the newly active Profile
+00:03 +32: mobile/test/api_client_test.dart: refresh rotation is persisted before the retried mutation
+00:03 +33: mobile/test/api_client_test.dart: invalid refresh removes credentials without touching local data
+00:03 +34: mobile/test/api_client_test.dart: server errors are normalized through MakoloApiError
+00:03 +35: mobile/test/api_client_test.dart: connection failure is Makolo reachability, not proof of offline
+00:03 +36: mobile/test/api_client_test.dart: transport timeout remains distinguishable from server errors
+00:03 +37: mobile/test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.connectionTimeout
+00:03 +38: mobile/test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.sendTimeout
+00:03 +39: mobile/test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.receiveTimeout
+00:03 +40: mobile/test/api_client_test.dart: cancellation is exposed without leaking Dio CancelToken
+00:03 +41: mobile/test/api_client_test.dart: stale Profile multipart is cancelled before file or network access
+00:03 +42: mobile/test/api_client_test.dart: avatar multipart sends the owner-validated image MIME type
+00:03 +43: mobile/test/api_client_test.dart: multipart upload keeps transport generic and owner path explicit
+00:03 +44: mobile/test/api_client_test.dart: download writes through a partial file and commits the destination
+00:03 +45: mobile/test/api_client_test.dart: logout after access expiry blacklists the rotated refresh
+00:03 +46: mobile/test/api_client_test.dart: remote logout cannot recreate a locally cleared session
+00:03 +47: loading mobile/test/backend_storage_binding_test.dart
+00:04 +47: mobile/test/backend_storage_binding_test.dart: legacy detection uses real file presence and vault identity keys
+00:04 +48: mobile/test/backend_storage_binding_test.dart: fresh installation binds before storage, canonical URL repeats
+00:04 +49: mobile/test/backend_storage_binding_test.dart: same Profile on a different backend never opens old outbox
+00:04 +50: mobile/test/backend_storage_binding_test.dart: legacy storage without positive provenance remains untouched
+00:04 +51: mobile/test/backend_storage_binding_test.dart: malformed or inaccessible binding fails closed without rewrite
+00:04 +52: mobile/test/backend_storage_binding_test.dart: API mount and environment differences cannot reuse binding
+00:04 +53: mobile/test/backend_storage_binding_test.dart: concurrent checks cannot bind two different origins
+00:04 +54: loading mobile/test/c6_push_device_controls_test.dart
+00:05 +54: mobile/test/c6_push_device_controls_test.dart: FCM registration, inventory and Z16 have distinct confirmations
+00:05 +55: mobile/test/c6_push_device_controls_test.dart: owned push device can be revoked only through owner DELETE
+00:07 +56: mobile/test/c6_push_device_controls_test.dart: owner denial does not confirm device removal
+00:07 +57: mobile/test/c6_push_device_controls_test.dart: stale projection has read-only device actions
+00:07 +58: mobile/test/c6_push_device_controls_test.dart: account change during confirmation prevents DELETE (rebuild=false)
+00:08 +59: mobile/test/c6_push_device_controls_test.dart: account change during confirmation prevents DELETE (rebuild=true)
+00:08 +60: loading mobile/test/runtime_replacement_test.dart
+00:09 +60: mobile/test/runtime_replacement_test.dart: runtime failure releases native splash to the recoverable error
+00:11 +61: mobile/test/runtime_replacement_test.dart: origin refusal preserves data and offers the correct recovery
+00:11 +62: mobile/test/runtime_replacement_test.dart: runtime replacement unmounts readers before using the new store
+00:12 +63: All tests passed!
+
+
+--- montage-part2.log ---
+00:00 +0: loading mobile/test/me_profile_scope_test.dart
+00:00 +0: mobile/test/me_profile_scope_test.dart: stale Profile editor cannot read or cache foreign Accounts owner
+00:00 +1: mobile/test/me_profile_scope_test.dart: switch before saving Alice edit must never PATCH Bob credentials
+00:02 +2: mobile/test/me_profile_scope_test.dart: switch during an identifier dialog must never PATCH Bob or confirm old edit
+00:02 +3: mobile/test/me_profile_scope_test.dart: rebinding to Bob removes the old owner identifier overlay
+00:02 +4: mobile/test/me_profile_scope_test.dart: late Alice Accounts read cannot populate Bob editor or cache after rebind
+00:02 +5: mobile/test/me_profile_scope_test.dart: late confirmed Alice PATCH does not write Alice editor or refresh Bob scope
+00:03 +6: mobile/test/me_profile_scope_test.dart: switch while photo confirmation is open must not upload Alice file as Bob
+00:04 +7: loading mobile/test/me_profile_privacy_test.dart
+00:05 +7: mobile/test/me_profile_privacy_test.dart: privacy deep link lands on canonical Passport visibility controls
+00:06 +8: mobile/test/me_profile_privacy_test.dart: validation shows field error and retries save without losing edits
+00:07 +9: mobile/test/me_profile_privacy_test.dart: invalid local phone is blocked, HTTPS is normalized before PATCH
+00:09 +10: mobile/test/me_profile_privacy_test.dart: editor groups all Accounts fields and keeps email read-only
+00:09 +11: mobile/test/me_profile_privacy_test.dart: identifier has a separate guarded Accounts action
+00:09 +12: mobile/test/me_profile_privacy_test.dart: Accounts gender and birth date are editable from Passport
+00:10 +13: loading mobile/test/me_secondary_offline_test.dart
+00:11 +13: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:12 +14: mobile/test/me_secondary_offline_test.dart: complete selected settings survive offline beyond root preview
+00:12 +15: mobile/test/me_secondary_offline_test.dart: protected Passport projection remains visible offline
+00:12 +16: mobile/test/me_secondary_offline_test.dart: saved Activity opens its known local title without loading loop
+00:13 +17: mobile/test/me_secondary_offline_test.dart: saved opportunities remain readable offline
+00:13 +18: mobile/test/me_secondary_offline_test.dart: saved list restores a persisted full owner collection offline
+00:13 +19: mobile/test/me_secondary_offline_test.dart: Discovery removal without owner detail deletes its cached snapshot
+00:13 +20: mobile/test/me_secondary_offline_test.dart: unavailable saved subject can be removed on owner 204
+00:13 +21: mobile/test/me_secondary_offline_test.dart: switching Profiles immediately removes former saved items
+00:13 +22: mobile/test/me_secondary_offline_test.dart: passport never exposes private export from a local summary
+00:13 +23: mobile/test/me_secondary_offline_test.dart: the full Accounts editor remains native with stored owner fields
+00:14 +24: mobile/test/me_secondary_offline_test.dart: profile edits remain local drafts across native editor restart
+00:14 +25: mobile/test/me_secondary_offline_test.dart: profile summary is read-only when its owner is unreachable
+00:14 +26: loading mobile/test/mark_recorded_audio_transcriber_test.dart
+00:15 +26: mobile/test/mark_recorded_audio_transcriber_test.dart: unconfigured server capability never advertises transcription
+00:15 +27: mobile/test/mark_recorded_audio_transcriber_test.dart: recorded file is uploaded only after explicit transcription call
+00:15 +28: mobile/test/mark_recorded_audio_transcriber_test.dart: cannot transcribe another Profile or Space file
+00:15 +29: loading mobile/test/mark_multimodal_intake_test.dart
+00:16 +29: mobile/test/mark_multimodal_intake_test.dart: explicit receipt inspection and owner-confirmed attachment
+00:16 +30: mobile/test/mark_multimodal_intake_test.dart: collective receipt attachment uses applicant owner scope
+00:16 +31: mobile/test/mark_multimodal_intake_test.dart: confidential Space document confirmation is collective and explicit
+00:16 +32: mobile/test/mark_multimodal_intake_test.dart: explicit receipt Journey link checks the owner result and actor
+00:16 +33: mobile/test/mark_multimodal_intake_test.dart: receipt Journey-Dossier and collective file cannot travel with another Profile token
+00:16 +34: mobile/test/mark_multimodal_intake_test.dart: audio-only receives server receipt and never claims a business action
+00:16 +35: mobile/test/mark_multimodal_intake_test.dart: timeout retains durable same-key draft for explicit retry
+00:16 +36: mobile/test/mark_multimodal_intake_test.dart: uncertain POST resolves an already received request
+00:16 +37: mobile/test/mark_multimodal_intake_test.dart: space intake is routed to its own owner without personal authority
+00:16 +38: mobile/test/mark_multimodal_intake_test.dart: HTTP 500 without receipt retains the same idempotent request
+00:16 +39: mobile/test/mark_multimodal_intake_test.dart: HTTP 500 after commit resolves a real receipt by request key
+00:16 +40: mobile/test/mark_multimodal_intake_test.dart: cancelling the phone transfer preserves the local request
+00:16 +41: mobile/test/mark_multimodal_intake_test.dart: cancelled transfer never hides a confirmed server receipt
+00:16 +42: All tests passed!
+
+
+--- montage-part3.log ---
+00:00 +0: loading mobile/test/discovery_stage08_local_first_test.dart
+00:00 +0: mobile/test/discovery_stage08_local_first_test.dart: offline keeps only acquired Profile snapshot, and no new candidates
+00:00 +1: mobile/test/discovery_stage08_local_first_test.dart: foreign viewer or mismatched N2 identity is never read from SQLite
+00:00 +2: mobile/test/discovery_stage08_local_first_test.dart: owner 403 withdraws all derived Discovery views but not another Profile
+00:00 +3: mobile/test/discovery_stage08_local_first_test.dart: a coalesced late 200 cannot rehydrate a field after a newer owner refusal
+00:00 +4: mobile/test/discovery_stage08_local_first_test.dart: rotation preserves the active page and never evicts another Profile
+00:00 +5: loading mobile/test/resource_sharing_checkpoint3_test.dart
+00:01 +5: mobile/test/resource_sharing_checkpoint3_test.dart: Document share uses an explicit temporary owner export and cleans staging
+00:04 +6: All tests passed!
+
+
+--- montage-analyze.log ---
+Analyzing 21 items...                                           
+No issues found! (ran in 31.0s)
+
+
+--- montage-format.log ---
+Formatted 21 files (0 changed) in 0.94 seconds.
+
+
+--- graphe Q07 + M21.2 ---
+361 objects imported automatically (use -v 2 for details).
+
+conflicts: {}
+accounts leaves: [('accounts', '0016_account_merge_interest_choice')]
+notifications leaves: [('notifications', '0006_push_endpoint_registration_generation')]
+System check identified no issues (0 silenced).
+No changes detected
+

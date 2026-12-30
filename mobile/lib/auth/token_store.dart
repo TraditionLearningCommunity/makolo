@@ -8,27 +8,48 @@ class AuthSession {
     required this.accessToken,
     required this.refreshToken,
     this.profileId,
+    this.localSessionId,
   });
 
   final String accessToken;
   final String refreshToken;
   final String? profileId;
+  // Local session lineage survives token rotation but never a new login.
+  final String? localSessionId;
+
+  static String newLocalSessionId() {
+    final random = Random.secure();
+    return List<int>.generate(
+      16,
+      (_) => random.nextInt(256),
+    ).map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  bool sameLineage(AuthSession? other) =>
+      other != null &&
+      profileId == other.profileId &&
+      (localSessionId != null && other.localSessionId != null
+          ? localSessionId == other.localSessionId
+          : sameCredentials(other));
 
   AuthSession copyWith({
     String? accessToken,
     String? refreshToken,
     String? profileId,
+    String? localSessionId,
   }) {
     return AuthSession(
       accessToken: accessToken ?? this.accessToken,
       refreshToken: refreshToken ?? this.refreshToken,
       profileId: profileId ?? this.profileId,
+      localSessionId: localSessionId ?? this.localSessionId,
     );
   }
 
   bool sameCredentials(AuthSession? other) =>
       other != null &&
       profileId == other.profileId &&
+      localSessionId == other.localSessionId &&
       accessToken == other.accessToken &&
       refreshToken == other.refreshToken;
 
@@ -36,12 +57,14 @@ class AuthSession {
     'access': accessToken,
     'refresh': refreshToken,
     'profile_id': profileId,
+    if (localSessionId != null) 'local_session_id': localSessionId,
   };
 
   static AuthSession fromJson(Map<String, dynamic> json) => AuthSession(
     accessToken: json['access'] as String,
     refreshToken: json['refresh'] as String,
     profileId: json['profile_id'] as String?,
+    localSessionId: json['local_session_id'] as String?,
   );
 }
 
@@ -92,8 +115,9 @@ abstract interface class TokenStore {
   Future<void> clearSession();
   Future<bool> replaceSessionIfCurrent(
     AuthSession expected,
-    AuthSession? replacement,
-  );
+    AuthSession? replacement, {
+    bool clearRemembered = false,
+  });
   Future<String> deviceInstanceId();
 
   Future<List<DeviceAccount>> listAccounts();
@@ -172,10 +196,28 @@ class FlutterSecureTokenStore implements TokenStore {
   @override
   Future<bool> replaceSessionIfCurrent(
     AuthSession expected,
-    AuthSession? replacement,
-  ) => _serialAccounts(() async {
+    AuthSession? replacement, {
+    bool clearRemembered = false,
+  }) => _serialAccounts(() async {
     if (!expected.sameCredentials(await readSession())) return false;
     if (replacement == null) {
+      if (clearRemembered && expected.profileId != null) {
+        final accounts = await _readAccountRecords();
+        final record = accounts[expected.profileId];
+        final raw = record?['session'];
+        if (raw is Map) {
+          AuthSession? remembered;
+          try {
+            remembered = AuthSession.fromJson(Map<String, dynamic>.from(raw));
+          } on Object {
+            // An invalid credential cannot be retained as quick access.
+          }
+          if (remembered == null || expected.sameLineage(remembered)) {
+            record!['session'] = null;
+            await _writeAccountRecords(accounts);
+          }
+        }
+      }
       await _storage.delete(key: _sessionKey);
     } else {
       if (replacement.profileId != expected.profileId) {

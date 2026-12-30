@@ -33,17 +33,38 @@ class _PublicDiscoveryPointsMapState extends State<PublicDiscoveryPointsMap> {
   bool _styleReady = false;
   bool _initialCameraPositioned = false;
   Future<void> _renderQueue = Future<void>.value();
+  final _circleLocationKeys = <Object, String>{};
+  int _renderGeneration = 0;
 
   Future<void> _plot() {
     final controller = _controller;
     if (!_styleReady || controller == null) return Future<void>.value();
+    final generation = ++_renderGeneration;
+    _circleLocationKeys.clear();
     // Serialize style/source updates so stale presentation cannot overwrite
     // a newer field. MapLibre does the zoom grouping, never a Dart pin loop.
     final pins = List<DiscoveryMapPin>.unmodifiable(widget.pins);
     final operation = _renderQueue.then((_) async {
-      if (!mounted || _controller != controller) return;
+      if (!mounted ||
+          _controller != controller ||
+          generation != _renderGeneration) {
+        return;
+      }
       try {
-        await controller.renderPins(pins);
+        final circles = await controller.renderPins(pins);
+        if (!mounted ||
+            _controller != controller ||
+            generation != _renderGeneration) {
+          return;
+        }
+        // Native GeoJSON layers use feature hits; the older-style
+        // annotation fallback returns the managed Circle objects in pin order.
+        // Resolve only keys from this admitted public field, as in Carte.
+        for (var i = 0; i < circles.length && i < pins.length; i++) {
+          final pin = pins[i];
+          _circleLocationKeys[circles[i]] =
+              pin.locationKey ?? '${pin.latitude}:${pin.longitude}';
+        }
         if (!_initialCameraPositioned && pins.isNotEmpty) {
           _initialCameraPositioned = true;
           try {
@@ -77,6 +98,8 @@ class _PublicDiscoveryPointsMapState extends State<PublicDiscoveryPointsMap> {
   @override
   void dispose() {
     _styleReady = false;
+    ++_renderGeneration;
+    _circleLocationKeys.clear();
     _controller = null;
     super.dispose();
   }
@@ -93,9 +116,17 @@ class _PublicDiscoveryPointsMapState extends State<PublicDiscoveryPointsMap> {
         zoom: first == null ? 1 : 10,
       ),
       onMapCreated: (controller) {
-        _controller = DiscoveryMapController(controller);
+        final adapter = DiscoveryMapController(controller);
+        _controller = adapter;
+        ++_renderGeneration;
+        _circleLocationKeys.clear();
         _styleReady = false;
         _initialCameraPositioned = false;
+        adapter.onPinTapped((circle) {
+          if (!mounted || _controller != adapter) return;
+          final key = _circleLocationKeys[circle];
+          if (key != null) widget.onLocationTap?.call(key);
+        });
       },
       onStyleReady: () {
         _styleReady = true;

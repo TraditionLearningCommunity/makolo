@@ -39,6 +39,7 @@ class _FakeMarkApi extends MakoloApiClient {
     MakoloCancelHandle? cancel,
     TransferProgress? onProgress,
     Duration? transferTimeout,
+    String? expectedProfileId,
   }) async {
     expect(path, MarkRecordedAudioTranscriber.path);
     expect(files.single.fieldName, 'audio');

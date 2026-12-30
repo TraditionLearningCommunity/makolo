@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.ci_qualification_reuse import (
-    git_delta, git_ancestor, qualification_reference, report_only, select_funding, write_proof, read_proof,
+    git_delta, git_ancestor, qualification_reference, report_only, select_funding, write_proof, read_proof, api_json,
 )
 
 BASE = '1' * 40
@@ -251,3 +251,48 @@ class QualificationPolicyTest(unittest.TestCase):
         self.assertIsNone(get(payload, digest=False))
         self.assertIsNone(get(payload, filename='../funding-qualification.json'))
         self.assertIsNone(get('x'*4097))
+
+class ActionsApiTransportTests(unittest.TestCase):
+    def test_exact_https_origin_relative_get_and_bounded_json(self):
+        with patch.dict(os.environ, {'GH_TOKEN': 'synthetic-token'}), patch(
+                'scripts.ci_qualification_reuse.http.client.HTTPSConnection') as connect:
+            client = connect.return_value
+            response = client.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b'{"jobs":[]}'
+            self.assertEqual(api_json('repos/owner/repo/actions/runs/1/jobs?per_page=100'), {'jobs': []})
+            connect.assert_called_once_with('api.github.com', timeout=15)
+            client.request.assert_called_once_with(
+                'GET', '/repos/owner/repo/actions/runs/1/jobs?per_page=100',
+                headers={'Authorization': 'Bearer synthetic-token',
+                         'Accept': 'application/vnd.github+json',
+                         'User-Agent': 'makolo-ci-qualification'})
+            response.read.assert_called_once_with(8 * 1024 * 1024 + 1)
+            client.close.assert_called_once()
+
+    def test_invalid_targets_and_missing_token_never_connect(self):
+        with patch('scripts.ci_qualification_reuse.http.client.HTTPSConnection') as connect:
+            with patch.dict(os.environ, {'GH_TOKEN': 'synthetic-token'}):
+                for path in ('https://external.example/a', '//external.example/a',
+                             'repos/owner/repo\r\nBad: 1', 'repos/owner/repo#fragment'):
+                    with self.subTest(path=path), self.assertRaises(ValueError):
+                        api_json(path)
+            with patch.dict(os.environ, {'GH_TOKEN': ''}):
+                with self.assertRaises(ValueError):
+                    api_json('repos/owner/repo/actions/runs')
+            connect.assert_not_called()
+
+    def test_redirect_error_malformed_and_oversize_fail_closed(self):
+        with patch.dict(os.environ, {'GH_TOKEN': 'synthetic-token'}):
+            for code, body in ((302, b'{}'), (403, b'{}'), (200, b'[]'),
+                               (200, b'x' * (8 * 1024 * 1024 + 1))):
+                with self.subTest(status=code, count=len(body)), patch(
+                        'scripts.ci_qualification_reuse.http.client.HTTPSConnection') as connect:
+                    client = connect.return_value
+                    response = client.getresponse.return_value
+                    response.status = code
+                    response.read.return_value = body
+                    with self.assertRaises(ValueError):
+                        api_json('repos/owner/repo/actions/runs')
+                    connect.assert_called_once_with('api.github.com', timeout=15)
+                    client.close.assert_called_once()

@@ -55,6 +55,11 @@ class PushEndpointRevokeSerializer(serializers.Serializer):
     installation_id = serializers.CharField(max_length=128)
 
 
+class PushLogoutReceiptSerializer(serializers.Serializer):
+    endpoint_id = serializers.UUIDField()
+    generation = serializers.IntegerField(min_value=1, max_value=9223372036854775807)
+
+
 class PushEndpointSerializer(serializers.ModelSerializer):
     class Meta:
         model = PushEndpoint
@@ -65,6 +70,7 @@ class PushEndpointSerializer(serializers.ModelSerializer):
             "app_version",
             "device_name",
             "active",
+            "registration_generation",
             "last_seen_at",
         ]
         read_only_fields = fields

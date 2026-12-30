@@ -1,0 +1,59 @@
+Baseline exact 5ef95cf, exit 1 (4 PASS + 2 FAIL):
+00:00 +0: loading mobile/test/discovery_stage08_local_first_test.dart
+00:00 +0: mobile/test/discovery_stage08_local_first_test.dart: offline keeps only acquired Profile snapshot, and no new candidates
+00:00 +1: mobile/test/discovery_stage08_local_first_test.dart: foreign viewer or mismatched N2 identity is never read from SQLite
+00:00 +2: mobile/test/discovery_stage08_local_first_test.dart: owner 403 withdraws all derived Discovery views but not another Profile
+00:00 +3: mobile/test/discovery_stage08_local_first_test.dart: a late 200 cannot rehydrate a field after a newer owner refusal
+00:02 +3: mobile/test/resource_sharing_checkpoint3_test.dart: Document share uses an explicit temporary owner export and cleans staging
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: an object with length of <1>
+  Actual: []
+   Which: has length of <0>
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure> (file://mobile/test/resource_sharing_checkpoint3_test.dart:157:7)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1953:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file://mobile/test/resource_sharing_checkpoint3_test.dart line 157
+The test description was:
+  Document share uses an explicit temporary owner export and cleans staging
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:02 +3 -1: mobile/test/discovery_stage08_local_first_test.dart: a late 200 cannot rehydrate a field after a newer owner refusal
+00:02 +3 -1: mobile/test/resource_sharing_checkpoint3_test.dart: Document share uses an explicit temporary owner export and cleans staging [E]
+  Test failed. See exception logs above.
+  The test description was: Document share uses an explicit temporary owner export and cleans staging
+  
+00:20 +3 -2: mobile/test/discovery_stage08_local_first_test.dart: a late 200 cannot rehydrate a field after a newer owner refusal [E]
+  TimeoutException after 0:00:20.000000: Test timed out after 20 seconds.
+  dart:isolate  _RawReceivePort._handleMessage
+  
+00:20 +3 -2: mobile/test/discovery_stage08_local_first_test.dart: rotation preserves the active page and never evicts another Profile
+00:20 +4 -2: Some tests failed.
+
+Failing tests:
+  mobile/test/discovery_stage08_local_first_test.dart: a late 200 cannot rehydrate a field after a newer owner refusal
+  mobile/test/resource_sharing_checkpoint3_test.dart: Document share uses an explicit temporary owner export and cleans staging
+
+Candidate final, exit 0 (6 PASS):
+Formatted test/resource_sharing_checkpoint3_test.dart
+Formatted 686 files (1 changed) in 8.27 seconds.
+Formatted 686 files (0 changed) in 7.35 seconds.
+Analyzing 2 items...                                            
+No issues found! (ran in 34.1s)
+00:00 +0: loading mobile/test/discovery_stage08_local_first_test.dart
+00:00 +0: mobile/test/discovery_stage08_local_first_test.dart: offline keeps only acquired Profile snapshot, and no new candidates
+00:00 +1: mobile/test/discovery_stage08_local_first_test.dart: foreign viewer or mismatched N2 identity is never read from SQLite
+00:00 +2: mobile/test/discovery_stage08_local_first_test.dart: owner 403 withdraws all derived Discovery views but not another Profile
+00:00 +3: mobile/test/discovery_stage08_local_first_test.dart: a coalesced late 200 cannot rehydrate a field after a newer owner refusal
+00:00 +4: mobile/test/discovery_stage08_local_first_test.dart: rotation preserves the active page and never evicts another Profile
+00:00 +5: loading mobile/test/resource_sharing_checkpoint3_test.dart
+00:02 +5: mobile/test/resource_sharing_checkpoint3_test.dart: Document share uses an explicit temporary owner export and cleans staging
+00:05 +6: All tests passed!

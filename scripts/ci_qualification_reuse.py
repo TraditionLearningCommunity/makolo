@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -18,7 +19,6 @@ import subprocess
 import zipfile
 from pathlib import Path
 import urllib.parse
-import urllib.request
 
 REPORT_ROOT = 'docs/implementation/functional-completion-2026-12-28/'
 REPORT_FILES = frozenset(
@@ -146,12 +146,30 @@ def api_json(path: str) -> dict:
     token = os.environ.get('GH_TOKEN', '')
     if not token:
         raise ValueError('read-only Actions token unavailable')
-    request = urllib.request.Request(
-        'https://api.github.com/' + path,
-        headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json'},
-    )
-    with urllib.request.urlopen(request, timeout=15) as response:
-        return json.load(response)
+    # Origin is fixed, request targets are relative GitHub repository paths,
+    # and redirects are not followed (the bearer must never leave this host).
+    if not path.startswith('repos/') or any(c.isspace() for c in path) or '#' in path:
+        raise ValueError('invalid Actions API path')
+    connection = http.client.HTTPSConnection('api.github.com', timeout=15)
+    try:
+        connection.request(
+            'GET', '/' + path,
+            headers={'Authorization': 'Bearer ' + token,
+                     'Accept': 'application/vnd.github+json',
+                     'User-Agent': 'makolo-ci-qualification'},
+        )
+        response = connection.getresponse()
+        if response.status != 200:
+            raise ValueError('Actions API response not successful')
+        body = response.read(8 * 1024 * 1024 + 1)
+        if len(body) > 8 * 1024 * 1024:
+            raise ValueError('Actions API response too large')
+        payload = json.loads(body)
+        if not isinstance(payload, dict):
+            raise ValueError('invalid Actions API response')
+        return payload
+    finally:
+        connection.close()
 
 
 def read_proof(repository: str, run_id: int, source: str, attempt: int, repo_id: int, branch: str) -> dict | None:

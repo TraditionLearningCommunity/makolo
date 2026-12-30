@@ -1,0 +1,90 @@
+Baseline intact, assertion texte (échec) :
+00:00 +0: loading mobile/test/discovery_shell_contract_test.dart
+00:00 +0: Map and Search share criteria, selection and the public route context
+00:00 +0 -1: Map and Search share criteria, selection and the public route context [E]
+  Expected: contains 'onCircleTapped'
+     Which: does not contain 'onCircleTapped'
+  test/discovery_shell_contract_test.dart 96:7        main.<fn>
+00:00 +0 -1: Some tests failed.
+
+Résidu lexical révélé après première correction de test (échec) :
+  Expected: contains ': widget.query;'
+     Which: does not contain ': widget.query;'
+  test/discovery_shell_contract_test.dart 106:7       main.<fn>
+
+Public compact query, preuve (exit 0) :
+00:00 +0: loading mobile/test/guest_router_test.dart
+00:00 +0: public Map acquires the complete compact index with the same criteria and returns to the original search
+00:05 +1: All tests passed!
+
+Final combiné (exit 0) :
+Formatted 688 files (0 changed) in 7.28 seconds.
+Formatted 688 files (0 changed) in 7.90 seconds.
+Analyzing 5 items...
+No issues found! (ran in 32.6s)
+00:00 +0: loading mobile/test/discovery_map_interaction_test.dart
+00:00 +0: mobile/test/discovery_map_interaction_test.dart: clustered map clicks zoom, select one admitted point or offer real co-located choices
+00:02 +1: mobile/test/discovery_map_interaction_test.dart: annotation circle tap survives native clustered-style refusal and does not double-select
+00:02 +2: mobile/test/discovery_map_interaction_test.dart: public fallback annotations are bounded to the current admitted field
+00:02 +3: loading mobile/test/discovery_shell_contract_test.dart
+00:03 +3: mobile/test/discovery_shell_contract_test.dart: Discover root has no nested toolbar or permanent search field
+00:03 +4: mobile/test/discovery_shell_contract_test.dart: Discover map uses the configured MapLibre runtime from the same field
+00:03 +5: mobile/test/discovery_shell_contract_test.dart: guest and Profile compose the same Discovery filter controls
+00:03 +6: mobile/test/discovery_shell_contract_test.dart: Map and Search share criteria, selection and the public route context
+00:03 +7: loading mobile/test/discovery_map_clusters_test.dart
+00:04 +7: mobile/test/discovery_map_clusters_test.dart: Carte GeoJSON uses only published location coordinates and keys
+00:04 +8: mobile/test/discovery_map_clusters_test.dart: initial map focus excludes distant outliers but retains all pins
+00:04 +9: mobile/test/discovery_map_clusters_test.dart: local searches still fit all available places
+00:04 +10: mobile/test/discovery_map_clusters_test.dart: selected markers carry only public presentation attributes
+00:04 +11: loading mobile/test/discovery_map_pin_counts_test.dart
+00:05 +11: mobile/test/discovery_map_pin_counts_test.dart: one location may represent many admitted opportunities
+00:05 +12: mobile/test/discovery_map_pin_counts_test.dart: Map markers carry no profile, title, secret or private data
+00:05 +13: loading mobile/test/map_runtime_test.dart
+00:06 +13: mobile/test/map_runtime_test.dart: disabled maps expose an explicit fallback state
+00:06 +14: mobile/test/map_runtime_test.dart: enabled maps without a style fail recoverably
+00:06 +15: loading mobile/test/discovery_compact_spatial_test.dart
+00:07 +15: mobile/test/discovery_compact_spatial_test.dart: (setUpAll)
+00:07 +15: mobile/test/discovery_compact_spatial_test.dart: N1 requests the compact map index in its single owner acquisition
+00:07 +16: mobile/test/discovery_compact_spatial_test.dart: compact spatial map keeps all locations without a second map cache
+00:07 +17: mobile/test/discovery_compact_spatial_test.dart: Service appears on the unpaginated map although absent from N1 page
+00:07 +18: mobile/test/discovery_compact_spatial_test.dart: spatial projection cannot cross the viewer boundary
+00:07 +19: mobile/test/discovery_compact_spatial_test.dart: (tearDownAll)
+00:07 +19: loading mobile/test/discovery_map_place_search_test.dart
+00:09 +19: mobile/test/discovery_map_place_search_test.dart: Carte reuses geographic autocomplete and returns real coordinates
+00:11 +20: mobile/test/discovery_map_place_search_test.dart: Carte search closes without changing Discovery if cancelled
+00:11 +21: loading mobile/test/guest_router_test.dart
+00:12 +21: mobile/test/guest_router_test.dart: public guest map fallback circles open only an explicit admitted co-located choice
+00:15 +22: mobile/test/guest_router_test.dart: public Map acquires the complete compact index with the same criteria and returns to the original search
+00:16 +23: mobile/test/guest_router_test.dart: public Discover paints server results when count is 188
+00:16 +24: mobile/test/guest_router_test.dart: public Discovery loads after local restore failure
+00:17 +25: mobile/test/guest_router_test.dart: public Discovery does not wait for a failing local save
+00:17 +26: mobile/test/guest_router_test.dart: public Discovery exposes a malformed HTTP 200 as contract error
+00:17 +27: mobile/test/guest_router_test.dart: guest enters public home with no Profile or Space shell
+00:17 +28: mobile/test/guest_router_test.dart: guest welcome search submits to native Discover
+00:18 +29: mobile/test/guest_router_test.dart: guest welcome quick filter navigates natively
+00:18 +30: mobile/test/guest_router_test.dart: guest (Voyager, transport) opens the existing Discover field
+00:19 +31: mobile/test/guest_router_test.dart: guest (Être accompagné, service) opens the existing Discover field
+00:19 +32: mobile/test/guest_router_test.dart: guest (Tout explorer, ) opens the existing Discover field
+00:19 +33: mobile/test/guest_router_test.dart: guest welcome links to public Spaces
+00:20 +34: mobile/test/guest_router_test.dart: public Discover actually searches the server, not loaded items
+00:20 +35: mobile/test/guest_router_test.dart: public Discover text searches progressively without submission
+00:21 +36: mobile/test/guest_router_test.dart: public Discover filters preserve supported server criteria
+00:21 +37: mobile/test/guest_router_test.dart: guest chooses a real city and sends the supported place criterion
+00:22 +38: mobile/test/guest_router_test.dart: guest selects a custom calendar date using the existing date API
+00:23 +39: mobile/test/guest_router_test.dart: older public search response never replaces newer results
+00:23 +40: mobile/test/guest_router_test.dart: public Discovery paginates on the server
+00:23 +41: mobile/test/guest_router_test.dart: guest opens public possibility detail without authentication
+00:24 +42: mobile/test/guest_router_test.dart: guest N2 opens publicly browsable ticket offers before login
+00:24 +43: mobile/test/guest_router_test.dart: guest N2 keeps a protected Service start after login
+00:24 +44: mobile/test/guest_router_test.dart: public Space directory and details stay anonymous
+00:25 +45: mobile/test/guest_router_test.dart: public Space keeps its identity separate from opportunity place
+00:25 +46: mobile/test/guest_router_test.dart: public Spaces search uses its field action and server query
+00:26 +47: mobile/test/guest_router_test.dart: public Spaces name progressively updates directory
+00:26 +48: mobile/test/guest_router_test.dart: directory page failure stops auto-retry and retains page one
+00:26 +49: mobile/test/guest_router_test.dart: empty cached Discovery never claims an empty field before server confirmation
+00:27 +50: mobile/test/guest_router_test.dart: empty public contract stays calm without invented cards
+00:27 +51: mobile/test/guest_router_test.dart: personal guest destination asks for auth without personal shell
+00:27 +52: mobile/test/guest_router_test.dart: login and create-account remain explicit public destinations
+00:27 +53: mobile/test/guest_router_test.dart: protected deep destination is preserved for post-auth resume
+00:28 +54: All tests passed!
+

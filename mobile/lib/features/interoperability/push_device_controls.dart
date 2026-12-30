@@ -238,10 +238,17 @@ class _PushDeviceControlsState extends State<PushDeviceControls> {
       if (!await PushPermissionGateway.request()) {
         throw StateError('Permission de notifications refusée.');
       }
+      if (ownerRuntime.session == null ||
+          !ownerRuntime.acceptsPushRegistration) {
+        return;
+      }
       registrar = PushEndpointRegistrar(
         api: ownerRuntime.api!,
         tokens: ownerRuntime.tokens,
         source: FirebasePushTokenSource.system(),
+        session: ownerRuntime.session!,
+        canRegister: () => ownerRuntime.acceptsPushRegistration,
+        onRegistration: ownerRuntime.recordPushRegistration,
       );
       await registrar.reactivateCurrent();
       if (!mounted ||

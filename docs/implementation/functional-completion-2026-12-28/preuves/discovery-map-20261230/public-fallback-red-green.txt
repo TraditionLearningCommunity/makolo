@@ -1,0 +1,21 @@
+Runtime intact 5ef95cf, nouveau test Guest fallback (exit 1) :
+00:00 +0: loading mobile/test/guest_router_test.dart
+00:00 +0: public guest map fallback circles open only an explicit admitted co-located choice
+Expected: exactly one matching candidate
+  Actual: _TypeWidgetFinder:<Found 0 widgets with type "DiscoveryCoLocatedPicker": []>
+   Which: means none were found but one was expected
+00:03 +0 -1: public guest map fallback circles open only an explicit admitted co-located choice [E]
+00:03 +0 -1: Some tests failed.
+
+Runtime corrigé, profondeur poussée et requête owner (exit 0) :
+00:00 +0: loading mobile/test/guest_router_test.dart
+00:00 +0: public guest map fallback circles open only an explicit admitted co-located choice
+00:03 +1: All tests passed!
+
+Révision du champ : 3/3 (exit 0) :
+00:00 +0: loading mobile/test/discovery_map_interaction_test.dart
+00:00 +0: clustered map clicks zoom, select one admitted point or offer real co-located choices
+00:01 +1: annotation circle tap survives native clustered-style refusal and does not double-select
+00:01 +2: public fallback annotations are bounded to the current admitted field
+00:02 +3: All tests passed!
+

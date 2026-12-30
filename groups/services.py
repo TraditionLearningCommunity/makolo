@@ -772,6 +772,18 @@ def create_snapshot(*, actor, group, name: str = "") -> GroupSnapshot:
 
 @transaction.atomic
 def transfer_personal_group_ownership(*, actor, group, new_owner) -> Group:
+    # Account retirement locks User first and checks active personal Groups.
+    # Keep that lock order before locking the Group: a concurrent retirement
+    # cannot leave the newly assigned logical owner inactive. NO KEY UPDATE
+    # still conflicts with retirement, while permitting unrelated FK references.
+    profile_ids = {actor.pk, new_owner.pk}
+    profiles = {row.pk: row for row in User.objects.select_for_update(no_key=True)
+                .filter(pk__in=profile_ids).order_by("pk")}
+    if actor.pk not in profiles or not profiles[actor.pk].is_active:
+        raise PermissionDenied("Le Profil propriétaire initiateur doit être actif.")
+    if new_owner.pk not in profiles or not profiles[new_owner.pk].is_active:
+        raise ValidationError("Le destinataire doit être un Profil actif.")
+    actor, new_owner = profiles[actor.pk], profiles[new_owner.pk]
     locked_group = _lock_group(group)
     if not locked_group.owner_profile_id:
         raise ValidationError("Un Groupe appartenant à un Espace ne se transfère pas à un Profil.")
@@ -783,13 +795,18 @@ def transfer_personal_group_ownership(*, actor, group, new_owner) -> Group:
 
     old_owner_id = locked_group.owner_profile_id
     owner_role = get_system_role(SystemRoleCode.GROUP_OWNER, scope_type=AuthorityScope.GROUP)
-    grant_group_role(
+    recipient_mandate = grant_group_role(
         profile=new_owner,
         group=locked_group,
         role=owner_role,
         granted_by=actor,
         source="ownership-transfer",
     )
+    # An ACTIVE database status alone does not establish a current mandate:
+    # the existing grant may be expired, future or revoked. Do not renew it
+    # silently or replace the old owner with an authority-less Profile.
+    if not recipient_mandate.is_current():
+        raise ValidationError("Le mandat propriétaire du destinataire n'est pas en cours de validité.")
     locked_group.owner_profile = new_owner
     locked_group.save(update_fields=["owner_profile", "updated_at"])
     old_mandates = list(

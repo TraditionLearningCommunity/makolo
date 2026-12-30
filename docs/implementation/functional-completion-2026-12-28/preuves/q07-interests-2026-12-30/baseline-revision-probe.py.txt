@@ -1,0 +1,25 @@
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from topics.models import Topic, ProfileInterest
+from topics.services import set_profile_interest_visibility
+from accounts.profile_visibility import replace_profile_visibility
+
+class RevisionProbe(TestCase):
+    def test_interest_roundtrip(self):
+        owner = get_user_model().objects.create_user(username="revision-probe", password="Synthetic!")
+        topic = Topic.objects.create(code="probe", label="probe")
+        row = ProfileInterest.objects.create(profile=owner,topic=topic,is_public=False)
+        original = row.updated_at
+        set_profile_interest_visibility(profile=owner, public_topic_ids=[topic.pk])
+        set_profile_interest_visibility(profile=owner, public_topic_ids=[])
+        row.refresh_from_db()
+        self.assertGreater(row.updated_at, original)
+    def test_policy_roundtrip(self):
+        owner = get_user_model().objects.create_user(username="revision-policy", password="Synthetic!")
+        kwargs = {"owner":owner,"target_kind":"field","field_key":"interests"}
+        policy = replace_profile_visibility(**kwargs,audiences=[])
+        original = policy.updated_at
+        replace_profile_visibility(**kwargs,audiences=[{"kind":"public"}])
+        replace_profile_visibility(**kwargs,audiences=[])
+        policy.refresh_from_db()
+        self.assertGreater(policy.updated_at, original)

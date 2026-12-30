@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import '../../navigation/profile_portrait_store.dart';
@@ -21,7 +22,7 @@ import 'passport_editor_field_rules.dart';
 import '../settings/email_verification_screen.dart';
 
 /// Passport editing mode backed by the existing Accounts owner API.
-class MeProfileScreen extends StatefulWidget {
+class MeProfileScreen extends StatelessWidget {
   const MeProfileScreen({
     super.key,
     required this.api,
@@ -39,10 +40,42 @@ class MeProfileScreen extends StatefulWidget {
   final bool focusVisibility;
 
   @override
-  State<MeProfileScreen> createState() => _MeProfileScreenState();
+  Widget build(BuildContext context) => _MeProfileEditor(
+    // Owner-bound editor state (controllers, queued drafts, local cache and
+    // overlays) must never be reused for another runtime/PersonalRepository.
+    key: ValueKey((personal, api, sync, drafts)),
+    api: api,
+    personal: personal,
+    sync: sync,
+    drafts: drafts,
+    openAvatarPicker: openAvatarPicker,
+    focusVisibility: focusVisibility,
+  );
 }
 
-class _MeProfileScreenState extends State<MeProfileScreen> {
+class _MeProfileEditor extends StatefulWidget {
+  const _MeProfileEditor({
+    required super.key,
+    required this.api,
+    required this.personal,
+    required this.sync,
+    required this.drafts,
+    required this.openAvatarPicker,
+    required this.focusVisibility,
+  });
+
+  final MakoloApiClient api;
+  final PersonalRepository personal;
+  final SyncEngine? sync;
+  final DraftRepository? drafts;
+  final bool openAvatarPicker;
+  final bool focusVisibility;
+
+  @override
+  State<_MeProfileEditor> createState() => _MeProfileScreenState();
+}
+
+class _MeProfileScreenState extends State<_MeProfileEditor> {
   static const _accountEditorProjection = 'personal.me.account_editor';
   final _firstName = TextEditingController();
   final _lastName = TextEditingController();
@@ -92,6 +125,54 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
   Map<String, dynamic>? _nextDraftSnapshot;
   bool _draftWorkerActive = false;
   int _editRevision = 0;
+  bool _ownerRetired = false;
+  final Set<TransitionRoute<dynamic>> _ownerOverlays = {};
+
+  String get _profileId => widget.personal.store.profileId;
+
+  /// A root navigator may outlive the editor during a Profile rebind.
+  /// Track only routes created by this editor, not unrelated navigation.
+  Widget _trackOwnerOverlay(BuildContext context, Widget child) {
+    final route = ModalRoute.of(context);
+    if (route != null && _ownerOverlays.add(route)) {
+      unawaited(
+        route.completed.then<void>((_) {
+          _ownerOverlays.remove(route);
+        }),
+      );
+    }
+    return child;
+  }
+
+  void _dismissOwnerOverlays() {
+    final routes = List<TransitionRoute<dynamic>>.of(_ownerOverlays);
+    _ownerOverlays.clear();
+    for (final route in routes) {
+      final navigator = route.navigator;
+      if (navigator == null) continue;
+      // Do not mutate a Navigator during its own element rebuild/disposal.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (navigator.mounted &&
+            route.navigator == navigator &&
+            route.isActive) {
+          navigator.removeRoute(route);
+        }
+      });
+    }
+  }
+
+  void _retireOwner() {
+    if (!mounted) return;
+    _dismissOwnerOverlays();
+    // A cancellation from the Profile-bound transport is not an offline
+    // read failure: the old owner is no longer active. Do not expose its
+    // cached personal editor, and leave its durable draft/cache untouched.
+    setState(() {
+      _ownerRetired = true;
+      _saving = false;
+      _confirmation = null;
+    });
+  }
 
   @override
   void initState() {
@@ -417,12 +498,21 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
   }
 
   Future<void> _read() async {
+    if (!mounted || _ownerRetired) return;
     try {
-      final response = await widget.api.get('api/v1/accounts/auth/me/');
+      final response = await widget.api.get(
+        'api/v1/accounts/auth/me/',
+        expectedProfileId: _profileId,
+      );
+      if (!mounted || _ownerRetired) return;
       final account = response.jsonObject();
+      if (account['id'] != null && account['id'].toString() != _profileId) {
+        throw const MakoloRequestCancelled();
+      }
       final editor = _editorProjection(account);
       try {
         await _persistEditor(editor);
+        if (!mounted || _ownerRetired) return;
         await widget.personal.store.putProjection(
           kind: _emailProjection,
           schemaVersion: 1,
@@ -434,7 +524,7 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       } on Object {
         // A valid Accounts reply can still render if local storage is full.
       }
-      if (!mounted) return;
+      if (!mounted || _ownerRetired) return;
       setState(() {
         // Never overwrite text entered while the background check was
         // pending. Those edits are not yet confirmed by the owner.
@@ -452,8 +542,10 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
           if (mounted) _changeAvatar();
         });
       }
+    } on MakoloRequestCancelled {
+      _retireOwner();
     } on Object {
-      if (!mounted) return;
+      if (!mounted || _ownerRetired) return;
       setState(() {
         _loading = false;
         // Keep a fully received Accounts editor on-screen, rather than
@@ -475,15 +567,18 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
   }
 
   Future<void> _changeIdentifier() async {
-    if (_saving || !_loaded) return;
+    if (_ownerRetired || _saving || !_loaded) return;
     final proposed = await showDialog<String>(
       context: context,
-      builder: (_) =>
-          _IdentifierEditorDialog(initialIdentifier: _accountIdentifier ?? ''),
+      builder: (context) => _trackOwnerOverlay(
+        context,
+        _IdentifierEditorDialog(initialIdentifier: _accountIdentifier ?? ''),
+      ),
     );
     if (proposed == null ||
         proposed.isEmpty ||
         !mounted ||
+        _ownerRetired ||
         proposed == _accountIdentifier) {
       return;
     }
@@ -491,7 +586,9 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       final response = await widget.api.patch(
         'api/v1/accounts/auth/identifier/',
         body: {'username': proposed},
+        expectedProfileId: _profileId,
       );
+      if (!mounted || _ownerRetired) return;
       final user = response.jsonObject()['user'];
       final updated = user is Map ? user['username']?.toString() : null;
       if (!mounted) return;
@@ -508,7 +605,9 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       } on Object {
         // Source owner projection will be fetched again on the next visit.
       }
-      await _refreshPersonal();
+      if (mounted && !_ownerRetired) await _refreshPersonal();
+    } on MakoloRequestCancelled {
+      _retireOwner();
     } on MakoloApiError catch (error) {
       if (!mounted) return;
       final errors = error.fields['username'];
@@ -571,36 +670,39 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
   }
 
   Future<void> _changeAvatar() async {
-    if (_saving || !_loaded) return;
+    if (_ownerRetired || _saving || !_loaded) return;
     final source = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choisir une photo'),
-              onTap: () => Navigator.pop(context, false),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Prendre une photo'),
-              onTap: () => Navigator.pop(context, true),
-            ),
-          ],
+      builder: (context) => _trackOwnerOverlay(
+        context,
+        SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Choisir une photo'),
+                onTap: () => Navigator.pop(context, false),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Prendre une photo'),
+                onTap: () => Navigator.pop(context, true),
+              ),
+            ],
+          ),
         ),
       ),
     );
-    if (source == null || !mounted) return;
+    if (source == null || !mounted || _ownerRetired) return;
     try {
       final image = await ImagePickerSystemMediaPicker().pickImage(
         capture: source,
       );
-      if (image == null || !mounted) return;
+      if (image == null || !mounted || _ownerRetired) return;
       final photoError = await _checkPickedPhoto(image.path, image.name);
-      if (!mounted) return;
+      if (!mounted || _ownerRetired) return;
       if (photoError != null) {
         final errors = Map<String, String>.from(_fieldErrors);
         errors['avatar'] = photoError;
@@ -614,39 +716,43 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       });
       final approved = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Modifier la photo'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ClipOval(
-                child: Image.file(
-                  File(image.path),
-                  width: 152,
-                  height: 152,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const Icon(Icons.person, size: 90),
+        builder: (context) => _trackOwnerOverlay(
+          context,
+          AlertDialog(
+            title: const Text('Modifier la photo'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipOval(
+                  child: Image.file(
+                    File(image.path),
+                    width: 152,
+                    height: 152,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        const Icon(Icons.person, size: 90),
+                  ),
                 ),
+                const SizedBox(height: 14),
+                const Text('Utiliser cette photo sur mon passeport ?'),
+              ],
+            ),
+            actions: [
+              MakoloActionButton(
+                label: 'Annuler',
+                appearance: MakoloActionAppearance.quiet,
+                onPressed: () => Navigator.pop(context, false),
               ),
-              const SizedBox(height: 14),
-              const Text('Utiliser cette photo sur mon passeport ?'),
+              MakoloActionButton(
+                label: 'Confirmer',
+                appearance: MakoloActionAppearance.primary,
+                onPressed: () => Navigator.pop(context, true),
+              ),
             ],
           ),
-          actions: [
-            MakoloActionButton(
-              label: 'Annuler',
-              appearance: MakoloActionAppearance.quiet,
-              onPressed: () => Navigator.pop(context, false),
-            ),
-            MakoloActionButton(
-              label: 'Confirmer',
-              appearance: MakoloActionAppearance.primary,
-              onPressed: () => Navigator.pop(context, true),
-            ),
-          ],
         ),
       );
-      if (approved != true || !mounted) return;
+      if (approved != true || !mounted || _ownerRetired) return;
       setState(() {
         _saving = true;
         _error = null;
@@ -655,6 +761,7 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       await widget.api.upload(
         'api/v1/accounts/auth/profile/update/',
         method: 'PATCH',
+        expectedProfileId: _profileId,
         files: [
           MakoloUploadFile(
             fieldName: 'avatar',
@@ -668,6 +775,7 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
           ),
         ],
       );
+      if (!mounted || _ownerRetired) return;
       // Keep the confirmed portrait in the durable private file area, not OS
       // image cache. Owner projection refresh still reconciles the server fact.
       try {
@@ -676,6 +784,7 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       } on Object {
         // A later authenticated read can rehydrate the authorized portrait.
       }
+      if (!mounted || _ownerRetired) return;
       try {
         await widget.personal.store.deleteProjection(
           'personal.me.passport',
@@ -684,16 +793,19 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       } on Object {
         // A later server read refreshes the owner projection.
       }
+      if (!mounted || _ownerRetired) return;
       final fresh = await _refreshPersonal();
-      if (!mounted) return;
+      if (!mounted || _ownerRetired) return;
       setState(() {
         _saving = false;
         _confirmation = fresh
             ? 'Photo mise à jour.'
             : 'Photo enregistrée. Actualisation en attente.';
       });
+    } on MakoloRequestCancelled {
+      _retireOwner();
     } on Object catch (error) {
-      if (mounted) {
+      if (mounted && !_ownerRetired) {
         final errors = Map<String, String>.from(_fieldErrors);
         errors['avatar'] = error is MakoloApiError && error.statusCode == 400
             ? 'Photo invalide.'
@@ -707,13 +819,18 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
   }
 
   Future<bool> _refreshPersonal() async {
+    if (!mounted || _ownerRetired) return false;
     // Production uses the sole SyncEngine root source (actor validation,
     // tombstones, generatedAt monotonicity). The legacy injected-API path
     // remains only for standalone presentation/test hosts without a runtime.
     final engine = widget.sync;
     if (engine != null) return engine.refreshPersonalMe();
     try {
-      final response = await widget.api.get('api/v1/me/');
+      final response = await widget.api.get(
+        'api/v1/me/',
+        expectedProfileId: _profileId,
+      );
+      if (!mounted || _ownerRetired) return false;
       final envelope = ProjectionEnvelope.parse(
         response.jsonObject(),
         expectedProjection: 'personal.me',
@@ -731,13 +848,16 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
         receivedAt: DateTime.now().toUtc(),
       );
       return true;
+    } on MakoloRequestCancelled {
+      _retireOwner();
+      return false;
     } on Object {
       return false;
     }
   }
 
   Future<void> _save() async {
-    if (_saving || _loading) return;
+    if (_ownerRetired || _saving || _loading) return;
     final localErrors = _validateBeforeSave();
     if (localErrors.isNotEmpty) {
       setState(() {
@@ -778,7 +898,11 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       await widget.api.patch(
         'api/v1/accounts/auth/profile/update/',
         body: changes,
+        expectedProfileId: _profileId,
       );
+    } on MakoloRequestCancelled {
+      _retireOwner();
+      return;
     } on Object catch (error) {
       if (!mounted) return;
       final validation = error is MakoloApiError && error.statusCode == 400;
@@ -812,6 +936,7 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
       return;
     }
 
+    if (!mounted || _ownerRetired) return;
     _confirmedEditor = confirmedEditor;
     // Accounts confirmed these fields. Clear the device-owned draft only
     // after the last local write has completed.
@@ -820,8 +945,10 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
     } on Object {
       // The remote success is not undone by a local storage failure.
     }
+    if (!mounted || _ownerRetired) return;
     try {
       await _draftWrites;
+      if (!mounted || _ownerRetired) return;
       if (submittedRevision == _editRevision &&
           _nextDraftSnapshot == null &&
           !_draftWorkerActive) {
@@ -834,6 +961,7 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
     } on Object {
       // An already-confirmed owner mutation remains confirmed.
     }
+    if (!mounted || _ownerRetired) return;
     if (submittedRevision == _editRevision) _edited = false;
     // The Passport's one-shot local source is now stale. Invalidate it only
     // after Accounts has confirmed the mutation; do not wipe offline facts
@@ -846,8 +974,9 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
     } on Object {
       // A later authenticated owner read still reconciles the cache.
     }
+    if (!mounted || _ownerRetired) return;
     final refreshed = await _refreshPersonal();
-    if (!mounted) return;
+    if (!mounted || _ownerRetired) return;
     setState(() {
       _saving = false;
       _confirmation = submittedRevision != _editRevision
@@ -861,6 +990,7 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
 
   @override
   void dispose() {
+    _dismissOwnerOverlays();
     _scrollController.dispose();
     for (final controller in [
       _firstName,
@@ -889,7 +1019,10 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.focusVisibility && _loaded && !_visibilityJumpScheduled) {
+    if (!_ownerRetired &&
+        widget.focusVisibility &&
+        _loaded &&
+        !_visibilityJumpScheduled) {
       _visibilityJumpScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -913,7 +1046,9 @@ class _MeProfileScreenState extends State<MeProfileScreen> {
               : 'Modifier le Passeport',
         ),
       ),
-      body: _loading && _cachedIdentity == null
+      body: _ownerRetired
+          ? const Center(child: Text('Ce Profil n’est plus actif.'))
+          : _loading && _cachedIdentity == null
           ? const Center(child: CircularProgressIndicator.adaptive())
           : !_loaded
           ? _localSummary(context)

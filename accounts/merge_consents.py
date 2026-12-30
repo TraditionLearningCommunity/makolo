@@ -155,6 +155,27 @@ def _locked_request(actor_id, request_id):
     return request, ids, users
 
 
+def locked_source_preparation_scope(*, actor, request_id):
+    """Participant-owned source projection. Caller holds an outer atomic block.
+
+    Unanimous current preparation consent is not proof of human identity or
+    authorization to change any owner record.
+    """
+    actor_id = _actor_id(actor)
+    request, ids, users = _locked_request(actor_id, request_id)
+    if request.target_id == actor_id:
+        raise PermissionDenied
+    now = timezone.now()
+    _check_open(request, now)
+    participants = list(request.participants.select_for_update().order_by("user_id"))
+    if not all(p.consented_at is not None and _eligible(users[p.user_id], now)
+               and constant_time_compare(p.consent_fingerprint, _fingerprint(request, ids, users[p.user_id]))
+               for p in participants):
+        raise ValidationError("Tous les comptes doivent confirmer la préparation.")
+    participant = next(p for p in participants if p.user_id == actor_id)
+    return request, participant, users[actor_id], participants
+
+
 @transaction.atomic
 def accept_merge_request(*, actor, request_id, password):
     actor_id = _actor_id(actor)

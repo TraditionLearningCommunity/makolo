@@ -1,5 +1,7 @@
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.utils import timezone
+from datetime import timedelta
 
 from .models import OpenToKind, ProfileInterest, ProfileOpenTo, Topic
 
@@ -27,16 +29,23 @@ def replace_profile_interests(*, profile, topic_ids, new_visibility="public"):
     return ProfileInterest.objects.filter(profile=profile).select_related("topic").order_by("topic__label", "topic__code")
 
 
+@transaction.atomic
 def set_profile_interest_visibility(*, profile, public_topic_ids):
     if not getattr(profile, "is_authenticated", False):
         raise PermissionDenied("Connectez-vous pour modifier la visibilité de vos centres d’intérêt.")
     ids = {str(value) for value in public_topic_ids}
-    interests = ProfileInterest.objects.filter(profile=profile)
-    owned = {str(value) for value in interests.values_list("topic_id", flat=True)}
+    interests = ProfileInterest.objects.select_for_update().filter(profile=profile)
+    rows = list(interests.order_by("pk"))
+    owned = {str(row.topic_id) for row in rows}
     if not ids.issubset(owned):
         raise ValidationError({"public_topics": "Seuls vos centres d’intérêt peuvent être rendus publics."})
-    interests.update(is_public=False)
-    interests.filter(topic_id__in=ids).update(is_public=True)
+    for row in rows:
+        desired = str(row.topic_id) in ids
+        if row.is_public != desired:
+            interests.filter(pk=row.pk).update(
+                is_public=desired,
+                updated_at=max(timezone.now(), row.updated_at + timedelta(microseconds=1)),
+            )
 
 
 def public_profile_interests(*, profile):

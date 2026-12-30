@@ -16,10 +16,17 @@ class MemoryTokenStore implements TokenStore {
   @override
   Future<bool> replaceSessionIfCurrent(
     AuthSession expected,
-    AuthSession? replacement,
-  ) async {
+    AuthSession? replacement, {
+    bool clearRemembered = false,
+  }) async {
     if (!expected.sameCredentials(session)) return false;
     if (replacement == null) {
+      final profileId = expected.profileId;
+      if (clearRemembered &&
+          profileId != null &&
+          expected.sameLineage(accountSessions[profileId])) {
+        await clearAccountSession(profileId);
+      }
       session = null;
     } else {
       if (replacement.profileId != expected.profileId) {

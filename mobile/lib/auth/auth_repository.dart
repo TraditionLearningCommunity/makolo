@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import '../network/api_error.dart';
+import '../network/push_registration_receipt.dart';
 import '../network/makolo_api_client.dart';
 import 'token_store.dart';
 
@@ -26,6 +29,7 @@ class AuthRepository {
         accessToken: session.accessToken,
         refreshToken: session.refreshToken,
         profileId: profileId,
+        localSessionId: AuthSession.newLocalSessionId(),
       );
       await tokens.writeSession(session);
 
@@ -89,6 +93,7 @@ class AuthRepository {
       accessToken: result['access'] as String,
       refreshToken: result['refresh'] as String,
       profileId: profileId,
+      localSessionId: AuthSession.newLocalSessionId(),
     );
     final fullName = (user['full_name'] as String?)?.trim() ?? '';
     final email = user['email'] as String?;
@@ -186,29 +191,56 @@ class AuthRepository {
 
   Future<void> logout({
     String? expectedProfileId,
+    AuthSession? expectedSession,
+    PushRegistrationReceipt? pushRegistration,
+    bool waitForServer = true,
     void Function()? onLocalSessionEnded,
   }) async {
-    final session = await tokens.readSession();
-    if (session == null) {
-      if (expectedProfileId == null) onLocalSessionEnded?.call();
-      return;
-    }
-    if (expectedProfileId != null && session.profileId != expectedProfileId) {
-      return;
-    }
+    final session = await closeLocalAccountSession(
+      tokens,
+      expectedProfileId: expectedProfileId,
+      expectedSession: expectedSession,
+    );
+    if (session == null) return;
 
-    // A late action from an old runtime must never clear the newly active
-    // credentials. The TokenStore performs this comparison atomically.
-    if (!await tokens.replaceSessionIfCurrent(session, null)) return;
-    // Best-effort blacklist of the captured session only. Attach the error
-    // handler before any further await; an offline response may fail promptly.
-    final serverLogout = api.logoutSession(session).catchError((Object _) {});
-    // A new login can follow the atomic removal while transport cleanup is
-    // still starting. Do not invalidate that new runtime through an old
-    // logout callback.
+    // The captured credential and exact generation are used only for
+    // best-effort remote cleanup. They are never reinstalled locally.
+    final serverLogout = api
+        .logoutSession(session, pushRegistration: pushRegistration)
+        .catchError((Object _) {});
     if (await tokens.readSession() == null) onLocalSessionEnded?.call();
-    await serverLogout;
+    if (waitForServer) {
+      await serverLogout;
+    } else {
+      unawaited(serverLogout);
+    }
   }
+}
+
+/// Close the active session and its matching remembered credential atomically.
+/// A refresh in the same local lineage can race this operation; a different
+/// login (even for the same Profile) may never be cleared by an old action.
+Future<AuthSession?> closeLocalAccountSession(
+  TokenStore tokens, {
+  String? expectedProfileId,
+  AuthSession? expectedSession,
+}) async {
+  for (var attempt = 0; attempt < 2; attempt++) {
+    final session = await tokens.readSession();
+    if (session == null ||
+        (expectedProfileId != null && session.profileId != expectedProfileId) ||
+        (expectedSession != null && !expectedSession.sameLineage(session))) {
+      return null;
+    }
+    if (await tokens.replaceSessionIfCurrent(
+      session,
+      null,
+      clearRemembered: true,
+    )) {
+      return session;
+    }
+  }
+  return null;
 }
 
 class PasswordResetRequestResult {

@@ -59,7 +59,18 @@ Future<AppRuntime> buildAppRuntime({
     initial: preferenceSnapshot,
   );
   final interactions = await ResumableInteractionStore.open();
-  final session = await tokens.readSession();
+  var session = await tokens.readSession();
+  // Upgrade an existing remembered session in place, not as a new login.
+  if (session != null &&
+      session.profileId != null &&
+      session.localSessionId == null) {
+    final upgraded = session.copyWith(
+      localSessionId: AuthSession.newLocalSessionId(),
+    );
+    session = await tokens.replaceSessionIfCurrent(session, upgraded)
+        ? upgraded
+        : await tokens.readSession();
+  }
   // Public snapshots live outside every personal Profile database.
   const publicScope = '__makolo_public_v1__';
   final publicDatabase = await MakoloDatabase.openForProfile(publicScope);

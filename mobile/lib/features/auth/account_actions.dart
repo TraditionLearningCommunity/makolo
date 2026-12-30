@@ -10,46 +10,42 @@ Future<void> endMakoloAccountSession({
   required AppRuntime runtime,
   required VoidCallback onAuthenticationChanged,
 }) async {
-  final profileId = runtime.session?.profileId;
-  if (profileId == null ||
-      (await runtime.tokens.readSession())?.profileId != profileId) {
+  final expected = runtime.session;
+  final profileId = expected?.profileId;
+  if (runtime.isClosed ||
+      expected == null ||
+      profileId == null ||
+      !expected.sameLineage(await runtime.tokens.readSession()) ||
+      runtime.isClosed) {
     return;
   }
-  await runtime.tokens.clearAccountSession(profileId);
 
   void localSessionEnded() {
     runtime.recovery.markLoggedOut();
     onAuthenticationChanged();
   }
 
+  final receipt = runtime.sealPushRegistration();
   final api = runtime.api;
   if (api == null) {
-    final session = await runtime.tokens.readSession();
-    if (session?.profileId != profileId ||
-        !await runtime.tokens.replaceSessionIfCurrent(session!, null)) {
-      return;
+    final closed = await closeLocalAccountSession(
+      runtime.tokens,
+      expectedProfileId: profileId,
+      expectedSession: expected,
+    );
+    if (closed != null && await runtime.tokens.readSession() == null) {
+      localSessionEnded();
     }
-    if (await runtime.tokens.readSession() == null) localSessionEnded();
     return;
   }
 
-  if (runtime.config?.firebase.enabled == true) {
-    try {
-      final installationId = await runtime.tokens.deviceInstanceId();
-      await api.delete(
-        'api/v1/notifications/push/endpoints/',
-        body: {'provider': 'fcm', 'installation_id': installationId},
-        expectedProfileId: profileId,
-      );
-    } on Object {
-      // Local logout remains authoritative for the device. A stale push
-      // endpoint is harmless and will be reconciled on a later authenticated
-      // registration.
-    }
-  }
-
+  // Local credentials and runtime end without any wait on push transport.
+  // On an older server or unobserved receipt, do not fall back to broad DELETE.
   await AuthRepository(api, runtime.tokens).logout(
     expectedProfileId: profileId,
+    expectedSession: expected,
+    pushRegistration: receipt,
+    waitForServer: false,
     onLocalSessionEnded: localSessionEnded,
   );
 }

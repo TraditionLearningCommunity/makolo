@@ -1,0 +1,9 @@
+Creating test database for alias 'default'...
+Found 54 test(s).
+Traceback (most recent call last):
+  File "/tmp/q07-venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+    raise ex.with_traceback(None)
+django.db.utils.NotSupportedError: extension "pg_trgm" is not available
+DETAIL:  Could not open extension control file "<postgresql-local>/share/postgresql/extension/pg_trgm.control": No such file or directory.
+HINT:  The extension must first be installed on the system where PostgreSQL is running.

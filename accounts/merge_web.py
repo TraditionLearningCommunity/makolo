@@ -21,6 +21,8 @@ from .merge_consents import (
 )
 from .merge_preparation import open_merge_requests, participant_preparation_status
 from .merge_plan import build_merge_dry_run_plan
+from .merge_interest_choices import own_private_interest_choices, record_private_interest_choice
+from .merge_ownership_handoff import own_ownership_handoff
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -41,8 +43,25 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
             # The existing account switcher has already established the
             # browser's authorized remembered-account list.
             all_known = set(participants) <= set(known)
+            summary = participant_preparation_status(request.user, row)
+            private_interests = []
+            private_interests_error = None
+            ownership_handoff = None
+            if all_known and summary["all_consents_current"] and row.target_id != request.user.pk:
+                try:
+                    private_interests = own_private_interest_choices(actor=request.user, request_id=row.pk)
+                except ValidationError as exc:
+                    private_interests_error = exc.messages[0]
+                # Separate from the Topics cap and from any owner mutation.
+                try:
+                    ownership_handoff = own_ownership_handoff(actor=request.user, request_id=row.pk)
+                except ValidationError:
+                    ownership_handoff = None
             preparations.append({
-                **participant_preparation_status(request.user, row),
+                **summary,
+                "private_interests": private_interests,
+                "private_interests_error": private_interests_error,
+                "ownership_handoff": ownership_handoff,
                 "known": all_known,
                 "reviewed": row.pk == review_id,
                 "destination": known[row.target_id].username if all_known else None,
@@ -65,17 +84,24 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
         if request.POST.get("profile") != str(request.user.pk):
             raise PermissionDenied("Le profil actif a changé.")
         action = request.POST.get("action")
-        if action not in {"create", "consent", "withdraw", "review"}:
+        if action not in {"create", "consent", "withdraw", "review", "interest-choice"}:
             return self._render(request, error="Action indisponible.", status=400)
         # The password attempt budget must not prevent a participant from
         # stopping a preparation (including on a shared connection).
         withdrawal = action == "withdraw"
+        # Recording a bounded proposal does not check a password. Keep this
+        # budget distinct from authentication attempts so a source can decide
+        # individually for several interests without weakening password limits.
+        interest_choice = action == "interest-choice"
         identities = [value_rate_identity("user", str(request.user.pk))]
         if not withdrawal:
             identities.append(client_rate_identity(request))
         if not allow_web_request(
-            request, scope="account-merge-withdraw-web" if withdrawal else "account-merge-preparation",
-            limit=20 if withdrawal else 10, window_seconds=3600, identities=identities,
+            request,
+            scope=("account-merge-withdraw-web" if withdrawal else
+                   "account-merge-interest-choice" if interest_choice else "account-merge-preparation"),
+            limit=20 if withdrawal else 60 if interest_choice else 10,
+            window_seconds=60 if interest_choice else 3600, identities=identities,
         ):
             return self._render(request, error=RATE_LIMIT_MESSAGE, status=429)
 
@@ -104,6 +130,16 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                         raise ValidationError("Retrouvez les comptes concernés sur cet appareil avant de confirmer.")
                     accept_merge_request(actor=request.user, request_id=request_id, password=password)
                     messages.success(request, "Consentement à la préparation enregistré.")
+                elif action == "interest-choice":
+                    if row.target_id == request.user.pk or not set(row.participants.values_list("user_id", flat=True)) <= set(known):
+                        raise PermissionDenied
+                    record_private_interest_choice(
+                        actor=request.user, request_id=request_id,
+                        interest_id=request.POST.get("interest_id"),
+                        revision=request.POST.get("revision"),
+                        disposition=request.POST.get("disposition"),
+                    )
+                    messages.success(request, "Votre proposition est enregistrée. Aucun intérêt n'a été transféré.")
                 elif action == "review":
                     # Do not expose private cross-owner diagnostics, even to a
                     # participant. The destination may request a fresh,

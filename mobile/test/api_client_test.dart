@@ -535,6 +535,48 @@ void main() {
     );
   });
 
+  test(
+    'stale Profile multipart is cancelled before file or network access',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'makolo-scope-upload-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final tokens = MemoryTokenStore(
+        session: const AuthSession(
+          accessToken: 'access-b',
+          refreshToken: 'refresh-b',
+          profileId: 'profile-b',
+        ),
+      );
+      var requests = 0;
+      final api = MakoloApiClient(
+        baseUri: Uri.parse('https://makolo.invalid/'),
+        tokenStore: tokens,
+        dio: testDio((request, _) async {
+          requests++;
+          return jsonResponse({'ok': true}, 200);
+        }),
+      );
+      await expectLater(
+        api.upload(
+          'api/v1/accounts/auth/profile/update/',
+          method: 'PATCH',
+          expectedProfileId: 'profile-a',
+          files: [
+            MakoloUploadFile(
+              fieldName: 'avatar',
+              path: '${directory.path}/missing-avatar.jpg',
+            ),
+          ],
+        ),
+        throwsA(isA<MakoloRequestCancelled>()),
+      );
+      expect(requests, 0);
+      expect((await tokens.readSession())?.profileId, 'profile-b');
+    },
+  );
+
   test('avatar multipart sends the owner-validated image MIME type', () async {
     final directory = await Directory.systemTemp.createTemp('makolo-avatar-');
     addTearDown(() => directory.delete(recursive: true));
@@ -563,6 +605,7 @@ void main() {
     await api.upload(
       'api/v1/accounts/auth/profile/update/',
       method: 'PATCH',
+      expectedProfileId: 'profile-a',
       files: [
         MakoloUploadFile(
           fieldName: 'avatar',

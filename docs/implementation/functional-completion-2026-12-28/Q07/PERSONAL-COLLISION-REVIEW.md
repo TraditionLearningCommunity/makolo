@@ -32,3 +32,7 @@ Même dans ce sous-ensemble, le contrat ne définit pas la conservation exacte d
     python manage.py test accounts.test_account_merge_preflight accounts.test_account_merge_preparation
 
 Utiliser une base de test isolée seulement.
+
+### Disposition individuelle provisoire (30/12/2026)
+
+Le complément de direction est repris dans [PARTIAL-OWNER-PLAN.md](PARTIAL-OWNER-PLAN.md#30-décembre-2026--préparation-dune-disposition-individuelle-topics). Il introduit une proposition de disposition propre au titulaire du compte source pour un centre d'intérêt non public, sans résoudre la collision du compte cible ni modifier les déclarations Topics. Les choix ne sont pas des permissions.

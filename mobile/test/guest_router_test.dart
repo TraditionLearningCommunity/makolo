@@ -6,6 +6,7 @@ import 'package:makolo_mobile/platform/location/geo_search_gateway.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:makolo_mobile/app/environment.dart';
 import 'package:makolo_mobile/app/launch_preferences.dart';
 import 'package:makolo_mobile/app/providers.dart';
 import 'package:makolo_mobile/app/resumable_interaction_store.dart';
@@ -18,11 +19,15 @@ import 'package:makolo_mobile/features/auth/login_screen.dart';
 import 'package:makolo_mobile/features/auth/signup_screen.dart';
 import 'package:makolo_mobile/features/discovery/discovery_event_tickets_screen.dart';
 import 'package:makolo_mobile/features/discovery/discovery_repository.dart';
+import 'package:makolo_mobile/features/discovery/discovery_mature_view.dart';
 import 'package:makolo_mobile/features/discovery/discovery_wire.dart';
+import 'package:makolo_mobile/features/guest/public_possibility_detail_screen.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
 
 import 'dio_testing.dart';
 import 'fakes.dart';
+import 'support/maplibre_platform_fixture.dart';
 
 class _MemoryLaunchPreferences implements LaunchPreferencesStore {
   LaunchPreferencesSnapshot snapshot = const LaunchPreferencesSnapshot();
@@ -47,12 +52,14 @@ AppRuntime _guestRuntime(
   GeoSearchGateway? geoSearch,
   ResumableInteractionAccess? interactions,
   ProfileStore? publicStore,
+  MakoloRuntimeConfig? config,
 }) {
   final tokens = MemoryTokenStore();
   return AppRuntime(
     tokens: tokens,
     session: null,
     recovery: recovery,
+    config: config,
     launchPreferences: _MemoryLaunchPreferences(),
     interactions: interactions ?? ResumableInteractionStore.memory(),
     geoSearch: geoSearch,
@@ -190,6 +197,242 @@ class _FaultyInteractions implements ResumableInteractionAccess {
 }
 
 void main() {
+  testWidgets(
+    'public guest map fallback circles open only an explicit admitted co-located choice',
+    (tester) async {
+      final platform = MapPlatformFixture(rejectCluster: true);
+      installMapFixture(platform);
+      final detailRequests = <Uri>[];
+      final place = {
+        'name': 'Lubumbashi',
+        'latitude': -11.66,
+        'longitude': 27.48,
+      };
+      Map<String, dynamic> located(String title, String id) => {
+        ..._item(title, id),
+        'place': place,
+        'spatial_facts': [
+          {'role': 'primary', 'place': place},
+        ],
+      };
+      final a = located('Public choice A', 'public-a');
+      final b = located('Public choice B', 'public-b');
+      final client = MockClient((request) async {
+        expect(request.headers.containsKey('Authorization'), isFalse);
+        if (request.url.path == '/api/v1/discovery/items/activity/public-b/') {
+          detailRequests.add(request.url);
+          return MockResponse(
+            _mockResponseJson({
+              'data': {'item': b},
+            }),
+            200,
+          );
+        }
+        expect(request.url.path, '/api/v1/discovery/items/');
+        return MockResponse(
+          _mockResponseJson({
+            'data': {
+              'count': 2,
+              'page': 1,
+              'page_size': 12,
+              'has_next': false,
+              'results': [a],
+              'spatial_index': {
+                'count': 2,
+                'detail_available': false,
+                'results': [a, b],
+              },
+            },
+          }),
+          200,
+        );
+      });
+      final runtime = _guestRuntime(
+        SessionRecoveryController(),
+        client: client,
+        config: MakoloRuntimeConfig(
+          environment: MakoloRuntimeEnvironment.dev,
+          api: MakoloApiConfig(baseUri: Uri.parse('https://makolo.invalid/')),
+          maps: const MakoloMapsConfig(enabled: true, style: '{"version":8}'),
+          firebase: const MakoloFirebaseConfig(enabled: false),
+          sentry: const MakoloSentryConfig(
+            enabled: false,
+            dsn: null,
+            release: null,
+          ),
+          appLinks: const MakoloAppLinksConfig(
+            enabled: false,
+            scheme: null,
+            host: null,
+          ),
+          location: const MakoloLocationRuntimeConfig(
+            backgroundCapabilityEnabled: false,
+          ),
+        ),
+      );
+      final router = _router(runtime);
+      addTearDown(router.dispose);
+      await _pump(tester, router);
+      router.go('/discover/map?q=formation');
+      await tester.pumpAndSettle();
+      await finishMapFixtureStyle(tester, platform);
+      expect(platform.sources.containsKey(mapFixtureSourceId), isFalse);
+      final annotation = platform.annotationFeatures.single;
+      expect(detailRequests, isEmpty);
+      platform.onFeatureTappedPlatform({
+        'id': annotation.$2['id'],
+        'layerId': annotation.$1,
+        'point': mapFixturePoint,
+        'latLng': const LatLng(-11.66, 27.48),
+      });
+      platform.tapMap(); // generic event from same gesture must not open twice
+      await tester.pumpAndSettle();
+      expect(find.byType(DiscoveryCoLocatedPicker), findsOneWidget);
+      expect(find.text('2 opportunités ici'), findsOneWidget);
+      expect(detailRequests, isEmpty);
+      final choice = find.byKey(
+        const Key('discover-map-place-choice-activity:public-b'),
+      );
+      expect(choice, findsOneWidget);
+      await tester.ensureVisible(choice);
+      await tester.pumpAndSettle();
+      expect(choice.hitTestable(), findsOneWidget);
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+      expect(find.byType(DiscoveryCoLocatedPicker), findsNothing);
+      final depth = tester.widget<PublicPossibilityDetailScreen>(
+        find.byType(PublicPossibilityDetailScreen),
+      );
+      expect(depth.family, 'activity');
+      expect(depth.id, 'public-b');
+      expect(detailRequests, hasLength(1));
+      expect(find.byType(LoginScreen), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'public Map acquires the complete compact index with the same criteria and returns to the original search',
+    (tester) async {
+      const query = DiscoveryQuery(
+        text: 'formation',
+        place: 'Lubumbashi',
+        when: 'week',
+        vertical: 'event',
+        price: 'free',
+        dateFrom: '2027-01-03',
+        dateTo: '2027-01-10',
+        latitude: -11.66,
+        longitude: 27.48,
+        radiusKm: 40,
+        page: 2,
+        pageSize: 12,
+        continuation: 'opaque-public-search-cursor',
+      );
+      final mapRequests = <Uri>[];
+      Map<String, dynamic> located(String title, String id, double lat) {
+        final place = {
+          'name': 'Lubumbashi',
+          'latitude': lat,
+          'longitude': 27.48,
+        };
+        return {
+          ..._item(title, id),
+          'place': place,
+          'spatial_facts': [
+            {'role': 'primary', 'place': place},
+          ],
+        };
+      }
+
+      final first = located('Public first page', 'public-a', -11.66);
+      final second = located(
+        'Public outside the first page',
+        'public-b',
+        -11.67,
+      );
+      final client = MockClient((request) async {
+        expect(request.headers.containsKey('Authorization'), isFalse);
+        expect(request.url.path, '/api/v1/discovery/items/');
+        final parameters = request.url.queryParameters;
+        if (parameters['include_spatial_index'] == 'compact') {
+          mapRequests.add(request.url);
+        }
+        return MockResponse(
+          _mockResponseJson({
+            'data': {
+              'count': 2,
+              'page': int.parse(parameters['page'] ?? '1'),
+              'page_size': 12,
+              'has_next': false,
+              'results': [first],
+              'spatial_index': {
+                'count': 2,
+                'detail_available': false,
+                'results': [first, second],
+              },
+            },
+          }),
+          200,
+        );
+      });
+      final router = _router(
+        _guestRuntime(SessionRecoveryController(), client: client),
+      );
+      addTearDown(router.dispose);
+      await _pump(tester, router);
+      router.go(query.routeLocation('/discover/map'));
+      await tester.pumpAndSettle();
+
+      expect(mapRequests, hasLength(1));
+      final params = mapRequests.single.queryParameters;
+      expect(params, containsPair('q', 'formation'));
+      expect(params, containsPair('place', 'Lubumbashi'));
+      expect(params, containsPair('when', 'week'));
+      expect(params, containsPair('vertical', 'event'));
+      expect(params, containsPair('price', 'free'));
+      expect(params, containsPair('date_from', '2027-01-03'));
+      expect(params, containsPair('date_to', '2027-01-10'));
+      expect(params, containsPair('lat', '-11.66'));
+      expect(params, containsPair('lon', '27.48'));
+      expect(params, containsPair('radius_km', '40.0'));
+      expect(params, containsPair('page', '1'));
+      expect(params, containsPair('page_size', '12'));
+      expect(params.containsKey('continuation'), isFalse);
+
+      expect(find.text('2 emplacements sur la carte'), findsOneWidget);
+      final mapList = find.descendant(
+        of: find.byKey(const Key('guest-discover-map')),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Public outside the first page'),
+        180,
+        scrollable: mapList,
+      );
+      expect(find.text('Public outside the first page'), findsOneWidget);
+      final back = find.text('Retour aux résultats');
+      await tester.scrollUntilVisible(back, -180, scrollable: mapList);
+      await tester.ensureVisible(back);
+      await tester.pumpAndSettle();
+      expect(back.hitTestable(), findsOneWidget);
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      final returned = router.routeInformationProvider.value.uri;
+      expect(returned.path, '/discover');
+      expect(
+        returned.queryParameters,
+        Uri.parse(query.routeLocation('/discover')).queryParameters,
+      );
+      expect(mapRequests, hasLength(1));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
+
   testWidgets('public Discover paints server results when count is 188', (
     tester,
   ) async {

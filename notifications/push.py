@@ -130,6 +130,7 @@ def _register_push_endpoint_once(
         "app_version": app_version[:64],
         "device_name": device_name or (endpoint.device_name if endpoint else ""),
         "active": True,
+        "registration_generation": endpoint.registration_generation + 1 if endpoint else 1,
         "last_seen_at": now,
     }
     if endpoint is None:
@@ -149,6 +150,7 @@ def _register_push_endpoint_once(
                 "app_version",
                 "device_name",
                 "active",
+                "registration_generation",
                 "last_seen_at",
                 "updated_at",
             ]
@@ -166,6 +168,13 @@ def revoke_push_endpoint(*, user, installation_id: str, provider: str = PushProv
         installation_id=installation_id,
         active=True,
     ).update(active=False, updated_at=timezone.now())
+
+
+def revoke_push_registration(*, user, endpoint_id, generation: int) -> bool:
+    """A session cleanup can disable only its observed owner registration."""
+    return bool(PushEndpoint.objects.filter(
+        pk=endpoint_id, user=user, registration_generation=generation, active=True,
+    ).update(active=False, updated_at=timezone.now()))
 
 
 @transaction.atomic
@@ -242,7 +251,9 @@ def send_push_notification(*, endpoint: PushEndpoint, notification) -> str:
     try:
         reference = messaging.send(message, app=_firebase_app())
     except messaging.UnregisteredError:
-        PushEndpoint.objects.filter(pk=endpoint.pk).update(
+        PushEndpoint.objects.filter(
+            pk=endpoint.pk, registration_generation=endpoint.registration_generation,
+        ).update(
             active=False,
             updated_at=timezone.now(),
         )

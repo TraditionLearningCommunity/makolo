@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from rest_framework.exceptions import ValidationError as APIValidationError
 
 from rest_framework import permissions, status, viewsets
@@ -133,7 +134,16 @@ class LoginAPIView(TokenObtainPairView):
 class LogoutAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request):
+        from notifications.api.serializers import PushLogoutReceiptSerializer
+        from notifications.push import revoke_push_registration
+
+        push_receipt = None
+        if "push_registration" in request.data:
+            serializer = PushLogoutReceiptSerializer(data=request.data["push_registration"])
+            serializer.is_valid(raise_exception=True)
+            push_receipt = serializer.validated_data
         refresh_token = request.data.get("refresh")
         if not refresh_token:
             from rest_framework.exceptions import ValidationError
@@ -150,7 +160,12 @@ class LogoutAPIView(APIView):
 
             raise ValidationError({"refresh": "Refresh token invalide."}) from exc
 
-        return Response({"message": "Déconnexion effectuée."})
+        result = {"message": "Déconnexion effectuée."}
+        if push_receipt is not None:
+            result["push_revoked"] = revoke_push_registration(
+                user=request.user, **push_receipt,
+            )
+        return Response(result)
 
 
 class MeAPIView(PrivateNoStoreMixin, APIView):

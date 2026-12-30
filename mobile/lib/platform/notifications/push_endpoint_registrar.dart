@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../auth/token_store.dart';
 import '../../network/makolo_api_client.dart';
+import '../../network/push_registration_receipt.dart';
 import 'push_token_source.dart';
 
 class PushEndpointRegistrar {
@@ -13,11 +14,17 @@ class PushEndpointRegistrar {
     required this.api,
     required this.tokens,
     required this.source,
+    required this.session,
+    required this.canRegister,
+    required this.onRegistration,
   });
 
   final MakoloApiClient api;
   final TokenStore tokens;
   final PushTokenSource source;
+  final AuthSession session;
+  final bool Function() canRegister;
+  final void Function(PushRegistrationReceipt) onRegistration;
 
   static const _deviceChannel = MethodChannel('makolo/device');
   StreamSubscription<String>? _subscription;
@@ -34,17 +41,28 @@ class PushEndpointRegistrar {
 
   bool _disposed = false;
 
-  Future<void> _register(String token, {bool reactivate = false}) async {
+  Future<bool> _register(String token, {bool reactivate = false}) async {
     final platform = _platform;
-    if (_disposed || platform == null || token.trim().isEmpty) return;
+    if (_disposed ||
+        !canRegister() ||
+        platform == null ||
+        token.trim().isEmpty) {
+      return false;
+    }
     final installationId = await tokens.deviceInstanceId();
     final info = await PackageInfo.fromPlatform();
     final deviceName = await _readDeviceName();
     final appVersion = info.buildNumber.isEmpty
         ? info.version
         : '${info.version}+${info.buildNumber}';
-    await api.post(
+    if (_disposed ||
+        !canRegister() ||
+        !session.sameLineage(await tokens.readSession())) {
+      return false;
+    }
+    final response = await api.postForSession(
       'api/v1/notifications/push/endpoints/',
+      expectedSession: session,
       body: {
         'provider': 'fcm',
         'platform': platform,
@@ -55,6 +73,15 @@ class PushEndpointRegistrar {
         'reactivate': reactivate,
       },
     );
+    if (_disposed ||
+        !canRegister() ||
+        !session.sameLineage(await tokens.readSession())) {
+      return false;
+    }
+    final payload = response.jsonObject();
+    final receipt = PushRegistrationReceipt.fromResponse(payload);
+    if (receipt != null) onRegistration(receipt);
+    return payload['active'] == true;
   }
 
   /// Only an explicit user gesture may restore a revoked installation.
@@ -63,7 +90,9 @@ class PushEndpointRegistrar {
     if (token == null || token.trim().isEmpty) {
       throw StateError('Aucun token push disponible sur cet appareil.');
     }
-    await _register(token, reactivate: true);
+    if (!await _register(token, reactivate: true)) {
+      throw StateError('Activation non confirmée pour cette session.');
+    }
   }
 
   Future<void> _registerAutomatically(String token) async {
@@ -95,14 +124,6 @@ class PushEndpointRegistrar {
       onError: (_) {
         // Best effort; user opt-in in Connexions remains available.
       },
-    );
-  }
-
-  Future<void> revoke() async {
-    final installationId = await tokens.deviceInstanceId();
-    await api.delete(
-      'api/v1/notifications/push/endpoints/',
-      body: {'provider': 'fcm', 'installation_id': installationId},
     );
   }
 

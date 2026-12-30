@@ -169,6 +169,7 @@ class PushEndpoint(models.Model):
     app_version = models.CharField(max_length=64, blank=True)
     device_name = models.CharField(max_length=80, blank=True)
     active = models.BooleanField(default=True)
+    registration_generation = models.PositiveBigIntegerField(default=1)
     last_seen_at = models.DateTimeField(default=timezone.now)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

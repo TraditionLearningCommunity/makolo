@@ -36,3 +36,49 @@ La question des identifiants historiques, la protection/réutilisation du userna
     python manage.py test accounts.test_account_merge_preflight accounts.test_account_merge_preparation.AccountMergePreparationTests.test_real_web_preparation_then_native_withdrawal organizations.tests.OrganizationPermissionTests.test_last_owner_cannot_be_revoked_or_removed organizations.tests.OrganizationPermissionTests.test_owner_can_leave_after_second_owner_exists groups.test_account_continuity
 
 Exécuter avec une base locale synthétique isolée, jamais en production. Les tests des actions d'archivage/suppression existantes ne concernent que des comptes synthétiques, sans fusion réelle.
+
+## 30 décembre 2026 — Raccordement propriétaire source et vérification des garde-fous
+
+Base Q07 Topics qualifiée `661498c2263598bc562e1cfd774542a3261d2c30`. Le complément de direction précise que le maintien d'une responsabilité de la même personne n'est pas nécessairement une nomination, mais seulement lorsque l'identité commune, le mandat valide et la politique propriétaire permettent cette continuité. Une notification n'est jamais une autorisation exigée. Aucune preuve de même personne n'est constituée par les consentements actuels de la préparation.
+
+### Dispositions et handoff réellement fournis
+
+`accounts.merge_ownership_handoff.own_ownership_handoff` réutilise le contrôle commun source/consentements actuels de `merge_consents.locked_source_preparation_scope`, également consommé par la tranche Topics. Il n'écrit aucun objet métier, choix, notification, mandat ou changement de compte.
+
+| Situation propriétaire | Disposition consultative |
+|---|---|
+| Groupe personnel actif appartenant au compte source, mandat système propriétaire effectivement courant et permission directe canonique de gestion/transfert | Lien vers l'écran habituel Groups, avec les deux capacités réellement présentes distinguées. Les fonctions d'archivage et de transfert restent les actions propriétaires distinctes, à initier explicitement dans Groups ; aucune présélection de destinataire. |
+| Groupe personnel logique mais mandat absent, expiré, suspendu, révoqué ou permission directe insuffisante | Blocage de vérification d'autorité annoncé sans divulguer le nom/UUID ou proposer une action indisponible. Pas de réactivation, ni permission dérivée de la propriété logique. |
+| Espace avec mandat système propriétaire courant du compte source, permission directe propriétaire et entrée Équipe autorisée par le contexte de console canonique | Lien vers Équipe de l'Espace uniquement, pour examiner les responsabilités. Aucun compte cible ou collaborateur présélectionné. Une nomination/transmission de propriété via le domaine demeure distincte de la continuité d'identité. |
+| Mandat non courant, autorité absente, permission uniquement héritée d'un autre contexte, équipe inaccessible, validation indépendante nécessaire | Aucune continuité automatique ni transfert offert par Q07. Le mécanisme de décision propriétaire doit être défini/sollicité là où il manque ; ne pas fabriquer une validation ou la remplacer par une notification. |
+| Scope supérieur à 256 unités | État incomplet explicite sans liste tronquée présentée comme certifiée ; procédure future d'examen partitionné. |
+
+La vue de préparation Web ne dévoile le nom et le lien qu'au compte source concerné, après tous les consentements courants et le même périmètre mémorisé. Le compte cible et les autres sources ne voient ni titres, ni références de groupe, ni informations de mandat de ce compte. Les liens sont des navigations GET vers les destinations propriétaires existantes, celles-ci réévaluent leurs autorisations. Un ancien lien ne crée ni droit ni mutation : la recette effectue un transfert indépendant avec les vrais services Groups puis constate que le compte ancien ne dispose plus du lien ou de l'accès au Groupe caché. Les informations de la préparation restent non stockées dans le cache HTTP. La maintenance de ces surfaces ne constitue pas un plan final, une preuve d'identité commune ni l'ouverture d'un exécuteur.
+
+### Trois anomalies des services distincts de propriété, vérifiées avant correction
+
+1. `groups.services.transfer_personal_group_ownership` pouvait réutiliser un mandat de destination au statut ACTIVE mais à validité expirée, modifier le propriétaire logique et révoquer l'ancien propriétaire : le nouveau propriétaire n'aurait pas de mandat courant.
+2. Le même service pouvait accepter un objet utilisateur en mémoire encore marqué actif alors que le compte destinataire était déjà inactif en base.
+3. `organizations.team_responsibilities.transfer_space_ownership` pouvait accepter un mandat Owner de destination ACTIVE mais expiré, retourner un succès et modifier la projection historique OrganizationMembership en Owner si l'acteur ne quittait pas sa propriété. La présence d'un autre propriétaire n'atteste pas la réalité de la nouvelle nomination.
+
+Les [deux tests Groups rouges](../preuves/q07-ownership-handoff-2026-12-30/baseline-group-red.txt) et le [test Espace rouge](../preuves/q07-ownership-handoff-2026-12-30/baseline-space-red.txt) ont été exécutés avec les services propriétaires non corrigés (mêmes fichiers que la base précitée). Les corrections sont bornées aux opérations de transfert distinctes et explicites préexistantes : vérifier un destinataire actif relu en base, ainsi que le mandat effectivement courant retourné par le service propriétaire, avant de changer la propriété logique ou ses projections. Aucun renouvellement de validité, réveil de mandat révoqué/expiré ou transfert implicite Q07 n'est créé. Les autres mandats, origines et responsabilités conservent les règles existantes.
+
+Groups prend les verrous des comptes acteur/destinataire en ordre d'identifiants avant le verrou Groupe, conformément à l'ordre du verrou de compte dans la suppression ordinaire. Sur PostgreSQL, NO KEY UPDATE conserve l'exclusion avec la mise à jour/retirement du compte tout en permettant les références FK sans modification de clé. Le test de concurrence utilise deux connexions, un verrou de ligne réel et `pg_blocking_pids` pour observer le transfert en attente d'une modification concurrente du statut du destinataire ; après le passage du destinataire à inactif, le transfert doit être refusé, sans mandat attribué. Cela ne constitue pas une preuve du verrouillage exhaustif des futures fusions de comptes.
+
+### Qualification et limites
+
+Le code de préparation et les services propriétaires sont distincts. Aucune migration supplémentaire : l'inventaire 316 direct/97 JSON-générique et le modèle de la tranche précédente restent inchangés. Voir [registre et migrations](../preuves/q07-ownership-handoff-2026-12-30/registre-et-migrations.txt).
+
+La nouvelle tranche ne définit pas une politique de continuité d'identité par rôle/portée, n'assimile pas la maîtrise de deux comptes à une identité civile, n'accumule aucun pouvoir, ne change aucune responsabilité et ne transmet aucune notification. La future phase doit fermer les politiques propriétaires, vérifier les conflits/incompatibilités et les autorisations tierces indépendantes lorsqu'exigées, versionner les dispositions et confirmations finales, puis seulement qualifier l'exécuteur transactionnel. Les autres familles/portées ne sont pas validées par cet examen. Aucun compte réel ni production n'est touché.
+
+### Résultats exécutés
+
+Même environnement local isolé que la tranche Topics précédente : Python 3.12, Django 5.2.20, SQLite de test synthétique migrée, PostgreSQL 16.2 avec pg_trgm 1.6 de source PostgreSQL correspondante, base de test fraîche intégralement migrée puis détruite. La suite comprend les tests de la tranche et les tests antérieurs Q07/Topics/visibility/Groups/équipe de Space :
+
+```text
+python manage.py test accounts.test_account_merge_ownership_handoff groups.test_q07_owner_transfer_guards organizations.test_q07_space_owner_guard accounts.test_account_merge_interest_choices accounts.test_account_merge_consents accounts.test_account_merge_preparation accounts.test_account_merge_plan accounts.test_account_merge_preflight accounts.test_account_merge_inventory accounts.test_account_merge_indirect accounts.test_profile_visibility accounts.test_passport_visibility_integration topics.tests topics.test_passport_initial_disclosure groups.test_account_continuity groups.tests organizations.test_team_responsibilities
+```
+
+- [SQLite](../preuves/q07-ownership-handoff-2026-12-30/sqlite-final.txt) : **167 réussites sur 167 exécutés**, 169 nominaux, 2 qualifications réservées aux verrous PostgreSQL explicitement ignorées ; zéro échec/erreur.
+- [PostgreSQL](../preuves/q07-ownership-handoff-2026-12-30/pg-final.txt) : **169/169 réussis**, zéro ignoré, zéro échec/erreur. Le blocage attendu par `pg_blocking_pids` puis le refus de transfert vers le compte devenu inactif ont été effectivement vérifiés. La concurrence des propositions Topics de la tranche précédente est également rejouée avec succès.
+- Le registre d'introspection et la vérification de migrations sont intacts. Trois sondes rouges sur les anciens services sont conservées, aucune règle ou test existant supprimé. Aucune nouvelle migration, qualification distante GitHub, certification complète de Q07 ou exécution de fusion.

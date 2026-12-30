@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 
 import '../auth/token_store.dart';
 import 'api_error.dart';
+import 'push_registration_receipt.dart';
 
 typedef TransferProgress = void Function(int transferred, int total);
 
@@ -225,6 +226,18 @@ class MakoloApiClient {
     cancel: cancel,
   );
 
+  /// A session-scoped transport mutation cannot borrow a later login.
+  Future<ApiResponse> postForSession(
+    String path, {
+    required AuthSession expectedSession,
+    Map<String, dynamic>? body,
+  }) => _authorized(
+    'POST',
+    path,
+    bodyFactory: body == null ? null : () => body,
+    expectedSession: expectedSession,
+  );
+
   Future<ApiResponse> put(
     String path, {
     Map<String, dynamic>? body,
@@ -285,6 +298,7 @@ class MakoloApiClient {
     MakoloCancelHandle? cancel,
     TransferProgress? onProgress,
     Duration? transferTimeout,
+    String? expectedProfileId,
   }) {
     return _authorized(
       method,
@@ -317,6 +331,7 @@ class MakoloApiClient {
       cancel: cancel,
       onSendProgress: onProgress,
       transferTimeout: transferTimeout,
+      expectedProfileId: expectedProfileId,
     );
   }
 
@@ -427,13 +442,20 @@ class MakoloApiClient {
     await logoutSession(session);
   }
 
-  Future<void> logoutSession(AuthSession session) async {
+  Future<void> logoutSession(
+    AuthSession session, {
+    PushRegistrationReceipt? pushRegistration,
+  }) async {
     var current = session;
     var response = await _send(
       'POST',
       'api/v1/accounts/auth/logout/',
       bearer: current.accessToken,
-      body: {'refresh': current.refreshToken},
+      body: {
+        'refresh': current.refreshToken,
+        if (pushRegistration != null)
+          'push_registration': pushRegistration.toJson(),
+      },
     );
     if (response.statusCode == 401) {
       final refreshed = _ensureSuccess(
@@ -444,10 +466,9 @@ class MakoloApiClient {
         ),
       );
       final json = refreshed.jsonObject();
-      current = AuthSession(
+      current = current.copyWith(
         accessToken: json['access'] as String,
         refreshToken: (json['refresh'] as String?) ?? current.refreshToken,
-        profileId: current.profileId,
       );
       // This refresh is only for revoking the remote session. Local logout
       // may already have cleared credentials or selected another Profile.
@@ -455,7 +476,11 @@ class MakoloApiClient {
         'POST',
         'api/v1/accounts/auth/logout/',
         bearer: current.accessToken,
-        body: {'refresh': current.refreshToken},
+        body: {
+          'refresh': current.refreshToken,
+          if (pushRegistration != null)
+            'push_registration': pushRegistration.toJson(),
+        },
       );
     }
     _ensureSuccess(response);
@@ -482,9 +507,11 @@ class MakoloApiClient {
     TransferProgress? onSendProgress,
     Duration? transferTimeout,
     String? expectedProfileId,
+    AuthSession? expectedSession,
   }) async {
     var session = await _requireSession();
-    if (expectedProfileId != null && session.profileId != expectedProfileId) {
+    if ((expectedProfileId != null && session.profileId != expectedProfileId) ||
+        (expectedSession != null && !expectedSession.sameLineage(session))) {
       throw const MakoloRequestCancelled();
     }
     var response = await _send(
@@ -501,7 +528,14 @@ class MakoloApiClient {
       return _ensureSuccess(response);
     }
 
+    if (expectedSession != null &&
+        !expectedSession.sameLineage(await _tokens.readSession())) {
+      throw const MakoloRequestCancelled();
+    }
     session = await _refreshAfterUnauthorized(session);
+    if (expectedSession != null && !expectedSession.sameLineage(session)) {
+      throw const MakoloRequestCancelled();
+    }
     response = await _send(
       method,
       path,
@@ -580,10 +614,9 @@ class MakoloApiClient {
         ),
       );
       final json = response.jsonObject();
-      final rotated = AuthSession(
+      final rotated = current.copyWith(
         accessToken: json['access'] as String,
         refreshToken: (json['refresh'] as String?) ?? current.refreshToken,
-        profileId: current.profileId,
       );
       if (!await _tokens.replaceSessionIfCurrent(current, rotated)) {
         throw const MakoloRequestCancelled();

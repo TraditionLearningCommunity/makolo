@@ -132,6 +132,7 @@ class _IntakeApi extends MakoloApiClient {
     MakoloCancelHandle? cancel,
     TransferProgress? onProgress,
     Duration? transferTimeout,
+    String? expectedProfileId,
   }) async {
     lastPath = path;
     lastFields = fields;

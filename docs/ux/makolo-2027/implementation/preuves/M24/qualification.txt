@@ -1,0 +1,111 @@
+Combined qualification (65 distinct tests; expanded parallel reporter):
+Flutter 3.47.3 • channel [user-branch] • https://github.com/flutter/flutter.git
+Framework • revision e8113bf456 (4 months ago) • 2026-09-04 13:20:08 -0700
+Engine • hash 0e228ec8c8d2abc9fcf1d053e8a40665bb859ec7 (revision 06a2e2a110) (3 months ago) • 2026-09-03 16:07:13.000Z
+Tools • Dart 3.13.3 • DevTools 2.60.0
+Got dependencies!
+W These options have been removed and were ignored: --delete-conflicting-outputs
+  Built with build_runner/aot in 106s; wrote 1357 outputs.
+Formatted 687 files (0 changed) in 9.37 seconds.
+Formatted 687 files (0 changed) in 10.34 seconds.
+00:00 +0: loading mobile/test/me_profile_scope_test.dart
+00:00 +0: mobile/test/me_profile_scope_test.dart: stale Profile editor cannot read or cache foreign Accounts owner
+00:00 +1: mobile/test/me_profile_privacy_test.dart: privacy deep link lands on canonical Passport visibility controls
+00:02 +2: mobile/test/me_profile_privacy_test.dart: privacy deep link lands on canonical Passport visibility controls
+00:02 +3: mobile/test/me_profile_scope_test.dart: switch during an identifier dialog must never PATCH Bob or confirm old edit
+00:02 +4: mobile/test/me_profile_privacy_test.dart: validation shows field error and retries save without losing edits
+00:03 +5: mobile/test/me_profile_privacy_test.dart: validation shows field error and retries save without losing edits
+00:03 +6: mobile/test/me_profile_privacy_test.dart: validation shows field error and retries save without losing edits
+00:03 +7: mobile/test/me_profile_scope_test.dart: late confirmed Alice PATCH does not write Alice editor or refresh Bob scope
+00:04 +8: mobile/test/me_profile_privacy_test.dart: invalid local phone is blocked, HTTPS is normalized before PATCH
+00:05 +9: mobile/test/me_profile_scope_test.dart: switch while photo confirmation is open must not upload Alice file as Bob
+00:05 +10: mobile/test/me_profile_privacy_test.dart: editor groups all Accounts fields and keeps email read-only
+00:06 +11: mobile/test/me_profile_privacy_test.dart: identifier has a separate guarded Accounts action
+00:07 +12: mobile/test/me_profile_privacy_test.dart: Accounts gender and birth date are editable from Passport
+00:20 +13: mobile/test/api_client_test.dart: public login uses JSON and stores the returned session
+00:20 +14: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +15: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +16: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +17: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +18: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +19: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +20: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +21: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +22: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +23: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +24: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +25: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +26: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +27: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +28: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +29: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +30: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +31: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +32: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +33: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +34: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +35: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:20 +36: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:21 +37: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:21 +38: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:21 +39: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:21 +40: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:21 +41: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:21 +42: mobile/test/mark_multimodal_intake_test.dart: confidential Space document confirmation is collective and explicit
+00:21 +43: mobile/test/me_secondary_offline_test.dart: complete selected settings survive offline beyond root preview
+00:21 +44: mobile/test/me_secondary_offline_test.dart: complete selected settings survive offline beyond root preview
+00:21 +45: mobile/test/me_secondary_offline_test.dart: complete selected settings survive offline beyond root preview
+00:22 +46: mobile/test/me_secondary_offline_test.dart: complete selected settings survive offline beyond root preview
+00:22 +47: mobile/test/me_secondary_offline_test.dart: complete selected settings survive offline beyond root preview
+00:22 +48: mobile/test/mark_multimodal_intake_test.dart: uncertain POST resolves an already received request
+00:22 +49: mobile/test/me_secondary_offline_test.dart: protected Passport projection remains visible offline
+00:22 +50: mobile/test/me_secondary_offline_test.dart: protected Passport projection remains visible offline
+00:22 +51: mobile/test/me_secondary_offline_test.dart: protected Passport projection remains visible offline
+00:22 +52: mobile/test/me_secondary_offline_test.dart: protected Passport projection remains visible offline
+00:22 +53: mobile/test/me_secondary_offline_test.dart: protected Passport projection remains visible offline
+00:22 +54: mobile/test/me_secondary_offline_test.dart: protected Passport projection remains visible offline
+00:22 +55: mobile/test/me_secondary_offline_test.dart: saved Activity opens its known local title without loading loop
+00:22 +56: mobile/test/me_secondary_offline_test.dart: saved opportunities remain readable offline
+00:22 +57: mobile/test/me_secondary_offline_test.dart: saved list restores a persisted full owner collection offline
+00:22 +58: mobile/test/me_secondary_offline_test.dart: Discovery removal without owner detail deletes its cached snapshot
+00:22 +59: mobile/test/me_secondary_offline_test.dart: unavailable saved subject can be removed on owner 204
+00:22 +60: mobile/test/me_secondary_offline_test.dart: switching Profiles immediately removes former saved items
+00:23 +61: mobile/test/me_secondary_offline_test.dart: passport never exposes private export from a local summary
+00:23 +62: mobile/test/me_secondary_offline_test.dart: the full Accounts editor remains native with stored owner fields
+00:23 +63: mobile/test/me_secondary_offline_test.dart: profile edits remain local drafts across native editor restart
+00:24 +64: mobile/test/me_secondary_offline_test.dart: profile summary is read-only when its owner is unreachable
+00:24 +65: All tests passed!
+Analyzing 8 items...                                            
+No issues found! (ran in 38.0s)
+
+Sequential replay (26 of the 65; not additive):
+00:00 +0: loading mobile/test/me_profile_scope_test.dart
+00:00 +0: mobile/test/me_profile_scope_test.dart: stale Profile editor cannot read or cache foreign Accounts owner
+00:01 +1: mobile/test/me_profile_scope_test.dart: switch before saving Alice edit must never PATCH Bob credentials
+00:02 +2: mobile/test/me_profile_scope_test.dart: switch during an identifier dialog must never PATCH Bob or confirm old edit
+00:03 +3: mobile/test/me_profile_scope_test.dart: rebinding to Bob removes the old owner identifier overlay
+00:03 +4: mobile/test/me_profile_scope_test.dart: late Alice Accounts read cannot populate Bob editor or cache after rebind
+00:04 +5: mobile/test/me_profile_scope_test.dart: late confirmed Alice PATCH does not write Alice editor or refresh Bob scope
+00:04 +6: mobile/test/me_profile_scope_test.dart: switch while photo confirmation is open must not upload Alice file as Bob
+00:06 +7: loading mobile/test/me_profile_privacy_test.dart
+00:07 +7: mobile/test/me_profile_privacy_test.dart: privacy deep link lands on canonical Passport visibility controls
+00:09 +8: mobile/test/me_profile_privacy_test.dart: validation shows field error and retries save without losing edits
+00:10 +9: mobile/test/me_profile_privacy_test.dart: invalid local phone is blocked, HTTPS is normalized before PATCH
+00:12 +10: mobile/test/me_profile_privacy_test.dart: editor groups all Accounts fields and keeps email read-only
+00:12 +11: mobile/test/me_profile_privacy_test.dart: identifier has a separate guarded Accounts action
+00:13 +12: mobile/test/me_profile_privacy_test.dart: Accounts gender and birth date are editable from Passport
+00:13 +13: loading mobile/test/me_secondary_offline_test.dart
+00:15 +13: mobile/test/me_secondary_offline_test.dart: choices keep locally known interests after HTTP failure
+00:16 +14: mobile/test/me_secondary_offline_test.dart: complete selected settings survive offline beyond root preview
+00:17 +15: mobile/test/me_secondary_offline_test.dart: protected Passport projection remains visible offline
+00:17 +16: mobile/test/me_secondary_offline_test.dart: saved Activity opens its known local title without loading loop
+00:17 +17: mobile/test/me_secondary_offline_test.dart: saved opportunities remain readable offline
+00:17 +18: mobile/test/me_secondary_offline_test.dart: saved list restores a persisted full owner collection offline
+00:17 +19: mobile/test/me_secondary_offline_test.dart: Discovery removal without owner detail deletes its cached snapshot
+00:17 +20: mobile/test/me_secondary_offline_test.dart: unavailable saved subject can be removed on owner 204
+00:18 +21: mobile/test/me_secondary_offline_test.dart: switching Profiles immediately removes former saved items
+00:18 +22: mobile/test/me_secondary_offline_test.dart: passport never exposes private export from a local summary
+00:18 +23: mobile/test/me_secondary_offline_test.dart: the full Accounts editor remains native with stored owner fields
+00:19 +24: mobile/test/me_secondary_offline_test.dart: profile edits remain local drafts across native editor restart
+00:19 +25: mobile/test/me_secondary_offline_test.dart: profile summary is read-only when its owner is unreachable
+00:19 +26: All tests passed!

@@ -18,6 +18,7 @@ import '../../features/resources/trust_resource_repository.dart';
 import '../../features/space/space_repository.dart';
 import '../../features/space/space_occurrence_repository.dart';
 import '../../network/makolo_api_client.dart';
+import '../../network/push_registration_receipt.dart';
 import '../../platform/location/location_capability.dart';
 import '../../platform/location/geo_search_gateway.dart';
 import '../../platform/routing/routing_gateway.dart';
@@ -124,10 +125,38 @@ class AppRuntime {
   final SpaceOccurrenceRepository? spaceOccurrences;
   final MpsPresentationRepository? mps;
 
+  PushRegistrationReceipt? _pushRegistration;
+  bool _pushRegistrationClosed = false;
+  bool _closed = false;
+
+  bool get isClosed => _closed;
+
+  bool get acceptsPushRegistration => !_pushRegistrationClosed;
+
+  void recordPushRegistration(PushRegistrationReceipt receipt) {
+    if (_pushRegistrationClosed) return;
+    final previous = _pushRegistration;
+    if (previous != null &&
+        previous.endpointId == receipt.endpointId &&
+        previous.generation >= receipt.generation) {
+      return;
+    }
+    _pushRegistration = receipt;
+  }
+
+  /// Captured only in this Profile runtime. A late registration response may
+  /// no longer update the receipt used for logout.
+  PushRegistrationReceipt? sealPushRegistration() {
+    _pushRegistrationClosed = true;
+    return _pushRegistration;
+  }
+
   bool get isAuthenticated => session?.profileId != null;
   bool get apiConfigured => api != null;
 
   Future<void> close() async {
+    _closed = true;
+    sealPushRegistration();
     sync?.deactivate();
     outboxProcessor?.deactivate();
     api?.close();

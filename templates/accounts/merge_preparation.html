@@ -33,6 +33,42 @@
       {% elif not item.known %}
         <p>Retrouvez tous les comptes concernés sur cet appareil pour confirmer.</p>
       {% endif %}
+      {% if item.ownership_handoff.groups or item.ownership_handoff.spaces or item.ownership_handoff.groups_incomplete or item.ownership_handoff.spaces_incomplete or item.ownership_handoff.group_authority_review or item.ownership_handoff.space_authority_review %}
+        <h3 class="font-bold">Vos responsabilités de propriétaire</h3>
+        <p>La continuité de vos responsabilités reste à vérifier. Les liens ci-dessous ouvrent les espaces habituels de gestion, sans transfert, archivage ni nomination automatique. Une décision prise dans ces espaces est une opération distincte de cette préparation.</p>
+        {% for group in item.ownership_handoff.groups %}
+          <p><a href="{{ group.url }}" class="mk-action-button" data-variant="secondary">{{ group.label }}</a>
+            {% if group.transfer_review %}Propriété à examiner.{% endif %}{% if group.archive_review %} Archivage possible dans le Groupe, sur décision explicite.{% endif %}</p>
+        {% endfor %}
+        {% for space in item.ownership_handoff.spaces %}
+          <p><a href="{{ space.url }}" class="mk-action-button" data-variant="secondary">{{ space.label }}</a> Continuité des mandats à examiner dans l’Espace. Un transfert de propriété est une nouvelle décision distincte.</p>
+        {% endfor %}
+        {% if item.ownership_handoff.groups_incomplete or item.ownership_handoff.spaces_incomplete %}
+          <p>Le nombre de responsabilités exige un examen par étapes. Aucune liste partielle ne vaut validation.</p>
+        {% endif %}
+        {% if item.ownership_handoff.group_authority_review or item.ownership_handoff.space_authority_review %}
+          <p>Une responsabilité exige une vérification préalable de l’autorité. Aucun mandat n’est réactivé par cette préparation.</p>
+        {% endif %}
+      {% endif %}
+      {% if item.private_interests_error %}<p role="alert">{{ item.private_interests_error }}</p>{% endif %}
+      {% if item.private_interests %}
+        <h3 class="font-bold">Vos intérêts non publics</h3>
+        <p>Vous seul voyez ces propositions. Un rattachement éventuel reste soumis aux vérifications de confidentialité et au plan final. Aucun intérêt n'est transféré ici.</p>
+        {% for interest in item.private_interests %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="interest_id" value="{{ interest.interest_id }}">
+            <input type="hidden" name="revision" value="{{ interest.revision }}">
+            <fieldset><legend>{{ interest.label }}</legend>
+              <label class="block"><input type="radio" name="disposition" value="exclude" required {% if interest.disposition == "exclude" %}checked{% endif %}> Ne pas proposer le transfert</label>
+              <label class="block"><input type="radio" name="disposition" value="request_private" required {% if interest.disposition == "request_private" %}checked{% endif %}> Proposer un rattachement privé (à vérifier)</label>
+            </fieldset>
+            <button type="submit" name="action" value="interest-choice" class="mk-action-button" data-variant="secondary">Enregistrer ma proposition</button>
+          </form>
+        {% endfor %}
+      {% endif %}
       {% if item.known and not item.all_consents_current %}
         <form method="post" class="space-y-3">
           {% csrf_token %}

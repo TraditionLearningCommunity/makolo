@@ -276,6 +276,11 @@ def transfer_space_ownership(*, membership, actor, relinquish_current_owner=True
         granted_by=actor,
         source="space-ownership-transfer",
     )
+    # Existing ACTIVE-status grants can have a closed validity window.
+    # Do not claim ownership continuity or update compatibility projections
+    # until a current owner mandate is actually established.
+    if not target_owner.is_current():
+        raise ValidationError("Le mandat Owner du destinataire n'est pas en cours de validité.")
     _sync_legacy_space_role(
         membership=target,
         space=space,
