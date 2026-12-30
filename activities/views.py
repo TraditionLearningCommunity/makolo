@@ -19,6 +19,7 @@ from .services import create_activity, update_personal_activity_draft
 from .selectors import personal_operating_activities
 from .personal_projection import personal_activity_item, personal_activity_manage_ids
 from .personal_occurrence import can_prepare_personal_occurrences
+from scanner.personal_contexts import personal_scanner_occurrences
 
 
 class ActivityCreateView(LoginRequiredMixin, FormView):
@@ -183,6 +184,7 @@ class PersonalActivityListView(LoginRequiredMixin, TemplateView):
             page_obj=page,
             items=[personal_activity_item(row, profile=self.request.user, manage_ids=manage_ids) for row in page],
             q=query, state=state, states=ActivityStatus.choices,
+            has_scanner_dates=personal_scanner_occurrences(self.request.user).exists(),
         )
         return context
 

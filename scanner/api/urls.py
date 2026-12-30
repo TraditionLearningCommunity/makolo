@@ -3,6 +3,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .context_views import ScannerOccurrenceContextAPIView
+from scanner.personal_context_api import PersonalScannerOccurrenceListAPIView
 from .occurrence_views import ScannerOccurrenceControlAPIView
 from .mobile_views import CurrentScannerAssignmentListAPIView
 from .views import (
@@ -22,6 +23,7 @@ router.register("assignments", ScannerAssignmentViewSet, basename="scanner-assig
 router.register("logs", ScanLogViewSet, basename="scanner-log")
 
 urlpatterns = [
+    path("personal-occurrences/", PersonalScannerOccurrenceListAPIView.as_view(), name="personal-scanner-occurrences"),
     path("scan/", ScanAPIView.as_view(), name="scan"),
     path(
         "occurrences/<uuid:occurrence_id>/context/",

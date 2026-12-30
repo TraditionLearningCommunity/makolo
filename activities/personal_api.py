@@ -13,6 +13,7 @@ from core.api.projections import projection_envelope
 from .models import ActivityStatus, ActivityVisibility
 from .personal_projection import personal_activity_item, personal_activity_manage_ids
 from .personal_occurrence import can_prepare_personal_occurrences
+from scanner.personal_contexts import personal_scanner_occurrences
 from .selectors import personal_operating_activities
 from .services import create_activity, update_personal_activity_draft
 
@@ -53,6 +54,8 @@ class PersonalActivitiesAPIView(APIView):
             "page": {"count": total, "offset": offset, "limit": limit, "has_more": offset+len(rows)<total},
             "links": {"self": reverse("activities_api:personal")},
         }
+        if personal_scanner_occurrences(request.user).exists():
+            data["links"]["scanner_occurrences"] = reverse("personal-scanner-occurrences")
         response = Response(projection_envelope(projection="activity.personal", data=data, generated_at=timezone.now(), scope="authorized"))
         response["Cache-Control"] = "private, no-store"
         return response

@@ -6,6 +6,7 @@
     <h1 class="mk-page-title">Mes activités</h1>
     <a class="mk-btn mk-btn-primary" href="{% url 'activities:create' %}?personal=1">Créer une activité</a>
   </header>
+  {% if has_scanner_dates %}<a class="mk-btn mk-btn-secondary" href="{% url 'scanner:personal-occurrences' %}">Dates à contrôler</a>{% endif %}
   <form method="get" class="mk-panel flex flex-wrap gap-3 p-4">
     <div><label for="activity-q" class="sr-only">Rechercher</label><input id="activity-q" name="q" value="{{ q }}" maxlength="120" placeholder="Rechercher une activité" class="mk-interaction-field"></div>
     <div><label for="activity-state" class="sr-only">État</label><select id="activity-state" name="state" class="mk-interaction-field"><option value="">Tous les états</option>{% for value,label in states %}<option value="{{ value }}" {% if state == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
