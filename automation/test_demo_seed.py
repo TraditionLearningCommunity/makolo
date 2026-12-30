@@ -7,7 +7,7 @@ from django.test import TransactionTestCase
 from access.models import Access, AccessUse
 from accounts.models import User
 from activities.models import Activity, Occurrence
-from authorization.models import Mandate
+from authorization.models import Mandate, Role
 from capacity.models import CapacityPool
 from commerce.models import CommerceOrder, Offer
 from demo_seed.beta import BETA_PERSONAS
@@ -27,12 +27,18 @@ from organizations.models import TeamMembership
 from payments.models import Payment
 from seed_makolo_demo import run_seed
 from transport.models import TransportDeparture, TransportService
+from test_support.authorization_catalog import restore_test_authority_catalog
 
 
 class CanonicalBetaSeedTests(TransactionTestCase):
     as_of = "2026-08-21"
 
     def setUp(self):
+        # Earlier PostgreSQL transaction tests flush migration-seeded roles.
+        # Reuse prepare_e2e's canonical catalogue on an empty fixture DB;
+        # the beta seed itself must still require the real owner catalogues.
+        if not Role.objects.exists():
+            restore_test_authority_catalog()
         self.password = secrets.token_urlsafe(24)
 
     def _snapshot(self):

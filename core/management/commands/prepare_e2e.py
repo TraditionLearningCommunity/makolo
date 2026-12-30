@@ -1,9 +1,7 @@
-import importlib
 from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from django.apps import apps
 from django.conf import settings
 from django.core.management import BaseCommand, CommandError, call_command
 
@@ -24,6 +22,7 @@ from organizations.models import Organization, OrganizationMembership, Organizat
 from organizations.services import create_organization
 from scanner.models import EventAccessGate, ScannerAssignment
 from tickets.services import configure_ticket_type, create_order
+from test_support.authorization_catalog import restore_test_authority_catalog
 
 E2E_PASSWORD = "Makolo-E2E-2026!"
 TZ = ZoneInfo("Africa/Lubumbashi")
@@ -37,39 +36,7 @@ class Command(BaseCommand):
             raise CommandError("prepare_e2e est réservé à DJANGO_ENV=e2e.")
         call_command("flush", interactive=False, verbosity=0)
 
-        authority_seed = importlib.import_module("authorization.migrations.0002_seed_roles_and_backfill")
-        authority_seed.seed_and_backfill(apps, None)
-        group_authority_seed = importlib.import_module("authorization.migrations.0003_group_scope")
-        group_authority_seed.seed_group_authority(apps, None)
-        geography_authority_seed = importlib.import_module("authorization.migrations.0004_space_places_permissions")
-        geography_authority_seed.seed_space_place_permissions(apps, None)
-        activity_permission_seed = importlib.import_module("authorization.migrations.0006_activity_permissions")
-        activity_permission_seed.migrate_activity_permissions(apps, None)
-        activity_role_seed = importlib.import_module("authorization.migrations.0007_activity_roles")
-        activity_role_seed.migrate_activity_roles(apps, None)
-        journey_access_seed = importlib.import_module("authorization.migrations.0008_journey_access_permissions")
-        journey_access_seed.seed_journey_access_permissions(apps, None)
-        commerce_capacity_seed = importlib.import_module("authorization.migrations.0009_commerce_capacity_permissions")
-        commerce_capacity_seed.seed_commerce_capacity_permissions(apps, None)
-        scanner_operations_seed = importlib.import_module("authorization.migrations.0010_scanner_operations_permissions")
-        scanner_operations_seed.seed_permissions(apps, None)
-
-        # flush removes migration-seeded facts but preserves migration history.
-        # Restore the same canonical bundles as a clean migrated installation;
-        # otherwise browser recipes can incorrectly hide authorized capabilities.
-        for migration, seed in (
-            ("0011_activity_finance_permissions", "seed_activity_finance"),
-            ("0012_services_opportunity_permissions", "seed_t34b_authorization"),
-            ("0013_subscription_permissions", "seed_subscription_permissions"),
-            ("0014_trust_permissions", "seed_trust_permissions"),
-            ("0015_dossier_scope", "seed_dossier_authority"),
-            ("0016_action_network_permissions", "seed_action_network_permissions"),
-            ("0017_conversation_permissions", "seed_conversation_permissions"),
-            ("0018_project_scope", "seed_project_authority"),
-            ("0018_recognition_permissions", "seed"),
-        ):
-            module = importlib.import_module(f"authorization.migrations.{migration}")
-            getattr(module, seed)(apps, None)
+        restore_test_authority_catalog()
 
         users = {
             key: self._user(email, username, **flags)

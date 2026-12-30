@@ -115,13 +115,13 @@ class PushLogoutGenerationTests(GenerationFixture, TestCase):
         self.assertTrue(new.active)
 
 
+@skipUnlessDBFeature("has_select_for_update")
 class PushLogoutGenerationConcurrencyTests(GenerationFixture,TransactionTestCase):
-    # Match the serialized owner fixtures used by Q07. A normal flush emits
-    # post_migrate and can allocate fresh content-type PKs; the subsequent
-    # serialized rollback would then restore the same natural keys twice.
-    serialized_rollback = True
+    # These tests construct every owner fact they need in GenerationFixture.
+    # Do not restore migration serialization after a normal transaction test:
+    # its post_migrate has already recreated content types and permissions.
+    # The class-level feature gate prevents eager fixture setup on SQLite.
 
-    @skipUnlessDBFeature("has_select_for_update")
     def test_registration_and_old_generation_cleanup_serialize(self):
         old=self.register()
         barrier=Barrier(2)
@@ -144,7 +144,6 @@ class PushLogoutGenerationConcurrencyTests(GenerationFixture,TransactionTestCase
         self.assertGreater(current.registration_generation,old.registration_generation)
         self.assertTrue(current.active)
 
-    @skipUnlessDBFeature("has_select_for_update")
     def test_two_cleanups_same_generation_are_effectively_idempotent(self):
         old=self.register()
         barrier=Barrier(2)

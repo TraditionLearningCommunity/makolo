@@ -101,10 +101,10 @@ class CredentialPreservationTests(TestCase):
             build_merge_dry_run_plan(actor=self.other, request_id=self.req.pk)
 
 
+@skipUnlessDBFeature("has_select_for_update")
 class CredentialRevocationConcurrencyTests(TransactionTestCase):
     serialized_rollback = True
 
-    @skipUnlessDBFeature("has_select_for_update")
     def test_concurrent_owner_revocation_keeps_one_original_decision(self):
         User = get_user_model()
         owner = User.objects.create_user(username="q07-revoke-owner", password=PASSWORD)

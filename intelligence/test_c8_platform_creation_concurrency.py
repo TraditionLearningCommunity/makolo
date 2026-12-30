@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from importlib import import_module
 from threading import Barrier
+from unittest import skipUnless
 from unittest.mock import patch
 
 from django.apps import apps
@@ -14,8 +15,10 @@ from authorization.constants import SystemRoleCode
 from authorization.platform_services import grant_platform_role
 from intelligence.connection_management import create_connection
 from intelligence.models import ProviderConnection, ProviderScope
+from subscriptions.catalog_defaults import ensure_default_catalog
 
 
+@skipUnless(connection.vendor == "postgresql", "Real transaction lock behavior requires PostgreSQL.")
 @patch.dict(
     "os.environ",
     {"INTELLIGENCE_CREDENTIAL_MASTER_KEY": "unit-c8-platform-lock-key"},
@@ -28,6 +31,10 @@ class PlatformConcurrentConnectionTests(TransactionTestCase):
         import_module(
             "authorization.migrations.0002_seed_roles_and_backfill"
         ).seed_and_backfill(apps, None)
+        # A previous serialized transaction fixture can inhibit post_migrate.
+        # Bootstrap the canonical technical BASE before creating Profiles;
+        # never create a paid tier or alter runtime subscription policy.
+        ensure_default_catalog()
         self.operators = []
         for index in range(2):
             actor = User.objects.create_user(
@@ -42,8 +49,6 @@ class PlatformConcurrentConnectionTests(TransactionTestCase):
             self.operators.append(actor.pk)
 
     def test_distinct_platform_operators_cannot_create_duplicate_provider(self):
-        if connection.vendor != "postgresql":
-            self.skipTest("Real transaction lock behavior requires PostgreSQL.")
         barrier = Barrier(2, timeout=10)
 
         def create(actor_id):
