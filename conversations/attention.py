@@ -69,7 +69,7 @@ def _profile_in_audience(
     return _cached(
         cache,
         (getattr(profile, "pk", None), audience.pk, at),
-        lambda: profile_in_audience(profile, audience, at=at),
+        lambda: profile_in_audience(profile, audience, at=at, read_cache=cache),
     )
 
 
