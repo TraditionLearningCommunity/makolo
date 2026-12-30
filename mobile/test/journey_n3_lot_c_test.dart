@@ -7,6 +7,8 @@ import 'package:makolo_mobile/features/journey/journey_composition.dart';
 import 'package:makolo_mobile/features/journey/journey_repository.dart';
 import 'package:makolo_mobile/features/journey/journey_selector.dart';
 
+import 'support/presentation_harness.dart';
+
 Widget _journey(String id, JourneyRepository repository) => MaterialApp(
   home: JourneyDetailScreen(
     journeyId: id,
@@ -164,210 +166,216 @@ void main() {
     },
   );
 
-  testWidgets('a terminal Journey has an outcome and no fabricated action', (
-    tester,
-  ) async {
-    final database = MakoloDatabase.memory();
-    addTearDown(database.close);
-    final store = ProfileStore(database, 'profile-a');
-    await store.putProjection(
-      kind: JourneyRepository.projectionKind,
-      resourceKey: 'journey-one',
-      schemaVersion: 1,
-      payload: _payload(
-        'Recevoir mon badge',
-        status: 'fulfilled',
-        withAction: true,
-      ),
-    );
-    final repo = JourneyRepository(
-      database: database,
-      store: store,
-      profileId: 'profile-a',
-    );
-    await tester.pumpWidget(_journey('journey-one', repo));
-    await tester.pumpAndSettle();
-    expect(find.text('Recevoir mon badge'), findsOneWidget);
-    // The cover is the one source of terminal status; no second status card
-    // or empty preparation surface should restate it below.
-    expect(find.text('Réalisée'), findsOneWidget);
-    expect(find.text('Démarche réalisée'), findsNothing);
-    // The owner FormRequest remains consultable even after the Journey ends,
-    // but cannot masquerade as an active next action.
-    expect(find.text('Ma préparation'), findsOneWidget);
-    expect(find.text('Mon formulaire'), findsOneWidget);
-    expect(find.text('Pour avancer'), findsNothing);
-  });
-
-  testWidgets('Service decision remains distinct from an active Journey', (
-    tester,
-  ) async {
-    final database = MakoloDatabase.memory();
-    addTearDown(database.close);
-    final store = ProfileStore(database, 'profile-service');
-    await store.putProjection(
-      kind: JourneyRepository.projectionKind,
-      resourceKey: 'journey-service',
-      schemaVersion: 1,
-      payload: {
-        ..._payload('Demander une bourse'),
-        'service_result': {'code': 'under_review', 'label': 'En revue'},
-      },
-    );
-    final repository = JourneyRepository(
-      database: database,
-      store: store,
-      profileId: 'profile-service',
-    );
-    await tester.pumpWidget(_journey('journey-service', repository));
-    await tester.pumpAndSettle();
-    expect(find.text('Réponse de l’organisme'), findsOneWidget);
-    expect(find.text('En revue'), findsOneWidget);
-    expect(find.text('Démarche réalisée'), findsNothing);
-  });
-
-  testWidgets('a finished Service Journey does not claim external success', (
-    tester,
-  ) async {
-    final database = MakoloDatabase.memory();
-    addTearDown(database.close);
-    final store = ProfileStore(database, 'profile-service');
-    await store.putProjection(
-      kind: JourneyRepository.projectionKind,
-      resourceKey: 'journey-service-finished',
-      schemaVersion: 1,
-      payload: {
-        ..._payload('Recevoir une réponse', status: 'fulfilled'),
-        'identity': {'workflow': 'service'},
-        'service_result': {'code': 'unsuccessful', 'label': 'Échec externe'},
-      },
-    );
-    final repository = JourneyRepository(
-      database: database,
-      store: store,
-      profileId: 'profile-service',
-    );
-    await tester.pumpWidget(_journey('journey-service-finished', repository));
-    await tester.pumpAndSettle();
-    expect(find.text('Échec externe'), findsOneWidget);
-    expect(find.text('Suivi terminé dans Makolo'), findsOneWidget);
-    expect(find.text('Démarche réalisée'), findsNothing);
-  });
-
-  testWidgets('Service request gives its goal and pinned withdrawn source', (
-    tester,
-  ) async {
-    final database = MakoloDatabase.memory();
-    addTearDown(database.close);
-    final store = ProfileStore(database, 'profile-service');
-    await store.putProjection(
-      kind: JourneyRepository.projectionKind,
-      resourceKey: 'journey-service-context',
-      schemaVersion: 1,
-      payload: {
-        ..._payload('Candidature accompagnée'),
-        'identity': {'workflow': 'service'},
-        'service_request': {
-          'objective': 'Obtenir une bourse pour mes études',
-          'opportunity': {
-            'id': 'opp-1',
-            'title': 'Bourse annuelle',
-            'issuer': 'Fondation locale',
-            'publication_state': 'withdrawn',
-          },
-        },
-      },
-    );
-    final repository = JourneyRepository(
-      database: database,
-      store: store,
-      profileId: 'profile-service',
-    );
-    await tester.pumpWidget(_journey('journey-service-context', repository));
-    await tester.pumpAndSettle();
-    expect(find.text('Votre demande'), findsOneWidget);
-    expect(find.text('Obtenir une bourse pour mes études'), findsOneWidget);
-    expect(find.text('Bourse annuelle'), findsOneWidget);
-    expect(find.text('Fondation locale'), findsOneWidget);
-    expect(
-      find.text(
-        'Cette opportunité n’est plus publiée. Votre demande conserve sa référence.',
-      ),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('a Journey switches Profiles without showing old local facts', (
-    tester,
-  ) async {
-    final database = MakoloDatabase.memory();
-    addTearDown(database.close);
-    final first = ProfileStore(database, 'profile-a');
-    final second = ProfileStore(database, 'profile-b');
-    for (final entry in [
-      (first, 'Badge personnel A'),
-      (second, 'Badge personnel B'),
-    ]) {
-      await entry.$1.putProjection(
+  PresentationHarness.testWithLocalStorage(
+    'a terminal Journey has an outcome and no fabricated action',
+    (tester) async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, 'profile-a');
+      await store.putProjection(
         kind: JourneyRepository.projectionKind,
-        resourceKey: 'same-id',
+        resourceKey: 'journey-one',
         schemaVersion: 1,
-        payload: _payload(entry.$2),
+        payload: _payload(
+          'Recevoir mon badge',
+          status: 'fulfilled',
+          withAction: true,
+        ),
       );
-    }
-    JourneyRepository repo(ProfileStore store, String profileId) =>
-        JourneyRepository(
-          database: database,
-          store: store,
-          profileId: profileId,
-        );
-
-    await tester.pumpWidget(_journey('same-id', repo(first, 'profile-a')));
-    await tester.pumpAndSettle();
-    expect(find.text('Badge personnel A'), findsOneWidget);
-    await tester.pumpWidget(_journey('same-id', repo(second, 'profile-b')));
-    await tester.pumpAndSettle();
-    expect(find.text('Badge personnel B'), findsOneWidget);
-    expect(find.text('Badge personnel A'), findsNothing);
-  });
-
-  testWidgets('compact and wide layouts show the same owner facts', (
-    tester,
-  ) async {
-    final database = MakoloDatabase.memory();
-    addTearDown(database.close);
-    final store = ProfileStore(database, 'profile-a');
-    await store.putProjection(
-      kind: JourneyRepository.projectionKind,
-      resourceKey: 'journey-one',
-      schemaVersion: 1,
-      payload: _payload(
-        'Recevoir mon badge de conférence pour une participation très attendue',
-        withSteps: true,
-        withAction: true,
-      ),
-    );
-    final repo = JourneyRepository(
-      database: database,
-      store: store,
-      profileId: 'profile-a',
-    );
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    tester.view.devicePixelRatio = 1;
-    for (final size in [const Size(340, 750), const Size(1140, 810)]) {
-      tester.view.physicalSize = size;
+      final repo = JourneyRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+      );
       await tester.pumpWidget(_journey('journey-one', repo));
       await tester.pumpAndSettle();
-      expect(find.text('MON OBJECTIF'), findsOneWidget);
-      expect(find.text('Mon parcours'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Pour avancer'),
-        160,
-        scrollable: find.byType(Scrollable).first,
+      expect(find.text('Recevoir mon badge'), findsOneWidget);
+      // The cover is the one source of terminal status; no second status card
+      // or empty preparation surface should restate it below.
+      expect(find.text('Réalisée'), findsOneWidget);
+      expect(find.text('Démarche réalisée'), findsNothing);
+      // The owner FormRequest remains consultable even after the Journey ends,
+      // but cannot masquerade as an active next action.
+      expect(find.text('Ma préparation'), findsOneWidget);
+      expect(find.text('Mon formulaire'), findsOneWidget);
+      expect(find.text('Pour avancer'), findsNothing);
+    },
+  );
+
+  PresentationHarness.testWithLocalStorage(
+    'Service decision remains distinct from an active Journey',
+    (tester) async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, 'profile-service');
+      await store.putProjection(
+        kind: JourneyRepository.projectionKind,
+        resourceKey: 'journey-service',
+        schemaVersion: 1,
+        payload: {
+          ..._payload('Demander une bourse'),
+          'service_result': {'code': 'under_review', 'label': 'En revue'},
+        },
       );
-      expect(find.text('Pour avancer'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    }
-  });
+      final repository = JourneyRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-service',
+      );
+      await tester.pumpWidget(_journey('journey-service', repository));
+      await tester.pumpAndSettle();
+      expect(find.text('Réponse de l’organisme'), findsOneWidget);
+      expect(find.text('En revue'), findsOneWidget);
+      expect(find.text('Démarche réalisée'), findsNothing);
+    },
+  );
+
+  PresentationHarness.testWithLocalStorage(
+    'a finished Service Journey does not claim external success',
+    (tester) async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, 'profile-service');
+      await store.putProjection(
+        kind: JourneyRepository.projectionKind,
+        resourceKey: 'journey-service-finished',
+        schemaVersion: 1,
+        payload: {
+          ..._payload('Recevoir une réponse', status: 'fulfilled'),
+          'identity': {'workflow': 'service'},
+          'service_result': {'code': 'unsuccessful', 'label': 'Échec externe'},
+        },
+      );
+      final repository = JourneyRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-service',
+      );
+      await tester.pumpWidget(_journey('journey-service-finished', repository));
+      await tester.pumpAndSettle();
+      expect(find.text('Échec externe'), findsOneWidget);
+      expect(find.text('Suivi terminé dans Makolo'), findsOneWidget);
+      expect(find.text('Démarche réalisée'), findsNothing);
+    },
+  );
+
+  PresentationHarness.testWithLocalStorage(
+    'Service request gives its goal and pinned withdrawn source',
+    (tester) async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, 'profile-service');
+      await store.putProjection(
+        kind: JourneyRepository.projectionKind,
+        resourceKey: 'journey-service-context',
+        schemaVersion: 1,
+        payload: {
+          ..._payload('Candidature accompagnée'),
+          'identity': {'workflow': 'service'},
+          'service_request': {
+            'objective': 'Obtenir une bourse pour mes études',
+            'opportunity': {
+              'id': 'opp-1',
+              'title': 'Bourse annuelle',
+              'issuer': 'Fondation locale',
+              'publication_state': 'withdrawn',
+            },
+          },
+        },
+      );
+      final repository = JourneyRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-service',
+      );
+      await tester.pumpWidget(_journey('journey-service-context', repository));
+      await tester.pumpAndSettle();
+      expect(find.text('Votre demande'), findsOneWidget);
+      expect(find.text('Obtenir une bourse pour mes études'), findsOneWidget);
+      expect(find.text('Bourse annuelle'), findsOneWidget);
+      expect(find.text('Fondation locale'), findsOneWidget);
+      expect(
+        find.text(
+          'Cette opportunité n’est plus publiée. Votre demande conserve sa référence.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  PresentationHarness.testWithLocalStorage(
+    'a Journey switches Profiles without showing old local facts',
+    (tester) async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final first = ProfileStore(database, 'profile-a');
+      final second = ProfileStore(database, 'profile-b');
+      for (final entry in [
+        (first, 'Badge personnel A'),
+        (second, 'Badge personnel B'),
+      ]) {
+        await entry.$1.putProjection(
+          kind: JourneyRepository.projectionKind,
+          resourceKey: 'same-id',
+          schemaVersion: 1,
+          payload: _payload(entry.$2),
+        );
+      }
+      JourneyRepository repo(ProfileStore store, String profileId) =>
+          JourneyRepository(
+            database: database,
+            store: store,
+            profileId: profileId,
+          );
+
+      await tester.pumpWidget(_journey('same-id', repo(first, 'profile-a')));
+      await tester.pumpAndSettle();
+      expect(find.text('Badge personnel A'), findsOneWidget);
+      await tester.pumpWidget(_journey('same-id', repo(second, 'profile-b')));
+      await tester.pumpAndSettle();
+      expect(find.text('Badge personnel B'), findsOneWidget);
+      expect(find.text('Badge personnel A'), findsNothing);
+    },
+  );
+
+  PresentationHarness.testWithLocalStorage(
+    'compact and wide layouts show the same owner facts',
+    (tester) async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, 'profile-a');
+      await store.putProjection(
+        kind: JourneyRepository.projectionKind,
+        resourceKey: 'journey-one',
+        schemaVersion: 1,
+        payload: _payload(
+          'Recevoir mon badge de conférence pour une participation très attendue',
+          withSteps: true,
+          withAction: true,
+        ),
+      );
+      final repo = JourneyRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+      );
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      for (final size in [const Size(340, 750), const Size(1140, 810)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(_journey('journey-one', repo));
+        await tester.pumpAndSettle();
+        expect(find.text('MON OBJECTIF'), findsOneWidget);
+        expect(find.text('Mon parcours'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Pour avancer'),
+          160,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Pour avancer'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 }
