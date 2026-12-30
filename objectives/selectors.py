@@ -92,6 +92,28 @@ def visible_dossiers_for_project(profile, project):
     return Dossier.objects.filter(project_links__project=project, project_links__is_active=True, pk__in=visible_ids).select_related("owner_profile", "owning_space", "created_by").distinct().order_by("project_links__linked_at", "project_links__id")
 
 
+def visible_dossier_counts_for_projects(profile, project_ids):
+    """Count active links in the canonical Dossier visibility scope once.
+
+    The caller supplies its already-admitted Projects. This selector does not
+    grant visibility of Projects or of any linked Dossier.
+    """
+    project_ids = tuple(project_ids)
+    if not project_ids or not getattr(profile, "is_authenticated", False):
+        return {}
+    visible_ids = dossiers_for_profile(profile).values_list("pk", flat=True)
+    return {
+        row["project_id"]: row["visible_count"]
+        for row in ProjectDossierLink.objects.filter(
+            project_id__in=project_ids,
+            is_active=True,
+            dossier_id__in=visible_ids,
+        ).order_by().values("project_id").annotate(
+            visible_count=Count("dossier_id", distinct=True)
+        )
+    }
+
+
 def active_project_for_dossier(dossier):
     link = ProjectDossierLink.objects.filter(dossier=dossier, is_active=True).select_related("project", "project__owner_profile", "project__owning_space").first()
     return link.project if link else None

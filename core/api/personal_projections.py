@@ -1660,7 +1660,7 @@ def _attach_ongoing_group_context(entries, items, *, viewer):
     from collections import Counter
 
     from objectives.selectors import (
-        visible_dossiers_for_project,
+        visible_dossier_counts_for_projects,
         visible_active_dependency_counts_for_dossiers,
         visible_linked_journey_pairs,
     )
@@ -1683,6 +1683,9 @@ def _attach_ongoing_group_context(entries, items, *, viewer):
     dependency_counts = visible_active_dependency_counts_for_dossiers(
         viewer, (dossier.pk for dossier in dossiers.values())
     )
+    project_dossier_counts = visible_dossier_counts_for_projects(
+        viewer, (project.pk for project in projects.values())
+    )
     for item in items:
         source = item.get("source") or {}
         owner_id = source.get("id")
@@ -1701,9 +1704,7 @@ def _attach_ongoing_group_context(entries, items, *, viewer):
                 })
             item["composition"] = facts
         elif item.get("kind") == "project" and owner_id in projects:
-            count = visible_dossiers_for_project(
-                viewer, projects[owner_id]
-            ).count()
+            count = project_dossier_counts.get(projects[owner_id].pk, 0)
             item["composition"] = [{
                 "kind": "dossier", "count": count,
                 "label": f"{count} dossier{'s' if count != 1 else ''} visible{'s' if count != 1 else ''}",
