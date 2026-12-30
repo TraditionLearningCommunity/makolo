@@ -353,9 +353,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildMakoloTheme(),
-        home: SpaceShellRootScreen(
-          runtime: runtime,
-          surface: SpaceShellSurface.now,
+        home: Scaffold(
+          body: SpaceShellRootScreen(
+            runtime: runtime,
+            surface: SpaceShellSurface.now,
+          ),
         ),
       ),
     );

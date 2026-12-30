@@ -282,6 +282,22 @@ def _activity_resource_previews(activity_ids, *, profile=None, occurrence_scope=
         .select_related("activity", "activity__space", "activity__owner_profile")
         .order_by("activity_id", "title", "-version", "id")
     )
+    if occurrence_scope is not None:
+        # Keep every admitted identity, but do not hydrate documents belonging
+        # exclusively to another variant. Pair the activity and occurrence
+        # exactly as the existing per-row check does (including legacy data).
+        from django.db.models import Q
+
+        scope_filter = Q(occurrence_id__isnull=True)
+        for activity_id in activity_ids:
+            occurrence_ids = occurrence_scope.get(str(activity_id), set())
+            if occurrence_ids:
+                scope_filter |= Q(
+                    activity_id=activity_id,
+                    occurrence_id__in=occurrence_ids,
+                )
+        rows = rows.filter(scope_filter)
+
     result: dict[str, list[dict]] = {}
     remaining_by_activity = {}
     access_by_context = {}
