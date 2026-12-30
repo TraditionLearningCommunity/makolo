@@ -84,20 +84,48 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('Tavily'), findsOneWidget);
       await tester.tap(find.text('Tavily'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-
-      final fields = find.byType(TextField);
+      await tester.pumpAndSettle();
+      final detail = find.byKey(const Key('connection-n3'));
+      expect(detail, findsOneWidget);
+      final fields = find.descendant(
+        of: detail,
+        matching: find.byType(TextField),
+      );
       expect(fields, findsNWidgets(2));
       await tester.enterText(fields.at(0), 'Ma recherche');
       await tester.enterText(fields.at(1), 'SENSITIVE-DO-NOT-RENDER');
-      expect(find.text('SENSITIVE-DO-NOT-RENDER'), findsNothing);
-      await tester.ensureVisible(find.byType(Checkbox));
-      await tester.tap(find.byType(Checkbox));
+      expect(tester.widget<TextField>(fields.at(1)).obscureText, isTrue);
+      expect(
+        find.widgetWithText(Text, 'SENSITIVE-DO-NOT-RENDER'),
+        findsNothing,
+      );
+      await tester.pumpAndSettle();
+      final consent = find.byType(CheckboxListTile);
+      expect(tester.widget<CheckboxListTile>(consent).value, isFalse);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Connecter'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.ensureVisible(consent);
+      await tester.pumpAndSettle();
+      expect(consent.hitTestable(), findsOneWidget);
+      await tester.tap(consent);
       await tester.pump();
+      expect(tester.widget<CheckboxListTile>(consent).value, isTrue);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Connecter'),
+            )
+            .onPressed,
+        isNotNull,
+      );
       await tester.tap(find.widgetWithText(FilledButton, 'Connecter'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
 
       expect(sent, ['SENSITIVE-DO-NOT-RENDER']);
       expect(refreshed, isTrue);
@@ -107,7 +135,9 @@ void main() {
   testWidgets(
     'stale or offline connection controls cannot start a key upload',
     (tester) async {
+      var mutationAttempts = 0;
       final client = MockClient((request) async {
+        if (request.data != null) mutationAttempts++;
         expect(request.data, isNull, reason: 'Mutations must remain disabled');
         return MockResponse(
           jsonEncode({
@@ -172,12 +202,15 @@ void main() {
         reason: 'Discovery stays readable without mutation rights',
       );
       await tester.tap(find.text('Tavily'));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('connection-n3')), findsOneWidget);
       expect(find.byType(TextFormField), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Connecter'), findsNothing);
       expect(
         find.textContaining('Ce service reste consultable'),
         findsOneWidget,
       );
+      expect(mutationAttempts, 0);
     },
   );
 }

@@ -18,12 +18,41 @@ import 'support/presentation_harness.dart';
 void main() {
   late MakoloDatabase database;
   late ProfileStore store;
+  late List<ConversationRepository> repositories;
 
-  setUp(() {
+  setUp(() async {
     database = MakoloDatabase.memory();
     store = ProfileStore(database, 'profile-a');
+    repositories = [];
+    await database.customSelect('SELECT 1').getSingle();
   });
-  tearDown(() async => database.close());
+  tearDown(() async {
+    for (final repository in repositories) {
+      await repository.realtime?.dispose();
+    }
+    await database.close();
+  });
+
+  // Same lifecycle as conversation_mature_repository_test: end synthetic
+  // repository realtime ownership before the fake-clock invariant check.
+  void dbWidgets(
+    String description,
+    Future<void> Function(WidgetTester tester) exercise,
+  ) {
+    PresentationHarness.testWithLocalStorage(description, (tester) async {
+      try {
+        await exercise(tester);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(Duration.zero);
+        for (final repository in repositories) {
+          await repository.realtime?.dispose();
+        }
+        repositories.clear();
+        await tester.pump(Duration.zero);
+      }
+    });
+  }
 
   ConversationRepository repositoryFor(
     Future<MockResponse> Function(MockRequest request) handler,
@@ -40,7 +69,7 @@ void main() {
       tokenStore: tokens,
       dio: MockClient(handler).dio,
     );
-    return ConversationRepository(
+    final repository = ConversationRepository(
       database: database,
       store: store,
       profileId: 'profile-a',
@@ -51,6 +80,8 @@ void main() {
         profileId: 'profile-a',
       ),
     );
+    repositories.add(repository);
+    return repository;
   }
 
   Map<String, dynamic> point(String id, {String? title}) => {
@@ -226,7 +257,7 @@ void main() {
     },
   );
 
-  testWidgets('C5: history cursor, search and focused Point remain usable', (
+  dbWidgets('C5: history cursor, search and focused Point remain usable', (
     tester,
   ) async {
     final requests = <Uri>[];
@@ -294,20 +325,22 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('C5: unavailable background refresh keeps known history quiet', (
+  dbWidgets('C5: unavailable background refresh keeps known history quiet', (
     tester,
   ) async {
     final repository = repositoryFor(
       (request) async => const MockResponse('{"detail":"Offline"}', 503),
     );
-    await store.putProjection(
-      kind: ConversationRepository.depthProjectionKind,
-      resourceKey: 'conversation-1',
-      schemaVersion: 1,
-      payload: {
-        'results': [point('saved', title: 'Décision conservée')],
-        'next_cursor': 'owner-cursor',
-      },
+    await tester.runAsync(
+      () => store.putProjection(
+        kind: ConversationRepository.depthProjectionKind,
+        resourceKey: 'conversation-1',
+        schemaVersion: 1,
+        payload: {
+          'results': [point('saved', title: 'Décision conservée')],
+          'next_cursor': 'owner-cursor',
+        },
+      ),
     );
     await PresentationHarness.pump(
       tester,
@@ -328,7 +361,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets(
+  dbWidgets(
     'C5: history layout works compact, medium, wide, dark and text 1.6',
     (tester) async {
       final repository = repositoryFor((request) async {
@@ -386,7 +419,7 @@ void main() {
     },
   );
 
-  testWidgets('Space inbox uses only the canonical owner context lookup', (
+  dbWidgets('Space inbox uses only the canonical owner context lookup', (
     tester,
   ) async {
     final paths = <String>[];
@@ -428,7 +461,7 @@ void main() {
     expect(opened, 'context-conversation-a');
   });
 
-  testWidgets('Space inbox permission failure never shows the personal cache', (
+  dbWidgets('Space inbox permission failure never shows the personal cache', (
     tester,
   ) async {
     final repository = repositoryFor((request) async {
@@ -438,15 +471,17 @@ void main() {
       }
       throw StateError('Unexpected personal request');
     });
-    await store.putProjection(
-      kind: ConversationRepository.listProjectionKind,
-      schemaVersion: 1,
-      payload: {
-        'results': [
-          {'id': 'personal-private', 'title': 'Privé personnel'},
-        ],
-        'count': 1,
-      },
+    await tester.runAsync(
+      () => store.putProjection(
+        kind: ConversationRepository.listProjectionKind,
+        schemaVersion: 1,
+        payload: {
+          'results': [
+            {'id': 'personal-private', 'title': 'Privé personnel'},
+          ],
+          'count': 1,
+        },
+      ),
     );
     await PresentationHarness.pump(
       tester,
@@ -464,7 +499,7 @@ void main() {
     );
   });
 
-  testWidgets(
+  dbWidgets(
     'C5: archived conversations are accessible without fabricating unread counts',
     (tester) async {
       final repository = repositoryFor((request) async {
@@ -489,7 +524,7 @@ void main() {
         }
         throw StateError('Unexpected request ${request.url}');
       });
-      await repository.refreshList();
+      await tester.runAsync(repository.refreshList);
       await PresentationHarness.pump(
         tester,
         child: ConversationListScreen(repository: repository, onOpen: (_) {}),
@@ -502,7 +537,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  dbWidgets(
     'C5: older owner action remains in chronological fil without attention banner',
     (tester) async {
       final repository = repositoryFor((request) async {
@@ -520,7 +555,7 @@ void main() {
         }
         throw StateError('Unexpected request');
       });
-      await repository.refreshDetail('conversation-1');
+      await tester.runAsync(() => repository.refreshDetail('conversation-1'));
       await PresentationHarness.pump(
         tester,
         child: ConversationDetailScreen(
@@ -539,7 +574,7 @@ void main() {
     },
   );
 
-  testWidgets('C5: closed Conversation does not display a composer', (
+  dbWidgets('C5: closed Conversation does not display a composer', (
     tester,
   ) async {
     final repository = repositoryFor((request) async {
@@ -552,7 +587,7 @@ void main() {
       }
       throw StateError('Unexpected request ${request.url}');
     });
-    await repository.refreshDetail('conversation-1');
+    await tester.runAsync(() => repository.refreshDetail('conversation-1'));
     await PresentationHarness.pump(
       tester,
       child: ConversationDetailScreen(
@@ -564,7 +599,7 @@ void main() {
     expect(find.byKey(const Key('conversation-compose-send')), findsNothing);
     expect(find.byKey(const Key('conversation-open-history')), findsOneWidget);
   });
-  testWidgets(
+  dbWidgets(
     'C5: confirmed publication reacquires and focuses a Point absent from summary groups',
     (tester) async {
       final requests = <Uri>[];
@@ -618,7 +653,7 @@ void main() {
         }
         throw StateError('Unexpected request ${request.url}');
       });
-      await repository.refreshDetail('conv-focus');
+      await tester.runAsync(() => repository.refreshDetail('conv-focus'));
       await PresentationHarness.pump(
         tester,
         child: ConversationDetailScreen(
@@ -629,11 +664,15 @@ void main() {
       final editor = find.byKey(const Key('conversation-compose-text'));
       await tester.ensureVisible(editor);
       await tester.enterText(editor, 'Nouvel état confirmé');
-      await tester.tap(find.byKey(const Key('conversation-compose-send')));
-      await tester.runAsync(
-        () async => Future<void>.delayed(const Duration(milliseconds: 180)),
-      );
       await tester.pump();
+      final send = find.byKey(const Key('conversation-compose-send'));
+      expect(tester.widget<IconButton>(send).onPressed, isNotNull);
+      await tester.tap(send);
+      for (var frame = 0; frame < 120; frame++) {
+        await tester.pump(const Duration(milliseconds: 25));
+        if (find.text('Point confirmé').evaluate().isNotEmpty) break;
+      }
+      expect(confirmed, isTrue, reason: 'Owner publication POST');
       expect(
         requests.any(
           (url) =>
@@ -645,7 +684,7 @@ void main() {
       expect(find.text('Point confirmé'), findsOneWidget);
     },
   );
-  testWidgets('C5: received invitations open from the Conversations header', (
+  dbWidgets('C5: received invitations open from the Conversations header', (
     tester,
   ) async {
     final repository = repositoryFor((request) async {
@@ -661,25 +700,29 @@ void main() {
       }
       throw StateError('Unexpected request ${request.url}');
     });
-    await store.putProjection(
-      kind: ConversationRepository.listProjectionKind,
-      schemaVersion: 1,
-      payload: {'count': 0, 'results': []},
+    await tester.runAsync(
+      () => store.putProjection(
+        kind: ConversationRepository.listProjectionKind,
+        schemaVersion: 1,
+        payload: {'count': 0, 'results': []},
+      ),
     );
-    await store.putProjection(
-      kind: ConversationRepository.invitationsProjectionKind,
-      schemaVersion: 1,
-      payload: {
-        'count': 1,
-        'results': [
-          {
-            'id': 'invitation-1',
-            'conversation_id': 'conversation-1',
-            'status': 'pending',
-            'invited_by': 'organisateur',
-          },
-        ],
-      },
+    await tester.runAsync(
+      () => store.putProjection(
+        kind: ConversationRepository.invitationsProjectionKind,
+        schemaVersion: 1,
+        payload: {
+          'count': 1,
+          'results': [
+            {
+              'id': 'invitation-1',
+              'conversation_id': 'conversation-1',
+              'status': 'pending',
+              'invited_by': 'organisateur',
+            },
+          ],
+        },
+      ),
     );
     await PresentationHarness.pump(
       tester,
@@ -689,15 +732,26 @@ void main() {
     final entry = find.byKey(const Key('conversation-invitations-open'));
     expect(entry, findsOneWidget);
     expect(find.byTooltip('Actualiser'), findsOneWidget);
+    expect(find.text('Envoyée par @organisateur'), findsOneWidget);
     await tester.tap(entry);
     await tester.pumpAndSettle();
     expect(find.byTooltip('Actualiser les invitations'), findsOneWidget);
     expect(find.text('Accepter'), findsWidgets);
     expect(find.text('Refuser'), findsWidgets);
-    expect(find.text('Envoyée par @organisateur'), findsOneWidget);
+    final received = find.byKey(
+      const Key('conversation-received-invitation-1'),
+    );
+    expect(received, findsOneWidget);
+    expect(
+      find.descendant(
+        of: received,
+        matching: find.text('Envoyée par @organisateur'),
+      ),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('C5: one inbox shows managed requests and sent invitations', (
+  dbWidgets('C5: one inbox shows managed requests and sent invitations', (
     tester,
   ) async {
     var cancelled = false;
@@ -746,37 +800,41 @@ void main() {
       }
       throw StateError('Unexpected request ${request.url}');
     });
-    await store.putProjection(
-      kind: ConversationRepository.listProjectionKind,
-      schemaVersion: 1,
-      payload: {'count': 0, 'results': []},
+    await tester.runAsync(
+      () => store.putProjection(
+        kind: ConversationRepository.listProjectionKind,
+        schemaVersion: 1,
+        payload: {'count': 0, 'results': []},
+      ),
     );
-    await store.putProjection(
-      kind: ConversationRepository.invitationsProjectionKind,
-      schemaVersion: 1,
-      payload: {
-        'count': 0,
-        'results': [],
-        'join_requests_to_decide': [
-          {
-            'id': 'join-1',
-            'conversation_id': 'conv-1',
-            'identifier': 'demandeur',
-            'can_approve': false,
-            'status': 'pending',
-          },
-        ],
-        'sent_results': [
-          {
-            'id': 'sent-1',
-            'conversation_id': 'conv-1',
-            'identifier': 'destinataire',
-            'kind': 'profile',
-            'status': 'pending',
-          },
-        ],
-        'my_join_requests': [],
-      },
+    await tester.runAsync(
+      () => store.putProjection(
+        kind: ConversationRepository.invitationsProjectionKind,
+        schemaVersion: 1,
+        payload: {
+          'count': 0,
+          'results': [],
+          'join_requests_to_decide': [
+            {
+              'id': 'join-1',
+              'conversation_id': 'conv-1',
+              'identifier': 'demandeur',
+              'can_approve': false,
+              'status': 'pending',
+            },
+          ],
+          'sent_results': [
+            {
+              'id': 'sent-1',
+              'conversation_id': 'conv-1',
+              'identifier': 'destinataire',
+              'kind': 'profile',
+              'status': 'pending',
+            },
+          ],
+          'my_join_requests': [],
+        },
+      ),
     );
     await PresentationHarness.pump(
       tester,
@@ -835,7 +893,7 @@ void main() {
     },
   );
 
-  testWidgets('C5: my pending request can be withdrawn without detail access', (
+  dbWidgets('C5: my pending request can be withdrawn without detail access', (
     tester,
   ) async {
     var withdrawn = false;
@@ -857,21 +915,25 @@ void main() {
       }
       throw StateError('Unexpected request ${request.url}');
     });
-    await store.putProjection(
-      kind: ConversationRepository.listProjectionKind,
-      schemaVersion: 1,
-      payload: {'count': 0, 'results': []},
+    await tester.runAsync(
+      () => store.putProjection(
+        kind: ConversationRepository.listProjectionKind,
+        schemaVersion: 1,
+        payload: {'count': 0, 'results': []},
+      ),
     );
-    await store.putProjection(
-      kind: ConversationRepository.invitationsProjectionKind,
-      schemaVersion: 1,
-      payload: {
-        'count': 0,
-        'results': [],
-        'my_join_requests': [
-          {'id': 'request-1', 'conversation_id': null, 'status': 'pending'},
-        ],
-      },
+    await tester.runAsync(
+      () => store.putProjection(
+        kind: ConversationRepository.invitationsProjectionKind,
+        schemaVersion: 1,
+        payload: {
+          'count': 0,
+          'results': [],
+          'my_join_requests': [
+            {'id': 'request-1', 'conversation_id': null, 'status': 'pending'},
+          ],
+        },
+      ),
     );
     await PresentationHarness.pump(
       tester,
@@ -888,7 +950,8 @@ void main() {
     expect(withdrawn, isTrue);
     expect(find.text('Retirer ma demande'), findsNothing);
     expect(
-      (await repository.readInvitations())!.payload['my_join_requests'],
+      (await tester.runAsync(repository.readInvitations))!
+          .payload['my_join_requests'],
       isEmpty,
     );
   });

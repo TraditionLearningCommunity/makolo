@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:timezone/data/latest.dart' as timezone_data;
+// The full IANA data retains owner-supplied aliases (e.g. Africa/Lubumbashi).
+import 'package:timezone/data/latest_all.dart' as timezone_data;
 import 'package:timezone/timezone.dart' as tz;
 
 /// Calendar presentation only: it never decides Journey or Jour J capabilities.
@@ -12,8 +13,12 @@ class JourneyDayPresentation {
 
   static bool _timezonesReady = false;
 
-  static DateTime? _currentCalendarDate(DateTime now, String? timezoneName) {
-    if (timezoneName == null || timezoneName.isEmpty) return now.toLocal();
+  static tz.TZDateTime? _currentCalendarDate(
+    DateTime now,
+    String? timezoneName,
+  ) {
+    // The phone calendar is not evidence of the Occurrence owner's timezone.
+    if (timezoneName == null || timezoneName.trim().isEmpty) return null;
     try {
       if (!_timezonesReady) {
         timezone_data.initializeTimeZones();
@@ -30,18 +35,12 @@ class JourneyDayPresentation {
   static Duration nextMidnightDelay(DateTime now, {String? timezoneName}) {
     final calendarNow = _currentCalendarDate(now, timezoneName);
     if (calendarNow == null) return const Duration(hours: 1);
-    DateTime next;
-    if (timezoneName != null && timezoneName.isNotEmpty) {
-      final zone = tz.getLocation(timezoneName);
-      next = tz.TZDateTime(
-        zone,
-        calendarNow.year,
-        calendarNow.month,
-        calendarNow.day + 1,
-      );
-    } else {
-      next = DateTime(calendarNow.year, calendarNow.month, calendarNow.day + 1);
-    }
+    final next = tz.TZDateTime(
+      calendarNow.location,
+      calendarNow.year,
+      calendarNow.month,
+      calendarNow.day + 1,
+    );
     final delay = next.difference(now);
     return delay.isNegative ? const Duration(seconds: 1) : delay;
   }
@@ -184,6 +183,14 @@ class _JourneyDayBadgeState extends State<JourneyDayBadge> {
 
   void _schedule() {
     final now = DateTime.now();
+    if (JourneyDayPresentation.dayOffset(
+          widget.occurrenceDate,
+          now,
+          timezoneName: widget.timezoneName,
+        ) ==
+        null) {
+      return; // Unknown owner facts cannot schedule a meaningful midnight.
+    }
     _midnight = Timer(
       JourneyDayPresentation.nextMidnightDelay(
             now,

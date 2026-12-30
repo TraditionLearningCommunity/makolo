@@ -18,9 +18,12 @@ import 'package:makolo_mobile/features/space/space_create_screen.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
 import 'package:makolo_mobile/sync/sync_engine.dart';
 import 'package:makolo_mobile/sync/sync_source.dart';
+import 'package:makolo_mobile/repositories/draft_repository.dart';
+import 'package:makolo_mobile/sync/outbox/outbox_repository.dart';
 
 import 'dio_testing.dart';
 import 'fakes.dart';
+import 'support/presentation_harness.dart';
 
 class _ActorStore implements ActorContextStore {
   final Map<String, ActorContext> values = {};
@@ -891,18 +894,38 @@ void main() {
       perspective: perspective,
     );
 
+    // Legacy exclusive mandate input must normalize to all, before and
+    // after inventory reconciliation; it never confers any new authority.
+    expect(
+      harness.actorContext.value,
+      SpaceActorContext(
+        space: SpaceActorIdentity(id: 'space-x', slug: 'old-slug'),
+      ),
+    );
+    await harness.actorContext.selectPerspective(perspective);
+    expect(
+      harness.actorContext.value,
+      SpaceActorContext(
+        space: SpaceActorIdentity(id: 'space-x', slug: 'old-slug'),
+      ),
+    );
     await repository.refreshInventory();
     expect(
       harness.actorContext.value,
       SpaceActorContext(
         space: SpaceActorIdentity(id: 'space-x', slug: 'new-slug'),
-        perspective: perspective,
+        perspective: const ActorPerspective.all(),
       ),
     );
 
     mode = 'offline';
     await expectLater(repository.refreshInventory(), throwsA(anything));
-    expect(harness.actorContext.value, isA<SpaceActorContext>());
+    expect(
+      harness.actorContext.value,
+      SpaceActorContext(
+        space: SpaceActorIdentity(id: 'space-x', slug: 'new-slug'),
+      ),
+    );
 
     mode = 'revoked';
     await repository.refreshInventory();
@@ -935,6 +958,9 @@ void main() {
       var denyWorkspace = false;
       final lateStarted = Completer<void>();
       final lateResponse = Completer<MockResponse>();
+      final liveStarted = Completer<void>();
+      final liveResponse = Completer<MockResponse>();
+      var liveCalls = 0;
       var delayNow = false;
       final spaceX = SpaceActorIdentity(id: 'space-x', slug: 'space-x');
       final spaceY = SpaceActorIdentity(id: 'space-y', slug: 'space-y');
@@ -973,6 +999,11 @@ void main() {
               200,
             );
           }
+          if (path.endsWith('/live/')) {
+            liveCalls++;
+            if (!liveStarted.isCompleted) liveStarted.complete();
+            return liveResponse.future;
+          }
           if (path.endsWith('/now/')) {
             if (delayNow && path.contains('space-x')) {
               if (!lateStarted.isCompleted) lateStarted.complete();
@@ -1010,6 +1041,55 @@ void main() {
         schemaVersion: 1,
         payload: {'state': 'stale'},
       );
+      final otherStore = ProfileStore(harness.database, 'profile-b');
+      final sourcesX = [
+        operational.dayOfSource(spaceX, 'occ-1'),
+        operational.liveSource(spaceX, 'occ-2'),
+      ];
+      final sourcesY = [
+        operational.dayOfSource(spaceY, 'occ-1'),
+        operational.liveSource(spaceY, 'occ-2'),
+      ];
+      for (final source in [...sourcesX, ...sourcesY]) {
+        await harness.store.putProjection(
+          kind: source.projectionKind,
+          resourceKey: source.resourceKey,
+          schemaVersion: 1,
+          payload: {'scope': source.actorScope.spaceId},
+        );
+        await harness.database
+            .into(harness.database.syncSources)
+            .insert(
+              SyncSourcesCompanion.insert(
+                profileId: 'profile-a',
+                sourceKey: source.sourceKey,
+                route: source.path,
+              ),
+            );
+      }
+      for (final source in sourcesX) {
+        await otherStore.putProjection(
+          kind: source.projectionKind,
+          resourceKey: source.resourceKey,
+          schemaVersion: 1,
+          payload: {'profile': 'B'},
+        );
+        await harness.database
+            .into(harness.database.syncSources)
+            .insert(
+              SyncSourcesCompanion.insert(
+                profileId: 'profile-b',
+                sourceKey: source.sourceKey,
+                route: source.path,
+              ),
+            );
+        await harness.store.putProjection(
+          kind: source.projectionKind,
+          resourceKey: 'occ-personal',
+          schemaVersion: 1,
+          payload: {'scope': 'personal'},
+        );
+      }
       await harness.actorContext.selectSpace(spaceX);
 
       delayNow = true;
@@ -1017,6 +1097,8 @@ void main() {
         repository.nowSource(spaceX, const ActorPerspective.all()),
       );
       await lateStarted.future;
+      final pendingLive = repository.sync!.pullSource(sourcesX.last);
+      await liveStarted.future;
       denyWorkspace = true;
       await expectLater(
         repository.refreshWorkspace(spaceX),
@@ -1037,6 +1119,45 @@ void main() {
         ['space-y'],
       );
 
+      for (final source in sourcesX) {
+        expect(
+          await harness.store.readProjection(
+            source.projectionKind,
+            resourceKey: source.resourceKey,
+          ),
+          isNull,
+        );
+        expect((await repository.readSource(source)).invalidated, isTrue);
+        expect(
+          (await repository.readSource(source)).lastErrorCode,
+          'permission_denied',
+        );
+        expect(
+          (await otherStore.readProjection(
+            source.projectionKind,
+            resourceKey: source.resourceKey,
+          ))?.payload['profile'],
+          'B',
+        );
+        expect(
+          (await harness.store.readProjection(
+            source.projectionKind,
+            resourceKey: 'occ-personal',
+          ))?.payload['scope'],
+          'personal',
+        );
+      }
+      for (final source in sourcesY) {
+        expect(
+          await harness.store.readProjection(
+            source.projectionKind,
+            resourceKey: source.resourceKey,
+          ),
+          isNotNull,
+        );
+        expect((await repository.readSource(source)).invalidated, isFalse);
+      }
+
       // A later inventory 200 may know the Space exists as membership, but
       // cannot regrant previously denied workspace authority.
       await repository.refreshInventory();
@@ -1047,6 +1168,45 @@ void main() {
 
       lateResponse.complete(MockResponse(jsonEncode(_now()), 200));
       await inFlight;
+      liveResponse.complete(
+        MockResponse(
+          jsonEncode({
+            'meta': {
+              'projection': SpaceOccurrenceRepository.liveProjection,
+              'schema_version': 1,
+              'scope': 'occurrence',
+              'generated_at': '2026-11-09T11:00:00Z',
+            },
+            'data': {
+              'identity': {'kind': 'occurrence', 'id': 'occ-2'},
+              'context': {
+                'viewer_profile_id': 'profile-a',
+                'actor_space_id': 'space-x',
+                'occurrence': {'id': 'occ-2'},
+              },
+              'surface': 'live',
+            },
+          }),
+          200,
+        ),
+      );
+      await pendingLive;
+      expect(
+        await harness.store.readProjection(
+          sourcesX.last.projectionKind,
+          resourceKey: sourcesX.last.resourceKey,
+        ),
+        isNull,
+      );
+      await expectLater(
+        repository.sync!.pullSource(sourcesX.last),
+        throwsA(isA<Exception>()),
+      );
+      expect(
+        liveCalls,
+        1,
+        reason: 'Withdrawn Space rejects a new Live request before transport.',
+      );
       expect(
         await harness.store.readProjection(
           SpaceProjectionKind.now.wireValue,
@@ -1238,6 +1398,49 @@ void main() {
         schemaVersion: 1,
         payload: {'profile': 'B'},
       );
+      final operations = SpaceOccurrenceRepository(
+        database: harness.database,
+        store: harness.store,
+        profileId: 'profile-a',
+        sync: harness.repository.sync,
+      );
+      final sources = [
+        operations.dayOfSource(space, 'one'),
+        operations.liveSource(space, 'two'),
+        operations.liveSource(
+          SpaceActorIdentity(id: 'space-y', slug: 'space-y'),
+          'three',
+        ),
+      ];
+      for (final source in sources) {
+        await harness.store.putProjection(
+          kind: source.projectionKind,
+          resourceKey: source.resourceKey,
+          schemaVersion: 1,
+          payload: {'scope': 'space'},
+        );
+        await harness.database
+            .into(harness.database.syncSources)
+            .insert(
+              SyncSourcesCompanion.insert(
+                profileId: 'profile-a',
+                sourceKey: source.sourceKey,
+                route: source.path,
+              ),
+            );
+        await harness.store.putProjection(
+          kind: source.projectionKind,
+          resourceKey: 'personal-occurrence',
+          schemaVersion: 1,
+          payload: {'scope': 'personal'},
+        );
+        await another.putProjection(
+          kind: source.projectionKind,
+          resourceKey: source.resourceKey,
+          schemaVersion: 1,
+          payload: {'profile': 'B'},
+        );
+      }
       deny = true;
       await expectLater(
         harness.repository.refreshInventory(),
@@ -1246,6 +1449,33 @@ void main() {
       expect(harness.actorContext.value, const PersonalActorContext());
       expect(await harness.repository.readWorkspace(space), isNull);
       expect(await harness.repository.readInventory(), isEmpty);
+      for (final source in sources) {
+        expect(
+          await harness.store.readProjection(
+            source.projectionKind,
+            resourceKey: source.resourceKey,
+          ),
+          isNull,
+        );
+        expect(
+          (await harness.repository.readSource(source)).invalidated,
+          isTrue,
+        );
+        expect(
+          (await another.readProjection(
+            source.projectionKind,
+            resourceKey: source.resourceKey,
+          ))?.payload['profile'],
+          'B',
+        );
+        expect(
+          (await harness.store.readProjection(
+            source.projectionKind,
+            resourceKey: 'personal-occurrence',
+          ))?.payload['scope'],
+          'personal',
+        );
+      }
       expect(
         (await another.readProjection(
           SpaceProjectionKind.workspace.wireValue,
@@ -1324,24 +1554,28 @@ void main() {
     },
   );
 
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'actor picker opens an inventory-known Space without first workspace data',
     (tester) async {
       var offline = false;
       var requests = 0;
-      final harness = await _harness(
-        handler: (request) async {
-          requests++;
-          if (offline) throw const SocketException('offline');
-          if (request.url.path.endsWith('/space-x/')) {
-            fail('Workspace must not be a prerequisite to choose the context');
-          }
-          return MockResponse(jsonEncode([_inventoryRow()]), 200);
-        },
-      );
+      final harness = (await tester.runAsync(
+        () => _harness(
+          handler: (request) async {
+            requests++;
+            if (offline) throw const SocketException('offline');
+            if (request.url.path.endsWith('/space-x/')) {
+              fail(
+                'Workspace must not be a prerequisite to choose the context',
+              );
+            }
+            return MockResponse(jsonEncode([_inventoryRow()]), 200);
+          },
+        ),
+      ))!;
       addTearDown(harness.close);
       final space = SpaceActorIdentity(id: 'space-x', slug: 'space-x');
-      await harness.repository.refreshInventory();
+      await tester.runAsync(harness.repository.refreshInventory);
       offline = true;
       final beforeSelection = requests;
       final runtime = AppRuntime(
@@ -1366,37 +1600,51 @@ void main() {
       );
       await tester.tap(find.text('Choisir un contexte'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Space X'));
-      await tester.pumpAndSettle();
+      await tester.runAsync(() => tester.tap(find.text('Space X')));
+      for (var frame = 0; frame < 120; frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 25));
+        if (harness.actorContext.value == SpaceActorContext(space: space) &&
+            find.text('Agir en tant que').evaluate().isEmpty) {
+          break;
+        }
+      }
+      expect(find.text('Agir en tant que'), findsNothing);
       expect(harness.actorContext.value, SpaceActorContext(space: space));
       expect(requests, beforeSelection);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'actor picker switches to an acquired Space without the server or network chatter',
     (tester) async {
       var offline = false;
       var requests = 0;
-      final harness = await _harness(
-        handler: (request) async {
-          requests++;
-          if (offline) throw const SocketException('offline');
-          if (request.url.path.endsWith('/space-x/')) {
-            return MockResponse(jsonEncode(_workspace()), 200);
-          }
-          return MockResponse(jsonEncode([_inventoryRow()]), 200);
-        },
-      );
+      final harness = (await tester.runAsync(
+        () => _harness(
+          handler: (request) async {
+            requests++;
+            if (offline) throw const SocketException('offline');
+            if (request.url.path.endsWith('/space-x/')) {
+              return MockResponse(jsonEncode(_workspace()), 200);
+            }
+            return MockResponse(jsonEncode([_inventoryRow()]), 200);
+          },
+        ),
+      ))!;
       addTearDown(harness.close);
       final space = SpaceActorIdentity(id: 'space-x', slug: 'space-x');
-      await harness.repository.refreshInventory();
-      await harness.repository.refreshWorkspace(space);
+      await tester.runAsync(harness.repository.refreshInventory);
+      await tester.runAsync(() => harness.repository.refreshWorkspace(space));
       offline = true;
-      await expectLater(
-        harness.repository.refreshInventory(),
-        throwsA(isA<Exception>()),
+      await tester.runAsync(
+        () => expectLater(
+          harness.repository.refreshInventory(),
+          throwsA(isA<Exception>()),
+        ),
       );
       final baseline = requests;
       final runtime = AppRuntime(
@@ -1425,8 +1673,18 @@ void main() {
       expect(find.text('Vérifier mes Espaces'), findsNothing);
       expect(find.textContaining('Espaces déjà consultés'), findsNothing);
       expect(find.textContaining('ne peuvent pas être vérifiés'), findsNothing);
-      await tester.tap(find.text('Space X'));
-      await tester.pumpAndSettle();
+      await tester.runAsync(() => tester.tap(find.text('Space X')));
+      for (var frame = 0; frame < 120; frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 25));
+        if (harness.actorContext.value == SpaceActorContext(space: space) &&
+            find.text('Agir en tant que').evaluate().isEmpty) {
+          break;
+        }
+      }
+      expect(find.text('Agir en tant que'), findsNothing);
       expect(harness.actorContext.value, SpaceActorContext(space: space));
       expect(requests, baseline);
       expect(find.text('Agir en tant que'), findsNothing);
@@ -1434,30 +1692,42 @@ void main() {
     },
   );
 
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'uncertain create response cannot repeat an unconfirmed Space POST',
     (tester) async {
       var attempts = 0;
-      final harness = await _harness(
-        handler: (request) async {
-          if (request.url.path == '/api/v1/organizations/workspaces/' &&
-              request.data != null) {
-            attempts++;
-            return const MockResponse(
-              '{"error":{"code":"unavailable","message":"Try later"}}',
-              503,
-            );
-          }
-          throw StateError('Unexpected request');
-        },
-      );
+      final harness = (await tester.runAsync(
+        () => _harness(
+          handler: (request) async {
+            if (request.url.path == '/api/v1/organizations/workspaces/' &&
+                request.data != null) {
+              attempts++;
+              return const MockResponse(
+                '{"error":{"code":"unavailable","message":"Try later"}}',
+                503,
+              );
+            }
+            throw StateError('Unexpected request');
+          },
+        ),
+      ))!;
       addTearDown(harness.close);
+      await tester.runAsync(
+        () => harness.database.customSelect('SELECT 1').getSingle(),
+      );
+      final drafts = DraftRepository(
+        database: harness.database,
+        outbox: OutboxRepository(harness.database, 'profile-a'),
+        profileId: 'profile-a',
+      );
       final runtime = AppRuntime(
         tokens: MemoryTokenStore(),
         session: null,
         recovery: SessionRecoveryController(),
         actorContext: harness.actorContext,
         space: harness.repository,
+        drafts: drafts,
+        database: harness.database,
       );
 
       await tester.pumpWidget(
@@ -1467,14 +1737,37 @@ void main() {
         tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
         isTrue,
       );
-      await tester.enterText(find.byType(TextFormField), 'Espace Associatif');
-      await tester.tap(find.text('Créer cet Espace'));
       await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'Espace Associatif');
+      await tester.pump();
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNotNull,
+      );
+      await tester.runAsync(() => tester.tap(find.text('Créer cet Espace')));
+      for (var frame = 0; frame < 120; frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 25));
+        if (find.textContaining('Réponse incertaine').evaluate().isNotEmpty) {
+          break;
+        }
+      }
 
       expect(attempts, 1);
       expect(find.textContaining('Réponse incertaine'), findsOneWidget);
       final submit = tester.widget<FilledButton>(find.byType(FilledButton));
       expect(submit.onPressed, isNull);
+      final saved = await tester.runAsync(
+        () => drafts.read(
+          owner: 'Organizations',
+          resourceKind: 'space.creation',
+          resourceId: 'new',
+        ),
+      );
+      expect(saved?.payload['submission_state'], 'verification_required');
+      expect(attempts, 1);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

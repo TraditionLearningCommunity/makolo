@@ -1391,17 +1391,28 @@ class SyncEngine {
       database.projectionSnapshots,
     )..where((row) => row.profileId.equals(profileId))).get();
     for (final snapshot in snapshots) {
-      if (!snapshot.projectionKind.startsWith('space.') ||
-          snapshot.projectionKind == 'space.inventory') {
-        continue;
-      }
+      final kind = snapshot.projectionKind;
       final key = snapshot.resourceKey;
-      final inScope =
-          spaceId == null ||
-          key == encoded ||
-          key.startsWith('$encoded|') ||
-          key == spaceId ||
-          key.startsWith('$spaceId|');
+      // Operational projections share their kind with Personal; only the
+      // Space repository's two-part actor/occurrence key is Space-owned.
+      final operational =
+          kind == 'occurrence.experience.day_of' ||
+          kind == 'occurrence.experience.live';
+      final parts = operational ? key.split('|') : const <String>[];
+      final isSpaceOperational =
+          operational &&
+          parts.length == 2 &&
+          parts.every((part) => part.isNotEmpty);
+      final isSpaceProjection =
+          kind.startsWith('space.') && kind != 'space.inventory';
+      if (!isSpaceProjection && !isSpaceOperational) continue;
+      final inScope = isSpaceOperational
+          ? spaceId == null || parts.first == spaceId
+          : spaceId == null ||
+                key == encoded ||
+                key.startsWith('$encoded|') ||
+                key == spaceId ||
+                key.startsWith('$spaceId|');
       if (!inScope) continue;
       await store.deleteProjection(snapshot.projectionKind, resourceKey: key);
     }
@@ -1413,10 +1424,12 @@ class SyncEngine {
       final inScope = spaceId == null
           ? key.startsWith('space:') ||
                 key.startsWith('space-day-of:') ||
-                key.startsWith('space-live:')
+                key.startsWith('space-live:') ||
+                key.startsWith('space-live-experience:')
           : key.startsWith('space:$encoded:') ||
                 key.startsWith('space-day-of:$spaceId:') ||
-                key.startsWith('space-live:$spaceId:');
+                key.startsWith('space-live:$spaceId:') ||
+                key.startsWith('space-live-experience:$spaceId:');
       if (!inScope) continue;
       await (database.update(database.syncSources)..where(
             (item) =>

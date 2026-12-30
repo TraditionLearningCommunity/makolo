@@ -85,7 +85,7 @@ void main() {
     await tester.tap(
       find.text('Service de recherche scientifique et documentaire'),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('connection-n3')), findsOneWidget);
     expect(find.textContaining('Ce service reste consultable'), findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);

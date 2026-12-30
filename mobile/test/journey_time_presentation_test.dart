@@ -1,7 +1,30 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/features/journey/journey_time_presentation.dart';
 
 void main() {
+  testWidgets('missing owner timezone never exposes a Jour J action', (
+    tester,
+  ) async {
+    var opened = 0;
+    final today = DateTime.now().toLocal().toIso8601String().substring(0, 10);
+    for (final zone in <String?>[null, '', ' ', 'Unknown/Timezone']) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: JourneyDayBadge(
+              occurrenceDate: today,
+              timezoneName: zone,
+              onOpenDayOf: () => opened++,
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const Key('journey-relative-day')), findsNothing);
+      expect(opened, 0);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   group('Journey day is a civil date, not a Journey status', () {
     const date = '2026-12-11';
 
@@ -48,11 +71,67 @@ void main() {
       expect(untilMidnight.inMinutes, 1410);
     });
 
+    test(
+      'civil day boundaries remain exact across a daylight-saving switch',
+      () {
+        const zone = 'America/New_York';
+        // March 8, 2026 is 23 hours long in this owner timezone.
+        final midnight = DateTime.utc(2026, 3, 8, 5);
+        expect(
+          JourneyDayPresentation.nextMidnightDelay(
+            midnight,
+            timezoneName: zone,
+          ),
+          const Duration(hours: 23),
+        );
+        expect(
+          JourneyDayPresentation.badge(
+            '2026-03-08',
+            DateTime.utc(2026, 3, 9, 4),
+            timezoneName: zone,
+          ),
+          'Jour J +1',
+        );
+        // November 1, 2026 is 25 hours long in the same timezone.
+        expect(
+          JourneyDayPresentation.nextMidnightDelay(
+            DateTime.utc(2026, 11, 1, 4),
+            timezoneName: zone,
+          ),
+          const Duration(hours: 25),
+        );
+      },
+    );
+
     test('unknown or malformed owner dates never create a false marker', () {
       final now = DateTime.utc(2026, 11, 10);
-      expect(JourneyDayPresentation.badge(null, now), isNull);
-      expect(JourneyDayPresentation.badge('2026-02-30', now), isNull);
-      expect(JourneyDayPresentation.badge('2026-12-11T09:00', now), isNull);
+      const known = 'Africa/Lubumbashi';
+      expect(
+        JourneyDayPresentation.badge(null, now, timezoneName: known),
+        isNull,
+      );
+      for (final zone in <String?>[null, '', '  ', 'Unknown/Timezone']) {
+        expect(
+          JourneyDayPresentation.badge(
+            date,
+            DateTime.utc(2026, 12, 11, 12),
+            timezoneName: zone,
+          ),
+          isNull,
+        );
+      }
+      expect(
+        JourneyDayPresentation.badge('2026-02-30', now, timezoneName: known),
+        isNull,
+      );
+      expect(
+        JourneyDayPresentation.badge(
+          '2026-12-11T09:00',
+          now,
+          timezoneName: known,
+        ),
+        isNull,
+      );
       expect(
         JourneyDayPresentation.badge(
           date,

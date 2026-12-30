@@ -152,21 +152,35 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
       await tester.tap(find.text('Ancien propriétaire'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+      final detail = find.byKey(const Key('connection-n3'));
+      expect(detail, findsOneWidget);
       expect(find.text('Relier ce service'), findsOneWidget);
       currentPath.value =
           'api/v1/organizations/workspaces/new/intelligence/connections/';
       await tester.pump();
-      final fields = find.byType(TextField);
-      await tester.enterText(fields.at(1), 'SECRET-OLD-OWNER');
-      await tester.ensureVisible(find.byType(Checkbox));
-      await tester.tap(find.byType(Checkbox));
+      final fields = find.descendant(
+        of: detail,
+        matching: find.byType(TextField),
+      );
+      expect(fields, findsNWidgets(2));
+      expect(tester.widget<TextField>(fields.last).obscureText, isTrue);
+      await tester.enterText(fields.last, 'SECRET-OLD-OWNER');
+      await tester.pumpAndSettle();
+      final consent = find.byType(CheckboxListTile);
+      await tester.ensureVisible(consent);
+      await tester.pumpAndSettle();
+      expect(consent.hitTestable(), findsOneWidget);
+      await tester.tap(consent);
       await tester.pump();
-      await tester.tap(find.widgetWithText(FilledButton, 'Connecter'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.widget<CheckboxListTile>(consent).value, isTrue);
+      final connect = find.widgetWithText(FilledButton, 'Connecter');
+      expect(tester.widget<FilledButton>(connect).onPressed, isNotNull);
+      await tester.tap(connect);
+      await tester.pumpAndSettle();
+      expect(find.text('La connexion n’a pas été confirmée.'), findsOneWidget);
       expect(posted, false);
+      expect(find.widgetWithText(Text, 'SECRET-OLD-OWNER'), findsNothing);
     },
   );
 }

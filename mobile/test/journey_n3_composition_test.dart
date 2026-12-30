@@ -6,8 +6,10 @@ import 'package:makolo_mobile/features/journey/journey_detail_screen.dart';
 import 'package:makolo_mobile/features/journey/journey_repository.dart';
 import 'package:makolo_mobile/features/preparation/preparation_repository.dart';
 
+import 'support/presentation_harness.dart';
+
 void main() {
-  testWidgets(
+  PresentationHarness.testWithLocalStorage(
     'N3 composes goal, date, hour, city and day without repeated cards',
     (tester) async {
       tester.view.physicalSize = const Size(340, 760);

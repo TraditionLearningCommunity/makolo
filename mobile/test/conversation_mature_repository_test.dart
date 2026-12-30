@@ -767,7 +767,7 @@ void main() {
                   'response_mode': 'single_choice',
                   'can_respond': false,
                   'author': {
-                    'label': 'Organisation',
+                    'label': 'Marie de la Coordination',
                     'is_mine': true,
                     'represented_space': true,
                     'space_label': 'Organisation',
@@ -812,7 +812,14 @@ void main() {
       expect(find.byTooltip('Marie N.'), findsOneWidget);
       expect(find.byTooltip('Vous'), findsOneWidget);
       expect(
-        find.descendant(of: mine, matching: find.text('Organisation')),
+        find.descendant(
+          of: mine,
+          matching: find.text('Dans le cadre de Organisation'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: mine, matching: find.text('Vous')),
         findsOneWidget,
       );
       expect(
@@ -866,7 +873,7 @@ void main() {
           child: ConversationPointShell(
             kind: 'confirmation',
             isMine: true,
-            authorLabel: 'Coopérative locale de préparation',
+            authorLabel: 'Marie de la Coordination',
             representedSpace: true,
             representedSpaceLabel: 'Coopérative locale de préparation',
             publishedAt: DateTime.utc(2026, 11, 5, 10, 30),
@@ -884,7 +891,11 @@ void main() {
       }
       expect(find.byIcon(Icons.task_alt_rounded), findsOneWidget);
       expect(find.byTooltip('Vous'), findsOneWidget);
-      expect(find.text('Coopérative locale de préparation'), findsOneWidget);
+      expect(
+        find.text('Dans le cadre de Coopérative locale de préparation'),
+        findsOneWidget,
+      );
+      expect(find.text('Vous'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
