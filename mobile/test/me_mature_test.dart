@@ -823,6 +823,34 @@ void main() {
     expect(find.text('Enregistré'), findsNothing);
   });
 
+  testWidgets(
+    'Mes activités ouvre la collection personnelle sans changer les repères',
+    (tester) async {
+      final selection = selector.select(
+        projection: _projection(_fullPayload()),
+        now: now,
+      );
+      String? destination;
+      await PresentationHarness.pump(
+        tester,
+        viewport: const Size(430, 932),
+        child: MeView(
+          selection: selection,
+          onOpenDestination: (item) {
+            destination = item.kind;
+            return true;
+          },
+        ),
+      );
+      final collection = find.text('Mes activités');
+      await tester.ensureVisible(collection);
+      await tester.pumpAndSettle();
+      expect(collection.hitTestable(), findsOneWidget);
+      await tester.tap(collection);
+      expect(destination, 'personal_activity_collection');
+    },
+  );
+
   testWidgets('Moi switches list/grid without losing its destinations', (
     tester,
   ) async {
