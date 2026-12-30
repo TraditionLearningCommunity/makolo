@@ -260,6 +260,12 @@ class _MeHubState extends State<MeHub> {
     final support = _territory('support');
     return [
       _MeEntry(
+        kind: 'personal_activity_collection',
+        title: 'Mes activités',
+        subtitle: 'Activités portées et mandats',
+        icon: Icons.event_note_outlined,
+      ),
+      _MeEntry(
         kind: 'access_collection',
         title: 'Mes accès',
         subtitle: 'Billets, invitations et droits',
