@@ -228,6 +228,7 @@ class _IntelligenceConnectionControlsState
       MaterialPageRoute(
         builder: (_) => ConnectionDetailScreen.connected(
           connection: connection,
+          isOwnerCurrent: () => _scopeUnchanged(ownerPath, ownerRuntime),
           mutationsEnabled: widget.mutationsEnabled,
           onManage: (action, secret) async {
             if (!_sameOwner(ownerPath, ownerRuntime)) return false;

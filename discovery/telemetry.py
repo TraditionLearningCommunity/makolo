@@ -4,6 +4,7 @@ import logging
 
 
 logger = logging.getLogger("makolo.discovery")
+_ALLOWED_VERTICALS = {"event", "transport", "service", "other"}
 _ALLOWED_CORRECTIONS = {"vertical", "place", "when", "period", "price", "nearby"}
 
 
@@ -27,7 +28,7 @@ def record_search(
             "result_count": max(0, int(result_count)),
             "zero_results": int(result_count) == 0,
             "constraint_count": max(0, int(constraint_count)),
-            "vertical": vertical[:24],
+            "vertical": vertical if vertical in _ALLOWED_VERTICALS else "",
             "nearby_active": bool(nearby_active),
             "had_query": bool(had_query),
             "correction_key": correction,

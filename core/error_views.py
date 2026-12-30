@@ -3,6 +3,8 @@ import secrets
 
 from django.shortcuts import render
 
+from .web.request_context import diagnostic_route_name
+
 
 logger = logging.getLogger(__name__)
 
@@ -28,9 +30,9 @@ def error_404(request, exception=None):
 def error_500(request):
     incident_id = f"MKL-{secrets.token_hex(3).upper()}"
     logger.error(
-        "Unhandled Makolo server error [%s] path=%s",
+        "Unhandled Makolo server error [%s] route=%s",
         incident_id,
-        getattr(request, "path", ""),
+        diagnostic_route_name(request),
     )
     return render(
         request,

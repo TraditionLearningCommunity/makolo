@@ -7,6 +7,7 @@ import 'support/presentation_harness.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:makolo_mobile/app/providers.dart';
 import 'package:makolo_mobile/app/session_recovery.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
@@ -16,6 +17,7 @@ import 'package:makolo_mobile/design/makolo_theme.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
 import 'package:makolo_mobile/sync/sync_engine.dart';
 import 'package:makolo_mobile/features/interoperability/connections_screen.dart';
+import 'package:makolo_mobile/features/interoperability/connection_detail_screen.dart';
 import 'package:makolo_mobile/repositories/interoperability_repository.dart';
 import 'package:makolo_mobile/sync/sync_status.dart';
 
@@ -408,7 +410,7 @@ void main() {
     expect(find.text('Recherche externe'), findsOneWidget);
     expect(find.text('Service autre contexte'), findsNothing);
     await tester.tap(find.text('Recherche externe'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('discover-from-connection-research')),
       findsOneWidget,
@@ -417,7 +419,118 @@ void main() {
       find.byKey(const Key('discover-from-connection-space')),
       findsNothing,
     );
+    // Cached connection data does not reopen the mutation controls.
+    expect(find.text('Désactiver'), findsNothing);
+    expect(find.text('Remplacer la clé API'), findsNothing);
+    expect(find.text('Retirer de Makolo'), findsNothing);
     await _unmount(tester);
+  });
+
+  testWidgets('cached Discover handoff opens only the personal surface', (
+    tester,
+  ) async {
+    var mutations = 0;
+    var ownerCurrent = true;
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => ConnectionDetailScreen.connected(
+            connection: const InteroperabilityConnectionProjection(
+              id: 'cached-personal',
+              displayName: 'Recherche externe',
+              owner: 'intelligence',
+              scope: 'profile',
+              providerProtocol: 'tavily_search',
+              available: true,
+              connected: true,
+              usable: true,
+              manageable: true,
+              enabled: true,
+              status: 'connected',
+              health: 'unknown',
+              capabilities: ['web_research'],
+            ),
+            mutationsEnabled: false,
+            isOwnerCurrent: () => ownerCurrent,
+            onManage: (_, _) async {
+              mutations += 1;
+              return false;
+            },
+          ),
+        ),
+        GoRoute(
+          path: '/discover',
+          builder: (_, _) =>
+              const Scaffold(body: Text('Personal Discover destination')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+    expect(find.text('Gérer la connexion'), findsNothing);
+    expect(find.text('Désactiver'), findsNothing);
+    expect(find.text('Remplacer la clé API'), findsNothing);
+    expect(find.text('Retirer de Makolo'), findsNothing);
+    ownerCurrent = false; // Profile scope changed after the detail opened.
+    await tester.tap(
+      find.byKey(const Key('discover-from-connection-cached-personal')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Personal Discover destination'), findsNothing);
+    expect(mutations, 0);
+    ownerCurrent = true;
+    await tester.tap(
+      find.byKey(const Key('discover-from-connection-cached-personal')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Personal Discover destination'), findsOneWidget);
+    expect(mutations, 0);
+  });
+
+  testWidgets('ineligible cached connections do not offer Discover handoff', (
+    tester,
+  ) async {
+    for (final variant in [
+      ('space', true, true, true, 'intelligence', ['web_research']),
+      ('profile', false, true, true, 'intelligence', ['web_research']),
+      ('profile', true, false, true, 'intelligence', ['web_research']),
+      ('profile', true, true, false, 'intelligence', ['web_research']),
+      ('profile', true, true, true, 'other', ['web_research']),
+      ('profile', true, true, true, 'intelligence', ['other']),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConnectionDetailScreen.connected(
+            connection: InteroperabilityConnectionProjection(
+              id: 'ineligible',
+              displayName: 'Service',
+              owner: variant.$5,
+              scope: variant.$1,
+              providerProtocol: 'tavily_search',
+              available: true,
+              connected: true,
+              usable: variant.$3,
+              manageable: variant.$4,
+              enabled: variant.$2,
+              status: 'connected',
+              health: 'unknown',
+              capabilities: variant.$6,
+            ),
+            mutationsEnabled: false,
+            isOwnerCurrent: () => true,
+            onManage: (_, _) async => throw StateError('No mutation allowed'),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const Key('discover-from-connection-ineligible')),
+        findsNothing,
+      );
+      expect(find.text('Gérer la connexion'), findsNothing);
+    }
   });
 
   _localTest('offline cached connections remain visible without explanation', (

@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils.crypto import constant_time_compare, salted_hmac
 
 from groups.models import GroupSnapshot, GroupSnapshotMember
+from payments.models import FinancialAllocationLine
 from sharing.models import PassportSnapshot
 from trust.credential_models import Credential
 
@@ -19,7 +20,7 @@ from .models import AccountMergeRequest, AccountMergeReviewCheckpoint
 from .merge_identity_review import identity_plan_observation
 from .merge_interest_choices import private_interest_plan_observation
 
-PLAN_VERSION = 3
+PLAN_VERSION = 4
 MAX_ROWS_PER_OWNER_RELATION = 256
 
 # These owner save contracts explicitly forbid rewriting their
@@ -32,6 +33,9 @@ HISTORICAL_ORIGINALS = (
     ("trust.credential.issuer_profile", Credential, "issuer_profile_id"),
     ("trust.credential.issued_by", Credential, "issued_by_id"),
     ("trust.credential.revoked_by", Credential, "revoked_by_id"),
+    # The F3 allocation line is an immutable audited fact; a retained
+    # beneficiary reference is not a new right or a transferable balance.
+    ("payments.financialallocationline.beneficiary_profile", FinancialAllocationLine, "beneficiary_profile_id"),
 )
 
 
@@ -148,7 +152,7 @@ def build_merge_dry_run_plan(*, actor, request_id):
         "mutations": [],
     }
     plan["observation_fingerprint"] = salted_hmac(
-        "makolo.merge.plan-observation.v3",
+        "makolo.merge.plan-observation.v4",
         json.dumps(plan, sort_keys=True, separators=(",", ":")),
         algorithm="sha256",
     ).hexdigest()

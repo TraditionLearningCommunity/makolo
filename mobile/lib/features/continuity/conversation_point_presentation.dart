@@ -166,27 +166,28 @@ class ConversationPointShell extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              if (representedSpace &&
-                                  representedSpaceLabel != null)
-                                Flexible(
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(left: 7),
-                                    child: Text(
-                                      representedSpaceLabel!,
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                      style: theme.labelSmall?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 7),
+                                  child: Text(
+                                    _identity,
+                                    style: theme.labelMedium,
                                   ),
                                 ),
-                              if (headerActions != null) ...[
-                                const Spacer(),
-                                headerActions!,
-                              ],
+                              ),
+                              ?headerActions,
                             ],
                           ),
+                          if (representedSpace && representedSpaceLabel != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text(
+                                'Dans le cadre de ${representedSpaceLabel!}',
+                                style: theme.labelSmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
                           const SizedBox(height: 5),
                           child,
                           if (time != null || statusIcon != null)

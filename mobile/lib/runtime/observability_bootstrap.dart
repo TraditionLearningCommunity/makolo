@@ -15,12 +15,15 @@ Future<void> _initializeSentry(
   String environment,
   String? release,
 ) {
-  return SentryFlutter.init((options) {
-    options
-      ..dsn = dsn
-      ..environment = environment
-      ..release = release
-      ..sendDefaultPii = false;
+  // The native/automatic integrations have not passed the complete-envelope
+  // privacy gate. Keep only the existing explicit owner reporter available.
+  return Sentry.init((options) {
+    options.dsn = dsn;
+    configureDiagnosticSentry(
+      options,
+      environment: environment,
+      release: release,
+    );
   });
 }
 

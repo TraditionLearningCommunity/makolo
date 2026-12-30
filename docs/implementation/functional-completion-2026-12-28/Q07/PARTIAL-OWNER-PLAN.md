@@ -69,3 +69,7 @@ Le traitement borné des événements propriétaires de liaison/récupération �
 ## Conservation Credential — plan v3
 
 Le [raccordement Trust](CREDENTIAL-PRESERVATION-V3.md) ajoute quatre références Credential immuables, une observation opaque de son cycle de vie et une qualification du verrou propriétaire PostgreSQL. Aucun rattachement du Credential à la cible ni identité commune n'est inféré. Les checkpoints v2 restent historiques; le plan v3 demeure partiel et non exécutable.
+
+## Conservation F3 — plan v4
+
+Le [raccordement économique F3](FINANCIAL-ORIGINALS-V4.md) ajoute uniquement la référence bénéficiaire Profile originale d'une FinancialAllocationLine immuable. Il ne crée ni obligation, ni paiement, ni règlement, ni transfert d'autorité ou de position financière. L'identité commune et toutes les dispositions économiques actives demeurent réservées. Les checkpoints précédents restent historiques; le plan v4 demeure advisory et non exécutable.

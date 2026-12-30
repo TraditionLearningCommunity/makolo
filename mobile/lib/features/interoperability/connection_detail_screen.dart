@@ -13,17 +13,20 @@ class ConnectionDetailScreen extends StatefulWidget {
     required this.onConnect,
     this.mutationsEnabled = true,
   }) : connection = null,
-       onManage = null;
+       onManage = null,
+       isOwnerCurrent = null;
 
   const ConnectionDetailScreen.connected({
     super.key,
     required InteroperabilityConnectionProjection this.connection,
     required this.onManage,
+    required this.isOwnerCurrent,
     this.mutationsEnabled = true,
   }) : offer = null,
        onConnect = null;
 
   final bool mutationsEnabled;
+  final bool Function()? isOwnerCurrent;
   final Map<String, dynamic>? offer;
   final InteroperabilityConnectionProjection? connection;
   final Future<bool> Function(Map<String, dynamic>)? onConnect;
@@ -50,6 +53,23 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
       widget.connection?.manageable == true &&
       widget.connection?.owner == 'intelligence' &&
       widget.mutationsEnabled;
+
+  // Opening the existing personal Discover surface is not a connection
+  // mutation or permission to invoke the external provider. Its own owner
+  // still rechecks authority for an explicit research action.
+  bool get _canExplore {
+    final connection = widget.connection;
+    return connection != null &&
+        connection.scope == 'profile' &&
+        connection.owner == 'intelligence' &&
+        connection.manageable &&
+        connection.enabled &&
+        connection.usable &&
+        connection.capabilities.any(
+          (cap) => cap == 'web_research' || cap == 'structured_generate',
+        );
+  }
+
   String get _title => _isOffer
       ? (widget.offer?['label'] as String? ?? 'Service')
       : (widget.connection?.displayName ?? 'Connexion');
@@ -301,6 +321,19 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
     );
   }
 
+  Widget _discoverContinuation(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 24),
+    child: OutlinedButton.icon(
+      key: Key('discover-from-connection-${widget.connection!.id}'),
+      onPressed: () {
+        if (widget.isOwnerCurrent?.call() != true) return;
+        context.push('/discover');
+      },
+      icon: const Icon(Icons.explore_outlined),
+      label: const Text('Explorer dans Découvrir'),
+    ),
+  );
+
   Widget _manageActions(BuildContext context) {
     if (!_canManage) {
       return Padding(
@@ -316,20 +349,6 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.connection!.owner == 'intelligence' &&
-            widget.connection!.enabled &&
-            widget.connection!.usable &&
-            widget.connection!.capabilities.any(
-              (cap) => cap == 'web_research' || cap == 'structured_generate',
-            )) ...[
-          const SizedBox(height: 24),
-          OutlinedButton.icon(
-            key: Key('discover-from-connection-${widget.connection!.id}'),
-            onPressed: () => context.push('/discover'),
-            icon: const Icon(Icons.explore_outlined),
-            label: const Text('Explorer dans Découvrir'),
-          ),
-        ],
         const SizedBox(height: 28),
         Text(
           'Gérer la connexion',
@@ -422,8 +441,10 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
                   _intro(context),
                   if (_isOffer)
                     _connectForm(context)
-                  else
+                  else ...[
+                    if (_canExplore) _discoverContinuation(context),
                     _manageActions(context),
+                  ],
                   if (_error != null) ...[
                     const SizedBox(height: 12),
                     Text(

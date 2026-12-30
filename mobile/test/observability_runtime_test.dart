@@ -39,4 +39,13 @@ void main() {
     expect(environment, 'dev');
     expect(release, isNull);
   });
+  test('initializer failure is no-op and keeps only error category', () async {
+    final runtime = ObservabilityRuntime(
+      initializer: (_, _, _) async => throw StateError('M25-private-bootstrap'),
+    );
+    final status = await runtime.initialize(config(sentry: true));
+    expect(status.state, RuntimeServiceState.failed);
+    expect(runtime.reporter, isA<NoopCrashReporter>());
+    expect(status.detail, 'StateError');
+  });
 }
