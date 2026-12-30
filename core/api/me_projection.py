@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from functools import cache
+
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import OuterRef, Prefetch, Subquery
 from django.urls import reverse
@@ -11,7 +13,7 @@ from discovery.bookmark_selectors import visible_bookmark_activities
 from discovery.models import ActivityBookmark, DiscoveryWatch
 from groups.selectors import groups_for_profile
 from loyalty.selectors import get_accounts_visible_to, get_subscriptions_visible_to
-from organizations.console_context import authorized_spaces, has_space_authority
+from organizations.console_context import authorized_spaces, space_authority_ids_for_profile
 from organizations.models import (
     OrganizationFollow,
     ProfileFollow,
@@ -355,7 +357,7 @@ def build_personal_considerations_data(profile, *, limit=ME_SECTION_LIMIT, offse
         _decorate_saved_recognition_media(profile, collections["bookmarks"])
     return collections
 
-def _authorized_space_item(space, *, profile):
+def _authorized_space_item(space, *, has_private_space_authority):
     return {
         "kind": "space",
         "id": str(space.pk),
@@ -367,7 +369,7 @@ def _authorized_space_item(space, *, profile):
         # Activity-scoped authority alone does not disclose private Space bio.
         "description": (
             (space.description or "")
-            if space.public_profile or has_space_authority(profile, space)
+            if space.public_profile or has_private_space_authority(space)
             else ""
         ),
         "relationship": "authorized_context",
@@ -425,6 +427,15 @@ def _group_item(group):
 def build_personal_collectives_data(profile, *, limit=ME_SECTION_LIMIT, offset=0, family=None):
     """Compose relationships without treating membership as authority."""
     spaces = authorized_spaces(profile).order_by("name", "id")
+    @cache
+    def authority_ids():
+        # One owner scope per projection. Never reuse across Profile/request.
+        return space_authority_ids_for_profile(profile)
+
+    def has_private_space_authority(space):
+        ids = authority_ids()
+        return ids is None or space.pk in ids
+
     team_memberships = (
         TeamMembership.objects.filter(
             user=profile,
@@ -437,7 +448,7 @@ def build_personal_collectives_data(profile, *, limit=ME_SECTION_LIMIT, offset=0
     groups = groups_for_profile(profile).order_by("name", "id")
     return _family_slice(
         {
-            "authorized_spaces": (spaces, lambda space: _authorized_space_item(space, profile=profile)),
+            "authorized_spaces": (spaces, lambda space: _authorized_space_item(space, has_private_space_authority=has_private_space_authority)),
             "teams": (team_memberships, _team_membership_item),
             "groups": (groups, _group_item),
         },

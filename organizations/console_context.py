@@ -68,6 +68,14 @@ def _space_authority_ids(profile):
     )
 
 
+def space_authority_ids_for_profile(profile):
+    """Return the existing canonical Space-scope set for a single read.
+
+    None denotes the superuser case; an empty set confers no Space authority.
+    """
+    return _space_authority_ids(profile)
+
+
 def has_space_authority(profile, space):
     if getattr(profile, "is_superuser", False):
         return True
