@@ -239,40 +239,61 @@ void main() {
           },
         ]
         ..['capabilities'] = {'scanner': {}};
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      var scannerOpens = 0;
       for (final width in [360.0, 940.0]) {
+        tester.view.physicalSize = Size(width, 690);
         await tester.pumpWidget(
           MaterialApp(
+            key: ValueKey(width),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.6)),
+              child: child!,
+            ),
             home: Scaffold(
-              body: Center(
-                child: SizedBox(
-                  width: width,
-                  height: 690,
-                  child: MediaQuery(
-                    data: const MediaQueryData(
-                      textScaler: TextScaler.linear(1.6),
-                    ),
-                    child: OccurrenceExperienceContent(
-                      payload: payload,
-                      live: false,
-                      remoteActionsAvailable: false,
-                      readOnlyReason: 'Dernière lecture connue.',
-                      lastKnownAt: DateTime.utc(2026, 11, 9, 12),
-                      onOpenScanner: () {},
-                    ),
-                  ),
-                ),
+              body: OccurrenceExperienceContent(
+                payload: payload,
+                live: false,
+                remoteActionsAvailable: false,
+                readOnlyReason: 'Dernière lecture connue.',
+                lastKnownAt: DateTime.utc(2026, 11, 9, 12),
+                onOpenScanner: () => scannerOpens++,
               ),
             ),
           ),
         );
-        expect(find.text('Mon accès important'), findsOneWidget);
-        expect(find.text('Contrôler l’entrée'), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(
+          MediaQuery.sizeOf(
+            tester.element(find.byType(OccurrenceExperienceContent)),
+          ).width,
+          width,
+        );
         expect(find.text('Dernière lecture connue.'), findsOneWidget);
-        await tester.ensureVisible(find.text('Ouvrir Scanner'));
+        for (final label in [
+          'Mon accès important',
+          'Contrôler l’entrée',
+          'Ouvrir Scanner',
+        ]) {
+          final target = find.text(label);
+          await tester.scrollUntilVisible(
+            target,
+            100,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          expect(target.hitTestable(), findsOneWidget);
+        }
         final button = tester.widget<FilledButton>(
           find.widgetWithText(FilledButton, 'Ouvrir Scanner'),
         );
         expect(button.onPressed, isNull);
+        await tester.tap(find.text('Ouvrir Scanner'));
+        expect(scannerOpens, 0);
+        expect(tester.takeException(), isNull);
       }
     },
   );

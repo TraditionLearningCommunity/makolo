@@ -270,23 +270,28 @@ void main() {
   testWidgets('Jour J is tappable only on date and with owner admission', (
     tester,
   ) async {
-    final now = DateTime.now();
+    final now = DateTime.now().toUtc();
     String day(int offset) {
-      final day = DateTime(now.year, now.month, now.day + offset);
+      final day = DateTime.utc(now.year, now.month, now.day + offset);
       return '${day.year.toString().padLeft(4, '0')}-'
           '${day.month.toString().padLeft(2, '0')}-'
           '${day.day.toString().padLeft(2, '0')}';
     }
 
     var opened = 0;
-    Future<void> show(String date, {bool owner = false}) async {
+    Future<void> show(
+      String date, {
+      bool owner = false,
+      String? timezone = 'UTC',
+    }) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: Center(
               child: JourneyDayBadge(
-                key: ValueKey(date + owner.toString()),
+                key: ValueKey((date, owner, timezone)),
                 occurrenceDate: date,
+                timezoneName: timezone,
                 onOpenDayOf: owner ? () => opened++ : null,
               ),
             ),
@@ -296,6 +301,9 @@ void main() {
       await tester.pump();
     }
 
+    await show(day(0), owner: true, timezone: null);
+    expect(find.byKey(const Key('journey-relative-day')), findsNothing);
+    expect(opened, 0);
     await show(day(-2), owner: true);
     await tester.tap(find.byKey(const Key('journey-relative-day')));
     expect(opened, 0);
@@ -305,5 +313,6 @@ void main() {
     await show(day(0), owner: true);
     await tester.tap(find.byKey(const Key('journey-relative-day')));
     expect(opened, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
