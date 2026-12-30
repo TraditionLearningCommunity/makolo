@@ -8,6 +8,7 @@ import '../app/runtime/actor_context.dart';
 import '../design/behavior_primitives.dart';
 import '../design/makolo_theme.dart';
 import '../features/space/space_repository.dart';
+import '../sync/owner_source_state.dart';
 
 Future<void> showMakoloActorPicker(
   BuildContext context, {
@@ -231,6 +232,29 @@ class _MakoloActorPickerState extends State<_MakoloActorPicker> {
                         child: Text(
                           'Cet Espace n’est pas disponible dans vos contextes.',
                         ),
+                      ),
+                    if (widget.preferredSpaceId == null &&
+                        snapshot.hasData &&
+                        spaces.isEmpty)
+                      StreamBuilder<OwnerSourceState>(
+                        stream: repository.watchSource(
+                          repository.inventorySource(),
+                        ),
+                        builder: (context, state) {
+                          final source = state.data;
+                          final verified =
+                              source?.lastSuccessAt != null &&
+                              source?.invalidated == false &&
+                              source?.lastErrorCode == null;
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: MakoloSpacing.sm,
+                            ),
+                            child: Text(
+                              verified ? 'Aucun Espace accessible.' : 'Vos Espaces ne sont pas encore disponibles.',
+                            ),
+                          );
+                        },
                       ),
                     for (final space in spaces)
                       ListTile(

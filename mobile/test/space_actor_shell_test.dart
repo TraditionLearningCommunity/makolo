@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:drift/drift.dart' show Value, BooleanExpressionOperators;
+import 'package:makolo_mobile/navigation/active_context_avatar.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:makolo_mobile/app/app_shell.dart';
@@ -440,10 +442,39 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('Impossible de vérifier vos Espaces'),
+        find.text('Vos Espaces ne sont pas encore disponibles.'),
         findsOneWidget,
       );
       expect(find.text('Aucun Espace accessible.'), findsNothing);
+      final source = harness.runtime.space!.inventorySource();
+      await harness.database
+          .into(harness.database.syncSources)
+          .insert(
+            SyncSourcesCompanion.insert(
+              profileId: 'profile-a',
+              sourceKey: source.sourceKey,
+              route: source.path,
+              lastSuccessAt: Value(DateTime.now().toUtc()),
+            ),
+          );
+      await tester.pumpAndSettle();
+      expect(find.text('Aucun Espace accessible.'), findsOneWidget);
+      expect(
+        find.text('Vos Espaces ne sont pas encore disponibles.'),
+        findsNothing,
+      );
+      await (harness.database.update(harness.database.syncSources)..where(
+            (row) =>
+                row.sourceKey.equals(source.sourceKey) &
+                row.profileId.equals('profile-a'),
+          ))
+          .write(const SyncSourcesCompanion(invalidated: Value(true)));
+      await tester.pumpAndSettle();
+      expect(find.text('Aucun Espace accessible.'), findsNothing);
+      expect(
+        find.text('Vos Espaces ne sont pas encore disponibles.'),
+        findsOneWidget,
+      );
       expect(harness.actorContext.value, const PersonalActorContext());
       await _disposeUi(tester);
     },
@@ -463,7 +494,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(harness.actorContext.value, const PersonalActorContext());
       expect(
-        find.textContaining('Une connexion est nécessaire'),
+        find.text('Cet Espace n’est pas disponible pour le moment.'),
         findsOneWidget,
       );
       await _disposeUi(tester);
@@ -488,8 +519,20 @@ void main() {
       expect(find.text('Métier'), findsOneWidget);
       expect(find.text('Nous'), findsOneWidget);
       expect(find.text('En cours'), findsNothing);
-      expect(find.text('Space X'), findsOneWidget);
-      expect(find.text('Toutes mes responsabilités'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is ActiveContextAvatar &&
+              w.actor is SpaceActorContext &&
+              (w.actor as SpaceActorContext).space.id == 'space-x',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Toutes mes responsabilités'), findsNothing);
+      expect(
+        (harness.actorContext.value as SpaceActorContext).perspective.isAll,
+        isTrue,
+      );
       await _disposeUi(tester);
       await harness.close();
     },
@@ -522,21 +565,23 @@ void main() {
     await harness.close();
   });
 
-  testWidgets('perspective uses server label without changing authority', (
+  testWidgets('legacy perspective cannot replace cumulative authority', (
     tester,
   ) async {
     final harness = await _harness(startInSpace: true);
     addTearDown(harness.close);
     await _pump(tester, harness);
 
-    await tester.tap(find.text('Toutes mes responsabilités'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Exploitation'));
+    expect(find.text('Toutes mes responsabilités'), findsNothing);
+    await harness.actorContext.selectPerspective(
+      ActorPerspective.opaque('mandate:a'),
+    );
     await tester.pumpAndSettle();
 
     final actor = harness.actorContext.value as SpaceActorContext;
-    expect(actor.perspective.id, 'mandate:a');
-    expect(find.text('Exploitation'), findsOneWidget);
+    expect(actor.perspective.isAll, isTrue);
+    expect(actor.space.id, 'space-x');
+    expect(find.text('Exploitation'), findsNothing);
     expect(find.text('mandate:a'), findsNothing);
     await _disposeUi(tester);
     await harness.close();
@@ -579,7 +624,15 @@ void main() {
         ),
       );
       expect(find.text('Space Now'), findsOneWidget);
-      expect(find.text('Space X'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is ActiveContextAvatar &&
+              w.actor is SpaceActorContext &&
+              (w.actor as SpaceActorContext).space.id == 'space-x',
+        ),
+        findsOneWidget,
+      );
 
       await _switchShellActor(tester, harness, 'Space Y');
       expect(
@@ -589,7 +642,15 @@ void main() {
         ),
       );
       expect(find.text('Space Now'), findsOneWidget);
-      expect(find.text('Space Y'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is ActiveContextAvatar &&
+              w.actor is SpaceActorContext &&
+              (w.actor as SpaceActorContext).space.id == 'space-y',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Space X'), findsNothing);
 
       await _switchShellActor(tester, harness, 'Moi');
@@ -632,7 +693,8 @@ void main() {
 
       await tester.tap(find.byTooltip('Avatar'));
       await tester.pumpAndSettle();
-      expect(find.text('Amina'), findsOneWidget);
+      expect(find.text('Compte connecté : Amina'), findsOneWidget);
+      expect(find.text('Espace actif'), findsOneWidget);
       await _disposeUi(tester);
       await harness.close();
     },
@@ -650,7 +712,15 @@ void main() {
 
     expect(find.text('Métier'), findsOneWidget);
     expect(find.text('Nous'), findsOneWidget);
-    expect(find.text('Space X'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is ActiveContextAvatar &&
+            w.actor is SpaceActorContext &&
+            (w.actor as SpaceActorContext).space.id == 'space-x',
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
     await _disposeUi(tester);
     await harness.close();
