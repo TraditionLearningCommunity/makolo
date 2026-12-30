@@ -1,0 +1,28 @@
+{% extends 'base/app.html' %}
+{% block title %}Demandes reçues | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-5 pb-10">
+  <a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal' %}">Mes activités</a>
+  <h1 class="mk-page-title">Demandes reçues</h1>
+  <form method="get" class="mk-panel flex flex-wrap gap-3 p-4">
+    <label for="request-state" class="sr-only">État</label><select id="request-state" name="state" class="mk-interaction-field"><option value="all" {% if state == 'all' %}selected{% endif %}>Toutes</option>{% for value,label in states %}<option value="{{ value }}" {% if state == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <button class="mk-btn mk-btn-secondary" type="submit">Filtrer</button>
+  </form>
+  <section class="mk-panel overflow-hidden">
+  {% for item in items %}
+    <article class="border-b p-4 last:border-b-0" style="border-color:var(--mk-border)">
+      <h2 class="font-bold"><a href="{{ item.links.web }}">{{ item.activity.title }}</a></h2>
+      <p class="text-sm">{{ item.requester_name }} · {{ item.purpose_label }} · {{ item.status_label }}</p>
+      {% if item.message %}<p>{{ item.message|truncatechars:180 }}</p>{% endif %}
+      <a class="mk-btn mk-btn-secondary mt-2" href="{{ item.links.web }}">{% if item.capabilities.decide %}Examiner{% else %}Consulter{% endif %}</a>
+    </article>
+  {% empty %}<p class="p-5">Aucune demande dans cette sélection.</p>{% endfor %}
+  </section>
+  {% if page_obj.paginator.num_pages > 1 %}
+  <nav class="flex justify-between" aria-label="Pagination">
+    {% if page_obj.has_previous %}<a href="?state={{ state|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Précédent</a>{% endif %}
+    <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a href="?state={{ state|urlencode }}&amp;page={{ page_obj.next_page_number }}">Suivant</a>{% endif %}
+  </nav>{% endif %}
+</div>
+{% endblock %}
