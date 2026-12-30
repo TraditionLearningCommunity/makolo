@@ -177,8 +177,9 @@ class _PersonalScannerDatesScreenState extends State<PersonalScannerDatesScreen>
     if (!mounted ||
         epoch != _epoch ||
         !_owner.available ||
-        !(_items?.contains(date) ?? false))
+        !(_items?.contains(date) ?? false)) {
       return;
+    }
     _clear();
     // The existing Scanner makes a new canonical GET of the context and owns
     // all subsequent controls. No QR, credential or authority passes here.

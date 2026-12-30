@@ -67,7 +67,7 @@ MockResponse _activities({String? scanner}) => MockResponse(
       'page': {'offset': 0, 'limit': 20, 'has_more': false},
       'links': {
         'self': '/api/v1/activities/personal/',
-        if (scanner != null) 'scanner_occurrences': scanner,
+        'scanner_occurrences': ?scanner,
       },
     },
   }),
