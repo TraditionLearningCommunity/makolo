@@ -50,7 +50,7 @@ def _audience_membership(profile, audience, *, at=None, audience_cache=None):
         return profile_in_audience(profile, audience, at=at)
     scope = (getattr(profile, "pk", None), audience.pk, at)
     if scope not in audience_cache:
-        audience_cache[scope] = profile_in_audience(profile, audience, at=at)
+        audience_cache[scope] = profile_in_audience(profile, audience, at=at, read_cache=audience_cache)
     return audience_cache[scope]
 
 
