@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from django.db.models import Prefetch, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.utils import timezone
 
-from .audience_services import profile_in_audience
+from .audience_services import conversation_candidates_for_profile, profile_in_audience
 from .core_models import ConversationLifecycle
 from .point_models import (
     ConversationPoint,
@@ -179,14 +179,41 @@ def attention_points_for_profile(profile, *, at=None, limit=100, only_actionable
     if not getattr(profile, "is_authenticated", False):
         return []
     at = at or timezone.now()
+    # Only structural possibilities, never a permission decision. Ordinary
+    # informational/exchange points need not enter the attention evaluator.
+    open_window = Q(opens_at__isnull=True) | Q(opens_at__lte=at)
+    response_window = Q(deadline_at__isnull=True) | Q(deadline_at__gt=at)
+    possible_action = (
+        Q(lifecycle=ConversationPointLifecycle.RESPONSE_CLOSED)
+        | (open_window & Q(resolution_audience__isnull=False))
+        | (open_window & Q(response_mode="none") & ~Q(kind__in={
+            ConversationPointKind.INFORMATION, ConversationPointKind.EXCHANGE,
+        }))
+        | (open_window & Q(expected_action_audience__isnull=False) & (
+            Q(requires_acknowledgement=True)
+            | (Q(lifecycle=ConversationPointLifecycle.OPEN) & response_window & (
+                Q(kind=ConversationPointKind.FORM_REQUEST) | ~Q(response_mode="none")
+            ))
+        ))
+    )
+    if not only_actionable:
+        possible_action |= Q(Exists(ConversationPointUserState.objects.filter(
+            point_id=OuterRef("pk"), profile=profile, revisit_at__isnull=False,
+        )))
     candidates = (
         ConversationPoint.objects.filter(
+            conversation_id__in=conversation_candidates_for_profile(profile, at=at).order_by().values("pk"),
             lifecycle__in=ATTENTION_LIFECYCLES,
             conversation__lifecycle=ConversationLifecycle.OPEN,
         )
         .filter(Q(valid_until__isnull=True) | Q(valid_until__gt=at))
+        .filter(possible_action)
         .select_related(
-            "conversation",
+            "conversation__context__space", "conversation__context__group",
+            "conversation__context__activity", "conversation__context__occurrence__activity",
+            "conversation__context__dossier", "conversation__context__project",
+            "conversation__context__journey__activity",
+            "conversation__context__action_proposal__need",
             "visibility_audience",
             "response_audience",
             "expected_action_audience",
