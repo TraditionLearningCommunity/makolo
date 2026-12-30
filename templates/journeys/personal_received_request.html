@@ -1,0 +1,15 @@
+{% extends 'base/app.html' %}
+{% block title %}Demande · {{ item.activity.title }} | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-5 pb-10">
+  <a class="mk-btn mk-btn-secondary" href="{% url 'journeys:personal-requests' %}">Demandes reçues</a>
+  <header><span class="mk-kicker">{{ item.status_label }}</span><h1 class="mk-page-title">{{ item.activity.title }}</h1></header>
+  <section class="mk-panel p-5 space-y-3"><h2 class="font-bold">{{ item.purpose_label }}</h2><p>Demande de {{ item.requester_name }}</p><p>Bénéficiaire : {{ item.beneficiary_name }}</p>{% if item.message %}<p class="whitespace-pre-line">{{ item.message }}</p>{% endif %}</section>
+  {% if item.capabilities.decide %}
+  <form method="post" class="mk-panel p-5 flex flex-wrap gap-3">{% csrf_token %}
+    <button class="mk-btn mk-btn-primary" name="decision" value="approve" type="submit">Approuver la demande</button>
+    <button class="mk-btn mk-btn-secondary" name="decision" value="reject" type="submit">Refuser la demande</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

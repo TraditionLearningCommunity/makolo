@@ -6,7 +6,11 @@ from .personal_occurrence_api import PersonalOccurrenceCollectionAPIView, Person
 
 app_name = "activities_api"
 
+from journeys.personal_requests_api import PersonalReceivedRequestListAPIView, PersonalReceivedRequestAPIView
+
 urlpatterns = [
+    path("personal/requests/", PersonalReceivedRequestListAPIView.as_view(), name="personal-received-requests"),
+    path("personal/requests/<uuid:pk>/", PersonalReceivedRequestAPIView.as_view(), name="personal-received-request"),
     path("personal/<uuid:activity_id>/occurrences/", PersonalOccurrenceCollectionAPIView.as_view(), name="personal-occurrences"),
     path("personal/<uuid:activity_id>/occurrences/<uuid:pk>/", PersonalOccurrenceDraftAPIView.as_view(), name="personal-occurrence-draft"),
     path("personal/<uuid:activity_id>/occurrences/<uuid:pk>/cancel/", PersonalOccurrenceCancelAPIView.as_view(), name="personal-occurrence-cancel"),

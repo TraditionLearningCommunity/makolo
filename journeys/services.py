@@ -430,3 +430,26 @@ def expire_due_requests(*, now=None) -> int:
         request = expire_request(request=request, now=now)
         changed += int(request.status != before)
     return changed
+
+
+@transaction.atomic
+def decide_personal_received_request(*, request, actor, decision):
+    """Existing owner decision, rechecked in the explicit personal request lens."""
+    from .personal_requests import personal_received_requests, request_decision_pending
+
+    if decision not in {"approve", "reject"}:
+        raise ValidationError("Décision inconnue.")
+    if not personal_received_requests(actor).filter(pk=request.pk).exists():
+        raise PermissionDenied("Demande inaccessible.")
+    current, journey = _lock_request_and_journey(request)
+    if not personal_received_requests(actor).filter(pk=current.pk).exists() or not can(
+        actor, PermissionCode.ACTIVITY_REQUESTS_DECIDE, activity=journey.activity,
+        include_platform=False, include_superuser=False,
+    ):
+        raise PermissionDenied("Décision non autorisée.")
+    current.journey = journey
+    if not request_decision_pending(current):
+        raise ValidationError("Cette demande ne peut plus être décidée.")
+    if decision == "approve":
+        return approve_request(request=current, actor=actor)
+    return reject_request(request=current, actor=actor)
