@@ -337,7 +337,7 @@ void main() {
     final considerations = payload['considerations'] as Map<String, dynamic>;
     final bookmark = <String, dynamic>{
       'id': 'bookmark-1',
-      'activity': {'id': 'activity-1', 'title': 'Formation'},
+      'activity': <String, dynamic>{'id': 'activity-1', 'title': 'Formation'},
       'media_bindings': [
         {
           'purpose': 'RECOGNIZE',

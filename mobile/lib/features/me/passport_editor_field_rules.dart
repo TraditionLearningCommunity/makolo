@@ -144,8 +144,9 @@ class PassportEditorFieldRules {
     }
 
     if (key == 'phone') {
-      if (!RegExp(r'^(?:\+?[0-9][0-9() .-]*|\(\+[0-9]{1,4}\)[0-9() .-]*)$')
-          .hasMatch(value)) {
+      // Mirrors Accounts.validate_phone_number: '+' is only a prefix,
+      // but ordinary parenthesized local digits are valid.
+      if (!RegExp(r'^\+?[0-9().\s-]+$').hasMatch(value)) {
         return 'Numéro invalide.';
       }
       final digits = RegExp(r'[0-9]').allMatches(value).length;

@@ -93,6 +93,15 @@ void main() {
         PassportEditorFieldRules.error('phone', '(+243) 810 000 000'),
         isNotNull,
       ); // Plus sign is only valid at the beginning.
+      expect(PassportEditorFieldRules.error('phone', '(081) 000 0000'), isNull);
+      expect(
+        PassportEditorFieldRules.error('phone', '+243 (810) 000-000'),
+        isNull,
+      );
+      expect(
+        PassportEditorFieldRules.error('phone', '243+810000000'),
+        isNotNull,
+      );
       expect(
         PassportEditorFieldRules.error('phone', '123456'),
         '7 à 15 chiffres.',

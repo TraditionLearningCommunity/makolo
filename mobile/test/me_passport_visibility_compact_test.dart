@@ -74,11 +74,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Nom'), findsOneWidget);
-      expect(find.text('Informations à renseigner'), findsOneWidget);
+      expect(find.text('Autres réglages'), findsOneWidget);
       expect(find.text('LinkedIn'), findsNothing);
-      await tester.tap(find.text('Informations à renseigner'));
+      await tester.tap(find.text('Autres réglages'));
       await tester.pumpAndSettle();
       expect(find.text('LinkedIn'), findsOneWidget);
+      await tester.tap(find.text('Autres réglages'));
+      await tester.pumpAndSettle();
+      expect(find.text('LinkedIn'), findsNothing);
+      expect(api.updated, isNull);
     },
   );
 
