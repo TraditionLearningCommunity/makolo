@@ -539,11 +539,24 @@ class PlatformDecisionView(PlatformView):
     def get_subject(self, request):
         raise NotImplementedError
 
+    def version_values(self, subject):
+        return [subject.updated_at.isoformat()]
+
+    def current_version(self, subject):
+        """Sign the observed owner revision, actor and target for a stale-form guard."""
+        from django.core.signing import Signer
+
+        return Signer(salt="makolo-platform-decision-v1").sign_object([
+            str(self.request.user.pk), self.__class__.__name__, str(subject.pk),
+            self.current_state(subject), *self.version_values(subject),
+        ])
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["subject"] = self.get_subject(self.request)
         context["form"] = self.form_class()
         context["expected_state"] = self.current_state(context["subject"])
+        context["expected_version"] = self.current_version(context["subject"])
         context["impact"] = self.impact
         context["back_url"] = "/platform/operations/"
         return context
@@ -562,7 +575,8 @@ class PlatformDecisionView(PlatformView):
             if not can(request.user, PermissionCode.PLATFORM_MANAGE):
                 raise PermissionDenied("Permission Operations révoquée.")
             before = self.current_state(subject)
-            if before != request.POST.get("expected_state"):
+            if (before != request.POST.get("expected_state")
+                    or self.current_version(subject) != request.POST.get("expected_version")):
                 return self.render_to_response(
                     {**self.get_context_data(), "form": form,
                      "error_message": "La réalité a changé depuis son ouverture. Actualisez avant de décider."},
@@ -636,6 +650,12 @@ class PlatformEventDecisionView(PlatformDecisionView):
         # Event status and visibility belong to Activity, not the Event row.
         event.activity = Activity.objects.select_for_update().get(pk=event.activity_id)
         return event
+
+    def version_values(self, subject):
+        # Event status and visibility come from the Activity owner. Include
+        # both owner revisions, not the Event timestamp alone.
+        return [subject.updated_at.isoformat(), str(subject.activity_id),
+                subject.activity.updated_at.isoformat()]
 
     def current_state(self, subject):
         return f"{subject.status}:{subject.visibility}"
