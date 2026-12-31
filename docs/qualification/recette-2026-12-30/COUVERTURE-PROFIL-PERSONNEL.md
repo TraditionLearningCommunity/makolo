@@ -118,3 +118,20 @@ Avant toute correction, recouper AGENTS, contrats, owners, routes, projections, 
 Le périmètre personnel de cette recette est une priorité de qualification, pas une séparation du produit. Now, Découvrir, Démarches, Projets, Dossiers et Conversations sont des capacités communes : mêmes surfaces et composants pertinents, même modèle d'interaction, sources propriétaires et contexte actif explicite. Les intitulés Mes/Nos et les actions autorisées peuvent varier ; le changement de contexte ne doit ni transférer les données ni créer un droit. Une profondeur spécialisée reste légitime si elle correspond à un travail distinct (par exemple contrôler les accès, traiter une demande reçue), jamais au seul type Profile/Space.
 
 Constats statiques à `084a51f3558a192735723be19a7efe94b0f8a482` : `mobile/lib/features/discovery/discovery_routes.dart` traite déjà le contexte Space ; `mobile/lib/features/continuity/conversation_screens.dart` possède `ConversationListScreen` avec `spaceId` facultatif ; `mobile/lib/features/now/now_routes.dart` instancie `NowScreen` pour la session ; `mobile/lib/features/journey/space_beneficiary_journeys_screen.dart` a une profondeur dédiée à examiner par comparaison avec la présentation personnelle avant toute généralisation. Ce relevé n'atteste pas l'équivalence complète ni l'absence de duplication. Vérifier la continuité par changement Profile/Space, réinitialisation de la portée et revalidation des actions, cohérence des destinations, préservation du vocabulaire et des repères, et non-régression des consommateurs communs. Réutiliser les kernels et écrans existants ; pas de refonte générale, ni de seconde application, ni de droit calculé dans Flutter. Appliquer cette règle aux tranches PP en cours et à la future harmonisation M31–M34.
+
+## Qualification de convergence du 31 décembre 2026
+
+Candidat exact `97e5f04d4448810aee46d4c6f168df88ed2b8a31`, SQLite **16/16**, PostgreSQL 16.2 **16/16**, dérive des migrations absente. Archive Git et bases synthétiques isolées (schéma courant et seeds canoniques Accounts/Activity/Journey/Subscription) : modules activities.test_personal_activity, activities.test_personal_occurrence, journeys.test_personal_received_requests, access.test_personal_managed_accesses, accounts.test_account_merge_open_to_choices. Le contrôle additif 0019 est décrit dans la preuve Q07 ; une qualification de la chaîne historique complète reste nécessaire. Pas de campagne générale ni recette Samsung dans cette passe.
+
+| Références | État limité à la tranche effectivement qualifiée |
+|---|---|
+| PP01–03 | Création/édition/reprise de brouillon et inventaire owner Web/API + Flutter ; pas de publication générale ni reprise de brouillon non soumis après arrêt forcé. |
+| PP04–05 | Dates génériques personnelles en brouillon, replanification/annulation, continuités Journal/Live selon conditions ; verticales et opérations physiques non attestées. |
+| PP06/09 | Dates à contrôler, mandat Scanner réellement effectif, révocation et handoff Flutter ; aucun QR ni AccessUse physique exécuté. |
+| PP07 | Demandes reçues Web/API, lecture et décision distinctes ; Flutter et adaptation de shell commun en cours, pas de futur droit/paiement confirmé par la décision. |
+| PP08 | Liste opérateur d'accès persistés, lecture uniquement, sans credential ni écriture ; délivrance/gestion complète restent ouvertes. |
+| PP10 | Quatre tests ciblés existants SQLite ; capacité et placement distincts, qualification physique/concurrence encore à compléter. |
+| PP36/Q07 | Préparation versionnée et revue privée OpenTo ; exécution finale de fusion, validations et autres familles toujours ouvertes. |
+| A01 | Route stable en cas de reconstruction, profils isolés dans les tests Flutter précédents ; appareil à qualifier. |
+
+Ce tableau ne ferme aucune des autres références PP. Les surfaces communes restent contextualisées ; les profondeurs opérateur portent un travail différent et ne créent pas une application distincte. Pas de fusion main, déploiement ni modification de données réelles.
