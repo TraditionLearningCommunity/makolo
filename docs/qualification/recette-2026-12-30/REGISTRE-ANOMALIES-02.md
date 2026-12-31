@@ -199,3 +199,218 @@ Ordre recommandé : (1) blocages fonctionnels et données techniques exposées, 
 - Premier registre : contrôle exhaustif des anomalies non retestées avant déclaration de clôture.
 
 **Limites de cette publication :** consolidation des échanges accessibles, aucune relecture exhaustive des sources applicatives à leur HEAD actuel, aucun nouveau test, aucune modification de code, base, migration, workflow, main ou déploiement. Les décisions d'implémentation restent à prendre après l'audit demandé. Les systèmes auxiliaires et l'intelligence avancée restent hors priorité immédiate. La recette Space générale et ses deux documents restent un chantier distinct.
+
+
+---
+
+# Volet Espace — complément du deuxième recensement
+
+**31 décembre 2026, 19h05–19h15, Samsung, thème sombre.** Espace générique de recette Coordination Now (recette), propriétaire Alain Kabeya, un membre affiché. Captures et décisions de Gilbert dans la discussion ; SHA applicatif de cette série non reconfirmé, ne pas attribuer automatiquement les observations au HEAD documentaire. Aucune mutation de gouvernance attestée. Les 115 références ci-dessous sont des observations, exigences et vérifications, pas 115 bugs indépendants. Les alias NOW/TR/MEDIA et les recouvrements avec le premier registre doivent être rapprochés dans la matrice d'audit, sans effacer les ID.
+
+## 11. Space Now
+
+| ID | Constat / attendu | État / priorité |
+|---|---|---|
+| SP-NOW-01 | Bannière persistante « Certaines situations restent hors de cette sélection » ; garder la couverture honnête sans jargon ni bandeau permanent inutile. | O P1 |
+| SP-NOW-02 | Demande en attente répétée trois fois dans un même bloc. | O P1 |
+| SP-NOW-03 | Grands blocs uniformes ; compositions S1–S5 insuffisamment diversifiées. | O P1 |
+| SP-NOW-04 | Icône diagonale systématique, profondeur à justifier. | O P2 |
+| SP-NOW-05 | Poursuivre dans Métier fixé au bas de l'écran ; encombrement et destination à contextualiser. | O P1 |
+| SP-NOW-06 | Aussi maintenant : espace important, hiérarchie à vérifier. | O/V P2 |
+| SP-NOW-07 | Contraste apparent faible des actions violettes en sombre ; mesurer. | O/V P1 |
+| SP-NOW-08 | Header et bannière restent visibles au scroll ; appliquer TR-R01–03. | O P1 |
+| SP-NOW-09 | Filtres rapides horizontaux, dont Jour J/Live selon contexte. | E P1 |
+| SP-NOW-10 | Corpus répétitif ; diversité des responsabilités et producteurs à qualifier. | O/V P1 |
+
+## 12. Space Découvrir
+
+| ID | Constat / attendu | État / priorité |
+|---|---|---|
+| SP-DEC-01 | Titre repris intégralement au début de la description ; examiner aussi le contenu source. | O P1 |
+| SP-DEC-02 | Flèche générique, destination/action métier peu explicite. | O P1 |
+| SP-DEC-03 | Boutons action/partage disproportionnés. | O P2 |
+| SP-DEC-04 | Opportunités quasi identiques de deux auteurs ; vérifier corpus et pertinence, ne pas fusionner des objets distincts. | O/V P1 |
+| SP-DEC-05 | Header fixe ; comportement dynamique transversal selon besoin. | O/E P2 |
+| SP-DEC-06 | Contraste apparent faible de Voir plus en sombre. | O/V P1 |
+| SP-DEC-07 | Contextualiser opportunités et actions pour l'Espace actif ; vérifier isolation du Profile. | V P1 |
+
+## 13. Nous
+
+| ID | Constat / attendu | État / priorité |
+|---|---|---|
+| SP-NOUS-01 | Carte d'identité collective volumineuse. | O P2 |
+| SP-NOUS-02 | Passeport très dominant ; vérifier hiérarchie. | O/V P2 |
+| SP-NOUS-03 | Grandes cartes pour simples entrées de navigation. | O P2 |
+| SP-NOUS-04 | Contraste faible apparent du type, rôle et actions en sombre. | O/V P1 |
+| SP-NOUS-05 | Descriptions systématiques ; supprimer celles sans valeur ajoutée. | O P2 |
+| SP-NOUS-06 | Distinguer membres, collaborateurs, représentants, détenteurs d'autorité. | V P1 |
+| SP-NOUS-07 | Contextualiser selon huit archétypes et permissions. | V P1 |
+| SP-NOUS-08 | Positionnement de Comprendre notre activité et raccordement à Piloter. | V P1 |
+
+## 14. Nos ressources
+
+| ID | Constat / attendu | État / priorité |
+|---|---|---|
+| SP-RES-01 | Rafraîchissement manuel systématique ; appliquer TR-R08. | O P2 |
+| SP-RES-02 | Cartes de navigation volumineuses. | O P2 |
+| SP-RES-03 | Nos médias décrit seulement des images ; vérifier couverture des autres formats. | O/V P1 |
+| SP-RES-04 | Distinguer documents, médias, modèles, thèmes et réutilisation. | V P1 |
+| SP-RES-05 | Cycle des titres émis/reçus : émission, réception, vérification, révocation, partage. | V P1 |
+| SP-RES-06 | Mutualiser avec ressources personnelles sans transfert de propriété ni confidentialité. | V P1 |
+
+## 15. Gouvernance
+
+| ID | Constat / attendu | État / priorité |
+|---|---|---|
+| SP-GOV-01 | Même action change de libellé et de style : Choisir un nouveau propriétaire / Transférer la propriété. | O P1 |
+| SP-GOV-02 | Dialogue permet de rester propriétaire ; distinguer ajout de copropriétaire (si contrat le permet) et transfert avec renonciation. | O/V P1 |
+| SP-GOV-03 | Espace affichant un membre propose transfert ; vérifier éligibilité avant action. | O/V P1 |
+| SP-GOV-04 | Votre droit sera vérifié : discours technique inutile, conserver contrôle serveur. | O P2 |
+| SP-GOV-05 | Dialogue volumineux, boutons mal articulés. | O P2 |
+| SP-GOV-06 | Couverture représentants, mandats, permissions et autorités ; responsabilités distinctes. | V P1 |
+| SP-GOV-07 | Conséquences exactes de renonciation, droits restants. | V P0 |
+| SP-GOV-08 | Protection dernier propriétaire, concurrence, transferts non autorisés. | V P0 |
+| SP-GOV-09 | Notifications pertinentes, historique, réconciliation des droits. | V P1 |
+| SP-GOV-10 | Aucun succès avant confirmation serveur. | V P0 |
+| SP-GOV-11 | Alain, propriétaire actuel, apparaît lui-même comme nouveau propriétaire possible. | O P1 |
+| SP-GOV-12 | Sélection de soi avec renonciation : vérifier refus/neutralité serveur et impossibilité de perdre le dernier propriétaire. Aucune mutation tentée/attestée. | H/V P0 |
+| SP-GOV-13 | Sélecteur rudimentaire ; recherche et distinction avec nombreux collaborateurs. | O/V P2 |
+| SP-GOV-14 | Action sensible domine la consultation ; gouvernance doit d'abord présenter les autorités. | O P2 |
+
+## 16. Historique
+
+| ID | Constat / attendu | État / priorité |
+|---|---|---|
+| SP-HIST-01 | Slug mature-now-demo-space au lieu du nom humain. | O P1 |
+| SP-HIST-02 | Identité répétée dans header et contenu. | O P2 |
+| SP-HIST-03 | Compteur 0/120 inutilement visible dans recherche. | O P2 |
+| SP-HIST-04 | Menu visible limité à Tout, Séances passées, Commandes annulées. | O P1 |
+| SP-HIST-05 | Couverture autres faits passés autorisés : activités, démarches, décisions, responsabilités, titres, partenariats, transactions selon contrat. | V P1 |
+| SP-HIST-06 | Aucun résultat visible dans ce contexte sans recherche : ambiguïté. | O P1 |
+| SP-HIST-07 | Contrôles occupent une grande surface. | O P2 |
+| SP-HIST-08 | Distinguer vrai vide et projection incomplète ; recherche unifiée, moteur commun avec Profile. | V P1 |
+
+## 17. Confiance
+
+| ID | Constat / attendu | État / priorité |
+|---|---|---|
+| SP-TRUST-01 | Icône de succès pour état vide ; ne pas suggérer une vérification positive. | O P1 |
+| SP-TRUST-02 | Aucun fait à afficher : formulation peu informative. | O P2 |
+| SP-TRUST-03 | Couverture vérifications, preuves et titres pertinents, sans confondre reconnaissance et vérification. | V P1 |
+| SP-TRUST-04 | Distinguer non vérifié, indisponible, en attente, expiré, révoqué. | V P1 |
+| SP-TRUST-05 | Parcours vers vérifications et actions autorisées ; aucun score inventé. | V P1 |
+
+## 18. Appuis
+
+| ID | Constat / attendu | État / priorité |
+|---|---|---|
+| SP-APP-01 | Bouton refresh systématique. | O P2 |
+| SP-APP-02 | Contraste apparent faible des boutons en sombre. | O/V P1 |
+| SP-APP-03 | Autres appuis prévus aux contrats : soutien reçu/accordé, reconnaissance, récompenses, financement selon contexte. | V P1 |
+| SP-APP-04 | Ajouter partenaire : consentement et reconnaissance réciproque selon contrat. | V P1 |
+| SP-APP-05 | Cycle complet fidélité, pas seulement création. | V P1 |
+| SP-APP-06 | Contextualisation par archétype et droits. | V P1 |
+
+## 19. Piloter
+
+| ID | Constat / attendu | État / priorité |
+|---|---|---|
+| SP-PIL-01 | Titre Piloter répété. | O P2 |
+| SP-PIL-02 | Horodatage ISO brut avec microsecondes UTC. | O P1 |
+| SP-PIL-03 | Limite 40 derniers événements exposée ; qualifier couverture, conserver indication humaine si elle affecte interprétation. | O/V P1 |
+| SP-PIL-04 | Période de comparaison non établie ; aucun choix visible dans captures. | O/V P1 |
+| SP-PIL-05 | Aucun signal interprétable dans les observations disponibles : formulation technique. | O P1 |
+| SP-PIL-06 | Compteurs verticaux comme champs bruts. | O P1 |
+| SP-PIL-07 | Composition visuelle peu adaptée aux mesures. | O P1 |
+| SP-PIL-08 | Navigation vers éléments concernés non visible dans captures. | O/V P1 |
+| SP-PIL-09 | Distinguer mesures exhaustives et échantillons ; ne pas mélanger dénominateurs. | V P1 |
+| SP-PIL-10 | Indicateurs adaptés aux huit archétypes. | V P1 |
+| SP-PIL-11 | Couverture dimensions métier pertinentes. | V P1 |
+| SP-PIL-12 | Permissions des données analytiques. | V P1 |
+| SP-PIL-13 | Distinguer événements techniques et faits métier utiles. | V P1 |
+
+## 20. Métier et En cours
+
+| ID | Constat / attendu | État / priorité |
+|---|---|---|
+| SP-MET-01 | Cartes volumineuses pour peu d'informations. | O P2 |
+| SP-MET-02 | Présentation répétitive peu adaptée au travail réel. | O P1 |
+| SP-MET-03 | Confirmé sans préciser ce qui est confirmé. | O P1 |
+| SP-MET-04 | Inscription sans participant/bénéficiaire visible ; vérifier perspective et nécessité. | O/V P1 |
+| SP-MET-05 | Informations opérationnelles insuffisantes pour distinguer engagements. | O P1 |
+| SP-MET-06 | Recherche, tri, filtres disponibles et accessibles. | V P1 |
+| SP-MET-07 | Pagination et acquisition progressive. | V P1 |
+| SP-MET-08 | Distinguer activités possédées, engagements auprès de tiers et responsabilités mandatées. | V P1 |
+| SP-MET-09 | Double retour : flèche et Retour à Métier. | O P2 |
+| SP-MET-10 | Titre générique Métier en profondeur. | O P2 |
+| SP-MET-11 | Nom activité répété dans la profondeur recette 2. | O P2 |
+| SP-MET-12 | Chevron sans destination claire. | O P1 |
+| SP-MET-13 | Vérifier distinction Activity / Occurrence / Journey. | V P1 |
+| SP-MET-14 | Aucune action de gestion visible dans les deux profondeurs observées ; vérifier capacités effectives, ne pas conclure absence backend. | O/V P1 |
+| SP-MET-15 | Profondeur intermédiaire pauvre ; accès direct si aucune valeur ajoutée. | O/V P1 |
+| SP-MET-16 | L'activité reste disponible : vérifier conditions réelles, publié ne signifie pas disponible. | O/V P1 |
+| SP-MET-17 | Aucune réalisation datée : ne pas déduire absence de corpus local incomplet. | V P1 |
+| SP-MET-18 | Mutualiser En cours et Métier, conserver appellations distinctes et contextualiser comme Découvrir. | E P1 |
+| SP-MET-19 | Profondeurs Activity, Occurrence, Journey canoniques et communes lorsque travail identique. | E P1 |
+| SP-MET-20 | Éliminer duplications navigation/présentation après audit. | E P1 |
+| SP-MET-21 | Capacités selon acteur, contexte, responsabilités, permissions serveur. | E P0 |
+| SP-MET-22 | Recherche, filtres, pagination, continuité locale mutualisés. | E P1 |
+| SP-MET-23 | Éviter huit moteurs Métier ; spécialiser travail réel selon archétype. | E P1 |
+
+## 21. Architecture transversale
+
+| ID | Constat / attendu | État / priorité |
+|---|---|---|
+| SP-ARCH-01 | Auditer duplications Profile/Space dans Flutter et Web : Now, Découvrir, Mark, En cours/Métier, Moi/Nous, Conversations, Historique, recherche, carte, Confiance, Appuis ; Piloter/Gouvernance spécifiques avec composants communs. | E P1 |
+| SP-ARCH-02 | Mutualiser tests des comportements communs, spécialiser tests métier et permissions ; une correction commune bénéficie à tous les contextes. | E P1 |
+
+## 22. Makolo Mark collectif
+
+| ID | Constat / attendu | État / priorité |
+|---|---|---|
+| SP-MARK-01 | Intention ajouter une activité reçoit une clarification générique au lieu du parcours canonique ou d'une précision utile. | O P1 |
+| SP-MARK-02 | À préciser / Précisez l'action : ne fait pas progresser une intention déjà identifiable. | O P1 |
+| SP-MARK-03 | Nombreuses entrées Responsable de l'activité visuellement identiques. | O P1 |
+| SP-MARK-04 | Périmètre de responsabilité absent du sélecteur ; afficher objet/contexte humain, sans fusionner Assignments distincts. | O P1 |
+| SP-MARK-05 | Recherche de responsabilités lorsque nombreuses. | V P2 |
+| SP-MARK-06 | Avatar Profile dans Mark alors que Space actif ; clarifier compte connecté vs identité active, sans présumer erreur d'autorisation. | O/V P1 |
+| SP-MARK-07 | Deux icônes semblables header/compositeur ; vérifier si accès brouillons redondants. | O/V P2 |
+| SP-MARK-08 | Sélecteur Agir en tant que commun, accessible depuis Mark et menu compte. | E/V P2 |
+| SP-MARK-09 | Deux grands sélecteurs contextuels occupent le haut ; revoir densité. | O P2 |
+| SP-MARK-10 | Contraste apparent faible des liens violets en sombre. | O/V P1 |
+| SP-MARK-11 | Un moteur Mark Profile/Space ; contextualiser sans dupliquer. | E/V P1 |
+| SP-MARK-12 | Mutualiser primitives du compositeur Conversations/Mark lorsque pertinentes. | V P2 |
+| SP-MARK-13 | Conservation et isolation brouillons, pièces et intentions lors du changement de contexte. | V P0 |
+| SP-MARK-14 | Résolution déterministe des intentions courantes, selon capacités/mandats effectifs ; sélectionner responsabilité ne confère pas permission. | E/V P0 |
+
+## 23. Acquis, preuves et limites de la recette collective
+
+- Now collectif ouvre des situations de demandes et propose Examiner la demande ; couverture partielle affichée, aucune preuve de décision exécutée ni de traversée exhaustive. Ne pas assimiler sa couverture aux 86 situations personnelles.
+- Découvrir ouvre une liste et une carte ; la carte montre des regroupements de points, dont certains petits marqueurs paraissent se chevaucher. Vérifier lisibilité/clustering, thème et contexte actif lors de la recette cartographique, sans conclure à un défaut géographique. Recherche visible avec catégories rapides, commandes externes désactivées et mention de frais ; vérifier pertinence de ces commandes et de la mention lorsque le service n'est pas accessible, sans inventer des frais.
+- Nous affiche identité, localisation, rôle, membre, Passeport, démarches, ressources, gouvernance, historique, confiance, appuis et accès Piloter. Ressources : six catégories visibles. Gouvernance : propriétaire affiché, confirmation désactivée avant sélection, annulation possible. Ne pas confondre présence des entrées et fonctionnalité complète.
+- Historique : aucun résultat visible, menu limité aux catégories observées. Confiance : état vide. Appuis : création fidélité et ajout partenaire visibles, pas exécutés.
+- Piloter affiche 64 activités, 64 publiées, 20 prestations, 64 démarches, 0 réalisées ; valeurs observées, non vérifiées contre BDD et périmètres. Ne pas produire de taux sans dénominateur commun établi. Now = attention, Métier = travail, Piloter = compréhension et décision ; ne pas créer de signaux fictifs.
+- Métier générique affiche des inscriptions confirmées et deux profondeurs pauvres. Création/configuration, gestion participants et exécution non qualifiées. Les noms numérotés du corpus ne sont pas des anomalies en eux-mêmes.
+- Mark : contexte Space visible, menu compte distingue compte connecté et Espace actif, sélecteur Moi / Espaces / créer Espace accessible ; préserver ces acquis, contrôler droits et continuité. Aucun succès de création ni changement de propriété attesté.
+
+## 24. Décisions transversales et suite
+
+Décision explicite de Gilbert : conserver les noms **En cours** et **Métier**, mais mutualiser et contextualiser comme Découvrir. Une correction commune (recherche, scroll, navigation, média, état local, présentation) doit profiter aux contextes concernés. Auditer l'existant avant refactorisation, sans imposer une page monolithique ni deux moteurs indépendants. Spécialiser les travaux distincts : Generic/Activités, Community/Initiatives, Education/Programmes, Services/Prestations, Commerce, Transport, Creative/Créations, Media/Productions. Serveur propriétaire des faits et droits, client exploite les données légitimes, présentation compose. Ne pas confondre propriété, représentation, mandat, responsabilité, permission, équipe/groupe. Aucun transfert implicite d'autorité, paiement, accès ou données privées.
+
+| Famille | Références |
+|---|---:|
+| 11. Space Now | 10 |
+| 12. Space Découvrir | 7 |
+| 13. Nous | 8 |
+| 14. Nos ressources | 6 |
+| 15. Gouvernance | 14 |
+| 16. Historique | 8 |
+| 17. Confiance | 5 |
+| 18. Appuis | 6 |
+| 19. Piloter | 13 |
+| 20. Métier et En cours | 23 |
+| 21. Architecture transversale | 2 |
+| 22. Makolo Mark collectif | 14 |
+| **Total volet Espace** | **116** |
+
+Suite : audit des deux registres contre le code actuel, rapprochement des alias, preuves par fichier/ligne/commit/tests et parcours effectifs ; aucune clôture automatique. Couverture fonctionnelle Espace distincte à établir selon contrats, notamment huit archétypes, création, publication, gestion des participants, responsabilités, ressources, opérations, Jour J/Live collectif, Conversations/notifications, Piloter, continuité Profile–Space, Web et Samsung. Les autres archétypes et mutations sensibles restent non testés dans cette série. Les systèmes auxiliaires restent hors priorité immédiate. Aucun changement applicatif, aucune migration, aucune base, main ou déploiement dans cette publication documentaire.
