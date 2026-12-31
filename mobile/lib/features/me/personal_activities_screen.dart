@@ -170,8 +170,9 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
     if (_serviceOpening ||
         !_hasServiceCasesWeb ||
         !_foreground ||
-        !_owner.available)
+        !_owner.available) {
       return;
+    }
     final generation = _handoffGeneration;
     setState(() => _serviceOpening = true);
     try {
@@ -180,8 +181,9 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
       if (!mounted ||
           !_foreground ||
           !_owner.available ||
-          generation != _handoffGeneration)
+          generation != _handoffGeneration) {
         return;
+      }
       if (!page.hasServiceCasesWeb) {
         setState(() => _hasServiceCasesWeb = false);
         return;
@@ -190,8 +192,9 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
       if (!mounted ||
           !_foreground ||
           !_owner.available ||
-          generation != _handoffGeneration)
+          generation != _handoffGeneration) {
         return;
+      }
       final base = widget.runtime.api!.baseUri;
       final opened = await widget.webOpener(
         Uri(
@@ -492,12 +495,14 @@ class _PersonalActivityEditorScreenState
     try {
       await _owner.check();
     } on Object {
-      if (mounted)
+      if (mounted) {
         setState(() => _message = 'Les droits ne peuvent plus être vérifiés.');
+      }
       return;
     }
-    if (!mounted || !_owner.available || _invalidated || _existing != item)
+    if (!mounted || !_owner.available || _invalidated || _existing != item) {
       return;
+    }
     await context.push('/me/activities/${item!.id}/offers');
   }
 

@@ -93,8 +93,9 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
       final facts = _map(section['readiness']);
       const groups = ['ready', 'actor_interventions', 'waiting', 'blockers'];
       if (facts['state'] is! String ||
-          groups.any((group) => facts[group] is! List))
+          groups.any((group) => facts[group] is! List)) {
         return null;
+      }
       return {
         'state': facts['state'],
         'contributors': [for (final group in groups) ..._rows(facts[group])],

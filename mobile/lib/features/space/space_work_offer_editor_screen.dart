@@ -19,20 +19,18 @@ class SpaceWorkOfferEditorScreen extends StatefulWidget {
   const SpaceWorkOfferEditorScreen({
     super.key,
     required this.runtime,
-    required SpaceActorContext actor,
+    required SpaceActorContext this.actor,
     this.activityId,
     this.offerId,
-  }) : actor = actor,
-       assert((activityId == null) != (offerId == null));
+  }) : assert((activityId == null) != (offerId == null));
 
   /// Same owner form and state machine, with the personal DRAFT adapter.
   const SpaceWorkOfferEditorScreen.personal({
     super.key,
     required this.runtime,
-    required String activityId,
+    required String this.activityId,
     this.offerId,
-  }) : actor = null,
-       activityId = activityId;
+  }) : actor = null;
 
   final AppRuntime runtime;
   final SpaceActorContext? actor;

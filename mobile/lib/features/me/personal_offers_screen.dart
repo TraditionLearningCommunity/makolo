@@ -99,8 +99,9 @@ class _PersonalOffersScreenState extends State<PersonalOffersScreen>
       if (!mounted ||
           epoch != _epoch ||
           !_foreground ||
-          !_owner.owner.available)
+          !_owner.owner.available) {
         return;
+      }
       final rows = (data['items'] as List)
           .map((item) => Map<String, dynamic>.from(item as Map))
           .toList();
@@ -128,8 +129,9 @@ class _PersonalOffersScreenState extends State<PersonalOffersScreen>
   }
 
   Future<void> _open([String? id]) async {
-    if (_busy || !_foreground || _items == null || !_owner.owner.available)
+    if (_busy || !_foreground || _items == null || !_owner.owner.available) {
       return;
+    }
     final epoch = _epoch;
     try {
       await _owner.owner.check();
@@ -137,8 +139,12 @@ class _PersonalOffersScreenState extends State<PersonalOffersScreen>
       if (mounted) _clear();
       return;
     }
-    if (!mounted || epoch != _epoch || !_foreground || !_owner.owner.available)
+    if (!mounted ||
+        epoch != _epoch ||
+        !_foreground ||
+        !_owner.owner.available) {
       return;
+    }
     if (id != null && !(_items?.any((row) => row['id'] == id) ?? false)) return;
     _clear();
     await context.push(
