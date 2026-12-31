@@ -61,12 +61,27 @@
 {% include "platform/_connections.html" %}
 {% elif platform_page == 'recognition' %}
 {% if policy_allowed %}
-<section class="section"><h2>Politiques et cycle de vie</h2>
+<section class="section" aria-labelledby="recognition-policy-heading"><h2 id="recognition-policy-heading">Politiques et cycle de vie</h2>
+<form method="get" class="formline" role="search" aria-label="Rechercher une politique">
+    <label for="recognition-policy-query">Nom ou référence de version</label>
+    <input id="recognition-policy-query" type="search" name="policy_q" value="{{ policy_query }}" maxlength="180">
+    <label for="recognition-policy-status">État de la politique</label>
+    <select id="recognition-policy-status" name="policy_status"><option value="">Tous les états</option>{% for value, label in policy_status_choices %}<option value="{{ value }}"{% if policy_status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <button type="submit">Filtrer</button>
+</form>
 <div class="tablebox" role="region" aria-label="Politiques et cycle de vie" tabindex="0"><table><thead><tr><th scope="col">Politique</th><th scope="col">Version</th><th scope="col">État</th><th scope="col">Activation</th><th scope="col">Décision autorisée</th></tr></thead><tbody>{% for policy in policies %}
 <tr><td>{{ policy.name }}</td><td>{{ policy.version_key }}</td><td>{{ policy.get_status_display }}</td><td>{{ policy.effective_from|date:'d/m/Y H:i'|default:'Non planifiée' }}</td><td>
 {% if can_simulate and policy.status == 'draft' or can_simulate and policy.status == 'simulated' %}<a class="link secondary" href="{% url 'platform_web:recognition-simulation' policy.pk %}">Prévisualiser</a><a class="link secondary" href="{% url 'platform_web:recognition-action' policy.pk 'simulate' %}">Enregistrer simulation</a>{% endif %}
 {% if can_publish and policy.status == 'simulated' %}<a class="link secondary" href="{% url 'platform_web:recognition-action' policy.pk 'publish' %}">Planifier / publier</a>{% endif %}
-</td></tr>{% empty %}<tr><td colspan="5">Aucune politique disponible.</td></tr>{% endfor %}</tbody></table></div></section>
+</td></tr>{% empty %}<tr><td colspan="5">Aucune politique correspondante.</td></tr>{% endfor %}</tbody></table></div>
+{% if policies.paginator.num_pages > 1 %}
+<nav aria-label="Pages des politiques">
+    {% if policies.has_previous %}<a class="link secondary" href="{% querystring policy_page=policies.previous_page_number %}">Précédente</a>{% endif %}
+    <span>Page {{ policies.number }} sur {{ policies.paginator.num_pages }}</span>
+    {% if policies.has_next %}<a class="link secondary" href="{% querystring policy_page=policies.next_page_number %}">Suivante</a>{% endif %}
+</nav>
+{% endif %}
+</section>
 {% endif %}
 {% if rewards_allowed %}
 <section class="section"><h2>Récompenses</h2>

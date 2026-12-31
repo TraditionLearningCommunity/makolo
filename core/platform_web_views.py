@@ -480,7 +480,29 @@ class PlatformRecognitionView(PlatformView):
         context["achievements_allowed"] = can(actor, PermissionCode.PLATFORM_RECOGNITION_ACHIEVEMENTS_MANAGE)
         context["audit_allowed"] = can(actor, PermissionCode.PLATFORM_RECOGNITION_AUDIT_VIEW)
         if context["policy_allowed"]:
-            context["policies"] = RecognitionPolicy.objects.all()[:80]
+            from django.core.paginator import Paginator
+            from django.db.models import Q
+            from recognition.models import PolicyStatus
+
+            policy_query = self.request.GET.get("policy_q", "").strip()[:180]
+            policy_status = self.request.GET.get("policy_status", "")
+            if policy_status not in PolicyStatus.values:
+                policy_status = ""
+            policies = RecognitionPolicy.objects.order_by("code", "-version", "pk")
+            if policy_query:
+                matches = Q(name__icontains=policy_query) | Q(code__icontains=policy_query)
+                code, separator, version = policy_query.rpartition(":v")
+                if separator and code and version.isascii() and version.isdigit() and len(version) <= 9:
+                    matches |= Q(code=code, version=int(version))
+                policies = policies.filter(matches)
+            if policy_status:
+                policies = policies.filter(status=policy_status)
+            context.update(
+                policies=Paginator(policies, 40).get_page(self.request.GET.get("policy_page")),
+                policy_query=policy_query,
+                policy_status=policy_status,
+                policy_status_choices=PolicyStatus.choices,
+            )
         if context["rewards_allowed"]:
             context["rewards"] = RewardDefinition.objects.all()[:60]
         if context["achievements_allowed"]:
