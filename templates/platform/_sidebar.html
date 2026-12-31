@@ -4,18 +4,22 @@
     <img src="{% static 'brand/makolo-mark-white.svg' %}" width="42" height="29" alt="">
     <span>Makolo Platform<small>Espace de travail</small></span>
   </a>
-  {% include "platform/_navigation.html" %}
+  <details class="platform-disclosure platform-navigation-disclosure" open>
+    <summary>Menu</summary>
+    {% include "platform/_navigation.html" %}
+  </details>
   <div class="operator" aria-label="Compte opérateur">
     <a class="operator-identity" href="{% url 'account:profile' %}">
       {% if request.user.avatar %}<img class="operator-avatar" src="{{ request.user.avatar.url }}" alt="" width="40" height="40">
       {% else %}<span class="operator-avatar operator-avatar--initial" aria-hidden="true">{{ request.user.username|first|upper }}</span>{% endif %}
       <span class="operator-who"><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><small>@{{ request.user.username }}</small></span>
     </a>
+    <details class="platform-disclosure platform-account-disclosure" open><summary>Compte et session</summary>
     <div class="operator-actions">
       <a href="{% url 'account:home' %}">Mon compte</a>
       <a href="{% url 'account:switcher' %}">Changer de compte</a>
       <a href="{% url 'core:participant-home' %}">Retour à Makolo</a>
       <form method="post" action="{% url 'core:logout' %}">{% csrf_token %}<button type="submit" class="operator-logout">Se déconnecter</button></form>
-    </div>
+    </div></details>
   </div>
 </aside>

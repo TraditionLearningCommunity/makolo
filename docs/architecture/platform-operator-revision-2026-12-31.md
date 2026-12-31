@@ -141,3 +141,54 @@ Protocole : base synthétique isolée, comptes et cibles de recette, aucune donn
 **Candidats du cycle R :** validation synthétique locale limitée décrite §3. Les preuves HTTP, PostgreSQL, migrations, captures, axe et CI exactes du SHA réellement intégré seront ajoutées par l'intégrateur après convergence. Aucun résultat de f76df28, a6acb7d ou d'un candidat indépendant ne certifie la convergence finale.
 
 **Décisions ouvertes :** §201.12 gouvernance d'autorité (attribution indépendante, portée et délégation), owner Support, rétention/audit de lecture sensible, finance et rapprochement, métriques de réussite et couverture territoriale, récupération exceptionnelle ; R7 fraîcheur de simulation à confirmer par propriétaire. Pas de nouveau droit, IA, stockage ou domaine inventé. Pas de [RECEPTION] finale avant fermeture des portes de qualification ; les limites autorisées restent explicites. Aucun merge dans main, aucune production modifiée et aucun déploiement.
+
+## Convergence intégrateur
+
+Le shell et les projections ont été réunis en conservant les méthodes
+propriétaires. La file Trust est raccordée à la route habituelle (À traiter et
+Historique), les retraits de curation ne confondent plus démarches terminées
+et actives, et la gestion des droits exceptionnels d'abonnement reste
+strictement distincte du support. La publication Recognition exige la
+configuration réellement simulée puis confirmée ; les anciennes confirmations
+ne sont pas recyclées lors d'une modification suivie d'une resimulation.
+
+Le navigateur réel Chromium 158 en mode headless a rendu les réponses HTTP
+réelles des clients Django synthétiques (pas de TCP ni données de production).
+Onze scénarios : quatre largeurs opérateur (390, 820, 1280, 1680), curateur,
+trois périmètres limités (opérations, confiance, droits exceptionnels),
+utilisateur ordinaire et administrateur technique sans mandat, puis opérateur
+révoqué. Les trois derniers refus pertinents donnent HTTP 403, les huit
+surfaces autorisées HTTP 200. Les parcours menu/opérations et navigation
+compacte sont vérifiés, absence de débordement horizontal aux tailles
+examinées, aucune erreur JavaScript. Le menu mobile et les actions de compte
+réduisent la hauteur initiale, sans créer de seconde navigation ni masquer
+l'identité. Les résultats et captures synthétiques sont consultables :
+
+- [Résultat machine](platform-operator-revision-2026-12-31/captures/results.json).
+- [Vue d'ensemble 1280](platform-operator-revision-2026-12-31/captures/admin-1280.png),
+  [390](platform-operator-revision-2026-12-31/captures/admin-390.png).
+- [Opérations](platform-operator-revision-2026-12-31/captures/operations.png),
+  [Confiance limitée](platform-operator-revision-2026-12-31/captures/trust-limite.png),
+  [Droits exceptionnels](platform-operator-revision-2026-12-31/captures/grants-limite.png).
+- [Script de recette](platform-operator-revision-2026-12-31/platform_visual.py),
+  à copier comme module de test dans une copie isolée ; nécessite Playwright,
+  Chromium et les variables NOW_CHROMIUM et PLATFORM_VISUAL_OUTPUT.
+
+Les mutations métier ont été vérifiées séparément par tests Django synthétiques ;
+aucune donnée réelle modifiée. Pas de recette finance autonome : ce rôle ne
+dispose pas d'un contrat d'autorité séparé suffisamment établi. Le R8 reste
+borné aux données agrégées et parcours existants. La sécurité des dépendances,
+PostgreSQL et les workflows complets du nouveau commit restent à qualifier.
+
+Qualification intégrée finale locale : **72/72 tests réussis**, 67,045 s,
+aucune erreur ni ignoré, Django check sans anomalie. Le lot inclut les
+tests de route, sécurité/autorité, investigations, Trust, abonnements,
+Recognition, frontière Admin, curation et le scénario navigateur ci-dessus.
+Il utilise SQLite au schéma courant avec les données du catalogue d'autorisation
+issues des migrations canoniques (les migrations historiques ne sont pas
+simulées comme exécutées par cette suite). À part, les trois tests historiques
+du shell au candidat b7dd0b9 passent après déroulement normal des migrations
+SQLite, 3/3, 1,147 s hors migrations. Les suites se recouvrent, ne pas additionner.
+`npm ci` et `npm run build` réussis sur la convergence : les artefacts
+versionnés dans static/dist sont identiques à f76df28. Pas de modification
+de dépendances ni de workflow.

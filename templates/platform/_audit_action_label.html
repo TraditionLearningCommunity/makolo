@@ -8,4 +8,11 @@
 {% elif row.action == 'incident.created' %}Ouverture d’un incident
 {% elif row.action == 'incident.updated' %}Mise à jour d’un incident
 {% elif row.action == 'opportunity.merge_decision' %}Fusion d’opportunités
+{% elif row.action == 'recognition.policy_simulated' %}Simulation de politique enregistrée
+{% elif row.action == 'recognition.policy_published' %}Publication d’une politique de reconnaissance
+{% elif row.action == 'recognition.policy_scheduled' %}Publication planifiée
+{% elif row.action == 'recognition.reward.activate' %}Récompense mise à disposition
+{% elif row.action == 'recognition.reward.pause' %}Récompense suspendue
+{% elif row.action == 'recognition.achievement.activate' %}Distinction activée
+{% elif row.action == 'recognition.achievement.pause' %}Distinction suspendue
 {% else %}Intervention enregistrée{% endif %}

@@ -1,0 +1,23 @@
+{% extends 'operations/subscription_base.html' %}
+{% block subscription_content %}
+<a class="mk-btn mk-btn-secondary" href="{% url 'operations:subscription-grants' %}">Retour aux droits exceptionnels</a>
+<section class="mk-panel p-5">
+<h2 class="text-xl font-bold">{{ grant.feature.name }}</h2>
+<dl class="mt-4 space-y-2">
+<dt>Titulaire</dt><dd>{% if grant.space_id %}{{ grant.space.name }}{% else %}{{ grant.profile.get_full_name|default:grant.profile.username }}{% endif %}</dd>
+<dt>Valeur accordée</dt><dd>{{ grant.value }}</dd>
+<dt>Validité</dt><dd>Du {{ grant.valid_from|date:'d/m/Y H:i' }}{% if grant.valid_until %} au {{ grant.valid_until|date:'d/m/Y H:i' }}{% endif %}</dd>
+<dt>Accordé le</dt><dd>{{ grant.granted_at|date:'d/m/Y H:i' }}</dd>
+<dt>Motif de l’octroi</dt><dd>{{ grant.reason }}</dd>
+{% if grant.revoked_at %}<dt>Retiré le</dt><dd>{{ grant.revoked_at|date:'d/m/Y H:i' }}</dd><dt>Motif du retrait</dt><dd>{{ grant.revocation_reason }}</dd>{% endif %}
+</dl>
+{% if not grant.feature.is_active %}<p>La fonctionnalité liée à ce droit n’est plus active.</p>{% endif %}
+</section>
+{% if error_message %}<p role="alert">{{ error_message }}</p>{% endif %}
+{% if not grant.revoked_at %}
+<section class="mk-panel p-5"><h2 class="text-lg font-bold">Retirer ce droit exceptionnel</h2>
+<p>Le retrait ne modifie pas les autres droits ni les abonnements du titulaire.</p>
+<form method="post" class="mt-4 space-y-4">{% csrf_token %}{{ form.as_p }}
+<button type="submit" class="mk-btn mk-btn-primary">Confirmer le retrait</button></form>
+</section>{% endif %}
+{% endblock %}

@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .product_views import ProductOperationsDashboardView
+from .subscription_grant_views import OperationsGrantQueueView, OperationsGrantDecisionView
 from .subscription_views import (
     OperationsEntitlementGrantCreateView,
     OperationsEntitlementGrantRevokeView,
@@ -45,6 +46,8 @@ app_name = "operations"
 urlpatterns = [
     path("", ProductOperationsDashboardView.as_view(), name="dashboard"),
     path("subscriptions/", OperationsSubscriptionHubView.as_view(), name="subscriptions"),
+    path("subscriptions/grants/", OperationsGrantQueueView.as_view(), name="subscription-grants"),
+    path("subscriptions/grants/<uuid:grant_id>/", OperationsGrantDecisionView.as_view(), name="subscription-grant-detail"),
     path("subscriptions/catalog/", OperationsSubscriptionCatalogView.as_view(), name="subscription-catalog"),
     path("subscriptions/catalog/plans/new/", OperationsSubscriptionPlanCreateView.as_view(), name="subscription-plan-create"),
     path("subscriptions/catalog/plans/<uuid:plan_id>/", OperationsSubscriptionPlanView.as_view(), name="subscription-plan"),

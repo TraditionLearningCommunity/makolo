@@ -45,6 +45,7 @@ for (const viewport of viewports) {
 
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Aller au contenu principal' })).toBeFocused();
+    if (viewport.width <= 800) await page.locator('.platform-navigation-disclosure > summary').click();
     await page.getByRole('link', { name: 'Investiguer' }).click();
     await expect(page.getByRole('heading', { name: 'Investiguer' })).toBeVisible();
     await expect(page.getByRole('searchbox', { name: /Titre ou référence/ })).toBeVisible();

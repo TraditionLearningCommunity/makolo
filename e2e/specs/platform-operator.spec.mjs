@@ -11,6 +11,10 @@ test('Platform is distinct, responsive, and exposes only authenticated operator 
     expect(response.status()).toBe(200);
     await expect(page.getByRole('link', { name: /Makolo Platform/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Vue d’ensemble/ })).toBeVisible();
+    if (width <= 800) {
+      await page.locator('.platform-navigation-disclosure > summary').click();
+      await page.locator('.platform-account-disclosure > summary').click();
+    }
     await expect(page.getByRole('navigation', { name: 'Navigation Platform' })).toBeVisible();
     await expect(page.getByRole('complementary', { name: 'Espace de travail' }).locator('.operator-who strong')).not.toBeEmpty();
     await expect(page.getByRole('button', { name: 'Se déconnecter' })).toBeVisible();
@@ -37,6 +41,7 @@ test('Compact operator navigation and system tables retain visible keyboard dest
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page, 'staff@e2e.makolo.test');
   await page.goto('/platform/');
+  await page.locator('.platform-navigation-disclosure > summary').click();
   const nav = page.getByRole('navigation', { name: 'Navigation Platform' });
   expect(await nav.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
     await nav.evaluate((node) => node.clientWidth) + 1,

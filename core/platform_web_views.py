@@ -285,16 +285,8 @@ class PlatformTrustView(PlatformView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        from trust.models import VerificationClaim, Report, Dispute
-        context["claims"] = VerificationClaim.objects.filter(
-            status__in=["requested", "under_review"]
-        ).select_related("subject_space")[:40]
-        context["reports"] = Report.objects.filter(
-            status__in=["open", "triaged", "investigating"]
-        ).select_related("space")[:40]
-        context["disputes"] = Dispute.objects.exclude(
-            status="closed"
-        ).select_related("respondent_space")[:40]
+        from core.platform_trust_queue import build_trust_queue
+        context.update(build_trust_queue(self.request.user, self.request.GET))
         return context
 
 
@@ -695,7 +687,7 @@ class PlatformRecognitionActionView(PlatformRecognitionView):
         from recognition.models import RecognitionPolicy
         policy = get_object_or_404(RecognitionPolicy, pk=self.kwargs["pk"])
         from recognition.models import PolicyStatus, RecognitionCursor
-        from recognition.governance_services import _boundary
+        from recognition.governance_services import _boundary, policy_configuration_fingerprint
         current = RecognitionPolicy.objects.filter(status=PolicyStatus.ACTIVE).exclude(
             pk=policy.pk
         ).order_by("-effective_from").first()
@@ -709,6 +701,7 @@ class PlatformRecognitionActionView(PlatformRecognitionView):
         context["publication_requires_schedule"] = bool(cursor or policy.effective_from and policy.effective_from > now)
         context.update(
             policy=policy,
+            expected_configuration=policy_configuration_fingerprint(policy),
             recognition_action=self.action,
             impact=(
                 "La simulation enregistre un état simulé sans publication ni attribution de crédits."
@@ -730,6 +723,7 @@ class PlatformRecognitionActionView(PlatformRecognitionView):
                 result = record_policy_simulation(
                     actor=request.user, policy_id=self.kwargs["pk"],
                     expected_status=request.POST.get("expected_status", ""),
+                    expected_configuration=request.POST.get("expected_configuration", ""),
                     reason=request.POST.get("reason", ""),
                 )
                 messages.success(request, "Simulation enregistrée : %s Signals. Publication inchangée." % result["signals"])
@@ -737,6 +731,7 @@ class PlatformRecognitionActionView(PlatformRecognitionView):
                 result = publish_policy_for_actor(
                     actor=request.user, policy_id=self.kwargs["pk"],
                     expected_status=request.POST.get("expected_status", ""),
+                    expected_configuration=request.POST.get("expected_configuration", ""),
                     reason=request.POST.get("reason", ""),
                 )
                 messages.success(request, "Policy %s ; frontière : %s." % (result["status"], result["effective_from"].isoformat()))

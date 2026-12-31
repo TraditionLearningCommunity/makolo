@@ -149,3 +149,14 @@ Réconciliation proposée uniquement dans `requirements.txt` : Django 5.2.20, dj
 Régression locale : 76/76 tests réussis (aucun échec ni ignoré), schéma SQLite synthétique courant et seeds propriétaires, sur le code b156ed36 identique au code a6acb7d (comparaison GitHub : seuls deux commits documentaires séparent les deux références) avec le nouveau manifeste et les versions effectivement utilisées. Modules : `core.test_platform_web`, `core.test_platform_accessibility`, `core.test_platform_investigation`, `core.test_platform_subscription_observation`, `core.test_platform_subscription_review_handoff`, `core.test_platform_system_observation`, `core.test_platform_trust_noop`, `core.test_admin_boundary`, `core.test_product_branding`, `accounts.test_operational_hardening`, `conversations.test_j6_media`, `sharing.test_p4_documents`. Django check sans problème. Pas de recette globale PostgreSQL ou CI sur le nouveau candidat à ce stade.
 
 **Porte §201.11 encore ouverte :** le résidu Pillow demeure bloquant, un nouvel audit réel doit établir la situation de #539 après réconciliation. Aucun verdict final de réception, aucune dérogation, fusion, distribution ou déploiement.
+
+## Révision opérateur du 31 décembre 2026
+
+La recette de la référence #539 du 31 décembre a ouvert le programme R0–R11,
+sans annuler les qualifications L0–L9. Voir le
+[rapport de révision](platform-operator-revision-2026-12-31.md) et le
+[rapport métier complémentaire](platform-operator-r4-r8-revision.md).
+La convergence distingue code, recettes synthétiques, qualification CI et
+recette humaine. Le périmètre reste exclusivement Django/Web ; les lacunes
+d'autorité et de politique produit de §201.12 ne sont pas comblées par des
+interfaces inventées. Aucun déploiement ni fusion dans main.
