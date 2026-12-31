@@ -500,3 +500,34 @@ class SpaceNowDomainSignalTests(TestCase):
             and row["source"]["id"] == str(order.pk)
             for row in second.data["items"]
         ))
+
+    def test_category_filters_real_operations_handoff_and_live_opt_in(self):
+        now = timezone.now()
+        occurrences = []
+        for title, enabled in (("Live autorisé", True), ("Jour J seulement", False)):
+            occurrence = Occurrence.objects.create(
+                activity=self.activity, label=title, status=OccurrenceStatus.SCHEDULED,
+                start_at=now - timedelta(minutes=10), end_at=now + timedelta(hours=1),
+                live_enabled=enabled,
+            )
+            occurrences.append(occurrence)
+            OperationsIncident.objects.create(
+                title=title, category=IncidentCategory.ACCESS,
+                severity=IncidentSeverity.HIGH, status=IncidentStatus.OPEN,
+                organization=self.space, activity=self.activity, occurrence=occurrence,
+                opened_by=self.owner,
+            )
+        incident_ids = set(str(x.pk) for x in OperationsIncident.objects.filter(occurrence__in=occurrences))
+        self._order()
+        response = self._now(self.limited, category="day_of")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(incident_ids <= {row["source"]["id"] for row in response.data["items"]})
+        response = self._now(self.limited, category="live")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["coverage_scope"]["category"], "live")
+        self.assertEqual(response.data["coverage_state"], "partial")
+        active_id = str(OperationsIncident.objects.get(occurrence=occurrences[0]).pk)
+        self.assertEqual({row["source"]["id"] for row in response.data["items"]
+                          if row["source"]["kind"] == "operations_incident"}, {active_id})
+        self.assertTrue(all("live" in row["quick_filters"] for row in response.data["items"]))
+        self.assertEqual(self._now(self.limited, category="live", q="non trouvé").data["items"], [])

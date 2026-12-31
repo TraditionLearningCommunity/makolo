@@ -20,6 +20,7 @@ import '../../sync/owner_source_state.dart';
 import '../../presentation/possibilities/discovery_save_icon.dart';
 import 'conversation_compression.dart';
 import 'conversation_repository.dart';
+import 'conversation_start_screen.dart';
 import 'conversation_local_delivery.dart';
 import 'conversation_list_tile.dart';
 import 'conversation_details_screen.dart';
@@ -53,6 +54,7 @@ class _ConversationListScreenState extends State<ConversationListScreen>
     with WidgetsBindingObserver {
   static const _surfaceAdapter = ProjectionSurfaceAdapter();
   bool _refreshing = false;
+  MaterialPageRoute<Map<String, dynamic>>? _personalStartRoute;
   bool _requestedInitialRefresh = false;
   bool _attemptedRefresh = false;
   Future<Map<String, dynamic>>? _spaceRows;
@@ -88,6 +90,7 @@ class _ConversationListScreenState extends State<ConversationListScreen>
 
   @override
   void dispose() {
+    _closePersonalStart();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -132,6 +135,7 @@ class _ConversationListScreenState extends State<ConversationListScreen>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository != widget.repository ||
         oldWidget.spaceId != widget.spaceId) {
+      _closePersonalStart();
       _requestedInitialRefresh = false;
       _attemptedRefresh = false;
       _refreshing = false;
@@ -204,7 +208,57 @@ class _ConversationListScreenState extends State<ConversationListScreen>
     }
   }
 
+  void _closePersonalStart() {
+    final route = _personalStartRoute;
+    _personalStartRoute = null;
+    if (route == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
+  }
+
+  Future<void> _openPersonalStart() async {
+    if (widget.spaceId != null || _personalStartRoute != null) return;
+    final repository = widget.repository;
+    bool scopeActive() =>
+        mounted &&
+        widget.spaceId == null &&
+        identical(repository, widget.repository);
+    final route = MaterialPageRoute<Map<String, dynamic>>(
+      builder: (_) => ConversationStartScreen(
+        repository: repository,
+        scopeActive: scopeActive,
+      ),
+    );
+    _personalStartRoute = route;
+    try {
+      final receipt = await Navigator.of(context).push(route);
+      if (!mounted || !scopeActive() || receipt == null) return;
+      if (receipt['kind'] == 'conversation') {
+        final id = receipt['conversation_id']?.toString();
+        if (id != null && id.isNotEmpty) widget.onOpen(id);
+      } else if (receipt['kind'] == 'contact_request') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              receipt['status'] == 'pending'
+                  ? 'Demande de contact envoyée.'
+                  : 'Cette demande a déjà été traitée.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (identical(_personalStartRoute, route)) _personalStartRoute = null;
+    }
+  }
+
   Future<void> _openInvitations() async {
+    final repository = widget.repository;
+    bool scopeActive() =>
+        mounted &&
+        widget.spaceId == null &&
+        identical(repository, widget.repository);
     unawaited(_refreshInvitationsIfNeeded());
     await showModalBottomSheet<void>(
       context: context,
@@ -214,10 +268,22 @@ class _ConversationListScreenState extends State<ConversationListScreen>
       builder: (sheetContext) => FractionallySizedBox(
         heightFactor: 0.85,
         child: _ConversationInvitationInbox(
-          repository: widget.repository,
-          onRefresh: () =>
-              _refreshInvitationsIfNeeded(force: true, propagateError: true),
+          repository: repository,
+          scopeActive: scopeActive,
+          onRefresh: () async {
+            if (scopeActive()) {
+              await _refreshInvitationsIfNeeded(
+                force: true,
+                propagateError: true,
+              );
+            }
+          },
           onOpen: (id) {
+            if (!scopeActive() ||
+                !sheetContext.mounted ||
+                ModalRoute.of(sheetContext)?.isCurrent != true) {
+              return;
+            }
             Navigator.of(sheetContext).pop();
             widget.onOpen(id);
           },
@@ -439,6 +505,12 @@ class _ConversationListScreenState extends State<ConversationListScreen>
               appBar: AppBar(
                 title: const Text('Conversations'),
                 actions: [
+                  IconButton(
+                    key: const Key('conversation-contact-start'),
+                    tooltip: 'Nouvelle conversation',
+                    onPressed: _openPersonalStart,
+                    icon: const Icon(Icons.edit_square),
+                  ),
                   StreamBuilder<StoredProjection?>(
                     stream: _invitationStream,
                     builder: (context, snapshot) {
@@ -449,7 +521,8 @@ class _ConversationListScreenState extends State<ConversationListScreen>
                           _ConversationPendingRow.fromProjection(
                             snapshot.data,
                             'join_requests_to_decide',
-                          ).length;
+                          ).length +
+                          _contactRows(snapshot.data).length;
                       return IconButton(
                         key: const Key('conversation-invitations-open'),
                         tooltip: 'Invitations et demandes',
@@ -849,9 +922,11 @@ class _ConversationInvitationInbox extends StatefulWidget {
     required this.repository,
     required this.onRefresh,
     required this.onOpen,
+    required this.scopeActive,
   });
 
   final ConversationRepository repository;
+  final bool Function() scopeActive;
   final Future<void> Function() onRefresh;
   final void Function(String id) onOpen;
 
@@ -887,6 +962,7 @@ class _ConversationInvitationInboxState
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.scopeActive()) return const SizedBox.shrink();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Invitations et demandes'),
@@ -901,8 +977,14 @@ class _ConversationInvitationInboxState
       body: StreamBuilder<StoredProjection?>(
         stream: widget.repository.watchInvitations(),
         builder: (context, snapshot) {
+          if (!widget.scopeActive()) return const SizedBox.shrink();
           final invitations = _ConversationInvitation.fromProjection(
             snapshot.data,
+          );
+          final contacts = _contactRows(snapshot.data);
+          final sentContacts = _contactRows(
+            snapshot.data,
+            section: 'sent_contact_requests',
           );
           final toDecide = _ConversationPendingRow.fromProjection(
             snapshot.data,
@@ -930,6 +1012,8 @@ class _ConversationInvitationInboxState
                     'sent_results',
                     'join_requests_to_decide',
                     'my_join_requests',
+                    'contact_requests',
+                    'sent_contact_requests',
                   ].every((key) => projection.payload[key] is List) &&
                   [
                     'more_received',
@@ -937,6 +1021,8 @@ class _ConversationInvitationInboxState
                     'more_sent',
                     'more_join_requests',
                     'more_my_requests',
+                    'more_contact_requests',
+                    'more_sent_contact_requests',
                   ].every((key) => projection.payload[key] == false);
               final verified =
                   projection != null &&
@@ -966,12 +1052,40 @@ class _ConversationInvitationInboxState
                       toDecide.isEmpty &&
                       sent.isEmpty &&
                       mine.isEmpty &&
+                      contacts.isEmpty &&
+                      sentContacts.isEmpty &&
                       !_refreshing)
                     Text(
                       verified
                           ? 'Aucune invitation ou demande en attente.'
                           : 'Les invitations et demandes restent à vérifier.',
                     ),
+                  if (contacts.isNotEmpty) ...[
+                    Text(
+                      'Demandes de contact reçues',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    for (final row in contacts)
+                      _ContactRequestCard(
+                        key: Key('conversation-contact-request-${row['id']}'),
+                        row: row,
+                        repository: widget.repository,
+                        scopeActive: widget.scopeActive,
+                        onOpen: widget.onOpen,
+                      ),
+                  ],
+                  if (sentContacts.isNotEmpty) ...[
+                    const SizedBox(height: MakoloSpacing.md),
+                    Text(
+                      'Demandes de contact envoyées',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    for (final row in sentContacts)
+                      ListTile(
+                        title: Text('@${row['recipient']}'),
+                        subtitle: Text('${row['message']} · En attente'),
+                      ),
+                  ],
                   if (invitations.isNotEmpty) ...[
                     Text(
                       'Invitations reçues',
@@ -1045,7 +1159,10 @@ class _ConversationInvitationInboxState
                       snapshot.data?.payload['more_collective'] == true ||
                       snapshot.data?.payload['more_sent'] == true ||
                       snapshot.data?.payload['more_join_requests'] == true ||
-                      snapshot.data?.payload['more_my_requests'] == true)
+                      snapshot.data?.payload['more_my_requests'] == true ||
+                      snapshot.data?.payload['more_contact_requests'] == true ||
+                      snapshot.data?.payload['more_sent_contact_requests'] ==
+                          true)
                     const Padding(
                       padding: EdgeInsets.only(top: MakoloSpacing.sm),
                       child: Text(
@@ -1060,6 +1177,111 @@ class _ConversationInvitationInboxState
       ),
     );
   }
+}
+
+List<Map<String, dynamic>> _contactRows(
+  StoredProjection? projection, {
+  String section = 'contact_requests',
+}) {
+  final rows = projection?.payload[section];
+  if (rows is! List) return [];
+  return [
+    for (final row in rows)
+      if (row is Map &&
+          row['status'] == 'pending' &&
+          row['id']?.toString().isNotEmpty == true)
+        Map<String, dynamic>.from(row),
+  ];
+}
+
+class _ContactRequestCard extends StatefulWidget {
+  const _ContactRequestCard({
+    super.key,
+    required this.row,
+    required this.repository,
+    required this.scopeActive,
+    required this.onOpen,
+  });
+  final Map<String, dynamic> row;
+  final ConversationRepository repository;
+  final bool Function() scopeActive;
+  final ValueChanged<String> onOpen;
+
+  @override
+  State<_ContactRequestCard> createState() => _ContactRequestCardState();
+}
+
+class _ContactRequestCardState extends State<_ContactRequestCard> {
+  bool _busy = false;
+  bool _confirmed = false;
+  String? _error;
+
+  Future<void> _respond(bool accept) async {
+    if (_busy || _confirmed || !widget.scopeActive()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    // Reconciliation can remove this card before the Future returns. Capture
+    // the parent callback and scope now; never require this card to survive.
+    final onOpen = widget.onOpen;
+    final scopeActive = widget.scopeActive;
+    try {
+      final result = await widget.repository.respondPersonalContact(
+        requestId: widget.row['id'].toString(),
+        accept: accept,
+      );
+      if (!scopeActive()) return;
+      if (mounted) setState(() => _confirmed = true);
+      final id = result['conversation_id']?.toString();
+      if (accept && id != null && id.isNotEmpty) onOpen(id);
+    } on Object {
+      if (mounted && scopeActive()) {
+        setState(
+          () =>
+              _error = 'Décision non confirmée. Actualisez avant de réessayer.',
+        );
+      }
+    } finally {
+      if (mounted && scopeActive()) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => MakoloCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '@${widget.row['sender']}',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        Text(widget.row['intent']?.toString() ?? 'Demande de contact'),
+        Text(widget.row['message']?.toString() ?? ''),
+        if (_error != null)
+          Text(
+            _error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        if (_confirmed)
+          const Text('Décision enregistrée.')
+        else
+          Wrap(
+            spacing: 8,
+            children: [
+              OutlinedButton(
+                onPressed: _busy ? null : () => _respond(false),
+                child: const Text('Refuser'),
+              ),
+              FilledButton(
+                onPressed: _busy ? null : () => _respond(true),
+                child: const Text('Accepter'),
+              ),
+            ],
+          ),
+      ],
+    ),
+  );
 }
 
 class _ConversationPersonalJoinCard extends StatefulWidget {

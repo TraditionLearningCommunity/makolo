@@ -56,6 +56,24 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
       ? widget.workSection
       : null;
 
+  String get _depthTitle => _workSection == null
+      ? 'Détail de mon Espace'
+      : switch (widget.kind) {
+          'activity' => 'Activité',
+          'occurrence' => 'Réalisation',
+          'journey' => 'Démarche',
+          'offer' => 'Offre',
+          'transport_route' => 'Itinéraire',
+          'vehicle' => 'Véhicule',
+          'commerce_order' => 'Commande',
+          'payment_obligation' => 'Obligation financière',
+          _ => 'Détail',
+        };
+
+  String get _workDestinationLabel => widget.fromWorkCollection
+      ? 'Ouvrir la collection Métier'
+      : 'Ouvrir Métier';
+
   void _returnToWork() {
     if (!_actorValid) return;
     // This is an explicit Métier destination, not a generic Navigator back:
@@ -361,9 +379,35 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
+    final hasWorkDestination = _actorValid && _workSection != null;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_workSection == null ? 'Détail de mon Espace' : 'Métier'),
+        title: Text(_depthTitle),
+        // Keep conventional back when a previous screen exists. A direct
+        // link has no stack: its bounded Work destination supplies the back
+        // action instead. For a nested N3, Work is a separate destination,
+        // not a second back arrow in the body.
+        leading: hasWorkDestination && !canPop
+            ? IconButton(
+                tooltip: _workDestinationLabel,
+                icon: const Icon(Icons.arrow_back),
+                onPressed: _returnToWork,
+              )
+            : null,
+        actions: [
+          if (hasWorkDestination && canPop)
+            PopupMenuButton<String>(
+              tooltip: 'Navigation',
+              onSelected: (_) => _returnToWork(),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'work',
+                  child: Text(_workDestinationLabel),
+                ),
+              ],
+            ),
+        ],
       ),
       body: !_actorValid
           ? const Center(
@@ -396,12 +440,6 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
                               setState(() => _result = _readOwner()),
                           child: const Text('Actualiser'),
                         ),
-                        if (_workSection != null)
-                          TextButton.icon(
-                            onPressed: _returnToWork,
-                            icon: const Icon(Icons.arrow_back),
-                            label: const Text('Retour à Métier'),
-                          ),
                       ],
                     ),
                   );
@@ -422,15 +460,6 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
                 return ListView(
                   padding: const EdgeInsets.all(24),
                   children: [
-                    if (_workSection != null)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: _returnToWork,
-                          icon: const Icon(Icons.arrow_back),
-                          label: const Text('Retour à Métier'),
-                        ),
-                      ),
                     MakoloDetailHeader(
                       title: spaceText(data['title']) ?? 'Détail',
                       eyebrow: spaceText(data['type']),

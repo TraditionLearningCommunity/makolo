@@ -14,6 +14,7 @@ import '../../sync/owner_source_state.dart';
 import '../../sync/sync_status.dart';
 import 'conversation_context_screen.dart';
 import 'conversation_repository.dart';
+import 'dossier_owner_presentation.dart';
 import 'objective_repository.dart';
 import 'objective_workspace_view_switcher.dart';
 
@@ -1033,7 +1034,7 @@ class _DossierWorkspaceState extends State<DossierWorkspaceScreen> {
                     const SizedBox(width: 7),
                     Expanded(
                       child: Text(
-                        'Porteur · ${_text(owner['label'])}',
+                        'Porteur · ${dossierOwnerLabel(owner, profileId: widget.repository.profileId, actor: widget.actorContext?.value)}',
                         style: theme.textTheme.bodySmall,
                       ),
                     ),
@@ -1240,7 +1241,7 @@ class _DossierWorkspaceState extends State<DossierWorkspaceScreen> {
                 ),
                 subtitle: Text(
                   people.isEmpty
-                      ? 'Aucune personne visible'
+                      ? 'Voir les responsabilités'
                       : 'Voir les personnes et leurs rôles',
                 ),
                 trailing: widget.onOpenPeople == null
@@ -1407,7 +1408,7 @@ class _DossierWorkspaceState extends State<DossierWorkspaceScreen> {
         if (items.isNotEmpty) ...[
           if (complete) ...[
             Text(
-              '$completed sur ${items.length} démarches visibles terminées',
+              '$completed sur ${items.length} ${items.length == 1 ? 'démarche visible terminée' : 'démarches visibles terminées'}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
@@ -1425,7 +1426,7 @@ class _DossierWorkspaceState extends State<DossierWorkspaceScreen> {
           ] else
             const Padding(
               padding: EdgeInsets.only(bottom: 12),
-              child: Text('Démarches visibles · données partielles'),
+              child: Text('Démarches accessibles ici'),
             ),
           if (completed > 0 || requiringAction > 0)
             Padding(
@@ -1446,7 +1447,9 @@ class _DossierWorkspaceState extends State<DossierWorkspaceScreen> {
                   if (completed > 0)
                     ActionChip(
                       avatar: const Icon(Icons.check_circle_outline, size: 17),
-                      label: Text('$completed terminée(s)'),
+                      label: Text(
+                        '$completed ${completed == 1 ? 'terminée' : 'terminées'}',
+                      ),
                       onPressed: () {
                         setState(() => _filter = 'fulfilled');
                         _selectMode(_DossierMode.list);

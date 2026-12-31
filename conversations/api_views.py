@@ -1031,7 +1031,23 @@ class ConversationInvitationListAPIView(ConversationProfileScopeMixin, PrivateNo
         invitations = invitations[:limit]
         collective = collective_invitation_inbox(request.user, limit=limit + 1)
         more_collective = len(collective) > limit
+        from .contact_start import pending_contact_requests, pending_sent_contact_requests
+        contacts = list(pending_contact_requests(actor=request.user, limit=limit + 1))
+        sent_contacts = list(pending_sent_contact_requests(actor=request.user, limit=limit + 1))
         return Response({
+            "viewer_profile_id": str(request.user.pk),
+            "contact_requests": [{
+                "id": str(item.pk), "sender": item.sender.username,
+                "message": item.message, "intent": item.get_intent_display(),
+                "status": item.status, "created_at": item.created_at,
+            } for item in contacts[:limit]],
+            "more_contact_requests": len(contacts) > limit,
+            "sent_contact_requests": [{
+                "id": str(item.pk), "recipient": item.recipient.username,
+                "message": item.message, "intent": item.get_intent_display(),
+                "status": item.status, "created_at": item.created_at,
+            } for item in sent_contacts[:limit]],
+            "more_sent_contact_requests": len(sent_contacts) > limit,
             "results": [
                 {
                     "id": str(invitation.pk),

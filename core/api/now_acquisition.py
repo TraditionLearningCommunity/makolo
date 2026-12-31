@@ -11,6 +11,7 @@ import hashlib
 import json
 import zlib
 from base64 import urlsafe_b64encode
+from datetime import timedelta, timezone as datetime_timezone
 
 from cryptography.fernet import Fernet, InvalidToken
 from django.core import signing
@@ -70,15 +71,44 @@ def now_title_query(raw):
     return " ".join(raw.split())
 
 
-def _search_scope(scope, query):
+def now_category(raw):
+    value = (raw or "").strip()
+    if value not in ("", "day_of", "live"):
+        raise ValueError("Invalid Now category.")
+    return value
+
+
+def occurrence_now_categories(occurrence, observed_at):
+    """Classify an already authorized Jour J handoff; never grant one."""
+    from operations.occurrence_live import occurrence_day_of_eligible, occurrence_live_available
+
+    if occurrence is None or not occurrence_day_of_eligible(occurrence):
+        return []
+    return ["day_of"] + (["live"] if occurrence_live_available(occurrence, now=observed_at) else [])
+
+
+def _search_scope(scope, query, category=""):
+    if category:
+        return [*scope, "category_search", category, query]
     return [*scope, "title_search", query] if query else scope
 
 
-def personal_scope(profile, query=""):
-    return _search_scope(["profile", str(profile.pk)], query)
+def now_coverage_scope(acquisition):
+    query, category = acquisition.title_query, acquisition.category
+    return {
+        "kind": "owner_category_search" if category else "owner_title_search" if query else "owner_traversal",
+        "started_at": acquisition.started_at,
+        "categories": ["day_of", "live"],
+        **({"query": query} if query or category else {}),
+        **({"category": category} if category else {}),
+    }
 
 
-def space_scope(profile, space, responsibility, query=""):
+def personal_scope(profile, query="", category=""):
+    return _search_scope(["profile", str(profile.pk)], query, category)
+
+
+def space_scope(profile, space, responsibility, query="", category=""):
     # A still-reachable workspace can lose one Activity mandate or permission
     # while retaining another. An old token must then restart, rather than
     # silently combining already displayed rows with the reduced scope.
@@ -96,26 +126,70 @@ def space_scope(profile, space, responsibility, query=""):
     fingerprint = hashlib.sha256(
         json.dumps(list(authority), default=str, separators=(",", ":")).encode()
     ).hexdigest()
-    return _search_scope(["space", str(profile.pk), str(space.pk), responsibility or "all", fingerprint], query)
+    return _search_scope(["space", str(profile.pk), str(space.pk), responsibility or "all", fingerprint], query, category)
 
 
 class SourceAcquisition:
     """One bounded slice per source; continuation advances source keysets."""
 
-    def __init__(self, state=None, *, observed_at=None, title_query="", search_context=None):
+    def __init__(self, state=None, *, observed_at=None, title_query="", search_context=None, category=""):
         state = state or {}
         self.starts = dict(state.get("starts", {}))
         self.seen = set(state.get("seen", []))
         self.anchor = state.get("anchor")
         self.had_items = bool(state.get("had_items"))
-        self.started_at = state.get("started_at") or (observed_at or timezone.now()).isoformat()
+        self.observed_at = observed_at or timezone.now()
+        self.started_at = state.get("started_at") or self.observed_at.isoformat()
         self.drained = dict(state.get("drained", {}))
         self.frontiers = dict(self.drained)
         self.scanned = {}
         self.title_query = title_query
         self.search_context = search_context
+        self.category = category
 
     def _targeted_queryset(self, source, queryset):
+        if self.category:
+            from activities.models import OccurrenceStatus, OccurrenceTimingKind
+            from spatiotemporal.temporal import soon_threshold
+            from operations.checkpoint_selectors import INELIGIBLE_JOURNEY_STATUSES
+
+            occurrence_fields = {
+                "profile": {"journey": "occurrence__", "personal_occurrence": ""},
+                "space": {"occurrence": "", "operations_incident": "occurrence__",
+                          "access_use": "access__occurrence__", "capacity_pool": "occurrence__"},
+            }.get(self.search_context, {})
+            if source not in occurrence_fields:
+                return queryset.none()
+            prefix = occurrence_fields[source]
+            queryset = queryset.filter(**{f"{prefix}status__isnull": False}).exclude(
+                **{f"{prefix}status": OccurrenceStatus.DRAFT})
+            if source == "journey":
+                queryset = queryset.exclude(status__in=INELIGIBLE_JOURNEY_STATUSES)
+            if self.category == "live":
+                queryset = queryset.filter(**{
+                    f"{prefix}status": OccurrenceStatus.SCHEDULED,
+                    f"{prefix}live_enabled": True,
+                })
+                # Narrow by the same exact-time arrival/live window; overselect
+                # all-day candidates across UTC offsets, then apply the owner's
+                # IANA-zone phase to each admitted occurrence.
+                utc_date = self.observed_at.astimezone(datetime_timezone.utc).date()
+                low, high = utc_date - timedelta(days=1), utc_date + timedelta(days=1)
+                queryset = queryset.filter(
+                    Q(**{f"{prefix}start_at__lte": self.observed_at + soon_threshold()})
+                    & (
+                        Q(**{f"{prefix}end_at__gt": self.observed_at})
+                        | Q(**{f"{prefix}end_at__isnull": True})
+                    )
+                    | Q(**{
+                        f"{prefix}timing_kind": OccurrenceTimingKind.ALL_DAY,
+                        f"{prefix}start_at__isnull": True,
+                        f"{prefix}start_date__lte": high,
+                    }) & (
+                        Q(**{f"{prefix}end_date__gte": low})
+                        | Q(**{f"{prefix}end_date__isnull": True, f"{prefix}start_date__gte": low})
+                    )
+                )
         if not self.title_query:
             return queryset
         # Only fields already projected as the human context by the owner.

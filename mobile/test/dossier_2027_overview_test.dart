@@ -24,7 +24,11 @@ void main() {
         payload: {
           'identity': {'kind': 'dossier', 'id': 'dossier-a'},
           'objective': {'title': 'Objectif concret', 'description': 'Préparer'},
-          'owner': {'kind': 'profile', 'label': 'Dossier personnel'},
+          'owner': {
+            'kind': 'profile',
+            'id': 'viewer',
+            'label': 'Dossier personnel',
+          },
           'state': {'code': 'active'},
           'readiness': {
             'state': 'action_required',
@@ -85,6 +89,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('Objectif concret'), findsOneWidget);
+      expect(find.text('Porteur · Moi'), findsOneWidget);
       expect(find.text('Personnes et responsabilités'), findsOneWidget);
       expect(find.text('À faire maintenant'), findsOneWidget);
       expect(find.text('1 sur 2 démarches visibles terminées'), findsOneWidget);
@@ -109,6 +114,68 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  for (final partial in [false, true]) {
+    testWidgets(
+      'One visible Journey uses a truthful count (partial=$partial)',
+      (tester) async {
+        final db = MakoloDatabase.memory();
+        addTearDown(db.close);
+        final store = ProfileStore(db, 'viewer');
+        final repo = ObjectiveRepository(
+          database: db,
+          store: store,
+          profileId: 'viewer',
+        );
+        await store.putProjection(
+          kind: ObjectiveRepository.dossierProjectionKind,
+          resourceKey: 'single',
+          schemaVersion: 1,
+          payload: {
+            'identity': {'kind': 'dossier', 'id': 'single'},
+            'objective': {'title': 'Un dossier'},
+            'owner': {
+              'kind': 'profile',
+              'id': 'viewer',
+              'label': 'Dossier personnel',
+            },
+            'state': {'code': 'active'},
+            'readiness': {'partial': partial},
+            'visible_journeys_complete': !partial,
+            'visible_journeys': [
+              {'id': 'j', 'label': 'Une démarche', 'state': 'draft'},
+            ],
+            'assignments': [],
+            'mandates': [],
+            'capabilities': ['dossier.assignment.manage'],
+          },
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DossierWorkspaceScreen(
+              id: 'single',
+              repository: repo,
+              onOpenJourney: (_) {},
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.text('Porteur · Moi'), findsOneWidget);
+        expect(find.text('Aucune personne visible'), findsNothing);
+        expect(
+          find.text('0 sur 1 démarche visible terminée'),
+          partial ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.text('Démarches accessibles ici'),
+          partial ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+  }
 
   testWidgets('Partial local data is not presented as an empty Dossier', (
     tester,

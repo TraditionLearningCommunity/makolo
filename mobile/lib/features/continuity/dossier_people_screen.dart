@@ -6,6 +6,7 @@ import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/actor_context_controller.dart';
 import '../../data/local/profile_store.dart';
 import '../../sync/owner_source_state.dart';
+import 'dossier_owner_presentation.dart';
 import 'objective_repository.dart';
 
 Map<String, dynamic> _object(Object? raw) => raw is Map
@@ -181,6 +182,11 @@ class _DossierPeopleScreenState extends State<DossierPeopleScreen> {
               final assignments = _items(data['assignments']);
               final mandates = _items(data['mandates']);
               final owner = _object(data['owner']);
+              final ownerLabel = dossierOwnerLabel(
+                owner,
+                profileId: widget.repository.profileId,
+                actor: widget.actorContext?.value,
+              );
               final title =
                   _object(data['objective'])['title']?.toString() ?? '';
               return RefreshIndicator(
@@ -198,7 +204,7 @@ class _DossierPeopleScreenState extends State<DossierPeopleScreen> {
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                       ),
-                    if ((owner['label']?.toString() ?? '').isNotEmpty)
+                    if (ownerLabel.isNotEmpty)
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
@@ -207,13 +213,15 @@ class _DossierPeopleScreenState extends State<DossierPeopleScreen> {
                               ? Icons.groups_outlined
                               : Icons.person_outline_rounded,
                         ),
-                        title: Text(owner['label']!.toString()),
+                        title: Text(ownerLabel),
                         subtitle: const Text('Porteur du Dossier'),
                       ),
                     if (assignments.isEmpty && mandates.isEmpty)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 20),
-                        child: Text('Aucune personne visible pour ce Dossier.'),
+                        child: Text(
+                          'Aucune responsabilité supplémentaire affichée.',
+                        ),
                       ),
                     if (assignments.isNotEmpty) ...[
                       const SizedBox(height: 10),

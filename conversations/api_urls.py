@@ -1,4 +1,5 @@
 from django.urls import path
+from .contact_api import ConversationContactStartAPIView, ConversationContactRespondAPIView
 from .realtime_api import ConversationRealtimeTicketAPIView
 from .entry_api import (ConversationEntrySyncAPIView, ConversationEntryDetailAPIView,
                         ConversationEntryReactionAPIView, ConversationEntrySearchAPIView,
@@ -57,6 +58,8 @@ urlpatterns = [
     path("entries/<uuid:entry_pk>/", ConversationEntryDetailAPIView.as_view(), name="entry-detail"),
     path("entries/<uuid:entry_pk>/reactions/", ConversationEntryReactionAPIView.as_view(), name="entry-reactions"),
     path("", ConversationListAPIView.as_view(), name="list"),
+    path("contact-start/", ConversationContactStartAPIView.as_view(), name="contact-start"),
+    path("contact-requests/<uuid:contact_pk>/respond/", ConversationContactRespondAPIView.as_view(), name="contact-respond"),
     path("attention-presence/", ConversationAttentionPresenceAPIView.as_view(), name="attention-presence"),
     path("by-context/<str:kind>/<str:context_pk>/", ConversationContextLookupAPIView.as_view(), name="by-context"),
     path("by-context/<str:kind>/<str:context_pk>/ensure/", ConversationContextEnsureAPIView.as_view(), name="context-ensure"),

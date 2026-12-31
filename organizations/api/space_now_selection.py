@@ -20,7 +20,7 @@ from journeys.models import JourneyRequest, JourneyStatus, RequestStatus
 from services.attention_selectors import facilitator_attention_journeys, manager_attention_journeys
 from services.selectors import service_journeys_visible_to
 
-from core.api.now_acquisition import SourceAcquisition, space_scope
+from core.api.now_acquisition import SourceAcquisition, space_scope, now_coverage_scope, occurrence_now_categories
 from .space_work_projection import (
     _activity_scope_from_responsibility,
     _visible_activity_ids,
@@ -43,7 +43,7 @@ def _situation(
     *, space, source_kind, source_id, activity_id, human_context, subject,
     state, why_now, reason, turn, response_type, destination, web_url,
     observed_at, action_label=None, native_id=None, native_link=None,
-    deadline_at=None,
+    deadline_at=None, quick_filters=(),
 ):
     source = {"kind": source_kind, "id": str(source_id)}
     owner = source
@@ -100,10 +100,11 @@ def _situation(
         ),
         "media_bindings": [],
         "capabilities": [],
+        "quick_filters": list(quick_filters),
     }
 
 
-def select_space_now(*, profile, space, responsibility_key=None, observed_at=None, continuation_state=None, title_query=""):
+def select_space_now(*, profile, space, responsibility_key=None, observed_at=None, continuation_state=None, title_query="", category=""):
     """Select actual, server-visible attention with no client-side permissions.
 
     This is intentionally a partial owner coverage, not a broad Work inventory.
@@ -117,7 +118,7 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
     if lens is not None:
         visible &= lens
     items = []
-    acquisition = SourceAcquisition(continuation_state, observed_at=observed_at, title_query=title_query, search_context="space")
+    acquisition = SourceAcquisition(continuation_state, observed_at=observed_at, title_query=title_query, search_context="space", category=category)
 
     operation_ids = visible & set(activity_ids_with_direct_permission(
         profile, PermissionCode.ACTIVITY_OPERATIONS_VIEW
@@ -176,6 +177,7 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
                 turn="collective", response_type="act",
                 destination="space_occurrence_day_of", web_url=url,
                 observed_at=observed_at, action_label="Examiner dans Jour J",
+                quick_filters=occurrence_now_categories(occurrence, observed_at),
             ))
 
     review_ids = visible & set(activity_ids_with_direct_permission(
@@ -315,6 +317,8 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
         make_situation=_situation,
     ))
 
+    if category:
+        items = [item for item in items if category in item.get("quick_filters", ())]
     # Stable owner priority is not a popularity/relevance score.
     order = {
         "operations_incident": 0,
@@ -340,7 +344,7 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
     # for Space; the existing unknown/partial guarantee remains intact.
     page, continuation, _ = acquisition.page(
         items, limit=SPACE_NOW_LIMIT,
-        scope=lambda: space_scope(profile, space, responsibility_key, title_query),
+        scope=lambda: space_scope(profile, space, responsibility_key, title_query, category),
         lanes={
             "operations_incident": "operations_incident", "occurrence": "occurrence",
             "access_use": "access_use", "capacity_pool": "capacity_pool",
@@ -360,10 +364,7 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
             "reason": "owner_coverage_incomplete",
         },
         "coverage_state": "partial",
-        "coverage_scope": {
-            "kind": "owner_title_search" if title_query else "owner_traversal", "started_at": acquisition.started_at,
-            **({"query": title_query} if title_query else {}),
-        },
+        "coverage_scope": now_coverage_scope(acquisition),
         "actor_attention_state": "active" if page else "unknown",
         "freshness": {
             # Time of reading is not the age of the underlying owner facts.

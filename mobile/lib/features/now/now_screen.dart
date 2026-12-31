@@ -891,7 +891,18 @@ class _NowViewState extends State<NowView> {
   final LoadedContextSearch _search = LoadedContextSearch();
   bool _wasSearchActive = false;
   String? _responseFilter;
-  bool get _filtering => _search.active || _responseFilter != null;
+  String? _category;
+  bool get _filtering =>
+      _search.active || _responseFilter != null || _category != null;
+  bool get _targeting => _search.active || _category != null;
+  bool get _coverageComplete {
+    if (!widget.selection.coverageComplete) return false;
+    if (_category == null) return true;
+    final scope = widget.searchRoot?.payload['coverage_scope'];
+    final categories = scope is Map ? scope['categories'] : null;
+    return categories is List && categories.contains(_category);
+  }
+
   final _mediaScope = NowMediaAccessScope();
   double? _beforeSearchOffset;
   String? _selectedKey;
@@ -901,6 +912,7 @@ class _NowViewState extends State<NowView> {
       ProgressiveSearchCoordinator(onSearch: (_) => _loadTargetSearch());
   MakoloCancelHandle? _targetCancel;
   String _targetQuery = '';
+  String? _targetCategory;
   String? _targetNext;
   String? _targetStartedAt;
   bool _targetInvalidated = false;
@@ -926,7 +938,7 @@ class _NowViewState extends State<NowView> {
         !_targetDenied &&
         !_targetInvalidated &&
         _contextMatches &&
-        !widget.selection.coverageComplete &&
+        !_coverageComplete &&
         actor is Map &&
         actor['type'] == (widget.actorSpaceId == null ? 'profile' : 'space') &&
         actor['id'] == (widget.actorSpaceId ?? widget.profileId) &&
@@ -940,6 +952,7 @@ class _NowViewState extends State<NowView> {
     _targetCancel?.cancel();
     _targetCancel = null;
     _targetQuery = '';
+    _targetCategory = null;
     _targetNext = null;
     _targetStartedAt = null;
     _targetLoading = false;
@@ -949,27 +962,29 @@ class _NowViewState extends State<NowView> {
 
   void _scheduleTargetSearch() {
     final query = _normalizedQuery;
-    if (_targetQuery == query) return;
+    if (_targetQuery == query && _targetCategory == _category) return;
     _clearTargetSearch();
     _targetQuery = query;
+    _targetCategory = _category;
     _mediaScope.replace(
       _availableSituations,
       widget.profileId,
       widget.actorSpaceId,
     );
-    if (!_canTargetSearch || query.isEmpty || query.length > 120) return;
+    if (!_canTargetSearch || !_targeting || query.length > 120) return;
     _targetCoordinator.changed();
   }
 
   Future<void> _loadTargetSearch({bool more = false}) async {
     if (!_canTargetSearch ||
         _targetLoading ||
-        _targetQuery.isEmpty ||
+        (_targetQuery.isEmpty && _targetCategory == null) ||
         (more && _targetNext == null)) {
       return;
     }
     final generation = _targetCoordinator.revision;
     final query = _targetQuery;
+    final category = _targetCategory;
     final root = widget.searchRoot!;
     final token = more ? _targetNext : null;
     final path = Uri.parse(widget.searchPath!);
@@ -977,6 +992,7 @@ class _NowViewState extends State<NowView> {
       queryParameters: {
         ...path.queryParameters,
         'q': query,
+        'category': ?category,
         'continuation': ?token,
       },
     );
@@ -985,6 +1001,7 @@ class _NowViewState extends State<NowView> {
         _targetCoordinator.isCurrent(generation) &&
         _contextMatches &&
         query == _normalizedQuery &&
+        category == _category &&
         root.receivedAt == widget.searchRoot?.receivedAt;
     final cancel = MakoloCancelHandle();
     _targetCancel = cancel;
@@ -1020,7 +1037,11 @@ class _NowViewState extends State<NowView> {
           viewer['id'] != widget.profileId ||
           data['responsibility'] != root.payload['responsibility'] ||
           coverage is! Map ||
-          coverage['kind'] != 'owner_title_search' ||
+          coverage['kind'] !=
+              (category == null
+                  ? 'owner_title_search'
+                  : 'owner_category_search') ||
+          coverage['category'] != category ||
           coverage['query'] != query ||
           coverage['started_at'] is! String ||
           (coverage['started_at'] as String).isEmpty ||
@@ -1147,10 +1168,8 @@ class _NowViewState extends State<NowView> {
       _clearTargetSearch();
       _targetDenied = false;
       _targetInvalidated = false;
-      if (_search.active) _scheduleTargetSearch();
-    } else if (widget.selection.coverageComplete &&
-        !_targetDenied &&
-        !_targetInvalidated) {
+      if (_targeting) _scheduleTargetSearch();
+    } else if (_coverageComplete && !_targetDenied && !_targetInvalidated) {
       _clearTargetSearch();
     }
     if (_contextMatches) {
@@ -1170,6 +1189,7 @@ class _NowViewState extends State<NowView> {
       _wasSearchActive = false;
       _beforeSearchOffset = null;
       _responseFilter = null;
+      _category = null;
       _search.clear();
     } else {
       final previous = oldWidget.selection.situations
@@ -1232,6 +1252,7 @@ class _NowViewState extends State<NowView> {
       _mediaScope.invalidate();
       _selectedKey = null;
       _responseFilter = null;
+      _category = null;
       _beforeSearchOffset = null;
       _wasSearchActive = false;
       _newSituationsAvailable = false;
@@ -1291,8 +1312,8 @@ class _NowViewState extends State<NowView> {
         final title =
             _distinctPresentationText(item.humanContext, [item.meaning]) ??
             nowDisplayHeadline(item.meaning, item.humanContext);
-        return (_responseFilter == null ||
-                item.responseType == _responseFilter) &&
+        return (_category == null || item.quickFilters.contains(_category)) &&
+            (_responseFilter == null || item.responseType == _responseFilter) &&
             _search.matches(title, [
               item.meaning,
               item.humanContext,
@@ -1331,7 +1352,7 @@ class _NowViewState extends State<NowView> {
       );
     }
     final selected = _selected;
-    final targeting = _search.active && _canTargetSearch;
+    final targeting = _targeting && _canTargetSearch;
     const responseLabels = {
       'act': 'Agir',
       'decide': 'Décider',
@@ -1354,7 +1375,13 @@ class _NowViewState extends State<NowView> {
       situations: _situations,
       search: _search,
       filtering: _filtering,
-      targetedSearch: _search.active && widget.searchPath != null,
+      targetedSearch: _targeting && widget.searchPath != null,
+      category: _category,
+      onCategory: (value) {
+        if (_category == value) return;
+        _category = value;
+        _searchChanged();
+      },
       responseChoices: choices,
       responseFilter: _responseFilter,
       onResponseFilter: (value) {
@@ -1364,7 +1391,7 @@ class _NowViewState extends State<NowView> {
       mediaScope: _mediaScope,
       actorSpaceId: widget.actorSpaceId,
       scrollScope: (widget.profileId, widget.actorSpaceId, widget.key),
-      complete: widget.selection.coverageComplete,
+      complete: _coverageComplete,
       incomplete: widget.selection.coverageState == 'partial',
       onLoadMore: targeting
           ? (_targetNext == null
@@ -1523,6 +1550,8 @@ class _NowField extends StatelessWidget {
     required this.filtering,
     required this.targetedSearch,
     required this.responseChoices,
+    required this.category,
+    required this.onCategory,
     required this.responseFilter,
     required this.onResponseFilter,
     required this.mediaScope,
@@ -1550,6 +1579,8 @@ class _NowField extends StatelessWidget {
   final bool filtering;
   final bool targetedSearch;
   final Map<String, String> responseChoices;
+  final String? category;
+  final ValueChanged<String?> onCategory;
   final String? responseFilter;
   final ValueChanged<String?> onResponseFilter;
   final NowMediaAccessScope mediaScope;
@@ -1587,6 +1618,28 @@ class _NowField extends StatelessWidget {
             additionalChoices: responseChoices,
             selectedChoice: responseFilter,
             onChoice: onResponseFilter,
+          ),
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: MakoloSpacing.md),
+          child: Row(
+            children: [
+              for (final entry in <String?, String>{
+                null: 'Tout',
+                'day_of': 'Jour J',
+                'live': 'Makolo Live',
+              }.entries)
+                Padding(
+                  padding: const EdgeInsets.only(right: MakoloSpacing.sm),
+                  child: ChoiceChip(
+                    key: ValueKey('now-category-${entry.key ?? "all"}'),
+                    label: Text(entry.value),
+                    selected: category == entry.key,
+                    onSelected: (_) => onCategory(entry.key),
+                  ),
+                ),
+            ],
           ),
         ),
         if (filtering)

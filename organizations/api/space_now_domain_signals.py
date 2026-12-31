@@ -23,6 +23,7 @@ from capacity.selectors import capacity_availability_many
 from commerce.models import CommerceOrder, CommerceOrderStatus
 from operations.models import IncidentSeverity, IncidentStatus, OperationsIncident
 from operations.occurrence_live import occurrence_live_phase
+from core.api.now_acquisition import occurrence_now_categories
 from payments.models import Payment, PaymentObligation, PaymentObligationStatus, PaymentStatus
 
 
@@ -83,6 +84,7 @@ def select_additional_space_now(
                 native_link=native_link,
                 web_url=_web(space, "console-operations"),
                 observed_at=observed_at, action_label="Examiner l’incident",
+                quick_filters=occurrence_now_categories(incident.occurrence, observed_at) if native_target == "space_occurrence_day_of" else (),
             ))
 
         # A recent, rejected passage is a documented AccessUse observation,
@@ -143,6 +145,7 @@ def select_additional_space_now(
                     native_id=occurrence.pk,
                     web_url=_web(space, "console-access"),
                     observed_at=observed_at, action_label="Examiner les accès",
+                    quick_filters=occurrence_now_categories(occurrence, observed_at),
                 ))
 
     # Capacity is about quantity, not placement. Exhaustion can be a success;
@@ -193,6 +196,7 @@ def select_additional_space_now(
                 destination=target, native_id=target_id,
                 native_link=native_link, web_url=web_url,
                 observed_at=observed_at, action_label="Examiner la capacité",
+                quick_filters=occurrence_now_categories(pool.occurrence, observed_at) if target == "space_occurrence_day_of" else (),
             ))
 
     # The canonical mobile Commerce owner depth itself requires ORDERS_VIEW.

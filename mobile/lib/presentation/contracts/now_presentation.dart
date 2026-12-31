@@ -104,12 +104,14 @@ class NowRelationMemberPresentation {
     required this.label,
     this.subtext,
     this.knowledgeState,
+    this.quickFilters = const [],
   });
 
   final String id;
   final String label;
   final String? subtext;
   final String? knowledgeState;
+  final List<String> quickFilters;
 }
 
 class NowRelationPresentation {
@@ -155,6 +157,7 @@ class NowSituationPresentation {
     this.relations = const [],
     this.makoloPreparation = const [],
     this.knowledgeState,
+    this.quickFilters = const [],
     this.freshness = MakoloFreshnessCue.unknown,
   });
 
@@ -186,6 +189,7 @@ class NowSituationPresentation {
   final List<NowRelationPresentation> relations;
   final List<String> makoloPreparation;
   final String? knowledgeState;
+  final List<String> quickFilters;
   final MakoloFreshnessCue freshness;
   final StructuredDestination? ownerDestination;
 

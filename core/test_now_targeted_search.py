@@ -102,3 +102,81 @@ class NowTargetedSearchTests(TestCase):
         self.assertEqual(data["coverage_state"], "partial")
         self.client.force_login(self.foreign)
         self.assertEqual(self.client.get(url, {"q": "Lubumbashi"}).status_code, 404)
+
+    def test_profile_category_only_uses_occurrence_candidates_and_live_opt_in(self):
+        from operations.checkpoint_models import OccurrenceCheckpoint, CheckpointStatus
+
+        ordinary = self.journey(self.profile, "Démarche seule")
+
+        def with_occurrence(title, *, enabled, start=None, actor=None, status=OccurrenceStatus.SCHEDULED):
+            actor = actor or self.profile
+            journey = self.journey(actor, title)
+            occurrence = Occurrence.objects.create(
+                activity=journey.activity, status=status, live_enabled=enabled,
+                start_at=start or self.now - timedelta(minutes=10),
+                end_at=(start or self.now) + timedelta(hours=2),
+                timezone="Africa/Lubumbashi",
+            )
+            journey.occurrence = occurrence
+            journey.save(update_fields=["occurrence"])
+            return journey, occurrence
+
+        day, _ = with_occurrence("Concert simple", enabled=False)
+        live, occurrence = with_occurrence("Concert live", enabled=True)
+        future, _ = with_occurrence("Concert avenir", enabled=True, start=self.now + timedelta(days=3))
+        draft, _ = with_occurrence("Concert brouillon", enabled=True, status=OccurrenceStatus.DRAFT)
+        foreign, _ = with_occurrence("Concert privé", enabled=True, actor=self.foreign)
+        OccurrenceCheckpoint.objects.create(
+            occurrence=occurrence, key="entree", label="Entrée",
+            required=True, status=CheckpointStatus.OPEN,
+        )
+        url = reverse("personal-projections:now")
+        scans = {}
+        window = SourceAcquisition.window
+
+        def measured(instance, source, queryset, **kwargs):
+            rows = window(instance, source, queryset, **kwargs)
+            scans[source] = instance.scanned[source]
+            return rows
+
+        with patch.object(SourceAcquisition, "window", measured):
+            result = self.client.get(url, {"category": "live"})
+        self.assertEqual(result.status_code, 200, result.data)
+        data = result.data["data"]
+        self.assertEqual(data["coverage_scope"]["kind"], "owner_category_search")
+        self.assertEqual(data["coverage_scope"]["category"], "live")
+        self.assertEqual(data["coverage_scope"]["query"], "")
+        self.assertEqual(data["coverage_state"], "partial")
+        self.assertIn(str(live.pk), {row["source"]["id"] for row in data["items"]})
+        self.assertTrue(all("live" in row["quick_filters"] for row in data["items"]))
+        self.assertLessEqual(scans["journey"], 2)
+        self.assertTrue(all(count == 0 for source, count in scans.items()
+                            if source not in {"journey", "personal_occurrence"}))
+        day_result = self.client.get(url, {"category": "day_of"}).data["data"]
+        ids = {row["source"]["id"] for row in day_result["items"]}
+        self.assertTrue({str(day.pk), str(live.pk), str(future.pk)} <= ids)
+        self.assertFalse({str(draft.pk), str(foreign.pk), str(ordinary.pk)} & ids)
+        combo = self.client.get(url, {"category": "day_of", "q": "Concert simple"}).data["data"]
+        self.assertEqual({row["source"]["id"] for row in combo["items"]}, {str(day.pk)})
+        self.assertEqual(self.client.get(url, {"category": "unknown"}).status_code, 400)
+
+    def test_category_continuation_is_not_an_ordinary_or_other_category_cursor(self):
+        for index in range(16):
+            journey = self.journey(self.profile, f"Concert {index}")
+            occurrence = Occurrence.objects.create(
+                activity=journey.activity, status=OccurrenceStatus.SCHEDULED,
+                start_at=self.now - timedelta(minutes=10), end_at=self.now + timedelta(hours=1),
+                live_enabled=True,
+            )
+            journey.occurrence = occurrence
+            journey.save(update_fields=["occurrence"])
+        url = reverse("personal-projections:now")
+        first = self.client.get(url, {"category": "live"}).data["data"]
+        token = first["continuation"]["token"]
+        self.assertEqual(first["continuation"]["state"], "more")
+        for params in ({}, {"category": "day_of"}, {"category": "live", "q": "Concert"}):
+            self.assertEqual(self.client.get(url, {**params, "continuation": token}).status_code, 400)
+        subsequent = self.client.get(url, {"category": "live", "continuation": token})
+        self.assertEqual(subsequent.status_code, 200)
+        self.assertFalse({row["id"] for row in first["items"]} &
+                         {row["id"] for row in subsequent.data["data"]["items"]})

@@ -171,6 +171,130 @@ Widget _field({
 
 void main() {
   for (final space in <String?>[null, 'space-a']) {
+    testWidgets(
+      'quick category complement is targeted and retains query $space',
+      (tester) async {
+        final api = _PageApi();
+        addTearDown(api.close);
+        final root = StoredProjection(
+          kind: space == null ? 'personal.now' : 'space.now',
+          schemaVersion: 1,
+          payload: _payload(
+            space: space,
+            rows: [
+              _row('local', 'Concert local')
+                ..['handoffs'] = [
+                  {
+                    'type': 'owner',
+                    'target': space == null
+                        ? 'occurrence_day_of'
+                        : 'space_occurrence_day_of',
+                    'id': 'occ-local',
+                  },
+                ],
+              _row('ordinary', 'Démarche ordinaire'),
+            ],
+            coverage: 'partial',
+            next: 'ordinary',
+          ),
+          receivedAt: DateTime.utc(2026, 12, 31),
+        );
+        await PresentationHarness.pump(
+          tester,
+          child: NowView(
+            selection: const NowSelector().select(
+              projection: root,
+              now: DateTime.utc(2026, 12, 31),
+            ),
+            profileId: _profile,
+            actorSpaceId: space,
+            api: api,
+            searchRoot: root,
+            searchPath: space == null ? 'api/v1/me/now/' : 'api/v1/organizations/workspaces/test/now/?responsibility=all',
+            onLoadMore: () =>
+                fail('Category must not crawl the ordinary field'),
+          ),
+        );
+        await tester.tap(find.byKey(const ValueKey('now-category-day_of')));
+        await tester.pump(const Duration(milliseconds: 351));
+        expect(api.paths.single.queryParameters['category'], 'day_of');
+        expect(api.paths.single.queryParameters['q'], '');
+        expect(find.byKey(const ValueKey('now-unit-local')), findsOneWidget);
+        expect(find.byKey(const ValueKey('now-unit-ordinary')), findsNothing);
+        final day =
+            _payload(
+                space: space,
+                rows: [
+                  _row('remote', 'Concert distant')
+                    ..['quick_filters'] = ['day_of', 'live'],
+                ],
+                coverage: 'partial',
+              )
+              ..['coverage_scope'] = {
+                'kind': 'owner_category_search',
+                'category': 'day_of',
+                'query': '',
+                'started_at': '2026-12-31T00:00:00Z',
+              };
+        api.pages.single.complete(_response(space, day));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('now-unit-remote')), findsOneWidget);
+        final input = find.byKey(const ValueKey('now-search-input'));
+        await tester.enterText(input, 'Concert');
+        await tester.pump(const Duration(milliseconds: 351));
+        expect(api.paths[1].queryParameters['category'], 'day_of');
+        expect(api.paths[1].queryParameters['q'], 'Concert');
+        await tester.tap(find.byKey(const ValueKey('now-category-live')));
+        await tester.pump(const Duration(milliseconds: 351));
+        expect(api.paths[2].queryParameters['category'], 'live');
+        expect(api.paths[2].queryParameters['q'], 'Concert');
+        api.pages[1].complete(_response(space, day));
+        final live =
+            _payload(
+                space: space,
+                rows: [
+                  _row('current', 'Concert actuel')
+                    ..['quick_filters'] = ['day_of', 'live'],
+                ],
+                coverage: 'partial',
+              )
+              ..['coverage_scope'] = {
+                'kind': 'owner_category_search',
+                'category': 'live',
+                'query': 'Concert',
+                'started_at': '2026-12-31T00:00:01Z',
+              };
+        api.pages[2].complete(_response(space, live));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('now-unit-remote')), findsNothing);
+        expect(find.byKey(const ValueKey('now-unit-current')), findsOneWidget);
+        await tester.enterText(input, '');
+        await tester.pump(const Duration(milliseconds: 351));
+        api.pages[3].complete(
+          _response(
+            space,
+            _payload(space: space, rows: [], coverage: 'partial')
+              ..['coverage_scope'] = {
+                'kind': 'owner_category_search',
+                'category': 'live',
+                'query': '',
+                'started_at': '2026-12-31T00:00:02Z',
+              },
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'Aucun résultat pour le moment. La sélection peut être incomplète.',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const ValueKey('now-category-all')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('now-unit-ordinary')), findsOneWidget);
+      },
+    );
+
     testWidgets('targeted title complement even with local match $space', (
       tester,
     ) async {

@@ -262,3 +262,152 @@ class AccountMergePreparationTests(TestCase):
         self.assertNotContains(self.client.get(self.path), "Dernier examen enregistré")
         self.assertEqual(self.client.post(self.path, action).status_code, 403)
         self.assertEqual(row.review_checkpoints.count(), 1)
+
+    def test_current_preparation_links_to_each_participants_ordinary_owner_surfaces(self):
+        from accounts.models import UserProfile
+        from personal_assets.services import create_personal_asset
+        from sharing.models import PassportSnapshot, ShareEnvelope
+        from sharing.passport import build_profile_passport
+        from sharing.passport_documents import issue_passport_snapshot
+
+        source_asset = create_personal_asset(
+            controller=self.source, subject_profile=self.source, title="Pièce synthétique source",
+        )
+        target_asset = create_personal_asset(
+            controller=self.target, subject_profile=self.target, title="Pièce synthétique destination",
+        )
+        UserProfile.objects.get_or_create(user=self.source, defaults={"public_profile": False})
+        UserProfile.objects.get_or_create(user=self.target, defaults={"public_profile": False})
+        source_snapshot = issue_passport_snapshot(build_profile_passport(self.source, variant="public"))
+        target_snapshot = issue_passport_snapshot(build_profile_passport(self.target, variant="public"))
+        originals = {row.pk: row.payload for row in (source_snapshot, target_snapshot)}
+        destinations = [
+            "account:interests", "account:open-to", "personal_assets:documents",
+            "sharing:passport-me-history",
+        ]
+        self.assertNotContains(self.client.get(self.path), "Revoir mes informations et documents")
+        self.assertEqual(self.create().status_code, 302)
+        row = AccountMergeRequest.objects.get()
+        self.assertNotContains(self.client.get(self.path), "Revoir mes informations et documents")
+        self.login(self.source)
+        self.client.post(self.path, {
+            "action": "consent", "request_id": row.pk, "password": PASSWORD, "profile": self.source.pk,
+        })
+        before = ShareEnvelope.objects.count()
+        for actor, own, foreign, snapshot, other_snapshot in (
+            (self.source, source_asset, target_asset, source_snapshot, target_snapshot),
+            (self.target, target_asset, source_asset, target_snapshot, source_snapshot),
+        ):
+            self.login(actor)
+            prepared = self.client.get(self.path)
+            self.assertContains(prepared, "Revoir mes informations et documents")
+            self.assertContains(prepared, 'hx-history="false"')
+            self.assertIn("no-store", prepared.headers["Cache-Control"])
+            self.assertNotContains(prepared, foreign.title)
+            self.assertNotContains(prepared, str(other_snapshot.pk))
+            for route in destinations:
+                with self.subTest(actor=actor.username, route=route):
+                    self.assertContains(prepared, f'href="{reverse(route)}"')
+                    destination = self.client.get(reverse(route))
+                    self.assertEqual(destination.status_code, 200)
+                    self.assertNotContains(destination, foreign.title)
+                    if route == "personal_assets:documents":
+                        self.assertContains(destination, own.title)
+                        self.assertIn("no-store", destination.headers["Cache-Control"])
+                    elif route == "sharing:passport-me-history":
+                        self.assertEqual([item["snapshot"].pk for item in destination.context["history_rows"]], [snapshot.pk])
+                        self.assertIn("no-store", destination.headers["Cache-Control"])
+            self.assertNotContains(self.client.get(self.path), foreign.title)
+        self.login(self.source, remembered=False)
+        self.assertNotContains(self.client.get(self.path), "Revoir mes informations et documents")
+        self.login(self.outsider)
+        self.assertNotContains(self.client.get(self.path), "Revoir mes informations et documents")
+        self.login(self.source)
+        withdraw = self.client.post(self.path, {
+            "action": "withdraw", "request_id": row.pk, "profile": self.source.pk,
+        })
+        self.assertEqual(withdraw.status_code, 302)
+        self.assertNotContains(self.client.get(self.path), "Revoir mes informations et documents")
+        self.assertEqual(ShareEnvelope.objects.count(), before)
+        self.assertEqual(PassportSnapshot.objects.count(), 2)
+        for snapshot in (source_snapshot, target_snapshot):
+            snapshot.refresh_from_db()
+            self.assertEqual(snapshot.payload, originals[snapshot.pk])
+        source_asset.refresh_from_db()
+        target_asset.refresh_from_db()
+        self.assertEqual(source_asset.controller_id, self.source.pk)
+        self.assertEqual(target_asset.controller_id, self.target.pk)
+
+    def test_owner_settings_from_preparation_invalidate_previous_review_without_transfer(self):
+        from accounts.merge_interest_choices import own_private_interest_choices, record_private_interest_choice
+        from accounts.merge_open_to_choices import own_private_open_to_choices, record_private_open_to_choice
+        from accounts.merge_preparation_ack import own_preparation_review
+        from topics.models import ProfileInterest, ProfileOpenTo, Topic
+        from topics.services import replace_profile_open_to
+
+        topic = Topic.objects.create(code="q07-handoff-fixture", label="Sujet synthétique")
+        source_interest = ProfileInterest.objects.create(profile=self.source, topic=topic, is_public=False)
+        target_interest = ProfileInterest.objects.create(profile=self.target, topic=topic, is_public=False)
+        for actor in (self.source, self.target):
+            replace_profile_open_to(profile=actor, kinds=["mentor"], public_kinds=[], searchable_kinds=[])
+        source_open_to = ProfileOpenTo.objects.get(profile=self.source, kind="mentor")
+        target_open_to = ProfileOpenTo.objects.get(profile=self.target, kind="mentor")
+
+        self.assertEqual(self.create().status_code, 302)
+        row = AccountMergeRequest.objects.get()
+        self.login(self.source)
+        self.assertEqual(self.client.post(self.path, {
+            "action": "consent", "request_id": row.pk, "password": PASSWORD, "profile": self.source.pk,
+        }).status_code, 302)
+        prepared = self.client.get(self.path)
+        self.assertContains(prepared, f'href="{reverse("account:interests")}"')
+        self.assertContains(prepared, f'href="{reverse("account:open-to")}"')
+        interest_choice = own_private_interest_choices(actor=self.source, request_id=row.pk)[0]
+        open_choice = own_private_open_to_choices(actor=self.source, request_id=row.pk)[0]
+        record_private_interest_choice(
+            actor=self.source, request_id=row.pk, interest_id=source_interest.pk,
+            revision=interest_choice["revision"], disposition="request_private",
+        )
+        record_private_open_to_choice(
+            actor=self.source, request_id=row.pk, open_to_id=source_open_to.pk,
+            revision=open_choice["revision"], disposition="request_review",
+        )
+        self.login(self.target)
+        self.assertContains(self.client.post(self.path, {
+            "action": "review", "request_id": row.pk, "profile": self.target.pk,
+        }), "Préparation examinée")
+        prior_review = own_preparation_review(actor=self.source, request_id=row.pk)
+        self.login(self.source)
+
+        # Real owner settings, with deliberate removal of the source's own
+        # declarations. Nothing is prefilled by Accounts or sent to the target.
+        interest_settings = reverse("account:interests")
+        self.assertEqual(self.client.get(interest_settings).status_code, 200)
+        self.assertEqual(self.client.post(interest_settings, {"topics": []}).status_code, 302)
+        self.assertFalse(ProfileInterest.objects.filter(pk=source_interest.pk).exists())
+        open_to_settings = reverse("account:open-to")
+        self.assertEqual(self.client.get(open_to_settings).status_code, 200)
+        self.assertEqual(self.client.post(open_to_settings, {"kinds": []}).status_code, 302)
+        self.assertFalse(ProfileOpenTo.objects.filter(pk=source_open_to.pk).exists())
+        target_interest.refresh_from_db()
+        target_open_to.refresh_from_db()
+        self.assertFalse(target_interest.is_public)
+        self.assertTrue(target_open_to.is_active)
+        self.assertFalse(target_open_to.is_public)
+        self.assertFalse(target_open_to.is_searchable)
+
+        stale = self.client.post(self.path, {
+            "action": "review-ack-choice", "request_id": row.pk, "profile": self.source.pk,
+            "revision": prior_review["revision"], "disposition": "acknowledge",
+        })
+        self.assertEqual(stale.status_code, 400)
+        self.assertContains(stale, "actualisé par le compte à conserver", status_code=400)
+        self.login(self.target)
+        self.assertContains(self.client.post(self.path, {
+            "action": "review", "request_id": row.pk, "profile": self.target.pk,
+        }), "Préparation examinée")
+        fresh = own_preparation_review(actor=self.source, request_id=row.pk)
+        self.assertGreater(fresh["sequence"], prior_review["sequence"])
+        self.assertFalse(fresh["execution_available"])
+        self.assertFalse(fresh["final_confirmation_available"])
+        self.assertNotEqual(fresh["revision"], prior_review["revision"])

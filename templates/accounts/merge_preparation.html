@@ -1,11 +1,11 @@
 {% extends 'base/app.html' %}
 {% block title %}Préparer une fusion de comptes | Makolo{% endblock %}
 {% block content %}
-<div class="mx-auto max-w-2xl space-y-6">
+<div class="mx-auto max-w-2xl space-y-6" hx-history="false">
   <header>
     <a href="{% url 'account:home' %}" class="mk-action-button" data-variant="ghost">Compte et sécurité</a>
     <h1 class="mk-page-title mt-3">Préparer une fusion de comptes</h1>
-    <p class="mk-page-copy mt-2">Choisissez le compte à conserver. Aucun compte, droit ni patrimoine ne sera modifié à cette étape.</p>
+    <p class="mk-page-copy mt-2">Choisissez le compte à conserver. La préparation n’entraîne aucun transfert automatique. Les décisions que vous confirmez dans les domaines concernés restent distinctes de la fusion des comptes.</p>
   </header>
   {% if error %}<p role="alert" class="mk-panel p-4">{{ error }}</p>{% endif %}
   {% for item in preparations %}
@@ -19,6 +19,18 @@
       {% if item.all_consents_current %}
         <p>Tous les comptes ont confirmé leur préparation. La fusion elle-même n’est pas encore disponible.</p>
         <p>Ces confirmations établissent le contrôle de chaque compte, pas une identité commune. La continuité de certaines responsabilités nécessite des preuves et validations supplémentaires selon les règles des domaines. Aucun document d’identité civile n’est imposé pour cette préparation.</p>
+        {% if item.known %}
+          <section class="space-y-2" aria-label="Revoir mes informations et documents">
+            <h3 class="font-bold">Revoir mes informations et documents</h3>
+            <p>Vous pouvez consulter et gérer les informations du compte actif dans leurs espaces habituels. Ces actions ne montrent pas les documents de vos autres comptes et n’en transfèrent aucun automatiquement. Après une modification qui change la préparation, revenez pour la réexaminer.</p>
+            <div class="flex flex-wrap gap-2">
+              <a href="{% url 'account:interests' %}" class="mk-action-button" data-variant="secondary">Mes centres d’intérêt</a>
+              <a href="{% url 'account:open-to' %}" class="mk-action-button" data-variant="secondary">Mes disponibilités</a>
+              <a href="{% url 'personal_assets:documents' %}" class="mk-action-button" data-variant="secondary">Mes documents</a>
+              <a href="{% url 'sharing:passport-me-history' %}" class="mk-action-button" data-variant="secondary">Mes Passeports émis</a>
+            </div>
+          </section>
+        {% endif %}
         {% if item.identity_declaration %}
           <form method="post" class="space-y-2">
             {% csrf_token %}

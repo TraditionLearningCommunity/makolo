@@ -4,7 +4,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from core.api.me_views import PersonalProjectionAPIView
-from core.api.now_acquisition import NowTraversalChanged, now_title_query
+from core.api.now_acquisition import NowTraversalChanged, now_title_query, now_category
 from core.api.personal_projections import (
     build_personal_ongoing_projection,
     build_personal_now_projection,
@@ -21,9 +21,10 @@ class PersonalNowAPIView(PersonalProjectionAPIView):
         observed_at = timezone.now()
         try:
             title_query = now_title_query(request.query_params.get("q"))
+            category = now_category(request.query_params.get("category"))
             offset = now_continuation_offset(
                 request.query_params.get("continuation"),
-                profile=request.user, title_query=title_query,
+                profile=request.user, title_query=title_query, category=category,
             )
         except (signing.BadSignature, KeyError, TypeError, ValueError) as exc:
             raise ValidationError(
@@ -33,7 +34,7 @@ class PersonalNowAPIView(PersonalProjectionAPIView):
             data = build_personal_now_projection(
                 request.user,
                 observed_at=observed_at,
-                continuation_offset=offset, title_query=title_query,
+                continuation_offset=offset, title_query=title_query, category=category,
             )
         except NowTraversalChanged as exc:
             raise ValidationError(

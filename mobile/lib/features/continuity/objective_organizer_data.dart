@@ -221,13 +221,9 @@ String organizerSharedLinksLabel(int count) => count == 1
 /// Describe only the acquired direct children, with grammatical counts.
 String organizerMoreChildrenLabel(OrganizerEntry parent, int count) {
   if (parent.kind == 'project') {
-    return count == 1
-        ? 'Et 1 autre dossier chargé'
-        : 'Et $count autres dossiers chargés';
+    return count == 1 ? 'Et 1 autre dossier' : 'Et $count autres dossiers';
   }
-  return count == 1
-      ? 'Et 1 autre démarche chargée'
-      : 'Et $count autres démarches chargées';
+  return count == 1 ? 'Et 1 autre démarche' : 'Et $count autres démarches';
 }
 
 /// Local pages are identity-checked and only consumed while contiguous.

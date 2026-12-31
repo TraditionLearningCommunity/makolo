@@ -14,6 +14,7 @@ from django.urls import reverse
 from access.models import Access, AccessStatus
 from activities.models import Occurrence, OccurrenceStatus, OccurrenceTimingKind
 from journeys.models import Journey
+from core.api.now_acquisition import occurrence_now_categories
 from presentations.now_owner_attention import personal_owner_attention_situation
 from spatiotemporal.temporal import soon_threshold
 
@@ -185,7 +186,7 @@ def personal_occurrence_attention_situations(rows, profile, observed_at):
         subject, response, turn = _ACTIONS[action["type"]]
         if action["reason"] == "participant_access_not_yet_valid":
             turn = "none"  # The window opens with time, not an inferred actor.
-        result.append(personal_owner_attention_situation(
+        item = personal_owner_attention_situation(
             profile=profile, source_kind="occurrence", source_id=occurrence.pk,
             kind="operations.participant_attention", context=occurrence.label or occurrence.activity.title,
             subject=subject, state=action["reason"], meaning=action["label"],
@@ -195,5 +196,7 @@ def personal_occurrence_attention_situations(rows, profile, observed_at):
             detail_url=reverse("personal-projections:day-of", kwargs={"pk": occurrence.pk}),
             web_url=reverse("core:participant-occurrence-day-of", kwargs={"pk": occurrence.pk}),
             observed_at=observed_at,
-        ))
+        )
+        item["quick_filters"] = occurrence_now_categories(occurrence, observed_at)
+        result.append(item)
     return result

@@ -280,20 +280,17 @@ void main() {
       organizerSharedLinksLabel(2),
       '2 démarches également liées, présentées dans un autre dossier',
     );
-    expect(
-      organizerMoreChildrenLabel(projects.first, 1),
-      'Et 1 autre dossier chargé',
-    );
+    expect(organizerMoreChildrenLabel(projects.first, 1), 'Et 1 autre dossier');
     expect(
       organizerMoreChildrenLabel(projects.first, 3),
-      'Et 3 autres dossiers chargés',
+      'Et 3 autres dossiers',
     );
     expect(
       organizerMoreChildrenLabel(
         OrganizerEntry.fromMap(item('dossier', 'd')),
         2,
       ),
-      'Et 2 autres démarches chargées',
+      'Et 2 autres démarches',
     );
   });
 }

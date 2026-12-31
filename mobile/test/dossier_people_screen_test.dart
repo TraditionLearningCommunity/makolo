@@ -93,7 +93,7 @@ void main() {
       payload: {
         'identity': {'kind': 'dossier', 'id': 'dossier-private'},
         'objective': {'title': 'Dossier privé'},
-        'owner': {'kind': 'profile', 'label': 'Personnel'},
+        'owner': {'kind': 'profile', 'id': 'viewer', 'label': 'Personnel'},
         'assignments': [],
         'mandates': [],
       },
@@ -110,9 +110,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
     expect(
-      find.text('Aucune personne visible pour ce Dossier.'),
+      find.text('Aucune responsabilité supplémentaire affichée.'),
       findsOneWidget,
     );
+    expect(find.text('Moi'), findsOneWidget);
+    expect(find.text('Aucune personne visible pour ce Dossier.'), findsNothing);
     expect(find.text('Coordination'), findsNothing);
     expect(find.text('Autorisations'), findsNothing);
     expect(find.textContaining('actualisation indisponible'), findsNothing);

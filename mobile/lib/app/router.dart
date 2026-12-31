@@ -175,7 +175,11 @@ GoRouter createMakoloRouter(
     ].any(path.startsWith);
   }
 
+  // Secondary personal routes are full-screen pages above the retained
+  // primary shell, not another scaffold inside its navigator.
+  final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'makolo-root');
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: initialLocation,
     redirect: (context, state) {
       final path = state.uri.path;
@@ -273,7 +277,7 @@ GoRouter createMakoloRouter(
             nowBranch(runtime),
             discoveryBranch(runtime),
             ongoingBranch(runtime),
-            meBranch(runtime),
+            meBranch(runtime, rootNavigatorKey: rootNavigatorKey),
             spaceNowBranch(runtime),
             spaceDiscoveryBranch(runtime),
             spaceWorkBranch(runtime),

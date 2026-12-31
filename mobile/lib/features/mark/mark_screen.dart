@@ -172,7 +172,9 @@ class _MarkScreenState extends State<MarkScreen> {
       _pendingConfirmationKey = null;
       _submissionKey = null;
       _submissionFingerprint = null;
-      _selectedContext = widget.selectedContext;
+      // A route selection is specific to its initial actor. Restore only
+      // a selection saved under the new exact context.
+      _selectedContext = null;
       _teamMember = null;
       _restoring = true;
       _busy = false;
@@ -227,7 +229,9 @@ class _MarkScreenState extends State<MarkScreen> {
       _pendingConfirmationKey = null;
       _submissionKey = null;
       _submissionFingerprint = null;
-      _selectedContext = widget.selectedContext;
+      // A route selection is specific to its initial actor. Restore only
+      // a selection saved under the new exact context.
+      _selectedContext = null;
       _teamMember = null;
       _restoring = true;
       _busy = false;

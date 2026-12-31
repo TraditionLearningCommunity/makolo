@@ -72,7 +72,10 @@ GoRoute meCollectivesRoute(AppRuntime runtime) => GoRoute(
         ),
 );
 
-StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
+StatefulShellBranch meBranch(
+  AppRuntime runtime, {
+  required GlobalKey<NavigatorState> rootNavigatorKey,
+}) => StatefulShellBranch(
   routes: [
     GoRoute(
       path: '/me',
@@ -190,6 +193,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
       ),
       routes: [
         GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
           path: 'activities',
           builder: (context, state) => PersonalActivitiesScreen(
             key: ObjectKey(runtime),
@@ -197,6 +201,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
           ),
           routes: [
             GoRoute(
+              parentNavigatorKey: rootNavigatorKey,
               path: 'received-requests',
               builder: (context, state) => PersonalReceivedRequestsScreen(
                 key: ObjectKey(runtime),
@@ -204,6 +209,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
               ),
               routes: [
                 GoRoute(
+                  parentNavigatorKey: rootNavigatorKey,
                   path: ':id',
                   builder: (context, state) => PersonalReceivedRequestScreen(
                     key: ValueKey((runtime, state.pathParameters['id'])),
@@ -214,6 +220,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
               ],
             ),
             GoRoute(
+              parentNavigatorKey: rootNavigatorKey,
               path: 'scanner-dates',
               builder: (context, state) => PersonalScannerDatesScreen(
                 key: ObjectKey(runtime),
@@ -221,6 +228,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
               ),
             ),
             GoRoute(
+              parentNavigatorKey: rootNavigatorKey,
               path: 'new',
               builder: (context, state) => PersonalActivityEditorScreen(
                 key: ObjectKey(runtime),
@@ -228,6 +236,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
               ),
             ),
             GoRoute(
+              parentNavigatorKey: rootNavigatorKey,
               path: ':id/offers',
               builder: (context, state) => PersonalOffersScreen(
                 key: ValueKey((runtime, state.pathParameters['id'])),
@@ -236,6 +245,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
               ),
               routes: [
                 GoRoute(
+                  parentNavigatorKey: rootNavigatorKey,
                   path: 'new',
                   builder: (context, state) =>
                       SpaceWorkOfferEditorScreen.personal(
@@ -249,6 +259,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
                       ),
                 ),
                 GoRoute(
+                  parentNavigatorKey: rootNavigatorKey,
                   path: ':offerId',
                   builder: (context, state) =>
                       SpaceWorkOfferEditorScreen.personal(
@@ -265,6 +276,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
               ],
             ),
             GoRoute(
+              parentNavigatorKey: rootNavigatorKey,
               path: ':id/draft',
               builder: (context, state) => PersonalActivityEditorScreen(
                 key: ValueKey((runtime, state.pathParameters['id'])),
@@ -275,6 +287,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
           ],
         ),
         GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
           path: 'projects',
           builder: (context, state) => runtime.objectives == null
               ? const MakoloSecondaryScreen(
@@ -288,6 +301,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
                 ),
         ),
         GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
           path: 'dossiers',
           builder: (context, state) => runtime.objectives == null
               ? const MakoloSecondaryScreen(
@@ -301,6 +315,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
                 ),
         ),
         GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
           path: 'follows',
           builder: (context, state) =>
               runtime.api == null || runtime.personal == null
@@ -328,6 +343,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
                 ),
         ),
         GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
           path: 'support',
           builder: (context, state) => runtime.personal == null
               ? const MakoloSecondaryScreen(
@@ -337,6 +353,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
               : MeSupportScreen(runtime: runtime),
         ),
         GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
           path: 'considerations',
           builder: (context, state) =>
               runtime.api == null || runtime.personal == null
@@ -351,6 +368,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
                 ),
         ),
         GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
           path: 'saved',
           builder: (context, state) =>
               runtime.api == null || runtime.personal == null
@@ -367,6 +385,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
                 ),
         ),
         GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
           path: 'profile',
           builder: (context, state) =>
               runtime.api == null || runtime.personal == null
@@ -385,6 +404,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
                 ),
         ),
         GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
           path: 'passport',
           builder: (context, state) => runtime.api == null
               ? const MakoloSecondaryScreen(
@@ -402,6 +422,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
                 ),
         ),
         GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
           path: 'resources',
           builder: (context, state) {
             final repository = runtime.resources;
@@ -422,6 +443,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
           },
           routes: [
             GoRoute(
+              parentNavigatorKey: rootNavigatorKey,
               path: 'documents',
               builder: (context, state) {
                 final repository = runtime.resources;
@@ -469,6 +491,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
               },
               routes: [
                 GoRoute(
+                  parentNavigatorKey: rootNavigatorKey,
                   path: 'add',
                   builder: (context, state) {
                     final repository = runtime.resources;
@@ -493,6 +516,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
                   },
                 ),
                 GoRoute(
+                  parentNavigatorKey: rootNavigatorKey,
                   path: ':id',
                   builder: (context, state) {
                     final repository = runtime.resources;
@@ -527,6 +551,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
                   },
                   routes: [
                     GoRoute(
+                      parentNavigatorKey: rootNavigatorKey,
                       path: 'version',
                       builder: (context, state) {
                         final repository = runtime.resources;
@@ -548,6 +573,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
               ],
             ),
             GoRoute(
+              parentNavigatorKey: rootNavigatorKey,
               path: 'proofs',
               builder: (context, state) {
                 final repository = runtime.trustResources;
@@ -566,6 +592,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
               },
               routes: [
                 GoRoute(
+                  parentNavigatorKey: rootNavigatorKey,
                   path: ':id',
                   builder: (context, state) {
                     final repository = runtime.trustResources;
@@ -588,6 +615,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
               ],
             ),
             GoRoute(
+              parentNavigatorKey: rootNavigatorKey,
               path: 'titles',
               builder: (context, state) {
                 final repository = runtime.trustResources;
@@ -606,6 +634,7 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
               },
               routes: [
                 GoRoute(
+                  parentNavigatorKey: rootNavigatorKey,
                   path: ':id',
                   builder: (context, state) {
                     final repository = runtime.trustResources;

@@ -1561,7 +1561,10 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: MakoloSpacing.inner),
-        child: Row(
+        child: Wrap(
+          spacing: MakoloSpacing.sm,
+          runSpacing: MakoloSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             OutlinedButton.icon(
               key: const Key('discover-search-clarify'),
@@ -1578,12 +1581,9 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                   : const Icon(Icons.tune_rounded),
               label: const Text('Affiner la recherche'),
             ),
-            const SizedBox(width: 8),
-            const Expanded(
-              child: Text(
-                'Frais possibles selon le service connecté.',
-                style: TextStyle(fontSize: 11),
-              ),
+            const Text(
+              'Frais possibles selon le service connecté.',
+              style: TextStyle(fontSize: 11),
             ),
           ],
         ),
@@ -1641,114 +1641,127 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          _searchControls(),
-          Expanded(
-            child: Builder(
-              builder: (context) {
-                if (!_query.hasCriteria) {
-                  return const Center(
-                    child: Text('Saisissez ce que vous recherchez.'),
-                  );
-                }
-                _bindResultStreams();
-                return StreamBuilder<StoredProjection?>(
-                  stream: _resultsStream,
-                  builder: (context, snapshot) {
-                    return StreamBuilder<DiscoverySourceState>(
-                      stream: _resultsSourceStream,
-                      initialData: DiscoverySourceState.unknown,
-                      builder: (context, sourceSnapshot) {
-                        final projection = snapshot.data;
-                        final sourceState =
-                            sourceSnapshot.data ?? DiscoverySourceState.unknown;
-                        final freshness = projection == null
-                            ? FreshnessState.fresh
-                            : DiscoveryRepository.discoveryFreshness.evaluate(
-                                projection,
-                                now: DateTime.now(),
-                                invalidated: sourceState.invalidated,
-                              );
-                        final selection = _selector.select(
-                          projection: projection,
-                          hasCriteria: _query.hasCriteria,
-                          freshness: freshness,
-                          reachability: _reachability(sourceState),
-                          failure:
-                              sourceState.lastErrorCode != null &&
-                                  projection != null
-                              ? MakoloFailureCue.recoverable
-                              : MakoloFailureCue.none,
-                          refreshing: _refreshing,
-                          sourceErrorCode: sourceState.lastErrorCode,
-                        );
-                        return RefreshIndicator(
-                          onRefresh: () => _refreshPage(_query, force: true),
-                          child: DiscoveryExplorationView(
-                            selection: selection,
-                            onOpen: _open,
-                            onSave: _query.isSpace
-                                ? null
-                                : (item) => _saveDiscoveryPossibility(
-                                    widget.repository,
-                                    item,
-                                    _query,
-                                  ),
-                            baseUri: widget.repository.api.baseUri,
-                            shareApi: _query.isSpace
-                                ? null
-                                : widget.repository.api,
-                            profileId: widget.repository.profileId,
-                            allowOwnerActions:
-                                !_query.isSpace &&
-                                !_refreshing &&
-                                _verifiedFieldKey == _query.mapFingerprint &&
-                                sourceState.lastErrorCode == null &&
-                                !sourceState.invalidated,
-                            onWatch:
-                                _query.isSpace || _query.watchCriteria.isEmpty
-                                ? null
-                                : () => unawaited(
-                                    _startDiscoveryWatch(
-                                      context,
+      body: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            // Leave a useful viewport for results even with enlarged text
+            // or the keyboard. The controls keep one scroll parent at all
+            // sizes; resizing must not remount the focused search editor.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
+              child: SingleChildScrollView(
+                key: const Key('discover-search-controls-scroll'),
+                primary: false,
+                child: _searchControls(),
+              ),
+            ),
+            Expanded(
+              child: Builder(
+                builder: (context) {
+                  if (!_query.hasCriteria) {
+                    return const Center(
+                      child: Text('Saisissez ce que vous recherchez.'),
+                    );
+                  }
+                  _bindResultStreams();
+                  return StreamBuilder<StoredProjection?>(
+                    stream: _resultsStream,
+                    builder: (context, snapshot) {
+                      return StreamBuilder<DiscoverySourceState>(
+                        stream: _resultsSourceStream,
+                        initialData: DiscoverySourceState.unknown,
+                        builder: (context, sourceSnapshot) {
+                          final projection = snapshot.data;
+                          final sourceState =
+                              sourceSnapshot.data ??
+                              DiscoverySourceState.unknown;
+                          final freshness = projection == null
+                              ? FreshnessState.fresh
+                              : DiscoveryRepository.discoveryFreshness.evaluate(
+                                  projection,
+                                  now: DateTime.now(),
+                                  invalidated: sourceState.invalidated,
+                                );
+                          final selection = _selector.select(
+                            projection: projection,
+                            hasCriteria: _query.hasCriteria,
+                            freshness: freshness,
+                            reachability: _reachability(sourceState),
+                            failure:
+                                sourceState.lastErrorCode != null &&
+                                    projection != null
+                                ? MakoloFailureCue.recoverable
+                                : MakoloFailureCue.none,
+                            refreshing: _refreshing,
+                            sourceErrorCode: sourceState.lastErrorCode,
+                          );
+                          return RefreshIndicator(
+                            onRefresh: () => _refreshPage(_query, force: true),
+                            child: DiscoveryExplorationView(
+                              selection: selection,
+                              onOpen: _open,
+                              onSave: _query.isSpace
+                                  ? null
+                                  : (item) => _saveDiscoveryPossibility(
                                       widget.repository,
+                                      item,
                                       _query,
                                     ),
-                                  ),
-                            fieldKey: _query.mapFingerprint,
-                            initialFocusedCandidateKey: _selectedCandidateKey,
-                            onFocusedCandidateChanged: (key) =>
-                                _selectedCandidateKey = key,
-                            onMap: (selected) => context.push(
-                              _query.routeLocation(
-                                '/discover/map',
-                                selectedCandidateKey: selected,
+                              baseUri: widget.repository.api.baseUri,
+                              shareApi: _query.isSpace
+                                  ? null
+                                  : widget.repository.api,
+                              profileId: widget.repository.profileId,
+                              allowOwnerActions:
+                                  !_query.isSpace &&
+                                  !_refreshing &&
+                                  _verifiedFieldKey == _query.mapFingerprint &&
+                                  sourceState.lastErrorCode == null &&
+                                  !sourceState.invalidated,
+                              onWatch:
+                                  _query.isSpace || _query.watchCriteria.isEmpty
+                                  ? null
+                                  : () => unawaited(
+                                      _startDiscoveryWatch(
+                                        context,
+                                        widget.repository,
+                                        _query,
+                                      ),
+                                    ),
+                              fieldKey: _query.mapFingerprint,
+                              initialFocusedCandidateKey: _selectedCandidateKey,
+                              onFocusedCandidateChanged: (key) =>
+                                  _selectedCandidateKey = key,
+                              onMap: (selected) => context.push(
+                                _query.routeLocation(
+                                  '/discover/map',
+                                  selectedCandidateKey: selected,
+                                ),
                               ),
+                              onPage: _movePage,
+                              onRetry: () {
+                                if (sourceState.lastErrorCode ==
+                                    'continuation_rejected') {
+                                  final reset = _query.copyWith(page: 1);
+                                  setState(() => _query = reset);
+                                  widget.repository.rememberExploration(reset);
+                                  unawaited(_refreshPage(reset));
+                                } else {
+                                  unawaited(_refreshPage(_query));
+                                }
+                              },
+                              onResetCriteria: _resetCriteria,
                             ),
-                            onPage: _movePage,
-                            onRetry: () {
-                              if (sourceState.lastErrorCode ==
-                                  'continuation_rejected') {
-                                final reset = _query.copyWith(page: 1);
-                                setState(() => _query = reset);
-                                widget.repository.rememberExploration(reset);
-                                unawaited(_refreshPage(reset));
-                              } else {
-                                unawaited(_refreshPage(_query));
-                              }
-                            },
-                            onResetCriteria: _resetCriteria,
-                          ),
-                        );
-                      },
-                    );
-                  },
-                );
-              },
+                          );
+                        },
+                      );
+                    },
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

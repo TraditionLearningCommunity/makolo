@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -69,6 +71,180 @@ void main() {
       'points': [],
       'essential': [],
       'elsewhere': [],
+    },
+  );
+
+  PresentationHarness.testWithLocalStorage(
+    'invitation dismissed while owner response is pending keeps lifecycle safe',
+    (tester) async {
+      await tester.runAsync(
+        () => putDetail(scope: 'explicit', canInvite: true, canManage: true),
+      );
+      final delayed = _DelayedInvitationRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConversationDetailsScreen(
+            repository: delayed,
+            conversationId: 'conv-1',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final invite = find.byKey(const Key('conversation-invite-identifier'));
+      await tester.ensureVisible(invite);
+      await tester.tap(invite);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'marie');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Envoyer une invitation'));
+      await tester.pump();
+      expect(delayed.invites, 1);
+      Navigator.of(tester.element(find.byType(TextField))).pop();
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(invite).onPressed, isNull);
+      delayed.response.complete({'kind': 'profile', 'status': 'pending'});
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(delayed.invites, 1);
+      expect(
+        find.text('Invitation enregistrée. Une acceptation est nécessaire.'),
+        findsOneWidget,
+      );
+      expect(tester.widget<FilledButton>(invite).onPressed, isNotNull);
+    },
+  );
+
+  PresentationHarness.testWithLocalStorage(
+    'owner acknowledgement closes invitation once and distinguishes active participation',
+    (tester) async {
+      await tester.runAsync(
+        () => putDetail(scope: 'explicit', canInvite: true, canManage: true),
+      );
+      final delayed = _DelayedInvitationRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConversationDetailsScreen(
+            repository: delayed,
+            conversationId: 'conv-1',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('conversation-invite-identifier')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'marie');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Envoyer une invitation'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Envoi…'))
+            .onPressed,
+        isNull,
+      );
+      delayed.response.complete({'kind': 'profile', 'status': 'active'});
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Participation confirmée.'), findsOneWidget);
+      expect(delayed.invites, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  PresentationHarness.testWithLocalStorage(
+    'dismissed invitation with uncertain acknowledgement is not retried automatically',
+    (tester) async {
+      await tester.runAsync(
+        () => putDetail(scope: 'explicit', canInvite: true, canManage: true),
+      );
+      final delayed = _DelayedInvitationRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConversationDetailsScreen(
+            repository: delayed,
+            conversationId: 'conv-1',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('conversation-invite-identifier')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'marie');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Envoyer une invitation'));
+      await tester.pump();
+      Navigator.of(tester.element(find.byType(TextField))).pop();
+      await tester.pump();
+      delayed.response.completeError(StateError('acknowledgement unknown'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Invitation non confirmée. Vérifiez les invitations avant de réessayer.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Invitation enregistrée. Une acceptation est nécessaire.'),
+        findsNothing,
+      );
+      expect(delayed.invites, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  PresentationHarness.testWithLocalStorage(
+    'late candidate results cannot rebuild a dismissed or reopened invitation',
+    (tester) async {
+      await tester.runAsync(
+        () => putDetail(scope: 'explicit', canInvite: true, canManage: true),
+      );
+      final delayed = _DelayedInvitationRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+        deferSearch: true,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConversationDetailsScreen(
+            repository: delayed,
+            conversationId: 'conv-1',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final invite = find.byKey(const Key('conversation-invite-identifier'));
+      await tester.tap(invite);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'marie');
+      await tester.pump();
+      Navigator.of(tester.element(find.byType(TextField))).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(invite);
+      await tester.pumpAndSettle();
+      delayed.searchResponse.complete([
+        {'kind': 'profile', 'label': 'Marie ancienne', 'identifier': 'marie'},
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('Marie ancienne'), findsNothing);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+      expect(delayed.invites, 0);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -246,4 +422,31 @@ void main() {
       expect(mute.value, isTrue);
     },
   );
+}
+
+class _DelayedInvitationRepository extends ConversationRepository {
+  _DelayedInvitationRepository({
+    required super.database,
+    required super.store,
+    required super.profileId,
+    this.deferSearch = false,
+  });
+  final bool deferSearch;
+  final searchResponse = Completer<List<Map<String, dynamic>>>();
+  final response = Completer<Map<String, dynamic>>();
+  int invites = 0;
+  @override
+  Future<List<Map<String, dynamic>>> searchInvitationCandidates({
+    required String conversationId,
+    required String query,
+  }) async => deferSearch ? searchResponse.future : [];
+  @override
+  Future<Map<String, dynamic>> inviteIdentifier({
+    required String conversationId,
+    required String kind,
+    required String identifier,
+  }) {
+    invites++;
+    return response.future;
+  }
 }

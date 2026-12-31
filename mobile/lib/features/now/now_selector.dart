@@ -201,6 +201,19 @@ class NowSelector {
     final capabilities = _strings(raw['capabilities']);
     final links = raw['links'] is Map ? raw['links'] as Map : const {};
     final detailLink = _string(handoff?['link']) ?? _string(links['detail']);
+    // A retained pre-category projection can already expose an owner-confirmed
+    // Jour J handoff. Preserve that local fact, but never infer Makolo Live.
+    final quickFilters = raw['quick_filters'] is List
+        ? _strings(raw['quick_filters'])
+        : [
+            if (const {
+                  'occurrence_day_of',
+                  'space_occurrence_day_of',
+                }.contains(handoff?['target']) ||
+                (capabilities.contains('open_day_of') &&
+                    _string(links['day_of']) != null))
+              'day_of',
+          ];
 
     final timing = raw['timing'];
     final metadata = <String>[];
@@ -363,6 +376,7 @@ class NowSelector {
     }
     return NowSituationPresentation(
       identity: identity,
+      quickFilters: List.unmodifiable(quickFilters),
       reference: reference,
       humanContext: humanContext,
       meaning: meaning,

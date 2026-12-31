@@ -26,7 +26,7 @@ from readiness.selectors import readiness_queryset
 from tickets.models import TransferStatus, WaitlistStatus
 from tickets.selectors import get_ticket_transfers_visible_to, get_waitlist_entries_visible_to
 
-from core.api.now_acquisition import SourceAcquisition, decode_now_cursor, personal_scope
+from core.api.now_acquisition import SourceAcquisition, decode_now_cursor, personal_scope, now_coverage_scope, occurrence_now_categories
 from core.api.now_composition_projection import (
     dossier_dependency_now_situations,
     load_now_dossier_readiness,
@@ -414,22 +414,22 @@ def _decorate_now_semantics(
     )
 
 
-def now_continuation_offset(token, *, profile, title_query=""):
+def now_continuation_offset(token, *, profile, title_query="", category=""):
     """Compatibility name for the opaque owner-scoped traversal state.
 
     A previous offset-only token can no longer describe an owner frontier.
     Reject it so the client can safely refresh rather than skip situations.
     """
-    return decode_now_cursor(token, personal_scope(profile, title_query))
+    return decode_now_cursor(token, personal_scope(profile, title_query, category))
 
 
-def build_personal_now_projection(profile, *, observed_at=None, continuation_offset=0, title_query=""):
+def build_personal_now_projection(profile, *, observed_at=None, continuation_offset=0, title_query="", category=""):
     observed_at = observed_at or timezone.now()
     if continuation_offset != 0 and not isinstance(continuation_offset, dict):
         raise ValueError("Invalid Now continuation.")
     acquisition = SourceAcquisition(
         continuation_offset if isinstance(continuation_offset, dict) else None,
-        observed_at=observed_at, title_query=title_query, search_context="profile",
+        observed_at=observed_at, title_query=title_query, search_context="profile", category=category,
     )
 
     @cache
@@ -490,6 +490,7 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
     }
     occurrence_by_journey = {}
     day_of_journey_ids = set()
+    journey_categories = {}
     if journey_ids:
         from operations.checkpoint_selectors import INELIGIBLE_JOURNEY_STATUSES
         from operations.occurrence_live import occurrence_day_of_eligible
@@ -503,6 +504,9 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
         ).select_related("occurrence").only(
             "pk", "status", "activity_id", "occurrence_id",
             "occurrence__id", "occurrence__activity_id", "occurrence__status",
+            "occurrence__live_enabled", "occurrence__timezone", "occurrence__start_at",
+            "occurrence__end_at", "occurrence__start_date", "occurrence__end_date",
+            "occurrence__timing_kind",
         )
         for journey in linked_journeys:
             occurrence_by_journey[str(journey.pk)] = journey.occurrence_id
@@ -512,6 +516,7 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
                 and occurrence_day_of_eligible(journey.occurrence)
             ):
                 day_of_journey_ids.add(str(journey.pk))
+                journey_categories[str(journey.pk)] = occurrence_now_categories(journey.occurrence, observed_at)
     # Public recognition media is owned by Presentation and bound to an
     # eligible Activity. It must not reveal private Journey attachments.
     public_recognition_by_journey = {}
@@ -650,6 +655,7 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
                 "id": str(occurrence_id),
             }
             if journey_id in day_of_journey_ids:
+                item["quick_filters"] = journey_categories[journey_id]
                 item["links"]["day_of"] = (
                     f"/api/v1/me/occurrences/{occurrence_id}/day-of/"
                 )
@@ -709,10 +715,13 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
         if acquisition.frontiers[source] != "done":
             incomplete_sources.add(source)
         serialized_items.extend(serialize(rows, profile, observed_at))
+    # Category selection never adds admission; only the projected owner handoffs.
+    if category:
+        serialized_items = [item for item in serialized_items if category in item.get("quick_filters", ())]
     # Page only after owner admission, permissions and composition.
     profile_id = str(profile.pk)
     page, continuation, had_items = acquisition.page(
-        serialized_items, limit=NOW_LIMIT, scope=personal_scope(profile, title_query),
+        serialized_items, limit=NOW_LIMIT, scope=personal_scope(profile, title_query, category),
         lanes={
             "journey": "journey", "dossier": "dossier",
             "conversation": "conversation", "action_proposal": "action_proposal",
@@ -722,7 +731,7 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
         },
     )
     has_more = continuation["state"] == "more"
-    owner_coverage_incomplete = bool(incomplete_sources) or bool(title_query)
+    owner_coverage_incomplete = bool(incomplete_sources) or bool(title_query or category)
     is_calm = not had_items and not has_more and not owner_coverage_incomplete
     is_empty = not page
     if is_calm and not continuation_offset:
@@ -746,10 +755,7 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
         "coverage_state": "partial" if has_more or owner_coverage_incomplete else "complete",
         # Complete means this traversal exhausted its owner sources, not that
         # every already-consumed source is frozen against subsequent changes.
-        "coverage_scope": {
-            "kind": "owner_title_search" if title_query else "owner_traversal", "started_at": acquisition.started_at,
-            **({"query": title_query} if title_query else {}),
-        },
+        "coverage_scope": now_coverage_scope(acquisition),
         "continuation": continuation,
         "terminal": {"state": "empty" if is_calm else "ok", "message": None},
     }

@@ -462,7 +462,13 @@ class ConversationRepository {
     freshnessPolicy: invitationsFreshness,
     parser: (response) {
       final payload = response.jsonObject();
-      if (payload['results'] is! List || payload['count'] is! num) {
+      if (payload['results'] is! List ||
+          payload['count'] is! num ||
+          ((payload.containsKey('contact_requests') ||
+                  payload.containsKey('sent_contact_requests')) &&
+              (payload['viewer_profile_id'] != profileId ||
+                  payload['contact_requests'] is! List ||
+                  payload['sent_contact_requests'] is! List))) {
         throw const FormatException(
           'Expected Conversation invitations owner collection contract.',
         );
@@ -626,6 +632,133 @@ class ConversationRepository {
     } on Object {
       // The confirmed decision still belongs to the server.
     }
+  }
+
+  /// The owner prepares a personal contact; suggestions are not authority.
+  Future<Map<String, dynamic>> preparePersonalContact({
+    String query = '',
+    String recipient = '',
+  }) async {
+    final engine = sync;
+    if (engine == null) throw StateError('Connexion requise pour rechercher.');
+    final response = await engine.api.get(
+      'api/v1/conversations/contact-start/?context=profile'
+      '&q=${Uri.encodeQueryComponent(query)}'
+      '&recipient=${Uri.encodeQueryComponent(recipient)}',
+      expectedProfileId: profileId,
+      headers: {'X-Makolo-Profile': profileId},
+    );
+    final payload = response.jsonObject();
+    if (payload['viewer_profile_id'] != profileId ||
+        payload['candidates'] is! List ||
+        payload['can_open'] is! bool ||
+        payload['contact_intents'] is! List) {
+      throw const FormatException('Contact non confirmé.');
+    }
+    return payload;
+  }
+
+  String newContactReference() {
+    final random = Random.secure();
+    return 'contact-${List.generate(20, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+  }
+
+  Future<Map<String, dynamic>> startPersonalContact({
+    required String recipient,
+    required bool open,
+    String? intent,
+    String? message,
+    String? reference,
+  }) async {
+    final engine = sync;
+    if (engine == null) throw StateError('Connexion requise pour contacter.');
+    final response = await engine.api.postForProfile(
+      'api/v1/conversations/contact-start/',
+      expectedProfileId: profileId,
+      body: {
+        'context': 'profile',
+        'viewer_profile_id': profileId,
+        'recipient': recipient,
+        'action': open ? 'open' : 'request',
+        if (!open) 'intent': intent,
+        if (!open) 'message': message,
+        if (!open) 'client_reference': reference,
+      },
+    );
+    final receipt = response.jsonObject();
+    final conversation = receipt['conversation_id']?.toString();
+    if (receipt['viewer_profile_id'] != profileId ||
+        (open
+            ? receipt['kind'] != 'conversation' ||
+                  conversation == null ||
+                  conversation.isEmpty
+            : receipt['kind'] != 'contact_request' ||
+                  receipt['id']?.toString().isNotEmpty != true ||
+                  conversation != null ||
+                  !{
+                    'pending',
+                    'accepted',
+                    'declined',
+                    'cancelled',
+                    'expired',
+                  }.contains(receipt['status']))) {
+      throw const FormatException('Contact non confirmé.');
+    }
+    if (open) {
+      try {
+        await refreshList();
+      } on Object {
+        /* Only the read remains. */
+      }
+    } else {
+      try {
+        await refreshInvitations();
+      } on Object {
+        /* Only the read remains. */
+      }
+    }
+    return receipt;
+  }
+
+  Future<Map<String, dynamic>> respondPersonalContact({
+    required String requestId,
+    required bool accept,
+  }) async {
+    final engine = sync;
+    if (engine == null) throw StateError('Connexion requise pour répondre.');
+    final response = await engine.api.postForProfile(
+      'api/v1/conversations/contact-requests/${Uri.encodeComponent(requestId)}/respond/',
+      expectedProfileId: profileId,
+      body: {
+        'context': 'profile',
+        'viewer_profile_id': profileId,
+        'decision': accept ? 'accept' : 'decline',
+      },
+    );
+    final receipt = response.jsonObject();
+    if (receipt['viewer_profile_id'] != profileId ||
+        receipt['kind'] != 'contact_request' ||
+        receipt['id']?.toString() != requestId ||
+        receipt['status'] != (accept ? 'accepted' : 'declined') ||
+        (accept
+            ? receipt['conversation_id']?.toString().isNotEmpty != true
+            : receipt['conversation_id'] != null)) {
+      throw const FormatException('Décision non confirmée.');
+    }
+    await _forgetConfirmedPendingRow('contact_requests', requestId);
+    try {
+      await refreshInvitations();
+    } on Object {
+      /* Owner confirmed. */
+    }
+    if (accept) {
+      try {
+        await refreshList();
+      } on Object {
+        /* Owner confirmed. */
+      }
+    }
+    return receipt;
   }
 
   Future<void> refreshDetail(String id, {String? focusPointId}) async {
