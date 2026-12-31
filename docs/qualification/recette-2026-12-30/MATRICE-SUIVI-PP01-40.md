@@ -1,0 +1,55 @@
+# Matrice commune de suivi PP01–PP40 — état des preuves
+
+Point d'entrée : [registre des besoins](COUVERTURE-PROFIL-PERSONNEL.md) et [registre des anomalies](REGISTRE-ANOMALIES.md). Ce suivi ne les remplace ni ne ferme automatiquement ces 40 références qui constituent des capacités de recette, non 40 bugs. Référence d'arrêt de la présente lignée : 0b407b885f04ce41d0560e831d3ab2d5a595f006 (PP33–37) prolongée par PP38–40 dans ce commit. Les interventions d'autres agents sont des candidats distincts jusqu'à réconciliation explicite.
+
+- **C** : raccordement/correction implémenté et preuve cible identifiée ; **E** : mécanisme existant éprouvé par tests ciblés, sans certification complète ; **G** : écart ou raccordement restant identifié ; **P** : recette physique / parcours complet encore à faire. Plusieurs états peuvent coexister.
+- Le candidat de convergence 97e5f04d4448810aee46d4c6f168df88ed2b8a31 référencé dans le registre a réussi 16/16 SQLite et 16/16 PostgreSQL 16.2, dérive migrations absente ; commit de preuve publié sur #522 4447aa6. Les preuves ciblées précédentes Flutter et Web/API restent attribuées à leurs SHAs, sans requalification de tous les descendants.
+- Pour PP11–40, les rapports regroupent 39+96+20+34+35+55+37+31 = **347 passages de tests réussis SQLite** par cohortes, avec quelques recouvrements éventuels entre campagnes et des reprises de harnais documentées ; ce n'est ni 347 tests uniques au niveau du programme, ni une CI complète, ni une recette utilisateur réussie. Schéma courant synthétique, migrations historiques non attestées. Pas de navigation navigateur physique ou Samsung effectuée par cette lignée.
+
+| PP | État | Résultat concret ou preuve de l'existant | Principal reste à faire / limite | Source |
+|---|---|---|---|---|
+| 01 | C/P | Création et brouillon personnel owner, entitlement/refus, reprise du brouillon confirmé | Texte non soumis après arrêt, rejeu création, Samsung | [01–03](PP01-03-ACTIVITES-PERSONNELLES.md), [mobile](PP01-03-ACTIVITES-PERSONNELLES-FLUTTER.md) |
+| 02 | C/P | Collection activités portées/mandat direct, recherche/filtre/pagination, fiche ordinaire | Autres responsabilités spécialisées et appareil | [01–03](PP01-03-ACTIVITES-PERSONNELLES.md) |
+| 03 | C/G/P | Édition DRAFT des quatre champs avec autorité owner | Images, lieux, publication/dépublication, archivage, concurrence | [mobile](PP01-03-ACTIVITES-PERSONNELLES-FLUTTER.md) |
+| 04 | C/G/P | Dates génériques DRAFT, replanification/annulation | Récurrence, lieu, publication, verticales, UI physique | [04–05](PP04-05-DATES-JOUR-J-PERSONNELS.md) |
+| 05 | E/P | Cumul participant+mandat lorsque autorisé, handoff owner | Jour J/Live et opérations physiques, contexte changé | [04–05](PP04-05-DATES-JOUR-J-PERSONNELS.md) |
+| 06 | C/G/P | Dates à contrôler par vrai mandat Scanner et révocation, handoff conditionnel | Ensemble invitation/acceptation/transfert de responsabilité non attesté | [06/09](PP06-09-DATES-SCANNER-PERSONNELLES.md), [mobile](PP06-09-DATES-SCANNER-PERSONNELLES-FLUTTER.md) |
+| 07 | C/G/P | Web/API demandes existantes REGISTRATION/RESERVATION, VIEW/DECIDE distincts, décision sous owner | Flutter suivi séparé, participants/invitation/verticales et appareil ; APPROVED ≠ confirmé | [07](PP07-DEMANDES-PERSONNELLES.md) |
+| 08 | C/G/P | Liste owner Access persistés lecture seule, confidentialité, pas de credential | Émission/refus/révocation, concurrence, Flutter et Samsung | [08](PP08-LECTURE-ACCES-OPERATEUR.md) |
+| 09 | C/P | Handoff Scanner canonique, revalidation/révocation | QR et AccessUse physiques, refus/expiré/déjà utilisé sur Samsung | [06/09 mobile](PP06-09-DATES-SCANNER-PERSONNELLES-FLUTTER.md) |
+| 10 | E/P | 4 tests SQLite capacité/placement, overcommit interdit | Configuration et concurrence personnelle, recette | [08/10](PP08-LECTURE-ACCES-OPERATEUR.md) |
+| 11 | E/G/P | Commerce owner et MT5 form existants | Raccordement authoring Profile sans dupliquer Space, candidat séparé ; verticales selon contrat | [11–15](PP11-15-PARCOURS-METIERS.md) |
+| 12 | E/P | Checkout Activity public Profile testé free/paid obligation, reprise stable | Découvrir Flutter et choix quantité/occurrence physique | [11–15](PP11-15-PARCOURS-METIERS.md) |
+| 13 | E/P | Obligation canonique Profile, montant/devise, zéro paiement fictif | Confirmation/refus, interruption/reprise, remboursement sandbox/device | [11–15](PP11-15-PARCOURS-METIERS.md) |
+| 14 | E/G/P | Démarrage Service propriétaire et confidentialité | Raccordement cycle complet prestataire personnel, résultat, UI | [11–15](PP11-15-PARCOURS-METIERS.md) |
+| 15 | E/P | Obtention personnelle configurée/réception, Transport Space owner/réservation personnelle | Chaîne réelle hors Event mobile, pas de propriétaire Transport fictif | [11–15](PP11-15-PARCOURS-METIERS.md) |
+| 16 | E/P | Formulaire versionné, evidence pending, décision owner, rejet/remplacement, Readiness dérivée | Cycle multi-contextes et appareil, concurrence | [16–17](PP16-17-PREPARATION-PREUVES-RESSOURCES.md) |
+| 17 | E/P | Reuse snapshot exact, version/partage/révocation, non-satisfaction | Reprise durable et transfert physique par contexte | [16–17](PP16-17-PREPARATION-PREUVES-RESSOURCES.md) |
+| 18 | E/P | Access bénéficiaire, historique, révocation, code fini ; transfert Event owner | Présentation offline vraie et éventuels transferts non Event autorisés | [18–20](PP18-20-ACCES-DEMARCHES-OBJECTIFS.md) |
+| 19 | E/P | Transition Journey, approbation/rejet/annulation, Now/Ongoing | Chaîne intégrale et reprise session/interruption | [18–20](PP18-20-ACCES-DEMARCHES-OBJECTIFS.md) |
+| 20 | E/P | Lien/délien, invitation scoped, révocation, aucun transfert implicite | Reste CRUD/archivage complet croisé et mobile | [18–20](PP18-20-ACCES-DEMARCHES-OBJECTIFS.md) |
+| 21 | E/P | Calendrier owner, dates humaines, timezone et date-only | Chevauchement, changement fuseau et navigation physique | [21–24](PP21-24-TEMPORALITE-NOW-MARK.md) |
+| 22 | E/G/P | Now/Ongoing admissions, continuation et absence d'urgence fictive | Recherche/filtres contextuels communs à raccorder sans changer admission ou ordre | [21–24](PP21-24-TEMPORALITE-NOW-MARK.md) |
+| 23 | E/P | Mark clarification, receipt et destination propriétaire, action distincte | Multi-tours/pluriel, chaîne réelle et Samsung | [21–24](PP21-24-TEMPORALITE-NOW-MARK.md) |
+| 24 | E/P | Receipt médias, rejeu/privé, transcription fake/unconfigured | Multi-brouillons/voix, arrêt/reprise réelle, aucun provider activé | [21–24](PP21-24-TEMPORALITE-NOW-MARK.md) |
+| 25 | E/P | Conversation commune actor context, consentement, audience/mentions/révocation | Multi-appareil, vrai réseau, gestes/simplicité Flutter | [25–27](PP25-27-CONVERSATIONS-NOTIFICATIONS-RECHERCHE.md) |
+| 26 | E/P | Inbox/lu/idempotence, destinations, préférence mute, generation cleanup | Push réel/compte, appareil ; signal ≠ preuve | [25–27](PP25-27-CONVERSATIONS-NOTIFICATIONS-RECHERCHE.md) |
+| 27 | E/P | Recherche transverse owner scopes/coverage, local-first screen commun | Corpus non exhaustif, revalidation/retour sur téléphone | [25–27](PP25-27-CONVERSATIONS-NOTIFICATIONS-RECHERCHE.md) |
+| 28 | E/P | Veille privée sur demande, édition/rejeu et résultats réellement présents, distincte de suivi | Aucun scheduler autonome présumé ; arrêt/reprise/retour appareil | [28–32](PP28-32-VEILLE-RELATIONS-PASSEPORT-TRUST.md) |
+| 29 | E/P | Follow/unfollow, consentement/relations et blocage, group membership≠droit | Cycle réel multi-profils | [28–32](PP28-32-VEILLE-RELATIONS-PASSEPORT-TRUST.md) |
+| 30 | E/P | Profil owner, confidentialité par champ, public et privé | Enrichissement et préférences, changement compte/appareil | [28–32](PP28-32-VEILLE-RELATIONS-PASSEPORT-TRUST.md) |
+| 31 | E/P | Variantes Passport, instance/version, destinataire et revoke | Export/lecture/retrait réel deux appareils ; consolidation visuelle commune | [28–32](PP28-32-VEILLE-RELATIONS-PASSEPORT-TRUST.md) |
+| 32 | E/P | Version document PP17, Proof et Credential owner légitime, revocation | Cycle natif complet sans confusion, appareil | [28–32](PP28-32-VEILLE-RELATIONS-PASSEPORT-TRUST.md) |
+| 33 | E/P | Appuis solde, reward/loyalty, funding obligation/progrès | Opérations réelles synthétiques sur Samsung, pas de monnaie fictive | [33–37](PP33-37-APPUIS-ABONNEMENT-CONNEXIONS-COMPTE-PARTAGE.md) |
+| 34 | E/P | Plan preview/transition, paid pending/free active, cancellation | Paiement sandbox réel, entitlement après exercice | [33–37](PP33-37-APPUIS-ABONNEMENT-CONNEXIONS-COMPTE-PARTAGE.md) |
+| 35 | E/P | Connexion owner, secret-free, révocation, handler local fake | Coût/consentement et provider effectif seulement si autorisés | [33–37](PP33-37-APPUIS-ABONNEMENT-CONNEXIONS-COMPTE-PARTAGE.md) |
+| 36 | E/G/P | Inscription/reset, Google mock, sessions, suppression/test M21 ; Q07 préparation distincte | Exécuteur fusion Q07, validations restantes, Google et appareil | [33–37](PP33-37-APPUIS-ABONNEMENT-CONNEXIONS-COMPTE-PARTAGE.md), registre |
+| 37 | E/P | Partage révoquable/recipient, gate ; Mark et Passeport preuves précédentes | Ingress physique et retour après login, PDF/médias | [33–37](PP33-37-APPUIS-ABONNEMENT-CONNEXIONS-COMPTE-PARTAGE.md) |
+| 38 | E/P | Historique owner, filtre/pagination, timestamp vrai, privacy | Couverture explicitement partielle et relecture autorisée appareil | [38–40](PP38-40-HISTORIQUE-CONTINUITE-WEB.md) |
+| 39 | E/P | Invariants identités cross-surface, reuse idempotent, scope/revalidation | Froid/chaud, kill, réseau et stockage, compte/actor, outbox/médias sur appareil | [38–40](PP38-40-HISTORIQUE-CONTINUITE-WEB.md) |
+| 40 | E/P | Contrat Web shell/template/owner et parité sémantique fixtures | Vrai navigateur desktop/mobile, responsive/accessibilité et comparaison Flutter | [38–40](PP38-40-HISTORIQUE-CONTINUITE-WEB.md) |
+
+## Priorités et recettes restantes
+
+**Écarts développement à coordonner**, sans création d'une seconde application : PP11 authoring offre Profile en réutilisant MT5/owner (travail parallèle), PP07 handoff Flutter des demandes (travail parallèle), PP22 recherche/filtres contextuels sur entrées admises et continuation, PP01/03/04 publication/verticales/media/lieux selon contrats, PP08 écriture owner Access avec garde réelle, PP14 cycle prestataire personnel. Q07 préparation/validation/exécuteur restent dans leur lot ; ne pas déduire une autorité d'un lien. PP28 scheduler non démontré n'est pas déclaré fonctionnalité exigée sans contrat ; ne pas déployer une automation implicite.
+**Recette physique consolidée** : reprendre les six scénarios de comptes et mandats déjà définis au registre, y inclure Jour J/Live/Scanner réellement admissibles, révoqué, hors portée et déjà utilisé sur données synthétiques, sans QR ni secret dans Git. Tester le même parcours à froid/chaud, offline, kill/reprise puis revalidation, changement Profile et Space, navigation, UI/accessibilité et ownership. Comparer Web desktop/mobile réel et Flutter avec mêmes fixtures et référence exacte. Respecter les actes irréversibles et sandbox uniquement. Aucun PASS physique, déploiement ou fusion main ne découle de cette matrice.
