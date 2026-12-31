@@ -134,9 +134,20 @@ def build_merge_dry_run_plan(*, actor, request_id):
     request_id = _uuid(request_id)
     if not AccountMergeRequest.objects.filter(pk=request_id, target_id=actor_id).exists():
         raise PermissionDenied
+    return _build_current_observation(actor=actor, request_id=request_id, destination_only=True)
+
+
+def _build_current_observation(*, actor, request_id, destination_only=False):
+    """Internal preparation observation after member/consent validation.
+
+    Never serialize the result. Unlike the public destination-only review,
+    this helper is also used by a participant's private acknowledgement.
+    Caller must retain the transaction and its owner/preflight locks.
+    """
+    request_id = _uuid(request_id)
     preflight = build_merge_preflight(actor=actor, request_id=request_id)
     row = AccountMergeRequest.objects.get(pk=request_id)
-    if row.target_id != actor_id:
+    if destination_only and row.target_id != _actor_id(actor):
         raise PermissionDenied
     # Preflight has locked all participating users/request/participants and
     # confirmed current security state. Keep private owner revisions opaque.
