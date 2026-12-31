@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import UserProfile, ProfileVisibilityPolicy, ProfileVisibilityTargetKind
-from activities.models import Activity, ActivityStatus, OccurrenceStatus
+from activities.models import Activity, ActivityStatus, OccurrenceStatus, OccurrenceTimingKind
 from activities.services import create_activity, create_occurrence, reschedule_occurrence
 from authorization.constants import SystemRoleCode
 from authorization.models import RolePermission
@@ -79,6 +79,7 @@ class PersonalGrantTests(TestCase):
         self.assertFalse(Access.objects.exists())
         response = self.confirm(endpoint, preview)
         self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["recipient_identifier"], self.recipient.username)
         access = Access.objects.get()
         self.assertEqual(access.beneficiary, self.recipient)
         self.assertEqual(access.issued_by, self.owner)
@@ -144,6 +145,7 @@ class PersonalGrantTests(TestCase):
         endpoint, _ = self.endpoints()
         self.assertEqual(self.prepare(endpoint).status_code, 409)
         first = self.prepare(endpoint, occurrence=occurrence).json()["preview"]
+        self.assertEqual(first["occurrence"]["time"], occurrence.start_time.isoformat())
         second = self.prepare(endpoint, recipient=self.second, occurrence=occurrence).json()["preview"]
         self.assertEqual(self.confirm(endpoint, first).status_code, 201)
         self.assertEqual(self.confirm(endpoint, second).status_code, 409)
@@ -239,3 +241,24 @@ class PersonalGrantTests(TestCase):
                            if row["holder_name"] == self.recipient.username)
         self.assertNotContains(self.client.get(private_row["revocation"]["web_url"]),
                                self.recipient.first_name)
+
+
+    def test_date_only_scope_and_recipient_receipt_are_explicit(self):
+        occurrence = create_occurrence(
+            activity=self.activity, timezone="Africa/Lubumbashi",
+            start_date=date(2027, 1, 6), timing_kind=OccurrenceTimingKind.DATE_ONLY,
+            status=OccurrenceStatus.SCHEDULED, label="Date sans horaire",
+        )
+        endpoint, _ = self.endpoints()
+        preview = self.prepare(endpoint, occurrence=occurrence).json()["preview"]
+        self.assertEqual(preview["occurrence"], {
+            "id": str(occurrence.pk), "label": occurrence.label, "date": "2027-01-06",
+            "time": None, "timezone": occurrence.timezone,
+        })
+        self.assertFalse(Access.objects.exists())
+        receipt = self.confirm(endpoint, preview)
+        self.assertEqual(receipt.status_code, 201)
+        self.assertEqual(receipt.json()["recipient_identifier"], self.recipient.username)
+        self.assertEqual(receipt.json()["access"]["occurrence"]["date"], "2027-01-06")
+        self.assertIsNone(receipt.json()["access"]["occurrence"]["time"])
+        self.assertEqual(Access.objects.get().occurrence, occurrence)

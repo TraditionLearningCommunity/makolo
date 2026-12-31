@@ -6,6 +6,8 @@ const personalActivitiesPath = 'api/v1/activities/personal/';
 const personalScannerDatesPath = 'api/v1/scanner/personal-occurrences/';
 const personalReceivedRequestsPath = 'api/v1/activities/personal/requests/';
 const personalManagedAccessesPath = 'api/v1/activities/personal/accesses/';
+String personalAccessGrantPath(String activityId) =>
+    '$personalActivitiesPath$activityId/accesses/grant/';
 const personalServiceCasesWebPath = '/services/operator/?context=personal';
 
 class PersonalActivityItem {
@@ -20,7 +22,8 @@ class PersonalActivityItem {
       relationship = json['relationship'] as String,
       ownerProfileId = json['owner_profile_id'] as String,
       draft = (json['links'] as Map)['draft'] as String?,
-      offers = (json['links'] as Map)['offers'] as String? {
+      offers = (json['links'] as Map)['offers'] as String?,
+      grantAccess = (json['links'] as Map)['grant_access'] as String? {
     if (json['kind'] != 'activity' ||
         !RegExp(
           r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
@@ -42,6 +45,9 @@ class PersonalActivityItem {
         (offers != null &&
             (state != 'draft' ||
                 offers != '/$personalActivitiesPath$id/offers/')) ||
+        (grantAccess != null &&
+            (const {'cancelled', 'completed', 'archived'}.contains(state) ||
+                grantAccess != '/${personalAccessGrantPath(id)}')) ||
         (json['capabilities'] as List).contains('edit_draft') !=
             (draft != null)) {
       throw const FormatException('Projection Activity incohérente');
@@ -58,6 +64,7 @@ class PersonalActivityItem {
       ownerProfileId;
   final String? draft;
   final String? offers;
+  final String? grantAccess;
 }
 
 class PersonalActivityPage {

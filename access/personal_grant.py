@@ -93,7 +93,7 @@ def grant_occurrence_item(occurrence):
         "id": str(occurrence.pk),
         "label": occurrence.label,
         "date": occurrence.start_date.isoformat() if occurrence.start_date else None,
-        "time": occurrence.start_time.strftime("%H:%M") if occurrence.start_time else None,
+        "time": occurrence.start_time.isoformat() if occurrence.start_time else None,
         "timezone": occurrence.timezone,
     }
 

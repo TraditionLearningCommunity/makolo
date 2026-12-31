@@ -1,3 +1,4 @@
+import '../../network/api_error.dart';
 import 'personal_activity_owner.dart';
 
 final _uuid = RegExp(
@@ -30,13 +31,15 @@ DateTime? _instant(Object? value) =>
     value == null ? null : DateTime.parse(value as String);
 
 class PersonalAccessOccurrence {
-  PersonalAccessOccurrence.fromJson(Map<String, dynamic> json)
-    : id = _id(json['id']),
-      startAt = _instant(json['start_at']),
-      date = json['date'] as String?,
-      time = json['time'] as String?,
-      timezone = json['timezone'] as String?,
-      label = json['label'] as String? {
+  PersonalAccessOccurrence.fromJson(
+    Map<String, dynamic> json, {
+    bool requireStartAt = true,
+  }) : id = _id(json['id']),
+       startAt = _instant(json['start_at']),
+       date = json['date'] as String?,
+       time = json['time'] as String?,
+       timezone = json['timezone'] as String?,
+       label = json['label'] as String? {
     final day = date;
     final clock = time;
     if (day != null) {
@@ -49,7 +52,7 @@ class PersonalAccessOccurrence {
       if (timezone == null ||
           timezone!.isEmpty ||
           label == null ||
-          (startAt == null) != (clock == null)) {
+          (requireStartAt && (startAt == null) != (clock == null))) {
         throw const FormatException('Portée temporelle incohérente');
       }
     }
@@ -188,7 +191,11 @@ class PersonalManagedAccessOwner {
     if (!observed.canRevoke || !stillCurrent()) {
       throw const PersonalAccessUnavailable();
     }
-    await owner.check();
+    try {
+      await owner.check();
+    } on MakoloRequestCancelled {
+      throw const PersonalAccessUnavailable();
+    }
     if (!stillCurrent()) throw const PersonalAccessUnavailable();
     final response = await owner.runtime.api!.postForSession(
       '$personalManagedAccessesPath${observed.id}/revoke/',

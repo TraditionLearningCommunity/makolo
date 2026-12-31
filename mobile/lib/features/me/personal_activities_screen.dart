@@ -334,7 +334,10 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
                       '${item.stateLabel} · ${item.relationship == 'owner' ? 'Activité portée' : 'Mandat sur l’activité'}',
                     ),
                     onTap: () => _open('/activities/${item.id}'),
-                    trailing: item.draft == null && item.offers == null
+                    trailing:
+                        item.draft == null &&
+                            item.offers == null &&
+                            item.grantAccess == null
                         ? null
                         : Row(
                             mainAxisSize: MainAxisSize.min,
@@ -348,6 +351,19 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
                                   icon: const Icon(Icons.price_change_outlined),
                                   onPressed: () =>
                                       _open('/me/activities/${item.id}/offers'),
+                                ),
+                              if (item.grantAccess != null &&
+                                  !_failed &&
+                                  _foreground &&
+                                  !_busy)
+                                IconButton(
+                                  tooltip: 'Accorder un accès',
+                                  icon: const Icon(
+                                    Icons.person_add_alt_1_outlined,
+                                  ),
+                                  onPressed: () => _open(
+                                    '/me/activities/${item.id}/grant-access',
+                                  ),
                                 ),
                               if (item.draft != null)
                                 IconButton(

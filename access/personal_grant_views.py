@@ -124,6 +124,7 @@ class PersonalAccessGrantAPIView(APIView):
             return Response({"preview": result})
         return Response({
             "access": personal_managed_access_item(result, actor=request.user),
+            "recipient_identifier": result.beneficiary.username,
             "confirmed_by_owner": True,
         }, status=201)
 

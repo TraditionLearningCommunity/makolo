@@ -22,6 +22,7 @@ import '../space/space_work_offer_editor_screen.dart';
 import 'personal_scanner_dates_screen.dart';
 import 'personal_received_requests_screen.dart';
 import 'personal_managed_accesses_screen.dart';
+import 'personal_access_grant_screen.dart';
 import 'me_passport_screen.dart';
 import 'me_profile_screen.dart';
 import 'me_saved_screen.dart';
@@ -242,6 +243,15 @@ StatefulShellBranch meBranch(
               builder: (context, state) => PersonalActivityEditorScreen(
                 key: ObjectKey(runtime),
                 runtime: runtime,
+              ),
+            ),
+            GoRoute(
+              parentNavigatorKey: rootNavigatorKey,
+              path: ':id/grant-access',
+              builder: (context, state) => PersonalAccessGrantScreen(
+                key: ValueKey((runtime, state.pathParameters['id'])),
+                runtime: runtime,
+                activityId: state.pathParameters['id']!,
               ),
             ),
             GoRoute(
