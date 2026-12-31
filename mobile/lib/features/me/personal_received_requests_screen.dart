@@ -6,6 +6,7 @@ import '../../design/action_controls.dart';
 import '../../design/makolo_theme.dart';
 import '../../navigation/shell_header.dart';
 import '../../network/api_error.dart';
+import '../journey/journey_request_owner_content.dart';
 import 'personal_activity_owner.dart';
 import 'personal_received_request_owner.dart';
 
@@ -313,30 +314,12 @@ class _PersonalReceivedRequestScreenState
     }
     final epoch = _epoch;
     setState(() => _confirming = true);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Confirmer votre décision'),
-        content: Text(
-          decision == 'approve'
-              ? 'Approuver cette demande ? Cela ne confirme pas un accès ni une participation.'
-              : 'Refuser cette demande ?',
-        ),
-        actions: [
-          MakoloActionButton(
-            label: 'Annuler',
-            appearance: MakoloActionAppearance.quiet,
-            onPressed: () => Navigator.of(dialog).pop(false),
-          ),
-          MakoloActionButton(
-            label: 'Confirmer',
-            appearance: decision == 'approve'
-                ? MakoloActionAppearance.primary
-                : MakoloActionAppearance.danger,
-            onPressed: () => Navigator.of(dialog).pop(true),
-          ),
-        ],
-      ),
+    final confirmed = await confirmJourneyRequestDecision(
+      context,
+      decision: decision,
+      message: decision == 'approve'
+          ? 'Approuver cette demande ? Cela ne confirme pas un accès ni une participation.'
+          : 'Refuser cette demande ?',
     );
     if (!mounted || epoch != _epoch || !_owner.available) return;
     setState(() => _confirming = false);
@@ -393,39 +376,22 @@ class _PersonalReceivedRequestScreenState
                 children: [
                   if (_busy || _sending) const LinearProgressIndicator(),
                   if (_notice != null) Text(_notice!),
-                  if (item != null) ...[
-                    Text(
-                      item.activityTitle,
-                      style: Theme.of(context).textTheme.titleLarge,
+                  if (item != null)
+                    JourneyRequestOwnerContent(
+                      title: item.activityTitle,
+                      statusLabel: item.statusLabel,
+                      purposeLabel: item.purposeLabel,
+                      requesterName: item.requester,
+                      beneficiaryName: item.beneficiary,
+                      submittedAt: item.submittedAt,
+                      expiresAt: item.expiresAt,
+                      message: item.message,
+                      canDecide: canDecide,
+                      onDecision: _decide,
+                      stateExplanation: item.status == 'approved'
+                          ? 'Demande approuvée. Cela ne confirme pas un accès ni une participation.'
+                          : null,
                     ),
-                    Text('${item.purposeLabel} · ${item.statusLabel}'),
-                    Text('Demandeur : ${item.requester}'),
-                    Text('Bénéficiaire : ${item.beneficiary}'),
-                    Text(
-                      'Reçue le ${MaterialLocalizations.of(context).formatCompactDate(item.submittedAt.toLocal())}',
-                    ),
-                    if (item.expiresAt != null)
-                      Text(
-                        'Échéance : ${MaterialLocalizations.of(context).formatCompactDate(item.expiresAt!.toLocal())}',
-                      ),
-                    if (item.message != null) Text(item.message!),
-                    if (item.status == 'approved')
-                      const Text(
-                        'Demande approuvée. Cela ne confirme pas un accès ni une participation.',
-                      ),
-                    if (canDecide) ...[
-                      MakoloActionButton(
-                        label: 'Approuver',
-                        appearance: MakoloActionAppearance.primary,
-                        onPressed: () => _decide('approve'),
-                      ),
-                      MakoloActionButton(
-                        label: 'Refuser',
-                        appearance: MakoloActionAppearance.danger,
-                        onPressed: () => _decide('reject'),
-                      ),
-                    ],
-                  ],
                   if (!_busy && !_sending && !_confirming)
                     MakoloActionButton(
                       label: 'Actualiser la demande',
