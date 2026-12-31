@@ -286,6 +286,8 @@ class _SpaceShellRootScreenState extends State<SpaceShellRootScreen> {
                             : null,
                         profileId: repository.profileId,
                         actorContext: widget.runtime.actorContext,
+                        nowStore: repository.store,
+                        nowPath: source.path,
                       );
                     },
                   ),
@@ -310,6 +312,8 @@ class _SpaceProjectionBody extends StatelessWidget {
     this.api,
     this.profileId,
     this.actorContext,
+    this.nowStore,
+    this.nowPath,
   });
 
   final SpaceShellSurface surface;
@@ -321,6 +325,8 @@ class _SpaceProjectionBody extends StatelessWidget {
   final MakoloApiClient? api;
   final String? profileId;
   final ActorContextController? actorContext;
+  final ProfileStore? nowStore;
+  final String? nowPath;
 
   @override
   Widget build(BuildContext context) {
@@ -344,42 +350,45 @@ class _SpaceProjectionBody extends StatelessWidget {
   }
 
   Widget _spaceNowBody(BuildContext context) {
+    final root = projection!;
+    final store = nowStore;
+    if (store == null) return _spaceNowAcquired(context, root, false, false, null, null);
+    return NowPagedProjection(
+      key: ValueKey(('space-now-pages', spaceId, root.resourceKey)),
+      root: root,
+      store: store,
+      profileId: profileId,
+      api: api,
+      actorContext: actorContext,
+      spaceId: spaceId,
+      spacePath: nowPath,
+      onRootRefresh: () => unawaited(onRefresh()),
+      builder: _spaceNowAcquired,
+    );
+  }
+
+  Widget _spaceNowAcquired(
+    BuildContext context,
+    StoredProjection acquired,
+    bool loading,
+    bool failed,
+    VoidCallback? loadMore,
+    VoidCallback? retryMore,
+  ) {
     final selection = const NowSelector().select(
-      projection: projection,
+      projection: acquired,
       now: DateTime.now(),
     );
-    if (selection.situations.isEmpty &&
-        _map(projection?.payload['selection'])?['state'] == 'partial') {
-      return Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const MakoloEmptyState(
-            title: 'Rien à afficher pour le moment.',
-            body:
-                'Vous pouvez actualiser pour voir les dernières informations.',
-            icon: Icons.info_outline_rounded,
-          ),
-          MakoloActionButton(
-            label: 'Actualiser',
-            onPressed: onRefresh,
-            appearance: MakoloActionAppearance.quiet,
-            icon: Icons.refresh_rounded,
-          ),
-        ],
-      );
-    }
-    final actor = _map(projection?.payload['actor']);
-    final viewer = _map(projection?.payload['viewer']);
-    // Existing owner-scoped snapshots remain the sole source. Only an exact
-    // actor/viewer binding can enable an authenticated media transport.
+    final actor = _map(acquired.payload['actor']);
+    final viewer = _map(acquired.payload['viewer']);
     final exactMediaScope =
         actor?['type'] == 'space' &&
         actor?['id']?.toString() == spaceId &&
         viewer?['type'] == 'profile' &&
         viewer?['id']?.toString() == profileId;
-    final nowView = NowView(
+    return NowView(
       key: ValueKey(
-        'space-now:$spaceId:${_text(projection?.payload['responsibility'])}',
+        'space-now:$spaceId:${_text(acquired.payload['responsibility'])}',
       ),
       selection: selection,
       profileId: profileId,
@@ -387,42 +396,16 @@ class _SpaceProjectionBody extends StatelessWidget {
       actorContext: actorContext,
       api: exactMediaScope ? api : null,
       onRetry: onRefresh,
+      onLoadMore: loadMore,
+      loadingMore: loading,
+      loadMoreFailed: failed,
+      onRetryMore: retryMore,
       onOpenOwner: (destination) async {
         final path = NowScreen.ownerPathFor(destination);
         if (path == null) return;
         await context.push(path);
         if (context.mounted) await onRefresh();
       },
-    );
-    if (_map(projection?.payload['selection'])?['state'] != 'partial') {
-      return nowView;
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: MakoloSpacing.md),
-          child: MakoloStatus(
-            label: 'Certaines situations restent hors de cette sélection.',
-            tone: MakoloStatusTone.info,
-            icon: Icons.info_outline_rounded,
-          ),
-        ),
-        Expanded(child: nowView),
-        if (projection?.payload['has_more'] == true)
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: MakoloSpacing.md,
-              vertical: MakoloSpacing.sm,
-            ),
-            child: MakoloActionButton(
-              label: 'Poursuivre dans Métier',
-              onPressed: () => context.go('/space/work'),
-              appearance: MakoloActionAppearance.quiet,
-              icon: Icons.arrow_forward_rounded,
-            ),
-          ),
-      ],
     );
   }
 

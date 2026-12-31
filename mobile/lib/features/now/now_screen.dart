@@ -8,6 +8,7 @@ import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/actor_context_controller.dart';
 import '../../app/sync_lifecycle.dart';
 import '../../network/makolo_api_client.dart';
+import '../../network/api_error.dart';
 import '../../design/action_controls.dart';
 import '../../design/behavior_states.dart';
 import '../../design/makolo_components.dart';
@@ -66,6 +67,7 @@ class NowScreen extends StatefulWidget {
 
     return switch (destination.kind.toLowerCase()) {
       'conversation' => '/conversations/${encoded.id}',
+      'payment_obligation' => '/payments/obligations/${encoded.id}',
       _ => null,
     };
   }
@@ -121,216 +123,339 @@ bool nowContinuationCanRebase(
       ).every((same) => same);
 }
 
-class _NowScreenState extends State<NowScreen> {
-  late Stream<StoredProjection?> _projectionStream;
-  late Stream<OwnerSourceState> _sourceStream;
-  DateTime? _pagedBaseReceivedAt;
-  String? _pagedActorId;
-  final List<Map<String, dynamic>> _pagedItems = [];
-  Map<String, dynamic>? _pageContinuation;
-  bool _paging = false;
-  bool _pageFailed = false;
-  static const _continuationProjection = 'personal.now.continuation';
+/// One acquisition overlay, shared by personal and Space Now. The root
+/// remains the sole authority for the scope; retained pages are bound to
+/// its exact receipt (or an unchanged signed root cursor).
+class NowPagedProjection extends StatefulWidget {
+  const NowPagedProjection({
+    super.key,
+    required this.root,
+    required this.store,
+    required this.profileId,
+    required this.builder,
+    this.api,
+    this.actorContext,
+    this.spaceId,
+    this.spacePath,
+    this.onRootRefresh,
+  });
 
-  Future<void> _restorePages() async {
-    try {
-      final root = await widget.repository.store.readProjection('personal.now');
-      final local = await widget.repository.store.readProjection(
-        _continuationProjection,
-      );
-      if (!mounted || root == null || local == null) return;
-      final owner = root.payload['actor'];
-      final actorId = owner is Map ? owner['id']?.toString() : null;
-      final facts = local.payload;
-      if (!nowContinuationMatchesRoot(root, facts) &&
-          !nowContinuationCanRebase(root, facts)) {
-        return;
-      }
-      final restored = <Map<String, dynamic>>[];
-      for (final raw in facts['items'] as List) {
-        if (raw is Map<String, dynamic>) restored.add(raw);
-      }
-      if (restored.isEmpty) return;
-      // A newer root may have arrived while local storage was being read.
-      if (_paging ||
-          (_pagedBaseReceivedAt != null &&
-              _pagedBaseReceivedAt != root.receivedAt)) {
-        return;
-      }
-      setState(() {
-        _pagedBaseReceivedAt = root.receivedAt;
-        _pagedActorId = actorId;
-        _pagedItems
-          ..clear()
-          ..addAll(restored);
-        _pageContinuation = Map<String, dynamic>.from(
-          facts['continuation'] as Map,
-        );
-        _pageFailed = false;
-      });
-    } on Object {
-      // A corrupt local overlay must not hide the authoritative Now root.
+  final StoredProjection root;
+  final ProfileStore store;
+  final String? profileId;
+  final MakoloApiClient? api;
+  final ActorContextController? actorContext;
+  final String? spaceId;
+  /// Canonical repository endpoint (including perspective).
+  final String? spacePath;
+  final VoidCallback? onRootRefresh;
+  final Widget Function(BuildContext, StoredProjection, bool, bool,
+      VoidCallback?, VoidCallback?) builder;
+
+  @override
+  State<NowPagedProjection> createState() => _NowPagedProjectionState();
+}
+
+class _NowPagedProjectionState extends State<NowPagedProjection> {
+  final _items = <Map<String, dynamic>>[];
+  Map<String, dynamic>? _next;
+  Map<String, dynamic>? _pageFacts;
+  bool _loading = false;
+  bool _failed = false;
+  bool _restoring = true;
+  bool _accessRejected = false;
+  bool _cursorRejected = false;
+  int _generation = 0;
+
+  String get _kind => widget.spaceId == null
+      ? 'personal.now.continuation'
+      : 'space.now.continuation';
+
+  String get _resourceKey => widget.root.resourceKey;
+
+  bool get _scopeMatches {
+    final profile = widget.profileId;
+    if (profile == null) return false;
+    final controller = widget.actorContext;
+    final actor = controller?.value;
+    if (controller != null && controller.profileId != profile) return false;
+    return actor == null ||
+        (widget.spaceId == null
+            ? actor is PersonalActorContext
+            : actor is SpaceActorContext && actor.space.id == widget.spaceId);
+  }
+
+  bool _matchesPayload(Map<String, dynamic> data) {
+    final actor = data['actor'];
+    if (actor is! Map) return false;
+    if (widget.spaceId == null) return actor['id'] == widget.profileId;
+    final viewer = data['viewer'];
+    return actor['id'] == widget.spaceId &&
+        actor['type'] == 'space' &&
+        viewer is Map &&
+        viewer['id'] == widget.profileId &&
+        viewer['type'] == 'profile' &&
+        data['responsibility'] == widget.root.payload['responsibility'];
+  }
+
+  String? _token(Object? raw) {
+    if (raw is! Map || raw['state'] != 'more') return null;
+    final token = raw['token'];
+    return token is String && token.isNotEmpty ? token : null;
+  }
+
+  bool get _canLoad => !_restoring && _scopeMatches &&
+      widget.api != null && _matchesPayload(widget.root.payload) &&
+      _token(_next ?? widget.root.payload['continuation']) != null &&
+      (widget.spaceId == null || widget.spacePath != null);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.actorContext?.addListener(_actorChanged);
+    unawaited(_restore());
+  }
+
+  @override
+  void didUpdateWidget(covariant NowPagedProjection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.actorContext != widget.actorContext) {
+      oldWidget.actorContext?.removeListener(_actorChanged);
+      widget.actorContext?.addListener(_actorChanged);
+    }
+    if (oldWidget.root.receivedAt != widget.root.receivedAt ||
+        oldWidget.root.resourceKey != widget.root.resourceKey ||
+        oldWidget.store != widget.store ||
+        oldWidget.profileId != widget.profileId ||
+        oldWidget.spaceId != widget.spaceId ||
+        oldWidget.spacePath != widget.spacePath ||
+        oldWidget.actorContext != widget.actorContext) {
+      _reset();
+      unawaited(_restore());
     }
   }
 
-  Future<void> _rememberPages(
-    StoredProjection base,
-    String? actorId,
-    List<Map<String, dynamic>> items,
-    Map<String, dynamic> continuation,
-  ) async {
-    if (actorId == null) return;
+  void _reset() {
+    _generation++;
+    _items.clear();
+    _next = null;
+    _pageFacts = null;
+    _loading = false;
+    _failed = false;
+    _restoring = true;
+    _accessRejected = false;
+    _cursorRejected = false;
+  }
+
+  void _actorChanged() {
+    if (!mounted) return;
+    setState(_reset);
+    if (_scopeMatches) unawaited(_restore());
+  }
+
+  @override
+  void dispose() {
+    widget.actorContext?.removeListener(_actorChanged);
+    _generation++;
+    super.dispose();
+  }
+
+  Future<void> _restore() async {
+    final generation = _generation;
+    final root = widget.root;
     try {
-      await widget.repository.store.putProjection(
-        kind: _continuationProjection,
+      if (!_scopeMatches || !_matchesPayload(root.payload) ||
+          _token(root.payload['continuation']) == null) return;
+      final local = await widget.store.readProjection(
+        _kind,
+        resourceKey: _resourceKey,
+      );
+      if (!mounted || generation != _generation ||
+          !_scopeMatches || local == null) return;
+      final facts = local.payload;
+      if (facts['viewer_id'] != widget.profileId ||
+          facts['responsibility'] != root.payload['responsibility'] ||
+          (!nowContinuationMatchesRoot(root, facts) &&
+              !nowContinuationCanRebase(root, facts))) return;
+      final pageFacts = facts['page_facts'];
+      if (pageFacts is! Map) return;
+      setState(() {
+        _items.addAll((facts['items'] as List)
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item)));
+        _next = Map<String, dynamic>.from(facts['continuation'] as Map);
+        _pageFacts = Map<String, dynamic>.from(pageFacts);
+      });
+    } on Object {
+      // Corrupt overlays do not hide the current authoritative root.
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _restoring = false);
+      }
+    }
+  }
+
+  Future<void> _remember() async {
+    final root = widget.root;
+    final actor = root.payload['actor'] as Map;
+    final cursor = root.payload['continuation'] as Map;
+    final raw = root.payload['items'];
+    try {
+      await widget.store.putProjection(
+        kind: _kind,
+        resourceKey: _resourceKey,
         schemaVersion: 1,
         payload: {
-          'actor_id': actorId,
-          'base_received_at': base.receivedAt.toUtc().toIso8601String(),
-          'root_token': (base.payload['continuation'] is Map)
-              ? (base.payload['continuation'] as Map)['token']
-              : null,
-          'first_keys': (base.payload['items'] is List)
-              ? (base.payload['items'] as List)
-                    .whereType<Map>()
-                    .map(
-                      (item) => (item['continuity_identity'] ?? item['id'])
-                          ?.toString(),
-                    )
-                    .toList()
+          'actor_id': actor['id'],
+          'viewer_id': widget.profileId,
+          'responsibility': root.payload['responsibility'],
+          'base_received_at': root.receivedAt.toUtc().toIso8601String(),
+          'root_token': cursor['token'],
+          'first_keys': raw is List
+              ? raw.whereType<Map>().map((item) =>
+                  (item['continuity_identity'] ?? item['id'])?.toString()).toList()
               : const <String>[],
-          'items': items,
-          'continuation': continuation,
+          'items': List<Map<String, dynamic>>.of(_items),
+          'continuation': _next,
+          'page_facts': _pageFacts,
         },
       );
     } on Object {
-      // Device storage failure does not invalidate the visible server lot.
+      // Visible owner facts remain usable despite storage failure.
     }
   }
 
-  void _resetPages() {
-    _pagedBaseReceivedAt = null;
-    _pagedActorId = null;
-    _pagedItems.clear();
-    _pageContinuation = null;
-    _paging = false;
-    _pageFailed = false;
-  }
-
-  void _matchBase(StoredProjection projection) {
-    final actor = projection.payload['actor'];
-    final actorId = actor is Map ? actor['id']?.toString() : null;
-    if (_pagedBaseReceivedAt != projection.receivedAt ||
-        _pagedActorId != actorId) {
-      _resetPages();
-      _pagedBaseReceivedAt = projection.receivedAt;
-      _pagedActorId = actorId;
-      // The local derivation can be rebound only if the server root has
-      // preserved the same signed cursor and first-page facts.
-      unawaited(_restorePages());
-    }
-  }
-
-  StoredProjection _withPages(StoredProjection projection) {
-    if (_pagedItems.isEmpty) return projection;
-    final original = projection.payload['items'];
-    final firstPage = original is List ? original : const <dynamic>[];
-    final identities = <String>{};
-    final merged = <dynamic>[];
-    for (final item in [...firstPage, ..._pagedItems]) {
+  StoredProjection _acquired() {
+    final root = widget.root;
+    if (_next == null || _pageFacts == null) return root;
+    final raw = root.payload['items'];
+    final first = raw is List ? raw : const [];
+    final facts = _pageFacts!;
+    final rows = <String, Map>{};
+    for (final item in [...first, ..._items]) {
       if (item is! Map) continue;
-      final identity = item['continuity_identity'] ?? item['id'];
-      if (identity is String && !identities.add(identity)) continue;
-      merged.add(item);
+      final key = item['continuity_identity'] ?? item['id'];
+      if (key is String && key.isNotEmpty) rows[key] = item;
     }
     return StoredProjection(
-      kind: projection.kind,
-      resourceKey: projection.resourceKey,
-      schemaVersion: projection.schemaVersion,
+      kind: root.kind,
+      resourceKey: root.resourceKey,
+      schemaVersion: root.schemaVersion,
       payload: {
-        ...projection.payload,
-        'items': merged,
-        if (_pageContinuation != null) 'continuation': _pageContinuation,
+        ...root.payload,
+        'items': rows.values.toList(),
+        'continuation': _next,
+        'coverage_state': facts['coverage_state'],
+        if (facts['selection'] != null) 'selection': facts['selection'],
+        if (facts['freshness'] != null) 'freshness': facts['freshness'],
+        if (facts['terminal'] != null) 'terminal': facts['terminal'],
+        if (facts['actor_attention_state'] != null)
+          'actor_attention_state': facts['actor_attention_state'],
       },
-      receivedAt: projection.receivedAt,
-      sourceGeneratedAt: projection.sourceGeneratedAt,
-      sourceUpdatedAt: projection.sourceUpdatedAt,
-      lastVerifiedOnlineAt: projection.lastVerifiedOnlineAt,
-      freshUntil: projection.freshUntil,
-      expiresAt: projection.expiresAt,
-      freshnessPolicyId: projection.freshnessPolicyId,
+      receivedAt: root.receivedAt,
+      sourceGeneratedAt: root.sourceGeneratedAt,
+      sourceUpdatedAt: root.sourceUpdatedAt,
+      lastVerifiedOnlineAt: root.lastVerifiedOnlineAt,
+      freshUntil: root.freshUntil,
+      expiresAt: root.expiresAt,
+      freshnessPolicyId: root.freshnessPolicyId,
     );
   }
 
-  Future<void> _loadMore(StoredProjection base) async {
-    if (_paging || _pageFailed || widget.api == null || !mounted) return;
-    _matchBase(base);
-    final rawContinuation = _pageContinuation ?? base.payload['continuation'];
-    if (rawContinuation is! Map || rawContinuation['state'] != 'more') {
-      return;
-    }
-    final token = rawContinuation['token'];
-    if (token is! String || token.isEmpty) return;
-    final baseReceivedAt = base.receivedAt;
-    final actorId = _pagedActorId;
-    setState(() => _paging = true);
+  Future<void> _load() async {
+    if (!_canLoad || _loading || _failed) return;
+    final generation = _generation;
+    final token = _token(_next ?? widget.root.payload['continuation'])!;
+    final path = Uri.parse(widget.spacePath ?? 'api/v1/me/now/');
+    final uri = path.replace(queryParameters: {
+      ...path.queryParameters,
+      'continuation': token,
+    });
+    setState(() => _loading = true);
     try {
-      final query = Uri(queryParameters: {'continuation': token}).query;
-      final response = await widget.api!.get('api/v1/me/now/?$query');
-      final envelope = ProjectionEnvelope.parse(
-        response.jsonObject(),
-        expectedProjection: 'personal.now',
-        expectedScope: 'personal',
+      final response = await widget.api!.get(
+        uri.toString(),
+        expectedProfileId: widget.profileId,
       );
-      final data = envelope.data;
-      final actor = data['actor'];
+      final raw = response.jsonObject();
+      final data = widget.spaceId == null
+          ? ProjectionEnvelope.parse(raw,
+              expectedProjection: 'personal.now',
+              expectedScope: 'personal').data
+          : raw;
       final items = data['items'];
       final next = data['continuation'];
-      if (actor is! Map ||
-          actor['id'] != actorId ||
-          items is! List ||
-          next is! Map ||
+      if (!_matchesPayload(data) || items is! List || next is! Map ||
           !const ['more', 'end'].contains(next['state']) ||
           (next['state'] == 'more' &&
-              (items.isEmpty || next['token'] == token))) {
+              (_token(next) == null || _token(next) == token))) {
         throw const FormatException('Invalid Now continuation page');
       }
-      if (!mounted ||
-          _pagedBaseReceivedAt != baseReceivedAt ||
-          _pagedActorId != actorId) {
-        return;
-      }
+      if (!mounted || generation != _generation || !_scopeMatches) return;
       setState(() {
-        _pagedItems.addAll(
-          items.whereType<Map>().map((item) => Map<String, dynamic>.from(item)),
-        );
-        _pageContinuation = Map<String, dynamic>.from(next);
-        _pageFailed = false;
+        _items.addAll(items.whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item)));
+        _next = Map<String, dynamic>.from(next);
+        _pageFacts = {
+          for (final key in ['coverage_state', 'selection', 'freshness',
+            'terminal', 'actor_attention_state'])
+            if (data.containsKey(key)) key: data[key],
+        };
       });
-      await _rememberPages(
-        base,
-        actorId,
-        List<Map<String, dynamic>>.from(_pagedItems),
-        Map<String, dynamic>.from(next),
-      );
-    } on Object {
-      if (mounted &&
-          _pagedBaseReceivedAt == baseReceivedAt &&
-          _pagedActorId == actorId) {
-        setState(() => _pageFailed = true);
+      await _remember();
+    } on Object catch (error) {
+      if (mounted && generation == _generation && _scopeMatches) {
+        final status = error is MakoloApiError ? error.statusCode : null;
+        setState(() {
+          _failed = true;
+          _accessRejected = const [401, 403, 404].contains(status);
+          _cursorRejected = const [400, 409, 410].contains(status);
+        });
+        if (_accessRejected || _cursorRejected) {
+          try {
+            await widget.store.deleteProjection(_kind, resourceKey: _resourceKey);
+          } on Object {
+            // A rejected cursor is never retried as if still valid.
+          }
+          if (mounted && generation == _generation) widget.onRootRefresh?.call();
+        }
       }
     } finally {
-      if (mounted && _pagedBaseReceivedAt == baseReceivedAt) {
-        setState(() => _paging = false);
+      if (mounted && generation == _generation) {
+        setState(() => _loading = false);
       }
     }
   }
 
   @override
+  Widget build(BuildContext context) {
+    if (_accessRejected || (!_scopeMatches && widget.profileId != null)) {
+      return const MakoloEmptyState(
+        title: 'Impossible de consulter cette situation actuellement.',
+        icon: Icons.lock_outline,
+      );
+    }
+    return widget.builder(
+    context,
+    _acquired(),
+    _loading,
+    _failed,
+    _canLoad && !_cursorRejected ? _load : null,
+    _cursorRejected ? widget.onRootRefresh : _canLoad ? () {
+      setState(() => _failed = false);
+      unawaited(_load());
+    } : null,
+  );
+  }
+}
+
+class _NowScreenState extends State<NowScreen> {
+  late Stream<StoredProjection?> _projectionStream;
+  late Stream<OwnerSourceState> _sourceStream;
+  @override
   void initState() {
     super.initState();
     _bindStreams();
-    _restorePages();
   }
 
   @override
@@ -338,9 +463,7 @@ class _NowScreenState extends State<NowScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository != widget.repository ||
         oldWidget.profileId != widget.profileId) {
-      _resetPages();
       _bindStreams();
-      _restorePages();
     }
   }
 
@@ -415,9 +538,33 @@ class _NowScreenState extends State<NowScreen> {
       );
     }
 
-    _matchBase(projection);
+    return NowPagedProjection(
+      key: ValueKey(('personal-now', widget.profileId)),
+      root: projection,
+      store: widget.repository.store,
+      profileId: widget.profileId,
+      api: widget.api,
+      actorContext: widget.actorContext,
+      onRootRefresh: () => SyncRefreshScope.maybeOf(context)?.refresh(),
+      builder: (context, acquired, loading, failed, loadMore, retryMore) {
+        return _buildAcquired(context, acquired, source, syncStatus,
+            loading, failed, loadMore, retryMore);
+      },
+    );
+  }
+
+  Widget _buildAcquired(
+    BuildContext context,
+    StoredProjection projection,
+    OwnerSourceState source,
+    SyncStatus? syncStatus,
+    bool loading,
+    bool failed,
+    VoidCallback? loadMore,
+    VoidCallback? retryMore,
+  ) {
     final selection = const NowSelector().select(
-      projection: _withPages(projection),
+      projection: projection,
       now: (widget.now?.call() ?? DateTime.now()).toUtc(),
       reachability: _reachability(source, syncStatus),
       failure:
@@ -440,13 +587,10 @@ class _NowScreenState extends State<NowScreen> {
       refreshErrorMessage: null,
       onRetry: () => SyncRefreshScope.maybeOf(context)?.refresh(),
       onOpenOwner: (destination) => _openOwner(context, destination),
-      onLoadMore: () => _loadMore(projection),
-      loadingMore: _paging,
-      loadMoreFailed: _pageFailed,
-      onRetryMore: () {
-        setState(() => _pageFailed = false);
-        _loadMore(projection);
-      },
+      onLoadMore: loadMore,
+      loadingMore: loading,
+      loadMoreFailed: failed,
+      onRetryMore: retryMore,
     );
     final sync = widget.sync;
     return sync == null
@@ -543,6 +687,7 @@ class _NowViewState extends State<NowView> {
 
   void _maybeLoadMore() {
     if (!mounted ||
+        !_contextMatches ||
         !_fieldController.hasClients ||
         _filtering ||
         widget.loadingMore ||
@@ -550,7 +695,8 @@ class _NowViewState extends State<NowView> {
         widget.selection.continuation.state != NowContinuationState.more) {
       return;
     }
-    if (_fieldController.position.extentAfter < 480) {
+    if (_fieldController.position.maxScrollExtent > 0 &&
+        _fieldController.position.extentAfter < 480) {
       widget.onLoadMore?.call();
     }
   }
@@ -606,7 +752,9 @@ class _NowViewState extends State<NowView> {
     if (oldWidget.selection.situations.length !=
             widget.selection.situations.length ||
         oldWidget.loadingMore != widget.loadingMore ||
-        oldWidget.loadMoreFailed != widget.loadMoreFailed) {
+        oldWidget.loadMoreFailed != widget.loadMoreFailed ||
+        (oldWidget.onLoadMore == null && widget.onLoadMore != null) ||
+        oldWidget.selection.continuation.token != widget.selection.continuation.token) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _maybeLoadMore());
     }
     if (_selectedKey != null &&
@@ -747,10 +895,8 @@ class _NowViewState extends State<NowView> {
       mediaScope: _mediaScope,
       actorSpaceId: widget.actorSpaceId,
       scrollScope: (widget.profileId, widget.actorSpaceId, widget.key),
-      complete:
-          widget.selection.continuation.state == NowContinuationState.end &&
-          widget.selection.selectionState != 'partial' &&
-          widget.selection.serverFreshnessState != 'partial',
+      complete: widget.selection.coverageComplete,
+      incomplete: widget.selection.coverageState == 'partial',
       onLoadMore:
           widget.selection.continuation.state == NowContinuationState.more
           ? widget.onLoadMore
@@ -816,6 +962,12 @@ class _NowViewState extends State<NowView> {
       onRetry: widget.onRetry,
       empty: widget.selection.isCalm
           ? const _NowCalm()
+          : widget.selection.coverageState == 'partial'
+          ? const MakoloEmptyState(
+              title: 'Aucune situation disponible pour le moment.',
+              body: 'D’autres situations peuvent rester à retrouver.',
+              icon: Icons.info_outline_rounded,
+            )
           : const _NowUnavailable(),
       content: content,
     );
@@ -902,6 +1054,7 @@ class _NowField extends StatelessWidget {
     required this.actorSpaceId,
     required this.scrollScope,
     required this.complete,
+    required this.incomplete,
     required this.onLoadMore,
     required this.controller,
     required this.selectedKey,
@@ -927,6 +1080,7 @@ class _NowField extends StatelessWidget {
   final String? actorSpaceId;
   final Object scrollScope;
   final bool complete;
+  final bool incomplete;
   final VoidCallback? onLoadMore;
   final ScrollController controller;
   final String? selectedKey;
@@ -1008,12 +1162,31 @@ class _NowField extends StatelessWidget {
             ),
           ),
         ],
-        if (filtering && onLoadMore != null && !loadingMore && !loadMoreFailed)
+        if (onLoadMore != null && !loadingMore && !loadMoreFailed)
           Center(
             child: MakoloActionButton(
               label: 'Afficher davantage',
               onPressed: onLoadMore,
               appearance: MakoloActionAppearance.quiet,
+            ),
+          ),
+        if (incomplete && !filtering && onLoadMore == null &&
+            !loadingMore && !loadMoreFailed)
+          Padding(
+            padding: const EdgeInsets.all(MakoloSpacing.lg),
+            child: Text(
+              'D’autres situations peuvent rester à retrouver.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        if (complete && !filtering && !loadingMore && !loadMoreFailed)
+          Padding(
+            padding: const EdgeInsets.all(MakoloSpacing.lg),
+            child: Text(
+              'Vous avez tout vu.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
             ),
           ),
         if (loadingMore)
@@ -1641,7 +1814,7 @@ class _NowSituationUnit extends StatelessWidget {
                     key: ValueKey('now-focus-${situation.identity}'),
                     tooltip: 'Approfondir la situation',
                     onPressed: onSelect,
-                    icon: const Icon(Icons.open_in_full_rounded, size: 20),
+                    icon: const Icon(Icons.article_outlined, size: 20),
                   ),
                 ],
               ),
@@ -1708,13 +1881,10 @@ class _NowSituationUnit extends StatelessWidget {
               if (canOpenOwner && !selected) ...[
                 const SizedBox(height: MakoloSpacing.xs),
                 if (handoffLabel == 'Voir les détails')
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: IconButton(
-                      tooltip: 'Ouvrir la réalité concernée',
-                      icon: const Icon(Icons.arrow_outward_rounded),
-                      onPressed: () => onOpenOwner!(owner),
-                    ),
+                  TextButton.icon(
+                    onPressed: () => onOpenOwner!(owner),
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                    label: const Text('Ouvrir'),
                   )
                 else
                   TextButton.icon(
@@ -1876,13 +2046,10 @@ class _NowDepth extends StatelessWidget {
                     situation.humanContext,
                   ) ==
                   'Voir les détails')
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: IconButton(
-                    tooltip: 'Ouvrir la réalité concernée',
-                    onPressed: () => onOpenOwner!(ownerDestination),
-                    icon: const Icon(Icons.arrow_outward_rounded),
-                  ),
+                MakoloActionButton(
+                  label: 'Ouvrir',
+                  onPressed: () => onOpenOwner!(ownerDestination),
+                  appearance: MakoloActionAppearance.quiet,
                 )
               else
                 MakoloActionButton(

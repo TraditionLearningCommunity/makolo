@@ -1,0 +1,220 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:makolo_mobile/data/local/profile_store.dart';
+import 'package:makolo_mobile/features/now/now_screen.dart';
+import 'package:makolo_mobile/features/now/now_selector.dart';
+import 'package:makolo_mobile/network/makolo_api_client.dart';
+import 'package:makolo_mobile/network/api_error.dart';
+import 'package:makolo_mobile/navigation/destination.dart';
+
+import 'fakes.dart';
+import 'support/presentation_harness.dart';
+
+const _profile = 'profile-a';
+
+class _MemoryOverlay implements ProfileStore {
+  final entries = <String, StoredProjection>{};
+  @override
+  Future<StoredProjection?> readProjection(String kind, {
+    String resourceKey = '',
+  }) async => entries['$kind:$resourceKey'];
+
+  @override
+  Future<void> putProjection({
+    required String kind,
+    String resourceKey = '',
+    required int schemaVersion,
+    required Map<String, dynamic> payload,
+    DateTime? receivedAt,
+    DateTime? sourceGeneratedAt,
+    DateTime? sourceUpdatedAt,
+    DateTime? lastVerifiedOnlineAt,
+    DateTime? freshUntil,
+    DateTime? expiresAt,
+    String? freshnessPolicyId,
+  }) async {
+    entries['$kind:$resourceKey'] = StoredProjection(
+      kind: kind,
+      schemaVersion: schemaVersion,
+      resourceKey: resourceKey,
+      payload: payload,
+      receivedAt: DateTime.utc(2026, 12, 31),
+    );
+  }
+
+  @override
+  Future<int> deleteProjection(String kind, {
+    String resourceKey = '',
+  }) async => entries.remove('$kind:$resourceKey') == null ? 0 : 1;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _PageApi extends MakoloApiClient {
+  _PageApi() : super(
+    baseUri: Uri.parse('https://makolo.invalid/'),
+    tokenStore: MemoryTokenStore(),
+  );
+
+  final paths = <Uri>[];
+  final pages = <Completer<ApiResponse>>[];
+
+  @override
+  Future<ApiResponse> get(
+    String path, {
+    Map<String, String>? headers,
+    MakoloCancelHandle? cancel,
+    String? expectedProfileId,
+  }) {
+    expect(expectedProfileId, _profile);
+    paths.add(Uri.parse(path));
+    final page = Completer<ApiResponse>();
+    pages.add(page);
+    return page.future;
+  }
+}
+
+Map<String, dynamic> _row(String id, String label) => {
+  'id': id,
+  'continuity_identity': id,
+  'human_context': label,
+  'state_meaning': 'Information utile',
+  'response': {'type': 'understand'},
+};
+
+Map<String, dynamic> _payload({
+  String? space,
+  required List<Map<String, dynamic>> rows,
+  required String coverage,
+  String? next,
+}) => {
+  'surface': space == null ? 'now_me' : 'space_now',
+  'actor': {'type': space == null ? 'profile' : 'space',
+     'id': space ?? _profile},
+  'viewer': {'type': 'profile', 'id': _profile},
+  if (space != null) 'responsibility': 'all',
+  'items': rows,
+  'selection': {'state': coverage == 'partial' ? 'partial' : 'ready'},
+  'coverage_state': coverage,
+  'continuation': {'state': next == null ? 'end' : 'more', 'token': next},
+  'actor_attention_state': 'active',
+  'terminal': {'state': 'ok'},
+  'freshness': {'state': 'fresh'},
+};
+
+StoredProjection _root(String? space) => StoredProjection(
+  kind: space == null ? 'personal.now' : 'space.now',
+  resourceKey: space ?? '',
+  schemaVersion: 1,
+  payload: _payload(space: space, rows: [], coverage: 'partial', next: 'first'),
+  receivedAt: DateTime.utc(2026, 12, 31),
+);
+
+ApiResponse _response(String? space, Map<String, dynamic> payload) =>
+  ApiResponse(200, jsonEncode(space == null ? {
+    'meta': {'projection': 'personal.now', 'schema_version': 1,
+       'scope': 'personal'},
+    'data': payload,
+  } : payload), {});
+
+Widget _field({
+  required StoredProjection root,
+  required ProfileStore store,
+  required _PageApi? api,
+  String? space,
+}) => NowPagedProjection(
+  root: root,
+  store: store,
+  profileId: _profile,
+  api: api,
+  spaceId: space,
+  spacePath: space == null ? null :
+    'api/v1/organizations/workspaces/test/now/?responsibility=all',
+  builder: (context, acquired, loading, failed, load, retry) => NowView(
+    selection: const NowSelector().select(
+      projection: acquired, now: DateTime.utc(2026, 12, 31)),
+    profileId: _profile,
+    actorSpaceId: space,
+    onLoadMore: load,
+    onRetryMore: retry,
+    loadingMore: loading,
+    loadMoreFailed: failed,
+  ),
+);
+
+void main() {
+  for (final space in <String?>[null, 'space-a']) {
+    testWidgets('empty partial page, interruption, dedup and final coverage $space',
+        (tester) async {
+      final api = _PageApi();
+      addTearDown(api.close);
+      final store = _MemoryOverlay();
+      final root = _root(space);
+      await PresentationHarness.pump(tester,
+        child: _field(root: root, store: store, api: api, space: space));
+      await tester.pumpAndSettle();
+      expect(find.text('Vous avez tout vu.'), findsNothing);
+      expect(find.text('Tout est en ordre. ✓'), findsNothing);
+      expect(find.text('Afficher davantage'), findsOneWidget);
+      await tester.tap(find.text('Afficher davantage'));
+      await tester.pump();
+      expect(api.paths.single.queryParameters['continuation'], 'first');
+      if (space != null) {
+        expect(api.paths.single.queryParameters['responsibility'], 'all');
+      }
+      api.pages[0].complete(_response(space, _payload(
+        space: space, rows: [], coverage: 'partial', next: 'second')));
+      await tester.pumpAndSettle();
+      expect(find.text('Afficher davantage'), findsOneWidget);
+      await tester.tap(find.text('Afficher davantage'));
+      await tester.pump();
+      api.pages[1].completeError(const MakoloTransportError(
+        'makolo_unreachable', 'Indisponible'));
+      await tester.pumpAndSettle();
+      expect(find.text('Vous avez tout vu.'), findsNothing);
+      await tester.tap(find.text('Réessayer'));
+      await tester.pump();
+      expect(api.paths.last.queryParameters['continuation'], 'second');
+      api.pages[2].complete(_response(space, _payload(
+        space: space,
+        rows: [_row('one', 'Dossier important'), _row('one', 'Dossier important')],
+        coverage: 'complete')));
+      await tester.pumpAndSettle();
+      expect(find.text('Dossier important'), findsOneWidget);
+      expect(find.text('Vous avez tout vu.'), findsOneWidget);
+      // A recreated surface can read the exact retained owner page.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await PresentationHarness.pump(tester,
+        child: _field(root: root, store: store, api: null, space: space));
+      await tester.pumpAndSettle();
+      expect(find.text('Dossier important'), findsOneWidget);
+      expect(find.text('Vous avez tout vu.'), findsOneWidget);
+    });
+  }
+
+  testWidgets('revocation while acquiring hides the retained field', (tester) async {
+    final api = _PageApi();
+    addTearDown(api.close);
+    await PresentationHarness.pump(tester, child: _field(
+      root: _root('space-a'), store: _MemoryOverlay(), api: api, space: 'space-a'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Afficher davantage'));
+    await tester.pump();
+    api.pages.single.completeError(const MakoloApiError(
+      statusCode: 403, code: 'permission_denied', message: 'Refus'));
+    await tester.pumpAndSettle();
+    expect(find.text('Impossible de consulter cette situation actuellement.'),
+      findsOneWidget);
+    expect(find.text('Vous avez tout vu.'), findsNothing);
+  });
+
+  test('Payment obligation enters its existing owner destination', () {
+    expect(NowScreen.ownerPathFor(const StructuredDestination(
+      kind: 'payment_obligation', id: 'obligation:1')),
+      '/payments/obligations/obligation%3A1');
+  });
+}

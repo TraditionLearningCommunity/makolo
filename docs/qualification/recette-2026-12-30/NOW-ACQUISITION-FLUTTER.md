@@ -1,0 +1,20 @@
+# Now — acquisition progressive Flutter (lots C/E) — candidat
+
+Base exacte b821f1ae7e52d0dfd944b767f5529895d76f4c4f. Le mandat du 31 décembre remplace la simple pagination du lot de situations déjà sélectionnées. Le client conserve le contrat continuation state/token et coverage_state, sans inventer l'autorité.
+
+## Causes vérifiées
+
+- L'ancien NowScreen refusait une réponse vide avec more, perdait une fin acquise sans lignes, n'intégrait pas la couverture des pages, et Space ne possédait aucun raccordement de continuation. L'ancien selector interprétait cursor absent comme fin.
+- La page vide partielle rendait inaccessible la continuation; le filtre ne portait que sur les lignes chargées; la flèche de propriétaire seule créait une ligne redondante; l'icône d'approfondissement ressemblait à celle du média.
+
+## Réalisation
+
+- Un seul NowPagedProjection sert Profile et Space, s'appuie sur les stores existants. Route collective issue de la source du repository (scope et responsabilité conservés). Les pages ne sont acceptées que dans le scope exact de la racine, avec profil attendu sur la requête. Reconnaît page vide avec token progressif; fusion par identité stable avec priorité à la version propriétaire plus récente; conservation du curseur même si page sans ligne. Le cache de continuation reste cloisonné par Profile et clé de projection/Space/resp., racine identique ou cursor signé et premières identités identiques. Les erreurs réseau laissent les lignes retenues; refus d'accès localement visible, cursor rejeté demande une nouvelle racine et n'est pas renvoyé. Un changement de scope ignore la réponse en vol. Aucune autorité calculée.
+- Fin uniquement si coverage_state=complete et continuation=end explicites et état non bloquant/expiré. Cursor absent = inconnu. Recherche sur les situations acquises, possibilité explicite de poursuivre; bouton accessible même pour une liste courte sans défilement; aucune annonce de calme pour page partielle. La fin n'indique pas la clôture des démarches. Les anciennes situations de calme explicitement attestées sans contrat C0 sont conservées.
+- Pictogramme d'approfondissement distinct de l'ouverture média; les handoffs génériques deviennent une commande « Ouvrir » plutôt qu'une flèche isolée; aucun changement de confirmation/action métier. Raccordement PaymentObligation à la route propriétaire existante. Les profondeurs riches restent disponibles et la réduction supplémentaire de répétition doit être vérifiée visuellement.
+
+## Vérifications
+
+Nouveaux tests préparés : Profile/Space page vide partielle, interruption/réessai, identité unique, couverture complète, reprise de la surface avec overlay, révocation, route PaymentObligation. Le test de selector historique attend désormais unknown pour cursor null (nouvel invariant explicite); aucun autre contrôle n'a été désactivé. Les données de ces tests sont synthétiques (pas le corpus enrichi serveur).
+
+L'environnement Flutter précédemment installé n'existe plus après réinitialisation du cloud. La copie root de base est lisible mais mon environnement est read-only. Analyse/format Dart, compilation, tests Flutter, captures, recette Android/Samsung non exécutés sur ce candidat. Ces éléments sont des portes obligatoires avant intégration et doivent être faits sur la base consolidée. Le replay précédent 116/116 et les 1686 tests CI ne constituent pas la qualification du nouveau patch.
