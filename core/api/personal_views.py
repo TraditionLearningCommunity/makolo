@@ -4,6 +4,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from core.api.me_views import PersonalProjectionAPIView
+from core.api.now_acquisition import NowTraversalChanged
 from core.api.personal_projections import (
     build_personal_ongoing_projection,
     build_personal_now_projection,
@@ -27,11 +28,16 @@ class PersonalNowAPIView(PersonalProjectionAPIView):
             raise ValidationError(
                 {"continuation": "Cette suite de résultats n'est plus disponible."}
             ) from exc
-        data = build_personal_now_projection(
-            request.user,
-            observed_at=observed_at,
-            continuation_offset=offset,
-        )
+        try:
+            data = build_personal_now_projection(
+                request.user,
+                observed_at=observed_at,
+                continuation_offset=offset,
+            )
+        except NowTraversalChanged as exc:
+            raise ValidationError(
+                {"continuation": "Cette suite de résultats n'est plus disponible."}
+            ) from exc
         return self._response(data, observed_at=observed_at)
 
 

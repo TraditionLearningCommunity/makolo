@@ -1,6 +1,6 @@
 from django.core import signing
 from django.core.exceptions import ValidationError as DjangoValidationError
-from core.api.now_acquisition import decode_now_cursor, space_scope
+from core.api.now_acquisition import NowTraversalChanged, decode_now_cursor, space_scope
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -43,10 +43,15 @@ class SpaceNowAPIView(_SpaceAttentionAPIView):
             raise ValidationError(
                 {"continuation": "Cette suite de résultats n'est plus disponible."}
             ) from exc
-        payload = build_space_now_projection(
-            profile=request.user, space=space, responsibility_key=responsibility,
-            continuation_state=state,
-        )
+        try:
+            payload = build_space_now_projection(
+                profile=request.user, space=space, responsibility_key=responsibility,
+                continuation_state=state,
+            )
+        except NowTraversalChanged as exc:
+            raise ValidationError(
+                {"continuation": "Cette suite de résultats n'est plus disponible."}
+            ) from exc
         if payload is None:
             raise NotFound()
         return self.response(payload)

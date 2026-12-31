@@ -20,6 +20,10 @@ from django.utils import timezone
 
 CURSOR_VERSION = 2
 CURSOR_LIFETIME = 3600
+# Only one active bounded candidate round contributes identities. A single
+# owner can nevertheless emit many actions; switch to a compact verified
+# prefix instead of growing the token without bound.
+MAX_SEEN_IDS = 64
 _DONE = "done"
 
 
@@ -54,6 +58,10 @@ def decode_now_cursor(token, scope):
         raise signing.BadSignature("Invalid Now continuation.") from exc
 
 
+class NowTraversalChanged(ValueError):
+    """An active compacted batch changed; request a fresh traversal."""
+
+
 def personal_scope(profile):
     return ["profile", str(profile.pk)]
 
@@ -86,6 +94,7 @@ class SourceAcquisition:
         state = state or {}
         self.starts = dict(state.get("starts", {}))
         self.seen = set(state.get("seen", []))
+        self.anchor = state.get("anchor")
         self.had_items = bool(state.get("had_items"))
         self.started_at = state.get("started_at") or (observed_at or timezone.now()).isoformat()
         self.drained = dict(state.get("drained", {}))
@@ -142,32 +151,64 @@ class SourceAcquisition:
         distinct = {}
         for item in items:
             distinct.setdefault(item["id"], item)
-        pending = [item for key, item in distinct.items() if key not in self.seen]
+        keys = list(distinct)
+        if self.anchor:
+            digest = hashlib.sha256(
+                json.dumps(keys, separators=(",", ":")).encode()
+            ).hexdigest()
+            offset = self.anchor["offset"]
+            if self.anchor["digest"] != digest or not 0 <= offset <= len(keys):
+                # Re-read actual owner facts, but never resume an offset in a
+                # differently ordered/admitted batch. The client starts over.
+                raise NowTraversalChanged("Active Now batch changed.")
+            pending = list(distinct.values())[offset:]
+        else:
+            pending = [item for key, item in distinct.items() if key not in self.seen]
         rows = pending[:limit]
         had_items = self.had_items or bool(rows)
         if len(pending) > limit:
-            # Avoid re-reading fully drained lanes while another lane still
-            # owns visible, undelivered situations in the active round. An
-            # unknown source kind conservatively disables this optimization.
-            lanes = lanes or {}
-            remaining_lanes = {
-                lanes.get(item.get("source", {}).get("kind"))
-                for item in pending[limit:]
-            }
-            drained = dict(self.drained)
-            if None not in remaining_lanes:
-                drained.update({
-                    source: frontier
-                    for source, frontier in self.frontiers.items()
-                    if source not in remaining_lanes
-                })
             state = {
                 "starts": self.starts,
-                "seen": sorted(self.seen | {item["id"] for item in rows}),
                 "had_items": had_items,
-                "drained": drained,
+                "drained": self.drained,
                 "started_at": self.started_at,
             }
+            if self.anchor:
+                state["anchor"] = {
+                    "digest": digest, "offset": offset + len(rows),
+                }
+            else:
+                delivered = self.seen | {item["id"] for item in rows}
+                if len(delivered) > MAX_SEEN_IDS:
+                    # A digest plus position describes a prefix at constant
+                    # size. If changes created holes, do not guess a position.
+                    present = delivered.intersection(keys)
+                    if present != set(keys[:len(present)]):
+                        raise NowTraversalChanged("Active Now batch changed.")
+                    state["anchor"] = {
+                        "digest": hashlib.sha256(
+                            json.dumps(keys, separators=(",", ":")).encode()
+                        ).hexdigest(),
+                        "offset": len(present),
+                    }
+                else:
+                    # Avoid re-reading fully drained lanes while another lane
+                    # still owns undelivered situations in this active round.
+                    # Do not change the candidate set of an anchored batch.
+                    lanes = lanes or {}
+                    remaining_lanes = {
+                        lanes.get(item.get("source", {}).get("kind"))
+                        for item in pending[limit:]
+                    }
+                    drained = dict(self.drained)
+                    if None not in remaining_lanes:
+                        drained.update({
+                            source: frontier
+                            for source, frontier in self.frontiers.items()
+                            if source not in remaining_lanes
+                        })
+                    state["drained"] = drained
+                    state["seen"] = sorted(delivered)
         elif self.sources_pending:
             state = {
                 "starts": self.frontiers,
