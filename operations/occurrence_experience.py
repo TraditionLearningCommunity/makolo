@@ -126,15 +126,27 @@ def resolve_occurrence_experience(*, occurrence, viewer, surface, observed_at, a
     if surface == "live" and not live_available:
         return None
 
-    participant = resolve_participant_occurrence_live(
-        occurrence=occurrence, actor=viewer, observed_at=observed_at,
+    # A Space is a different actor, even if its human viewer also has a
+    # personal admission. Cumulative Profile roles remain available personally.
+    participant = (
+        resolve_participant_occurrence_live(
+            occurrence=occurrence, actor=viewer, observed_at=observed_at,
+        ) if actor_space_id is None else None
     )
     same_operator_space = (
         actor_space_id is None or
         occurrence.activity.space_id == actor_space_id
     )
-    can_view_operations = same_operator_space and user_can_view_activity_operations(
-        viewer, occurrence.activity,
+    owner_operations_allowed = same_operator_space and _owner_permission(
+        viewer, occurrence,
+        PermissionCode.ACTIVITY_OPERATIONS_VIEW, PermissionCode.SPACE_MANAGE,
+    )
+    # Global supervision is a separate Profile perspective, never authority
+    # exercised on behalf of a selected Space.
+    platform_allowed = actor_space_id is None and has_platform_authority(viewer)
+    can_view_operations = same_operator_space and (
+        owner_operations_allowed if actor_space_id is not None else
+        user_can_view_activity_operations(viewer, occurrence.activity)
     )
     operator = (
         resolve_occurrence_live(
@@ -147,8 +159,10 @@ def resolve_occurrence_experience(*, occurrence, viewer, surface, observed_at, a
     if operator is not None and operator.get("perspective") not in {"space", "operator"}:
         operator = None
 
-    scanner_allowed = phase not in {"cancelled", "after"} and same_operator_space and user_can_scan_activity(
-        viewer, occurrence.activity, occurrence=occurrence,
+    scanner_allowed = phase not in {"cancelled", "after"} and same_operator_space and (
+        _owner_permission(viewer, occurrence, PermissionCode.ACTIVITY_ACCESS_SCAN, PermissionCode.ACCESS_MANAGE)
+        if actor_space_id is not None else
+        user_can_scan_activity(viewer, occurrence.activity, occurrence=occurrence)
     )
     # These are independent owner permissions; no fictitious finance/logistics
     # actions or URLs are inferred from a permission code.
@@ -156,15 +170,11 @@ def resolve_occurrence_experience(*, occurrence, viewer, surface, observed_at, a
         viewer, occurrence,
         PermissionCode.ACTIVITY_FINANCE_VIEW, PermissionCode.FINANCE_VIEW,
     )
-    platform_allowed = has_platform_authority(viewer)
-    # Platform supervision is not automatically an organizer relationship.
-    owner_operations_allowed = same_operator_space and _owner_permission(
-        viewer, occurrence,
-        PermissionCode.ACTIVITY_OPERATIONS_VIEW, PermissionCode.SPACE_MANAGE,
-    )
     operations_allowed = operator is not None
-    operations_manage = same_operator_space and user_can_manage_activity_operations(
-        viewer, occurrence.activity,
+    operations_manage = same_operator_space and (
+        _owner_permission(viewer, occurrence, PermissionCode.ACTIVITY_OPERATIONS_MANAGE, PermissionCode.SPACE_MANAGE)
+        if actor_space_id is not None else
+        user_can_manage_activity_operations(viewer, occurrence.activity)
     )
     finance_manage = same_operator_space and _owner_permission(
         viewer, occurrence,
@@ -298,7 +308,7 @@ def resolve_occurrence_experience(*, occurrence, viewer, surface, observed_at, a
     # Navigation is a new owner check, not a grant inferred from this listing.
     occurrence_base = f"/api/v1/operations/occurrences/{occurrence.pk}"
     depths = []
-    def add_depth(kind, label, territory, read_path, source, *, can_manage=False):
+    def add_depth(kind, label, territory, read_path, source, *, can_manage=False, scoped_read_path=None):
         depths.append({
             "kind": kind,
             "label": label,
@@ -306,6 +316,7 @@ def resolve_occurrence_experience(*, occurrence, viewer, surface, observed_at, a
             "read_path": read_path,
             "source": source,
             "can_manage": bool(can_manage),
+            **({"scoped_read_path": scoped_read_path} if scoped_read_path else {}),
         })
 
     if participant is not None:
@@ -320,7 +331,8 @@ def resolve_occurrence_experience(*, occurrence, viewer, surface, observed_at, a
             add_depth("my_checkpoints", "Mes étapes", "participant",
                       f"{occurrence_base}/checkpoints/me/", "operations.checkpoint")
         add_depth("readiness", "Ma préparation", "participant",
-                  f"{occurrence_base}/readiness/", "readiness")
+                  f"{occurrence_base}/readiness/", "readiness",
+                  scoped_read_path=f"{occurrence_base}/readiness/?territory=participant")
     if operator is not None and ("organizer" in sections or "platform" in sections):
         add_depth("operator_queue", "Gérer les files", "organizer",
                   f"{occurrence_base}/queues/", "operations.queue",
@@ -332,8 +344,12 @@ def resolve_occurrence_experience(*, occurrence, viewer, surface, observed_at, a
                   f"{occurrence_base}/checkpoints/", "operations.checkpoint",
                   can_manage=operations_manage)
         if participant is None:
-            add_depth("readiness", "Préparation opérationnelle", "organizer",
-                      f"{occurrence_base}/readiness/", "readiness")
+            territory = "organizer" if "organizer" in sections else "platform"
+            scoped = f"{occurrence_base}/readiness/?territory={territory}"
+            if actor_space_id is not None:
+                scoped += f"&actor_space={actor_space_id}"
+            add_depth("readiness", "Préparation opérationnelle", territory,
+                      f"{occurrence_base}/readiness/", "readiness", scoped_read_path=scoped)
     depths.extend(available_insights(
         occurrence=occurrence, viewer=viewer,
         organizer_scope=same_operator_space,
