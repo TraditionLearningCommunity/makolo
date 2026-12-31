@@ -23,7 +23,8 @@ test('Platform is private, permission-first, and not Django Admin', async ({ pag
   expect(response.status()).toBe(200);
   expect(response.headers()['cache-control']).toContain('no-store');
   await expect(page.getByRole('link', { name: /Makolo Platform/ }).first()).toBeVisible();
-  await expect(page.getByText('Contexte : Platform')).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Espace de travail' }).getByRole('link', { name: 'Mon compte' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Se déconnecter' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Navigation Platform' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Investiguer' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Système' })).toBeVisible();

@@ -10,48 +10,17 @@
 <body>
 <a class="skip" href="#main-content">Aller au contenu principal</a>
 <div class="shell">
-<aside>
-<a class="brand" href="{% url 'platform_web:home' %}">Makolo Platform<small>ESPACE OPÉRATEUR</small></a>
-<nav class="nav" aria-label="Navigation Platform">
-<a href="{% url 'platform_web:home' %}" {% if platform_page == 'overview' %}aria-current="page"{% endif %}>Vue d’ensemble</a>
-<a href="{% url 'platform_web:investigate' %}" {% if platform_page == 'investigate' %}aria-current="page"{% endif %}>Investiguer</a>
-{% for module in platform_modules %}
-{% if module.key == 'operations' %}
-<a href="{% url 'platform_web:operations' %}" {% if platform_page == 'operations' %}aria-current="page"{% endif %}>Opérations</a>
-<a href="{% url 'platform_web:system' %}" {% if platform_page == 'system' %}aria-current="page"{% endif %}>Système</a>
-<a href="{% url 'platform_web:audit' %}" {% if platform_page == 'audit' %}aria-current="page"{% endif %}>Audit Operations</a>
-{% elif module.key == 'trust_review' %}<a href="{% url 'platform_web:trust' %}" {% if platform_page == 'trust' %}aria-current="page"{% endif %}>Confiance</a>
-{% elif module.key == 'opportunity_curation' %}<a href="{% url 'platform_web:curation' %}" {% if platform_page == 'curation' %}aria-current="page"{% endif %}>Curation</a>
-{% elif module.key == 'subscriptions' %}<a href="{% url 'platform_web:subscriptions' %}" {% if platform_page == 'subscriptions' %}aria-current="page"{% endif %}>Abonnements</a>
-{% elif module.key == 'recognition_governance' %}<a href="{% url 'platform_web:recognition' %}" {% if platform_page == 'recognition' or platform_page == 'recognition_simulation' %}aria-current="page"{% endif %}>Recognition</a>
-{% elif module.key == 'interoperability' %}<a href="{% url 'platform_web:interoperability' %}" {% if platform_page == 'interoperability' %}aria-current="page"{% endif %}>Interopérabilité</a>
-{% endif %}{% endfor %}
-</nav>
-<div class="operator"><div class="kicker">Opérateur authentifié</div><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><p class="muted">Les droits sont vérifiés côté serveur.</p></div>
-</aside>
+{% include "platform/_sidebar.html" %}
 <div class="workspace">
-<header class="top"><span>Contexte : Platform · autorité en ligne</span><a href="/">Retour à Makolo ↗</a></header>
+{% include "platform/_topbar.html" %}
 <main id="main-content" class="main" tabindex="-1">
-<p class="kicker">Makolo Platform / {{ platform_heading }}</p>
 <h1>{{ platform_heading }}</h1>
 {% if messages %}<div role="status" aria-live="polite">{% for message in messages %}<p class="notice">{{ message }}</p>{% endfor %}</div>{% endif %}
 {% block platform_content %}
 {% if platform_page == 'overview' %}
-{% if overview %}
-<p class="subtle">Situation Operations observée à {{ overview.generated_at|date:'d/m/Y H:i:s' }}. Cette synthèse ne couvre pas la santé de chaque domaine.</p>
-<div class="section"><h2>Attention opérationnelle</h2><p>État observé : <span class="status {{ overview.health }}">{{ overview.health }}</span></p>
-{% for signal in overview.signals %}<div class="signal"><div><strong>{{ signal.title }}</strong><p class="subtle">{{ signal.detail }}</p><span class="muted">{{ signal.domain }} · {{ signal.severity }}</span></div><strong>{{ signal.count }}</strong></div>{% empty %}<p class="subtle">Aucun signal prioritaire dans la couverture Operations actuelle.</p>{% endfor %}
-<a class="link" href="{% url 'platform_web:operations' %}">Ouvrir Operations</a></div>
-{% endif %}
-{% if limited_operator %}<p class="notice">Aucune supervision Operations n’est autorisée pour votre rôle. Seules vos capacités métier sont accessibles ci-dessous.</p>{% endif %}
-<section class="section"><h2>Mes capacités</h2>{% for module in platform_modules %}
-<div class="module"><div><strong>{% if module.key == 'trust_review' %}Confiance{% elif module.key == 'opportunity_curation' %}Curation{% elif module.key == 'recognition_governance' %}Recognition{% elif module.key == 'subscriptions' %}Abonnements{% elif module.key == 'interoperability' %}Interopérabilité{% else %}Opérations{% endif %}</strong><p class="muted">{{ module.contract_status }} · owner existant</p></div>{% if module.key == 'trust_review' %}<a class="link secondary" href="{% url 'platform_web:trust' %}">Ouvrir Confiance</a>{% elif module.key == 'opportunity_curation' %}<a class="link secondary" href="{% url 'platform_web:curation' %}">Ouvrir Curation</a>{% elif module.key == 'subscriptions' %}<a class="link secondary" href="{% url 'platform_web:subscriptions' %}">Ouvrir Abonnements</a>{% else %}<a class="link secondary" href="{{ module.links.web }}">Ouvrir {% if module.key == 'recognition_governance' %}Recognition{% elif module.key == 'interoperability' %}Interopérabilité{% else %}Opérations{% endif %}</a>{% endif %}</div>
-{% endfor %}</section>
+{% include "platform/_overview.html" %}
 {% elif platform_page == 'operations' %}
-<p class="subtle">Vue issue des signaux Operations existants. Les décisions sont exécutées par les services propriétaires.</p>
-<section class="section"><h2>Alertes</h2><p>État observé : <span class="status {{ overview.health }}">{{ overview.health }}</span> · {{ overview.generated_at|date:'d/m/Y H:i:s' }}</p>
-{% for signal in overview.signals %}<div class="signal"><div><strong>{{ signal.title }}</strong><p>{{ signal.detail }}</p></div><span>{{ signal.count }} · {{ signal.severity }}</span></div>{% empty %}<p>Aucun signal prioritaire détecté.</p>{% endfor %}</section>
-<section class="section"><h2>Files Operations</h2><a class="link secondary" href="{% url 'operations:organizations' %}">Organisations</a><a class="link secondary" href="{% url 'operations:events' %}">Événements</a><a class="link secondary" href="{% url 'operations:incidents' %}">Incidents</a><a class="link secondary" href="{% url 'operations:moderation' %}">Modération</a></section><section class="section"><h2>Spaces à vérifier</h2>{% for space in overview.organization_queue %}<div class="module"><div><strong>{{ space.name }}</strong><p class="muted">{{ space.verification_status }}</p></div><a class="link secondary" href="{% url 'platform_web:space-decision' space.id %}">Examiner les conséquences</a></div>{% empty %}<p class="subtle">Aucun Space dans cette file.</p>{% endfor %}</section>
+{% include "platform/_operations.html" %}
 {% elif platform_page == 'system' %}
 <p class="subtle">État du runtime observé via Operations. Un worker absent n’est pas considéré comme sain.</p>
 <section class="section"><h2>Workers observés</h2><div class="tablebox" role="region" aria-label="Workers observés" tabindex="0"><table><thead><tr><th scope="col">Worker</th><th scope="col">Instance</th><th scope="col">État</th><th scope="col">Dernier heartbeat</th></tr></thead><tbody>
@@ -164,6 +133,6 @@
 <a class="link secondary" href="{% url 'platform_web:recognition' %}">Retour aux policies</a><a class="link secondary" href="{% url 'platform_web:recognition-action' policy.pk 'simulate' %}">Enregistrer cette simulation après confirmation</a><p class="notice">Simulation à {{ simulated_at|date:'d/m/Y H:i:s' }} sur les 30 derniers jours, sans écriture ni publication.</p><section class="section"><h2>{{ policy.name }} · {{ policy.version_key }}</h2><dl><dt>Signals</dt><dd>{{ simulation.signals }}</dd><dt>Correspondances</dt><dd>{{ simulation.matches }}</dd><dt>Crédits projetés</dt><dd>{{ simulation.projected_credits }}</dd><dt>Objets</dt><dd>{{ simulation.objects }}</dd></dl></section>
 {% endif %}
 {% endblock %}
-<footer class="footer">Makolo Platform · Le Profile humain demeure l’acteur. Les domaines canoniques demeurent propriétaires.</footer>
+
 </main></div></div>
 </body></html>

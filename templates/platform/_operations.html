@@ -1,0 +1,41 @@
+<div class="section-heading"><p class="muted">Observation du {{ overview.generated_at|date:'d/m/Y à H:i' }}</p><p>{% include "platform/_operations_health.html" %}</p></div>
+<section aria-labelledby="queues-heading">
+  <h2 id="queues-heading">Traiter et suivre</h2>
+  <nav class="work-queues" aria-label="Files de travail opérationnelles">
+    <a class="work-queue" href="{% url 'operations:incidents' %}"><strong>Incidents</strong><span>Consulter les situations et suivre leur résolution.</span></a>
+    <a class="work-queue" href="{% url 'operations:organizations' %}"><strong>Organisations</strong><span>Examiner les organisations et leur situation.</span></a>
+    <a class="work-queue" href="{% url 'operations:events' %}"><strong>Événements</strong><span>Suivre les événements de cette verticale.</span></a>
+    <a class="work-queue" href="{% url 'operations:moderation' %}"><strong>Modération</strong><span>Traiter les situations de la file.</span></a>
+  </nav>
+</section>
+<section class="section" aria-labelledby="incidents-heading">
+  <div class="section-heading"><h2 id="incidents-heading">Incidents ouverts récemment</h2><a class="link secondary" href="{% url 'operations:incidents' %}">Tous les incidents</a></div>
+  <div class="tablebox" role="region" aria-label="Incidents ouverts récemment" tabindex="0">
+    <table class="work-table"><thead><tr><th scope="col">Situation</th><th scope="col">Gravité</th><th scope="col">Signalé le</th><th scope="col">Suivre</th></tr></thead><tbody>
+    {% for incident in overview.incidents %}
+    <tr><th scope="row">{{ incident.title }}</th><td>{% include "platform/_signal_severity.html" with signal=incident only %}</td><td>{{ incident.created_at|date:'d/m/Y H:i' }}</td><td><a class="link secondary" href="{% url 'operations:incident-detail' incident.id %}">Examiner</a></td></tr>
+    {% empty %}<tr><td colspan="4">Aucun incident ouvert dans cette observation.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</section>
+<section class="section" aria-labelledby="organizations-heading">
+  <div class="section-heading"><h2 id="organizations-heading">Organisations à vérifier</h2><a class="link secondary" href="{% url 'operations:organizations' %}">File des organisations</a></div>
+  <div class="tablebox" role="region" aria-label="Organisations à vérifier" tabindex="0">
+    <table class="work-table"><thead><tr><th scope="col">Organisation</th><th scope="col">Vérification</th><th scope="col">Depuis</th><th scope="col">Suite</th></tr></thead><tbody>
+    {% for space in overview.organization_queue %}
+    <tr><th scope="row">{{ space.name }}</th><td>{% if space.verification_status == 'new' %}Nouvelle{% elif space.verification_status == 'pending' %}En attente{% else %}À examiner{% endif %}</td><td>{{ space.created_at|date:'d/m/Y' }}</td><td><a class="link secondary" href="{% url 'platform_web:space-decision' space.id %}">Examiner les conséquences</a></td></tr>
+    {% empty %}<tr><td colspan="4">Aucune organisation dans cette file.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</section>
+<section class="section" aria-labelledby="signals-heading">
+  <h2 id="signals-heading">Autres observations</h2>
+  <p>Les observations sans file directement raccordée peuvent être approfondies dans le bilan opérationnel.</p>
+  <ul class="attention-list">
+    {% for signal in overview.signals %}
+    {% if signal.code != 'critical_incidents' and signal.code != 'verification_queue' %}
+    <li class="attention-row"><div>{% include "platform/_signal_severity.html" %}{% include "platform/_signal_description.html" %}</div><div class="attention-count"><strong>{{ signal.count }}</strong></div><div>{% include "platform/_signal_link.html" %}</div></li>
+    {% endif %}
+    {% empty %}<li>Aucune autre observation signalée.</li>{% endfor %}
+  </ul>
+</section>

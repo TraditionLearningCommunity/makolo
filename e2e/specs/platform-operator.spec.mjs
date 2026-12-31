@@ -12,7 +12,8 @@ test('Platform is distinct, responsive, and exposes only authenticated operator 
     await expect(page.getByRole('link', { name: /Makolo Platform/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Vue d’ensemble/ })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Navigation Platform' })).toBeVisible();
-    await expect(page.getByText('Opérateur authentifié')).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Espace de travail' }).locator('.operator-who strong')).not.toBeEmpty();
+    await expect(page.getByRole('button', { name: 'Se déconnecter' })).toBeVisible();
     await expectNoSeriousAxeViolations(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
   }

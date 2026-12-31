@@ -1,0 +1,15 @@
+<nav class="nav" aria-label="Navigation Platform">
+<a href="{% url 'platform_web:home' %}" {% if platform_page == 'overview' %}aria-current="page"{% endif %}>Vue d’ensemble</a>
+<a href="{% url 'platform_web:investigate' %}" {% if platform_page == 'investigate' or platform_page == 'investigation_detail' %}aria-current="page"{% endif %}>Investiguer</a>
+{% for module in platform_modules %}
+{% if module.key == 'operations' %}
+<a href="{% url 'platform_web:operations' %}" {% if platform_page == 'operations' or platform_page == 'decision' %}aria-current="page"{% endif %}>Opérations</a>
+<a href="{% url 'platform_web:system' %}" {% if platform_page == 'system' %}aria-current="page"{% endif %}>Système</a>
+<a href="{% url 'platform_web:audit' %}" {% if platform_page == 'audit' %}aria-current="page"{% endif %}>Journal des interventions</a>
+{% elif module.key == 'trust_review' %}<a href="{% url 'platform_web:trust' %}" {% if platform_page == 'trust' %}aria-current="page"{% endif %}>Confiance</a>
+{% elif module.key == 'opportunity_curation' %}<a href="{% url 'platform_web:curation' %}" {% if platform_page == 'curation' %}aria-current="page"{% endif %}>Curation</a>
+{% elif module.key == 'subscriptions' %}<a href="{% url 'platform_web:subscriptions' %}" {% if platform_page == 'subscriptions' %}aria-current="page"{% endif %}>Abonnements</a>
+{% elif module.key == 'recognition_governance' %}<a href="{% url 'platform_web:recognition' %}" {% if platform_page == 'recognition' or platform_page == 'recognition_simulation' %}aria-current="page"{% endif %}>Reconnaissance</a>
+{% elif module.key == 'interoperability' %}<a href="{% url 'platform_web:interoperability' %}" {% if platform_page == 'interoperability' %}aria-current="page"{% endif %}>Connexions</a>
+{% endif %}{% endfor %}
+</nav>

@@ -1,0 +1,8 @@
+{# Presentation of the existing signal codes; counts, severity and admission remain owner facts. #}
+{% if signal.code == 'invalid_webhooks' %}<h3>Notifications de paiement non validées</h3><p>Des notifications reçues au cours des dernières 24 heures ont une signature invalide.</p>
+{% elif signal.code == 'stuck_webhooks' %}<h3>Notifications de paiement en attente</h3><p>Des notifications de paiement restent non traitées après dix minutes.</p>
+{% elif signal.code == 'stale_payments' %}<h3>Paiements en attente prolongée</h3><p>Des paiements restent en attente ou en traitement depuis plus de quinze minutes.</p>
+{% elif signal.code == 'stale_workers' %}<h3>Services sans nouvelle observation</h3><p>Des services déclarés actifs n’ont pas émis de signal de présence depuis plus de deux minutes.</p>
+{% elif signal.code == 'automation_failures' %}<h3>Échecs d’automatisation</h3><p>Des automatisations ou actions CRM ont échoué au cours des dernières 24 heures.</p>
+{% elif signal.code == 'notification_failures' %}<h3>Notifications non délivrées</h3><p>Des livraisons e-mail, SMS ou sur appareil ont échoué au cours des dernières 24 heures.</p>
+{% else %}<h3>{{ signal.title }}</h3><p>{{ signal.detail }}</p>{% endif %}
