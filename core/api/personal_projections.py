@@ -26,6 +26,7 @@ from readiness.selectors import readiness_queryset
 from tickets.models import TransferStatus, WaitlistStatus
 from tickets.selectors import get_ticket_transfers_visible_to, get_waitlist_entries_visible_to
 
+from core.api.now_acquisition import SourceAcquisition, decode_now_cursor, personal_scope
 from core.api.now_composition_projection import (
     dossier_dependency_now_situations,
     load_now_dossier_readiness,
@@ -40,7 +41,6 @@ from core.read_models import build_personal_ongoing_read_model
 
 
 NOW_LIMIT = 12
-NOW_CONTINUATION_SALT = "makolo.personal.now.v1"
 
 ONGOING_LIMIT = 18
 ONGOING_CONTINUATION_SALT = "makolo.personal.ongoing.v1"
@@ -415,29 +415,26 @@ def _decorate_now_semantics(
 
 
 def now_continuation_offset(token, *, profile):
-    """Return the next owner-scoped page; a token never selects the actor."""
-    if not token:
-        return 0
-    payload = signing.loads(
-        token,
-        salt=NOW_CONTINUATION_SALT,
-        max_age=60 * 60,
-    )
-    if not isinstance(payload, dict) or payload.get("viewer") != str(profile.pk):
-        raise ValueError("Continuation belongs to another viewer.")
-    offset = payload.get("offset")
-    if type(offset) is not int or offset < NOW_LIMIT or offset % NOW_LIMIT:
-        raise ValueError("Invalid Now continuation offset.")
-    return offset
+    """Compatibility name for the opaque owner-scoped traversal state.
+
+    A previous offset-only token can no longer describe an owner frontier.
+    Reject it so the client can safely refresh rather than skip situations.
+    """
+    return decode_now_cursor(token, personal_scope(profile))
 
 
 def build_personal_now_projection(profile, *, observed_at=None, continuation_offset=0):
     observed_at = observed_at or timezone.now()
+    if continuation_offset != 0 and not isinstance(continuation_offset, dict):
+        raise ValueError("Invalid Now continuation.")
+    acquisition = SourceAcquisition(
+        continuation_offset if isinstance(continuation_offset, dict) else None,
+    )
 
     @cache
     def dossier_readiness_batch():
         # Local to this viewer's single projection; no cross-request cache.
-        return load_now_dossier_readiness(profile)
+        return load_now_dossier_readiness(profile, acquisition=acquisition)
 
     incomplete_sources = set()
     result, metadata = resolve_mature_home_contextual_actions(
@@ -446,6 +443,7 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
         include_prepared_start=False,
         dossier_readiness_batch=dossier_readiness_batch,
         incomplete_sources=incomplete_sources,
+        acquisition=acquisition,
     )
     actions = pass_now_candidates_through_molongo(result.actions)
     # Current owner-backed waiting must not compete with an intervention
@@ -687,23 +685,47 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
             serialized_items.append(composed)
         else:
             serialized_items[replace_at] = composed
+    # The owner selectors establish actual admission; the acquisition
+    # coordinator only bounds each source read and maintains continuation.
+    from operations.personal_now_attention import (
+        personal_occurrence_attention_queryset, personal_occurrence_attention_situations,
+    )
+    from payments.personal_now_attention import (
+        personal_payment_attention_queryset, personal_payment_attention_situations,
+    )
+    owner_lanes = (
+        ("personal_occurrence", personal_occurrence_attention_queryset,
+         personal_occurrence_attention_situations, 4),
+        ("personal_payment", personal_payment_attention_queryset,
+         personal_payment_attention_situations, 12),
+    )
+    for source, queryset, serialize, batch_limit in (
+        owner_lanes if getattr(profile, "is_authenticated", False) else ()
+    ):
+        rows = acquisition.window(
+            source, queryset(profile, observed_at), limit=batch_limit,
+        )
+        if acquisition.frontiers[source] != "done":
+            incomplete_sources.add(source)
+        serialized_items.extend(serialize(rows, profile, observed_at))
     # Page only after owner admission, permissions and composition.
-    if type(continuation_offset) is not int or continuation_offset < 0:
-        raise ValueError("Invalid Now continuation offset.")
-    is_empty = not serialized_items
-    owner_coverage_incomplete = bool(incomplete_sources)
-    is_calm = is_empty and not owner_coverage_incomplete
-    page = serialized_items[continuation_offset : continuation_offset + NOW_LIMIT + 1]
-    has_more = len(page) > NOW_LIMIT
-    page = page[:NOW_LIMIT]
     profile_id = str(profile.pk)
+    page, continuation, had_items = acquisition.page(
+        serialized_items, limit=NOW_LIMIT, scope=personal_scope(profile),
+    )
+    has_more = continuation["state"] == "more"
+    owner_coverage_incomplete = bool(incomplete_sources)
+    is_calm = not had_items and not has_more and not owner_coverage_incomplete
+    is_empty = not page
+    if is_calm and not continuation_offset:
+        continuation = None
     return {
         "surface": "now_me",
         "actor": {"type": "profile", "id": profile_id},
         "viewer": {"type": "profile", "id": profile_id},
         "freshness": {"state": "fresh", "observed_at": _iso(observed_at)},
         "selection": {
-            "state": "partial" if owner_coverage_incomplete else ("empty" if is_empty else "ready"),
+            "state": "partial" if owner_coverage_incomplete else ("empty" if is_calm else "ready"),
             "reason": (
                 "owner_coverage_incomplete" if owner_coverage_incomplete
                 else "no_current_attention_needed" if is_calm else None
@@ -714,23 +736,8 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
         "handoffs": [],
         "items": page,
         "coverage_state": "partial" if has_more or owner_coverage_incomplete else "complete",
-        "continuation": (
-            None if is_empty else {
-                "state": "more" if has_more else "end",
-                "token": (
-                    signing.dumps(
-                        {"viewer": profile_id, "offset": continuation_offset + NOW_LIMIT},
-                        salt=NOW_CONTINUATION_SALT,
-                        compress=True,
-                    ) if has_more else None
-                ),
-            }
-        ),
-        "terminal": {
-            "state": "empty" if is_calm else "ok",
-            # Human wording remains Presentation; the server owns the state.
-            "message": None,
-        },
+        "continuation": continuation,
+        "terminal": {"state": "empty" if is_calm else "ok", "message": None},
     }
 
 

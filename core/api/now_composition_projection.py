@@ -119,12 +119,16 @@ def _visible_dependency_situation(readiness, *, observed_at):
     }
 
 
-def load_now_dossier_readiness(profile):
+def load_now_dossier_readiness(profile, *, acquisition=None):
     """Resolve the composition's bounded owner read model once per projection."""
-    dossiers = list(
-        owned_dossiers_for_profile(profile)
-        .filter(lifecycle__in={DossierLifecycle.DRAFT, DossierLifecycle.ACTIVE})
-        .order_by("-updated_at", "id")[:18]
+    candidates = owned_dossiers_for_profile(profile).filter(
+        lifecycle__in={DossierLifecycle.DRAFT, DossierLifecycle.ACTIVE}
+    )
+    dossiers = (
+        list(candidates.order_by("-updated_at", "id")[:18])
+        if acquisition is None else acquisition.window(
+            "dossier", candidates, limit=18, created_field="created_at",
+        )
     )
     return dossiers, resolve_owned_dossiers_readiness(dossiers, viewer=profile)
 

@@ -26,7 +26,7 @@ from operations.occurrence_live import occurrence_live_phase
 from payments.models import Payment, PaymentObligation, PaymentObligationStatus, PaymentStatus
 
 
-SCAN_LIMIT = 100
+SCAN_LIMIT = 12
 
 
 def _granted(profile, visible, code):
@@ -38,7 +38,7 @@ def _web(space, name):
 
 
 def select_additional_space_now(
-    *, profile, space, visible, observed_at, responsibility_key, make_situation
+    *, profile, space, visible, observed_at, responsibility_key, make_situation, acquisition
 ):
     """Compose only explicit anomaly/decision/monitoring conditions.
 
@@ -46,8 +46,6 @@ def select_additional_space_now(
     Returns (situations, truncated) for honest coverage reporting.
     """
     items = []
-    truncated = False
-
     operations = _granted(profile, visible, PermissionCode.ACTIVITY_OPERATIONS_VIEW)
     if operations:
         # High/critical unresolved incidents have an established operator reason.
@@ -61,9 +59,8 @@ def select_additional_space_now(
             .select_related("activity", "occurrence")
             .order_by("-detected_at", "pk")
         )
-        rows = list(qs[: SCAN_LIMIT + 1])
-        truncated |= len(rows) > SCAN_LIMIT
-        for incident in rows[:SCAN_LIMIT]:
+        rows = acquisition.window("operations_incident", qs, limit=SCAN_LIMIT)
+        for incident in rows:
             native_target = "space_work_activity"
             native_id = incident.activity_id
             native_link = (
@@ -117,13 +114,19 @@ def select_additional_space_now(
                 .select_related("access__activity", "access__occurrence")
                 .order_by("-used_at", "-pk")
             )
-            rows = list(qs[: SCAN_LIMIT + 1])
-            truncated |= len(rows) > SCAN_LIMIT
-            observed_accesses = set()
-            for use in rows[:SCAN_LIMIT]:
-                if use.access_id in observed_accesses:
-                    continue
-                observed_accesses.add(use.access_id)
+            # Select the newest rejected passage for each Access before
+            # paging. Per-batch deduplication would emit it again later.
+            later_rejection = AccessUse.objects.filter(
+                access_id=OuterRef("access_id"),
+                occurrence_id=OuterRef("occurrence_id"),
+                result__in=rejected, used_at__lte=observed_at,
+            ).filter(
+                Q(used_at__gt=OuterRef("used_at"))
+                | Q(used_at=OuterRef("used_at"), pk__gt=OuterRef("pk"))
+            )
+            qs = qs.annotate(newer_rejection=Exists(later_rejection)).filter(newer_rejection=False)
+            rows = acquisition.window("access_use", qs, limit=SCAN_LIMIT)
+            for use in rows:
                 occurrence = use.access.occurrence
                 if not occurrence or occurrence_live_phase(occurrence, now=observed_at) != "live":
                     continue
@@ -146,22 +149,20 @@ def select_additional_space_now(
     # only an actual over-allocation is admitted as a corrective anomaly.
     capacity_ids = _granted(profile, visible, PermissionCode.ACTIVITY_CAPACITY_VIEW)
     if capacity_ids:
-        pools = list(
+        pool_candidates = (
             CapacityPool.objects.filter(
                 activity_id__in=capacity_ids, activity__space=space,
                 is_active=True, total_quantity__isnull=False,
             )
             .select_related("activity", "occurrence")
-            .order_by("activity_id", "pk")[: SCAN_LIMIT + 1]
+            .order_by("activity_id", "pk")
         )
-        truncated |= len(pools) > SCAN_LIMIT
-        availability = capacity_availability_many(
-            pools[:SCAN_LIMIT], now=observed_at,
-        )
+        pools = acquisition.window("capacity_pool", pool_candidates, limit=SCAN_LIMIT)
+        availability = capacity_availability_many(pools, now=observed_at)
         commerce_ids = _granted(
             profile, visible, PermissionCode.ACTIVITY_COMMERCE_VIEW
         )
-        for pool in pools[:SCAN_LIMIT]:
+        for pool in pools:
             fact = availability[pool.pk]
             if fact.total is None or fact.held + fact.committed <= fact.total:
                 continue
@@ -204,7 +205,6 @@ def select_additional_space_now(
     )
     if order_scope:
         commerce_ids = visible  # Payee Space + authorized Space mandate.
-        failed_orders = set()
         if finance_scope:
             # Failures only matter while Commerce still has a pending order;
             # a later successful/processing attempt supersedes the older failure.
@@ -212,6 +212,7 @@ def select_additional_space_now(
                 commerce_order_id=OuterRef("commerce_order_id"),
             ).filter(
                 Q(created_at__gt=OuterRef("created_at"))
+                | Q(created_at=OuterRef("created_at"), pk__gt=OuterRef("pk"))
                 | Q(status=PaymentStatus.SUCCEEDED)
             )
             qs = (
@@ -229,13 +230,9 @@ def select_additional_space_now(
                 .select_related("commerce_order", "commerce_order__journey__activity")
                 .order_by("-created_at", "-pk")
             )
-            candidates = list(qs[: SCAN_LIMIT + 1])
-            truncated |= len(candidates) > SCAN_LIMIT
-            for payment in candidates[:SCAN_LIMIT]:
+            candidates = acquisition.window("payment", qs, limit=SCAN_LIMIT, created_field="created_at")
+            for payment in candidates:
                 order = payment.commerce_order
-                if order.pk in failed_orders:
-                    continue
-                failed_orders.add(order.pk)
                 items.append(make_situation(
                     space=space, source_kind="payment", source_id=payment.pk,
                     activity_id=order.journey.activity_id,
@@ -255,7 +252,7 @@ def select_additional_space_now(
 
         # An explicit expiry window makes a pending order worth watching;
         # "pending" alone does not. A failed-payment situation supersedes it.
-        orders = list(
+        order_candidates = (
             CommerceOrder.objects.filter(
                 payee_space=space,
                 journey__activity_id__in=commerce_ids,
@@ -266,12 +263,22 @@ def select_additional_space_now(
                 expires_at__lte=observed_at + timedelta(hours=24),
             )
             .select_related("journey__activity")
-            .order_by("expires_at", "pk")[: SCAN_LIMIT + 1]
+            .order_by("expires_at", "pk")
         )
-        truncated |= len(orders) > SCAN_LIMIT
-        for order in orders[:SCAN_LIMIT]:
-            if order.pk in failed_orders:
-                continue
+        if finance_scope:
+            # Match the failed-payment lane across all pages rather than
+            # suppressing only orders present in this particular batch.
+            latest_failed = Payment.objects.filter(
+                commerce_order_id=OuterRef("pk"),
+                status=PaymentStatus.FAILED,
+                created_at__gte=observed_at - timedelta(days=3),
+                created_at__lte=observed_at,
+            ).annotate(superseded=Exists(superseding)).filter(superseded=False)
+            order_candidates = order_candidates.annotate(
+                now_latest_failed=Exists(latest_failed)
+            ).filter(now_latest_failed=False)
+        orders = acquisition.window("commerce_order", order_candidates, limit=SCAN_LIMIT)
+        for order in orders:
             items.append(make_situation(
                 space=space, source_kind="commerce_order", source_id=order.pk,
                 activity_id=order.journey.activity_id,
@@ -298,7 +305,7 @@ def select_additional_space_now(
     # is not the same as its incoming Commerce payments. The actual Space
     # payer and an authorized Journey context must both be established.
     if finance_scope:
-        overdue = list(
+        overdue_candidates = (
             PaymentObligation.objects.filter(
                 payer_space=space,
                 journey__activity__space=space,
@@ -312,10 +319,10 @@ def select_additional_space_now(
                 due_at__lt=observed_at,
             )
             .select_related("journey__activity")
-            .order_by("due_at", "pk")[: SCAN_LIMIT + 1]
+            .order_by("due_at", "pk")
         )
-        truncated |= len(overdue) > SCAN_LIMIT
-        for obligation in overdue[:SCAN_LIMIT]:
+        overdue = acquisition.window("payment_obligation", overdue_candidates, limit=SCAN_LIMIT)
+        for obligation in overdue:
             items.append(make_situation(
                 space=space,
                 source_kind="payment_obligation",
@@ -359,17 +366,17 @@ def select_additional_space_now(
     # generic notification to fill Now. Scope only to manageable Activities.
     managed = _granted(profile, visible, PermissionCode.ACTIVITY_MANAGE)
     if managed:
-        failures = list(
+        failure_candidates = (
             AutomationExecution.objects.filter(
                 rule__space=space, rule__activity_id__in=managed,
                 status=DomainAutomationExecutionStatus.FAILED,
                 created_at__gte=observed_at - timedelta(days=1),
             )
             .select_related("rule__activity")
-            .order_by("-created_at", "pk")[: SCAN_LIMIT + 1]
+            .order_by("-created_at", "pk")
         )
-        truncated |= len(failures) > SCAN_LIMIT
-        for execution in failures[:SCAN_LIMIT]:
+        failures = acquisition.window("automation_execution", failure_candidates, limit=SCAN_LIMIT, created_field="created_at")
+        for execution in failures:
             activity = execution.rule.activity
             items.append(make_situation(
                 space=space, source_kind="automation_execution", source_id=execution.pk,
@@ -386,4 +393,4 @@ def select_additional_space_now(
                 observed_at=observed_at, action_label="Examiner l'automatisation",
             ))
 
-    return items, truncated
+    return items, acquisition.sources_pending

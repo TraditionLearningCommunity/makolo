@@ -95,7 +95,15 @@ class NowM31ProfileTests(TestCase):
         self.assertEqual(data["actor_attention_state"], "unknown")
         self.assertEqual(data["coverage_state"], "partial")
         self.assertEqual(data["terminal"]["state"], "ok")
-        self.assertIsNone(data["continuation"])
+        self.assertEqual(data["continuation"]["state"], "more")
+        response = self.client.get(reverse("personal-projections:now"), {
+            "continuation": data["continuation"]["token"],
+        })
+        self.assertEqual(response.status_code, 200)
+        continuation = response.json()["data"]
+        self.assertEqual(continuation["coverage_state"], "complete")
+        self.assertEqual(continuation["continuation"]["state"], "end")
+        self.assertIn(str(older.pk), {row["source"]["id"] for row in continuation["items"]})
         # Remove one quiet candidate. At the exact bound the old action is visible
         # and the projection can establish complete coverage of this source.
         Journey.objects.filter(beneficiary=self.actor).exclude(pk=older.pk).first().delete()
@@ -104,32 +112,40 @@ class NowM31ProfileTests(TestCase):
         self.assertEqual(data["coverage_state"], "complete")
         self.assertIn(str(older.pk), {row["source"]["id"] for row in data["items"]})
 
-    def test_bounded_active_window_preserves_page_and_partial_terminal_coverage(self):
+    def test_bounded_active_window_reaches_all_owner_candidates(self):
         from core.api.personal_projections import NOW_LIMIT
-        from core.home_presentation import HOME_JOURNEY_CANDIDATE_LIMIT
         instant = timezone.now()
         ids = {str(self.journey(status=JourneyStatus.PENDING_APPROVAL,
                                expires_at=instant + timedelta(minutes=5)).pk)
-               for _ in range(HOME_JOURNEY_CANDIDATE_LIMIT + 1)}
+               for _ in range(61)}
         Journey.objects.filter(pk__in=ids).update(expires_at=instant - timedelta(minutes=1))
         first = self.api()
         self.assertEqual(first["actor_attention_state"], "active")
         self.assertEqual(first["selection"]["state"], "partial")
         self.assertEqual(len(first["items"]), NOW_LIMIT)
         self.assertEqual(first["continuation"]["state"], "more")
-        response = self.client.get(reverse("personal-projections:now"), {
-            "continuation": first["continuation"]["token"],
-        })
-        self.assertEqual(response.status_code, 200)
-        last = response.json()["data"]
-        self.assertEqual(last["continuation"], {"state": "end", "token": None})
-        self.assertEqual(last["coverage_state"], "partial")
-        self.assertEqual(last["selection"]["reason"], "owner_coverage_incomplete")
-        self.assertEqual(last["actor_attention_state"], "active")
-        admitted = [row["source"]["id"] for row in first["items"] + last["items"]]
-        self.assertEqual(len(admitted), HOME_JOURNEY_CANDIDATE_LIMIT)
-        self.assertEqual(len(set(admitted)), len(admitted))
-        self.assertTrue(set(admitted) <= ids)
+        # A previously delivered situation resolves before the next read.
+        # Identity-based draining must not skip the remaining admitted items.
+        resolved = first["items"][0]["source"]["id"]
+        Journey.objects.filter(pk=resolved).update(status=JourneyStatus.CANCELLED)
+        admitted = [row["source"]["id"] for row in first["items"]]
+        current = first
+        for _ in range(12):
+            if current["continuation"]["state"] == "end":
+                break
+            response = self.client.get(reverse("personal-projections:now"), {
+                "continuation": current["continuation"]["token"],
+            })
+            self.assertEqual(response.status_code, 200)
+            current = response.json()["data"]
+            self.assertLessEqual(len(current["items"]), NOW_LIMIT)
+            self.assertNotIn(resolved, {row["source"]["id"] for row in current["items"]})
+            admitted.extend(row["source"]["id"] for row in current["items"])
+        self.assertEqual(current["continuation"], {"state": "end", "token": None})
+        self.assertEqual(current["coverage_state"], "complete")
+        self.assertEqual(set(admitted), ids)
+        self.assertEqual(len(admitted), len(ids))
+        self.assertNotIn(resolved, {row["source"]["id"] for row in self.api()["items"]})
 
     def test_obtention_receipt_distinct_from_confirmed_journey(self):
         from obtention.models import ObtentionModeCode

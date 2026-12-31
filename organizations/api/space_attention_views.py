@@ -1,4 +1,6 @@
+from django.core import signing
 from django.core.exceptions import ValidationError as DjangoValidationError
+from core.api.now_acquisition import decode_now_cursor, space_scope
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -30,10 +32,19 @@ class _SpaceAttentionAPIView(APIView):
 class SpaceNowAPIView(_SpaceAttentionAPIView):
     def get(self, request, slug):
         space = self.get_space(request, slug)
+        responsibility = (request.query_params.get("responsibility") or "").strip() or None
+        try:
+            state = decode_now_cursor(
+                request.query_params.get("continuation"),
+                space_scope(request.user, space, responsibility),
+            )
+        except (signing.BadSignature, ValueError, TypeError) as exc:
+            raise ValidationError(
+                {"continuation": "Cette suite de résultats n'est plus disponible."}
+            ) from exc
         payload = build_space_now_projection(
-            profile=request.user,
-            space=space,
-            responsibility_key=(request.query_params.get("responsibility") or "").strip() or None,
+            profile=request.user, space=space, responsibility_key=responsibility,
+            continuation_state=state,
         )
         if payload is None:
             raise NotFound()

@@ -20,6 +20,7 @@ from journeys.models import JourneyRequest, JourneyStatus, RequestStatus
 from services.attention_selectors import facilitator_attention_journeys, manager_attention_journeys
 from services.selectors import service_journeys_visible_to
 
+from core.api.now_acquisition import SourceAcquisition, space_scope
 from .space_work_projection import (
     _activity_scope_from_responsibility,
     _visible_activity_ids,
@@ -33,8 +34,9 @@ def _space_work_url(space, responsibility_key):
     return url
 
 
-# Bounded source scans do not establish exhaustive coverage; never declare calm.
-SOURCE_SCAN_LIMIT = 100
+# A fixed budget per source, not a bound on accessible situations.
+SOURCE_SCAN_LIMIT = 12
+SPACE_NOW_LIMIT = 12
 
 
 def _situation(
@@ -101,7 +103,7 @@ def _situation(
     }
 
 
-def select_space_now(*, profile, space, responsibility_key=None, observed_at=None):
+def select_space_now(*, profile, space, responsibility_key=None, observed_at=None, continuation_state=None):
     """Select actual, server-visible attention with no client-side permissions.
 
     This is intentionally a partial owner coverage, not a broad Work inventory.
@@ -115,7 +117,7 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
     if lens is not None:
         visible &= lens
     items = []
-    scan_incomplete = False
+    acquisition = SourceAcquisition(continuation_state)
 
     operation_ids = visible & set(activity_ids_with_direct_permission(
         profile, PermissionCode.ACTIVITY_OPERATIONS_VIEW
@@ -144,11 +146,10 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
             .select_related("activity")
             .order_by("-start_date", "-start_time", "pk")
         )
-        candidates = list(occurrences[: SOURCE_SCAN_LIMIT + 1])
-        scan_incomplete |= len(candidates) > SOURCE_SCAN_LIMIT
+        candidates = acquisition.window("occurrence", occurrences, limit=SOURCE_SCAN_LIMIT)
         # Being live is not sufficient. Require a current Operations action.
         from operations.occurrence_live import occurrence_live_phase, resolve_occurrence_live
-        for occurrence in candidates[:SOURCE_SCAN_LIMIT]:
+        for occurrence in candidates:
             if occurrence_live_phase(occurrence, now=observed_at) != "live":
                 continue
             owner_fact = resolve_occurrence_live(
@@ -194,12 +195,11 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
             .select_related("journey__activity")
             .order_by("-submitted_at", "pk")
         )
-        candidates = list(requests[: SOURCE_SCAN_LIMIT + 1])
-        scan_incomplete |= len(candidates) > SOURCE_SCAN_LIMIT
+        candidates = acquisition.window("journey_request", requests, limit=SOURCE_SCAN_LIMIT)
         decision_ids = set(activity_ids_with_direct_permission(
             profile, PermissionCode.ACTIVITY_REQUESTS_DECIDE
         ))
-        for request in candidates[:SOURCE_SCAN_LIMIT]:
+        for request in candidates:
             activity_id = request.journey.activity_id
             can_decide = activity_id in decision_ids
             # Reading remains possible for a viewer without decision power.
@@ -260,9 +260,8 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
             .distinct()
             .order_by("-created_at", "pk")
         )
-        candidates = list(cases[: SOURCE_SCAN_LIMIT + 1])
-        scan_incomplete |= len(candidates) > SOURCE_SCAN_LIMIT
-        for journey in candidates[:SOURCE_SCAN_LIMIT]:
+        candidates = acquisition.window("service_case", cases, limit=SOURCE_SCAN_LIMIT, created_field="created_at")
+        for journey in candidates:
             url = (
                 reverse("services:operator-case", kwargs={"pk": journey.pk})
                 if hasattr(journey, "service_context")
@@ -284,13 +283,24 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
     # projection remains bounded and makes no false global-calm claim.
     from .space_now_domain_signals import select_additional_space_now
 
-    extra, extra_truncated = select_additional_space_now(
+    extra, _ = select_additional_space_now(
         profile=profile, space=space, visible=visible,
         observed_at=observed_at, responsibility_key=responsibility_key,
-        make_situation=_situation,
+        make_situation=_situation, acquisition=acquisition,
     )
     items.extend(extra)
-    scan_incomplete |= extra_truncated
+    from recognition.space_now_attention import (
+        space_recognition_attention_queryset, space_recognition_attention_situations,
+    )
+    recognition_rows = acquisition.window(
+        "space_recognition",
+        space_recognition_attention_queryset(profile, space, responsibility_key),
+        limit=SOURCE_SCAN_LIMIT,
+    )
+    items.extend(space_recognition_attention_situations(
+        recognition_rows, profile, space, observed_at, responsibility_key,
+        make_situation=_situation,
+    ))
 
     # Stable owner priority is not a popularity/relevance score.
     order = {
@@ -303,6 +313,7 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
         "payment": 6,
         "commerce_order": 7,
         "journey": 8,
+        "recognition_redemption": 8,
         "automation_execution": 9,
     }
     items.sort(key=lambda row: (
@@ -310,17 +321,23 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
         row["human_context"].casefold(),
         row["id"],
     ))
-    # Do not hide admitted situations behind an arbitrary Top N. Source scans
-    # remain bounded for predictable reads and explicit partial coverage.
+    # Drain admitted items before advancing the owner source frontiers.
+    # Exhausting these implemented producers is not proof of semantic coverage
+    # for Space; the existing unknown/partial guarantee remains intact.
+    page, continuation, _ = acquisition.page(
+        items, limit=SPACE_NOW_LIMIT,
+        scope=space_scope(profile, space, responsibility_key),
+    )
     return {
-        "items": items,
-        "has_more": scan_incomplete,
+        "items": page,
+        "has_more": continuation["state"] == "more",
+        "continuation": continuation,
         "selection": {
             "state": "partial",
             "reason": "owner_coverage_incomplete",
         },
         "coverage_state": "partial",
-        "actor_attention_state": "active" if items else "unknown",
+        "actor_attention_state": "active" if page else "unknown",
         "freshness": {
             # Time of reading is not the age of the underlying owner facts.
             "state": "unknown",

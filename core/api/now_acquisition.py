@@ -1,0 +1,141 @@
+"""Bounded, owner-scoped Now acquisition.
+
+A cursor carries only the frontiers of one traversal, never a business fact.
+Each read starts with current owner queries and permissions. A bounded batch
+may be revisited while its cards are drained, but consumed batches are never
+read again by a continuation. A refresh opens a fresh traversal.
+"""
+from __future__ import annotations
+
+import json
+import zlib
+
+from cryptography.fernet import Fernet, InvalidToken
+from base64 import urlsafe_b64encode
+from django.core import signing
+from django.db.models import Q
+from django.utils.crypto import salted_hmac
+
+CURSOR_VERSION = 2
+CURSOR_LIFETIME = 3600
+_DONE = "done"
+
+
+def _cipher():
+    # Point candidates may include not-yet-authorized objects. Conceal their
+    # internal traversal keys as well as authenticating the continuation.
+    return Fernet(urlsafe_b64encode(
+        salted_hmac("makolo.now.acquisition.v2", "cursor", algorithm="sha256").digest()
+    ))
+
+
+def encode_now_cursor(scope, state):
+    return _cipher().encrypt(zlib.compress(json.dumps(
+        {"v": CURSOR_VERSION, "scope": scope, "state": state},
+        separators=(",", ":"),
+    ).encode())).decode()
+
+
+def decode_now_cursor(token, scope):
+    if not token:
+        return {}
+    try:
+        data = json.loads(zlib.decompress(_cipher().decrypt(
+            token.encode(), ttl=CURSOR_LIFETIME,
+        )))
+        if data["v"] != CURSOR_VERSION or not isinstance(data["state"], dict):
+            raise ValueError("Invalid Now continuation.")
+        if data["scope"] != scope:
+            raise ValueError("Continuation belongs to another context.")
+        return data["state"]
+    except (InvalidToken, UnicodeError, KeyError, TypeError, json.JSONDecodeError, zlib.error) as exc:
+        raise signing.BadSignature("Invalid Now continuation.") from exc
+
+
+def personal_scope(profile):
+    return ["profile", str(profile.pk)]
+
+
+def space_scope(profile, space, responsibility):
+    return ["space", str(profile.pk), str(space.pk), responsibility or "all"]
+
+
+class SourceAcquisition:
+    """One bounded slice per source; continuation advances source keysets."""
+
+    def __init__(self, state=None):
+        state = state or {}
+        self.starts = dict(state.get("starts", {}))
+        self.seen = set(state.get("seen", []))
+        self.had_items = bool(state.get("had_items"))
+        self.frontiers = {}
+        self.scanned = {}
+
+    def window(self, source, queryset, *, limit, created_field=None):
+        """Immutable PK, optionally preceded by creation time descending.
+
+        Creation-time cursor is only used for domains with immutable created_at.
+        Both branches use a strict PK tie-breaker; no unbounded OFFSET scan.
+        """
+        start = self.starts.get(source)
+        if start == _DONE:
+            self.frontiers[source] = _DONE
+            self.scanned[source] = 0
+            return []
+        if created_field:
+            queryset = queryset.order_by(f"-{created_field}", "pk")
+            if start is not None:
+                instant, pk = start
+                queryset = queryset.filter(
+                    Q(**{f"{created_field}__lt": instant})
+                    | Q(**{created_field: instant, "pk__gt": pk})
+                )
+        else:
+            queryset = queryset.order_by("pk")
+            if start is not None:
+                queryset = queryset.filter(pk__gt=start)
+        rows = list(queryset[:limit + 1])
+        self.scanned[source] = len(rows)
+        page = rows[:limit]
+        if len(rows) <= limit:
+            self.frontiers[source] = _DONE
+        else:
+            last = page[-1]
+            self.frontiers[source] = (
+                [getattr(last, created_field).isoformat(), str(last.pk)]
+                if created_field else str(last.pk)
+            )
+        return page
+
+    @property
+    def sources_pending(self):
+        return any(value != _DONE for value in self.frontiers.values())
+
+    def page(self, items, *, limit, scope):
+        # Re-read only the active bounded round while draining its admitted
+        # items. Remember identities rather than an offset: a resolved item
+        # disappearing between two reads cannot shift/drop another item.
+        distinct = {}
+        for item in items:
+            distinct.setdefault(item["id"], item)
+        pending = [item for key, item in distinct.items() if key not in self.seen]
+        rows = pending[:limit]
+        had_items = self.had_items or bool(rows)
+        if len(pending) > limit:
+            state = {
+                "starts": self.starts,
+                "seen": sorted(self.seen | {item["id"] for item in rows}),
+                "had_items": had_items,
+            }
+        elif self.sources_pending:
+            state = {
+                "starts": self.frontiers,
+                "seen": [],
+                "had_items": had_items,
+            }
+        else:
+            state = None
+        return rows, (
+            {"state": "more", "token": encode_now_cursor(scope, state)}
+            if state is not None else {"state": "end", "token": None}
+        ), had_items

@@ -59,7 +59,8 @@ class NowContinuationTests(SimpleTestCase):
         second_offset = now_continuation_offset(
             first["continuation"]["token"], profile=self.profile
         )
-        self.assertEqual(second_offset, NOW_LIMIT)
+        self.assertIsInstance(second_offset, dict)
+        self.assertEqual(len(second_offset["seen"]), NOW_LIMIT)
         second = self._projection(offset=second_offset)
         self.assertEqual(len(second["items"]), NOW_LIMIT)
         self.assertEqual(second["continuation"]["state"], "more")
@@ -70,6 +71,8 @@ class NowContinuationTests(SimpleTestCase):
         self.assertEqual(len(last["items"]), 3)
         self.assertEqual(last["continuation"], {"state": "end", "token": None})
         self.assertEqual(last["coverage_state"], "complete")
+        union = first["items"] + second["items"] + last["items"]
+        self.assertEqual(len(union), len({item["id"] for item in union}))
 
     def test_cursor_cannot_be_used_by_another_profile(self):
         first = self._projection()

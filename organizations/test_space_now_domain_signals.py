@@ -145,7 +145,7 @@ class SpaceNowDomainSignalTests(TestCase):
             for row in resolved.data["items"]
         ))
 
-    def test_more_than_24_admitted_incidents_are_not_hidden(self):
+    def test_more_than_50_admitted_incidents_are_not_hidden(self):
         rows = [
             OperationsIncident(
                 title=f"Incident non résolu {index}",
@@ -157,18 +157,57 @@ class SpaceNowDomainSignalTests(TestCase):
                 opened_by=self.owner,
                 description="Incident opérationnel confirmé.",
             )
-            for index in range(27)
+            for index in range(61)
         ]
         OperationsIncident.objects.bulk_create(rows)
         response = self._now(self.limited)
         self.assertEqual(response.status_code, 200, response.data)
-        shown = [
-            row for row in response.data["items"]
-            if row["source"]["kind"] == "operations_incident"
-        ]
-        self.assertEqual(len(shown), 27)
+        shown = []
+        for _ in range(12):
+            self.assertLessEqual(len(response.data["items"]), 12)
+            shown.extend(
+                row["source"]["id"] for row in response.data["items"]
+                if row["source"]["kind"] == "operations_incident"
+            )
+            token = response.data["continuation"]["token"]
+            if response.data["continuation"]["state"] == "end":
+                break
+            self.assertTrue(response.data["has_more"])
+            response = self._now(self.limited, continuation=token)
+            self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(len(shown), 61)
+        self.assertEqual(set(shown), {str(row.pk) for row in rows})
         self.assertFalse(response.data["has_more"])
+        self.assertEqual(response.data["continuation"], {"state": "end", "token": None})
         self.assertEqual(response.data["selection"]["state"], "partial")
+        self.assertEqual(response.data["coverage_state"], "partial")
+
+
+    def test_continuation_rechecks_current_space_authority(self):
+        from authorization.models import Mandate
+        from authorization.services import revoke_mandate
+        rows = [
+            OperationsIncident(
+                title=f"Incident {index}", category=IncidentCategory.ACCESS,
+                severity=IncidentSeverity.HIGH, status=IncidentStatus.OPEN,
+                organization=self.space, activity=self.activity, opened_by=self.owner,
+                description="Situation de recette",
+            )
+            for index in range(13)
+        ]
+        OperationsIncident.objects.bulk_create(rows)
+        response = self._now(self.limited)
+        self.assertEqual(response.status_code, 200)
+        token = response.data["continuation"]["token"]
+        self.assertTrue(token)
+        # Different authenticated owner context is not interchangeable merely
+        # because it is authorized to enter the same Space.
+        response = self._now(self.owner, continuation=token)
+        self.assertEqual(response.status_code, 400)
+        for mandate in Mandate.objects.filter(profile=self.limited, activity=self.activity):
+            revoke_mandate(mandate=mandate, actor=self.owner)
+        response = self._now(self.limited, continuation=token)
+        self.assertEqual(response.status_code, 404)
 
     def test_access_use_refusal_is_not_an_access_state_or_a_credential(self):
         current = timezone.now()

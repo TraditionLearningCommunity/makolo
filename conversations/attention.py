@@ -175,7 +175,7 @@ def point_attention_reason(
     return None
 
 
-def attention_points_for_profile(profile, *, at=None, limit=100, only_actionable=False):
+def attention_points_for_profile(profile, *, at=None, limit=100, only_actionable=False, acquisition=None):
     if not getattr(profile, "is_authenticated", False):
         return []
     at = at or timezone.now()
@@ -245,7 +245,14 @@ def attention_points_for_profile(profile, *, at=None, limit=100, only_actionable
     # These dictionaries live only for this owner read, never across requests.
     # The global list may start with many Points invisible to this viewer.
     # Stream until the *authorized* limit rather than returning a false zero.
-    for point in candidates.iterator(chunk_size=120):
+    if acquisition is None:
+        candidates = candidates.iterator(chunk_size=120)
+    else:
+        # Now can continue scanning even when this bounded candidate batch
+        # contains no authorized point. Other inbox/badge callers retain their
+        # existing stop-after-admitted semantics.
+        candidates = acquisition.window("conversation", candidates, limit=limit)
+    for point in candidates:
         reason = point_attention_reason(
             profile,
             point,
