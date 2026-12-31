@@ -15,6 +15,7 @@ from .personal_projection import personal_activity_item, personal_activity_manag
 from .personal_occurrence import can_prepare_personal_occurrences
 from scanner.personal_contexts import personal_scanner_occurrences
 from journeys.personal_requests import personal_received_requests
+from access.personal_access import personal_managed_accesses
 from .selectors import personal_operating_activities
 from .services import create_activity, update_personal_activity_draft
 
@@ -59,6 +60,8 @@ class PersonalActivitiesAPIView(APIView):
             data["links"]["scanner_occurrences"] = reverse("personal-scanner-occurrences")
         if personal_received_requests(request.user).exists():
             data["links"]["received_requests"] = reverse("activities_api:personal-received-requests")
+        if personal_managed_accesses(request.user).exists():
+            data["links"]["managed_accesses"] = reverse("activities_api:personal-managed-accesses")
         response = Response(projection_envelope(projection="activity.personal", data=data, generated_at=timezone.now(), scope="authorized"))
         response["Cache-Control"] = "private, no-store"
         return response
