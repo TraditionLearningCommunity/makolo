@@ -5,6 +5,7 @@
     <h2>{{ item.context_label }}</h2>
     {% if item.state %}<p class="mk-now-n2-meaning">{{ item.state }}</p>
     {% elif item.summary %}<p class="mk-now-n2-meaning">{{ item.summary }}</p>{% endif %}
+    {% if item.summary and item.state and item.summary != item.state %}<p>{{ item.summary }}</p>{% endif %}
     {% if item.deadline_label %}<p class="mk-now-label">{{ item.deadline_label }}</p>{% endif %}
   </header>
   {% if item.subject and item.subject != item.context_label %}

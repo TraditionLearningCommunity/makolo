@@ -2,6 +2,7 @@
 <article class="mk-now-unit mk-now-unit--{{ item.topology }}" id="now-{{ item.identity }}" data-now-identity="{{ item.identity }}" data-now-response="{{ item.response_type }}" data-now-timing="{{ item.deadline_label }}" aria-labelledby="now-heading-{{ item.identity }}">
   <div class="mk-now-unit__head" data-now-search-text>
     {% if item.deadline_label %}<p class="mk-now-label">{{ item.deadline_label }}</p>{% endif %}
+    {% if item.source_label %}<p class="mk-now-unit__subject">{{ item.source_label }}</p>{% endif %}
     <div class="mk-now-unit__title-row">
       <h2 id="now-heading-{{ item.identity }}">{{ item.context_label }}</h2>
       {% if item.url or item.domain_actions or item.direct_actions or item.why_now or item.consequence or item.preparation or item.relation_members or item.exit_condition %}
