@@ -5,6 +5,7 @@ import '../../network/api_error.dart';
 const personalActivitiesPath = 'api/v1/activities/personal/';
 const personalScannerDatesPath = 'api/v1/scanner/personal-occurrences/';
 const personalReceivedRequestsPath = 'api/v1/activities/personal/requests/';
+const personalServiceCasesWebPath = '/services/operator/?context=personal';
 
 class PersonalActivityItem {
   PersonalActivityItem.fromJson(Map<String, dynamic> json, String profileId)
@@ -17,7 +18,8 @@ class PersonalActivityItem {
       visibility = json['visibility'] as String,
       relationship = json['relationship'] as String,
       ownerProfileId = json['owner_profile_id'] as String,
-      draft = (json['links'] as Map)['draft'] as String? {
+      draft = (json['links'] as Map)['draft'] as String?,
+      offers = (json['links'] as Map)['offers'] as String? {
     if (json['kind'] != 'activity' ||
         !RegExp(
           r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
@@ -36,6 +38,9 @@ class PersonalActivityItem {
         (draft != null &&
             (state != 'draft' ||
                 draft != '/$personalActivitiesPath$id/draft/')) ||
+        (offers != null &&
+            (state != 'draft' ||
+                offers != '/$personalActivitiesPath$id/offers/')) ||
         (json['capabilities'] as List).contains('edit_draft') !=
             (draft != null)) {
       throw const FormatException('Projection Activity incohérente');
@@ -51,6 +56,7 @@ class PersonalActivityItem {
       relationship,
       ownerProfileId;
   final String? draft;
+  final String? offers;
 }
 
 class PersonalActivityPage {
@@ -59,11 +65,13 @@ class PersonalActivityPage {
     this.hasMore, {
     this.hasScannerDates = false,
     this.hasReceivedRequests = false,
+    this.hasServiceCasesWeb = false,
   });
   final List<PersonalActivityItem> items;
   final bool hasMore;
   final bool hasScannerDates;
   final bool hasReceivedRequests;
+  final bool hasServiceCasesWeb;
 }
 
 /// The owner explicitly sends no-store. Nothing here persists potentially
@@ -132,6 +140,9 @@ class PersonalActivityOwner {
       hasReceivedRequests:
           (data['links'] as Map?)?['received_requests'] ==
           '/$personalReceivedRequestsPath',
+      hasServiceCasesWeb:
+          (data['links'] as Map?)?['web_service_cases'] ==
+          personalServiceCasesWebPath,
     );
   }
 

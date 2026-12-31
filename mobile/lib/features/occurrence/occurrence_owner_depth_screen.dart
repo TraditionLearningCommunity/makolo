@@ -36,6 +36,7 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
   Map<String, dynamic>? _depth;
   bool _busy = false;
   bool _denied = false;
+  bool _readinessScopeUnavailable = false;
   int _epoch = 0;
   MakoloCancelHandle? _request;
   String? _openQueueId;
@@ -76,6 +77,79 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
       throw const FormatException('Profondeur non autorisée');
     }
     return matches.single;
+  }
+
+  // The scoped endpoint is optional on older servers. A fresh, explicitly
+  // personal projection can still supply its own owner facts; an old Space
+  // projection cannot prove separation from the viewer's personal rights.
+  Map<String, dynamic>? _legacyReadiness(
+    Map<String, dynamic> envelope,
+    String territory,
+  ) {
+    if (widget.actorSpaceId != null) return null;
+    final sections = _map(_map(envelope['data'])['sections']);
+    final section = _map(sections[territory]);
+    if (territory == 'participant') {
+      final facts = _map(section['readiness']);
+      const groups = ['ready', 'actor_interventions', 'waiting', 'blockers'];
+      if (facts['state'] is! String ||
+          groups.any((group) => facts[group] is! List))
+        return null;
+      return {
+        'state': facts['state'],
+        'contributors': [for (final group in groups) ..._rows(facts[group])],
+      };
+    }
+    final facts = _map(section['operational_readiness']);
+    if (!const {'space', 'operator'}.contains(section['perspective']) ||
+        facts['state'] is! String ||
+        facts['contributors'] is! List) {
+      return null;
+    }
+    return facts;
+  }
+
+  String _readinessTerritory(Map<String, dynamic> depth) {
+    final territory = depth['territory'];
+    if (territory is! String ||
+        !const {'participant', 'organizer', 'platform'}.contains(territory) ||
+        (widget.actorSpaceId != null && territory != 'organizer')) {
+      throw const FormatException('Territoire de préparation incohérent');
+    }
+    return territory;
+  }
+
+  String _scopedReadinessPath(
+    Map<String, dynamic> depth,
+    String territory,
+    String expected,
+  ) {
+    final space = widget.actorSpaceId;
+    final path =
+        '$expected?territory=$territory'
+        '${space == null ? '' : '&actor_space=${Uri.encodeQueryComponent(space)}'}';
+    // Exact relative contract: no foreign occurrence, host, extra query,
+    // duplicate scope, fragment, or implicit downgrade.
+    if (depth['scoped_read_path'] != '/$path') {
+      throw const FormatException('Chemin de préparation incohérent');
+    }
+    return path;
+  }
+
+  void _validateScopedReadiness(Object? payload, String territory) {
+    if (payload is! Map ||
+        payload['territory'] != territory ||
+        !payload.containsKey('actor_space_id') ||
+        payload['actor_space_id'] != widget.actorSpaceId ||
+        !(territory == 'participant'
+            ? payload['perspective'] == 'participant'
+            : const {'space', 'operator'}.contains(payload['perspective'])) ||
+        payload['state'] is! String ||
+        payload['contributors'] is! List ||
+        _rows(payload['contributors']).length !=
+            (payload['contributors'] as List).length) {
+      throw const FormatException('Préparation hors du contexte demandé');
+    }
   }
 
   static const _readKinds = {
@@ -178,6 +252,7 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
       _depth = null;
       _busy = false;
       _denied = false;
+      _readinessScopeUnavailable = false;
       _openQueueId = null;
       _queueEntries = null;
     });
@@ -201,6 +276,7 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
       _queueEntries = null;
       _busy = true;
       _denied = false;
+      _readinessScopeUnavailable = false;
       _depth = null;
       _payload = null;
     });
@@ -218,14 +294,41 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
         expectedProfileId: profile,
         cancel: request,
       )).jsonObject();
-      if (!_current(stamp)) return;
+      if (!_current(stamp) || _profileId != profile) return;
       final depth = _validateDepth(canonical, profile, expected);
-      final response = await api.get(
-        expected,
-        expectedProfileId: profile,
-        cancel: request,
-      );
-      final decoded = jsonDecode(response.body);
+      Object? decoded;
+      if (widget.kind == 'readiness') {
+        // Old collective catalogs could advertise a personal CTA. Never use
+        // their unscoped legacy endpoint or re-label its returned territory.
+        if (!depth.containsKey('scoped_read_path') &&
+            widget.actorSpaceId != null) {
+          setState(() => _readinessScopeUnavailable = true);
+          return;
+        }
+        final territory = _readinessTerritory(depth);
+        if (!depth.containsKey('scoped_read_path')) {
+          decoded = _legacyReadiness(canonical, territory);
+          if (decoded == null) {
+            setState(() => _readinessScopeUnavailable = true);
+            return;
+          }
+        } else {
+          final response = await api.get(
+            _scopedReadinessPath(depth, territory, expected),
+            expectedProfileId: profile,
+            cancel: request,
+          );
+          decoded = jsonDecode(response.body);
+          _validateScopedReadiness(decoded, territory);
+        }
+      } else {
+        final response = await api.get(
+          expected,
+          expectedProfileId: profile,
+          cancel: request,
+        );
+        decoded = jsonDecode(response.body);
+      }
       if (decoded is! List && decoded is! Map) {
         throw const FormatException('Réponse propriétaire invalide');
       }
@@ -254,7 +357,7 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
               ))) {
         throw const FormatException('File hors de ce Profil');
       }
-      if (!_current(stamp)) return;
+      if (!_current(stamp) || _profileId != profile) return;
       setState(() {
         _depth = depth;
         _payload = decoded;
@@ -807,6 +910,7 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
     final lists = <Map<String, dynamic>>[
       if (current is List) ..._rows(current),
       if (current is Map) ..._rows(payload['entries']),
+      if (widget.kind == 'readiness') ..._rows(payload['contributors']),
       if (current is Map) ..._rows(payload['offers']),
       if (current is Map) ..._rows(payload['order_counts']),
       if (current is Map) ..._rows(payload['obligations']),
@@ -829,6 +933,16 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
             )
           : _busy && current == null
           ? const Center(child: CircularProgressIndicator())
+          : _readinessScopeUnavailable
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: Text(
+                  'La préparation de ce contexte ne peut pas être vérifiée. '
+                  'Retrouvez les informations disponibles dans Jour J.',
+                ),
+              ),
+            )
           : depth == null
           ? Center(
               child: TextButton(
@@ -845,6 +959,8 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
                 ),
                 const SizedBox(height: 12),
                 if (_busy) const LinearProgressIndicator(),
+                if (widget.kind == 'readiness' && payload['state'] != null)
+                  Text('État : ${_summary(payload['state'])}'),
                 if (lists.isEmpty && payload.isEmpty)
                   const Card(
                     child: Padding(

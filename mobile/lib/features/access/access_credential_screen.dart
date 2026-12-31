@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../app/runtime/actor_context.dart';
+import '../../app/runtime/actor_context_controller.dart';
 import '../../design/action_controls.dart';
 import '../../design/behavior_states.dart';
 import '../../design/makolo_theme.dart';
@@ -15,12 +17,14 @@ class AccessCredentialScreen extends StatefulWidget {
     required this.accessId,
     required this.credentialPath,
     required this.repository,
+    this.actorContext,
     this.title = 'QR d’accès',
   });
 
   final String accessId;
   final String? credentialPath;
   final AccessRepository repository;
+  final ActorContextController? actorContext;
   final String title;
 
   @override
@@ -39,6 +43,34 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
   int _authorityScope = 0;
   bool _detailDenied = false;
   bool _collectionDenied = false;
+  ActorContext? _openedActor;
+  bool _actorInvalidated = false;
+
+  void _bindActor() {
+    _openedActor = widget.actorContext?.value;
+    _actorInvalidated =
+        widget.actorContext != null &&
+        widget.actorContext!.profileId != widget.repository.profileId;
+    widget.actorContext?.addListener(_actorChanged);
+  }
+
+  void _actorChanged() {
+    if (!mounted ||
+        _actorInvalidated ||
+        widget.actorContext?.value == _openedActor)
+      return;
+    // An Access credential belongs to its authenticated Profile, but the
+    // route must not retain the visible secret when the acting context changes.
+    // Reopen through the newly authorized context rather than rebinding here.
+    _generation++;
+    _expiryTimer?.cancel();
+    setState(() {
+      _actorInvalidated = true;
+      _loading = false;
+      _credential = null;
+      _error = null;
+    });
+  }
 
   void _bindAuthority() {
     final scope = ++_authorityScope;
@@ -112,6 +144,7 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _bindActor();
     _bindAuthority();
     unawaited(_load());
   }
@@ -119,9 +152,18 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
   @override
   void didUpdateWidget(covariant AccessCredentialScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.actorContext != widget.actorContext) {
+      oldWidget.actorContext?.removeListener(_actorChanged);
+      _bindActor();
+    }
     if (oldWidget.accessId != widget.accessId ||
         oldWidget.credentialPath != widget.credentialPath ||
-        oldWidget.repository != widget.repository) {
+        oldWidget.repository != widget.repository ||
+        oldWidget.actorContext != widget.actorContext) {
+      if (widget.actorContext != null &&
+          widget.actorContext!.profileId != widget.repository.profileId) {
+        _actorInvalidated = true;
+      }
       _generation++;
       _expiryTimer?.cancel();
       _loading = false;
@@ -153,6 +195,7 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.actorContext?.removeListener(_actorChanged);
     _authorityScope++;
     unawaited(_detailAuthority?.cancel());
     unawaited(_collectionAuthority?.cancel());
@@ -163,7 +206,8 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
   }
 
   Future<void> _load() async {
-    if (_loading || _detailDenied || _collectionDenied) return;
+    if (_loading || _detailDenied || _collectionDenied || _actorInvalidated)
+      return;
     final generation = ++_generation;
     final requestedAccess = widget.accessId;
     final repository = widget.repository;
@@ -248,7 +292,11 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
           MakoloIconActionButton(
             tooltip: 'Actualiser',
             icon: Icons.refresh_rounded,
-            onPressed: _loading || _detailDenied || _collectionDenied
+            onPressed:
+                _loading ||
+                    _detailDenied ||
+                    _collectionDenied ||
+                    _actorInvalidated
                 ? null
                 : _load,
             phase: _loading
@@ -264,7 +312,8 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
           (null, true, _) => const MakoloLoadingState(
             label: 'Chargement du QR…',
           ),
-          (null, false, _) when _detailDenied || _collectionDenied =>
+          (null, false, _)
+              when _detailDenied || _collectionDenied || _actorInvalidated =>
             const MakoloEmptyState(
               title: 'QR non disponible',
               body: 'Vérifiez votre accès dans Mes accès.',

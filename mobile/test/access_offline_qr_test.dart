@@ -4,6 +4,18 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:makolo_mobile/app/runtime/app_runtime.dart';
+import 'package:makolo_mobile/app/runtime/actor_context.dart';
+import 'package:makolo_mobile/app/runtime/actor_context_controller.dart';
+import 'package:makolo_mobile/app/session_recovery.dart';
+import 'package:makolo_mobile/auth/token_store.dart';
+import 'package:makolo_mobile/features/access/access_routes.dart';
+import 'package:makolo_mobile/features/occurrence/occurrence_experience_content.dart';
+import 'package:makolo_mobile/platform/scanner/qr_renderer.dart';
+
+import 'fakes.dart';
+
 import 'package:makolo_mobile/design/makolo_theme.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
@@ -124,7 +136,284 @@ class _OwnerApi implements MakoloApiClient {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _ActorStore implements ActorContextStore {
+  ActorContext _value = const PersonalActorContext();
+  @override
+  Future<ActorContext> readActorContext(String profileId) async => _value;
+  @override
+  Future<void> writeActorContext(String profileId, ActorContext context) async {
+    _value = context;
+  }
+
+  @override
+  Future<void> removeActorContext(String profileId) async {
+    _value = const PersonalActorContext();
+  }
+}
+
 void main() {
+  testWidgets(
+    'actor switch withdraws QR even within the same authenticated Profile',
+    (tester) async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      final owner = _OwnerApi();
+      final repo = AccessRepository(
+        database: db,
+        store: ProfileStore(db, 'profile-a'),
+        profileId: 'profile-a',
+        api: owner,
+        credentialVault: _Vault(),
+      );
+      final actor = await ActorContextController.restore(
+        profileId: 'profile-a',
+        store: _ActorStore(),
+      );
+      addTearDown(actor.dispose);
+      await repo.fetchCredential(accessId: 'access-1', path: credentialPath);
+      owner.offline = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMakoloTheme(),
+          home: AccessCredentialScreen(
+            accessId: 'access-1',
+            credentialPath: credentialPath,
+            repository: repo,
+            actorContext: actor,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(MakoloQrView), findsOneWidget);
+      await actor.selectSpace(
+        SpaceActorIdentity(id: 'space-fixture', slug: 'space-fixture'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(MakoloQrView), findsNothing);
+      expect(find.text('QR non disponible'), findsOneWidget);
+      await actor.selectPersonal();
+      await tester.pumpAndSettle();
+      expect(find.byType(MakoloQrView), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+    },
+  );
+
+  testWidgets(
+    'visible retained QR is cleared on active Profile repository change',
+    (tester) async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      final owner = _OwnerApi();
+      final vault = _Vault();
+      final first = AccessRepository(
+        database: db,
+        store: ProfileStore(db, 'profile-a'),
+        profileId: 'profile-a',
+        api: owner,
+        credentialVault: vault,
+      );
+      final second = AccessRepository(
+        database: db,
+        store: ProfileStore(db, 'profile-b'),
+        profileId: 'profile-b',
+        api: owner,
+        credentialVault: vault,
+      );
+      await first.fetchCredential(accessId: 'access-1', path: credentialPath);
+      owner.offline = true;
+      Widget app(AccessRepository repository) => MaterialApp(
+        theme: buildMakoloTheme(),
+        home: AccessCredentialScreen(
+          accessId: 'access-1',
+          credentialPath: credentialPath,
+          repository: repository,
+        ),
+      );
+      await tester.pumpWidget(app(first));
+      await tester.pumpAndSettle();
+      expect(find.byType(MakoloQrView), findsOneWidget);
+      await tester.pumpWidget(app(second));
+      await tester.pumpAndSettle();
+      expect(find.byType(MakoloQrView), findsNothing);
+      expect(find.textContaining('Copie protégée reçue'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+    },
+  );
+
+  for (final scenario in [
+    'known-collection',
+    'sparse',
+    'missing',
+    'expired',
+    'other-profile',
+    'revoked',
+  ]) {
+    testWidgets('Jour J to canonical Access QR offline: $scenario', (
+      tester,
+    ) async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      final vault = _Vault();
+      final owner = _OwnerApi();
+      final firstStore = ProfileStore(db, 'profile-a');
+      final first = AccessRepository(
+        database: db,
+        store: firstStore,
+        profileId: 'profile-a',
+        api: owner,
+        credentialVault: vault,
+      );
+      if (scenario != 'missing' && scenario != 'expired') {
+        await first.fetchCredential(accessId: 'access-1', path: credentialPath);
+      }
+      if (scenario == 'expired') {
+        final now = DateTime.now().toUtc();
+        await vault.save(
+          'profile-a',
+          RetainedAccessQr(
+            accessId: 'access-1',
+            path: credentialPath,
+            payload: 'expired-synthetic',
+            checkedAt: now.subtract(const Duration(hours: 2)),
+            expiresAt: now.subtract(const Duration(hours: 1)),
+          ),
+        );
+      }
+      if (scenario == 'revoked') {
+        owner.deny = true;
+        await expectLater(
+          first.fetchCredential(accessId: 'access-1', path: credentialPath),
+          throwsA(isA<MakoloApiError>()),
+        );
+      }
+      if (scenario == 'known-collection') {
+        await firstStore.putProjection(
+          kind: AccessRepository.collectionProjectionKind,
+          resourceKey: first.collectionResourceKey(
+            relationship: 'beneficiary',
+            offset: 0,
+          ),
+          schemaVersion: 1,
+          payload: {
+            'relationship': 'beneficiary',
+            'items': [
+              {
+                'identity': {'kind': 'access', 'id': 'access-1'},
+                'relationship': 'beneficiary',
+                'activity': {'id': 'activity-1', 'title': 'Formation'},
+                'state': {'code': 'valid', 'label': 'Valide'},
+                'capabilities': ['present_credential'],
+                'links': {'credential': credentialPath},
+              },
+            ],
+            'page': {'offset': 0, 'limit': 24, 'has_more': false},
+          },
+        );
+      }
+      owner.offline = true;
+      final profile = scenario == 'other-profile' ? 'profile-b' : 'profile-a';
+      final repo = profile == 'profile-a'
+          ? first
+          : AccessRepository(
+              database: db,
+              store: ProfileStore(db, profile),
+              profileId: profile,
+              api: owner,
+              credentialVault: vault,
+            );
+      final session = AuthSession(
+        accessToken: 'a',
+        refreshToken: 'b',
+        profileId: profile,
+      );
+      final runtime = AppRuntime(
+        tokens: MemoryTokenStore(session: session),
+        session: session,
+        recovery: SessionRecoveryController(),
+        api: owner,
+        accesses: repo,
+      );
+      final router = GoRouter(
+        initialLocation: '/jour-j',
+        routes: [
+          GoRoute(
+            path: '/jour-j',
+            builder: (context, state) => Scaffold(
+              body: OccurrenceExperienceContent(
+                payload: const {
+                  'surface': 'day_of',
+                  'phase': 'arrival',
+                  'context': {
+                    'activity': {'title': 'Formation'},
+                    'occurrence': {'label': 'Session'},
+                  },
+                  'live': {'available': false},
+                  'sections': {
+                    'participant': {
+                      'access': [
+                        {
+                          'identity': {'id': 'access-1'},
+                          'state': 'valid',
+                          'usable': true,
+                          'credential': {'presentable': true},
+                          'links': {
+                            'credential': credentialPath,
+                            'detail': '/api/v1/me/accesses/access-1/',
+                          },
+                        },
+                      ],
+                      'queue': [],
+                      'placement': [],
+                    },
+                  },
+                  'actions': [],
+                  'capabilities': {},
+                },
+                live: false,
+                remoteActionsAvailable: false,
+                readOnlyReason: 'Dernière observation',
+                onOpenAccess: (id, path) => context.push('/accesses/$id'),
+                onPresentCredential: (id, path) =>
+                    context.push('/accesses/$id/credential', extra: path),
+              ),
+            ),
+          ),
+          ...accessRoutes(runtime),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(theme: buildMakoloTheme(), routerConfig: router),
+      );
+      await tester.pumpAndSettle();
+      if (scenario == 'known-collection') {
+        await tester.ensureVisible(find.text('Détail du droit'));
+        await tester.tap(find.text('Détail du droit'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Préparer ou afficher mon QR'));
+        await tester.tap(find.text('Préparer ou afficher mon QR'));
+      } else {
+        await tester.ensureVisible(find.text('Présenter mon accès'));
+        await tester.tap(find.text('Présenter mon accès'));
+      }
+      await tester.pumpAndSettle();
+      final expected = scenario == 'known-collection' || scenario == 'sparse';
+      expect(
+        find.byType(MakoloQrView),
+        expected ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.textContaining('Copie protégée reçue'),
+        expected ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('Accès accepté.'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+    });
+  }
+
   test('QR display refuses future, reversed and expired owner windows', () {
     final now = DateTime.now().toUtc();
     RetainedAccessQr qr(DateTime checked, DateTime expiry) => RetainedAccessQr(
