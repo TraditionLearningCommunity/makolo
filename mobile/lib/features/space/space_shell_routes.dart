@@ -9,6 +9,8 @@ import '../../design/behavior_primitives.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/runtime/actor_context.dart';
+import '../../app/runtime/actor_context_controller.dart';
+import '../../network/makolo_api_client.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../data/local/profile_store.dart';
 import '../../design/behavior_states.dart';
@@ -242,7 +244,8 @@ class _SpaceShellRootScreenState extends State<SpaceShellRootScreen> {
                 // Nous presents the retained owner snapshot without an extra
                 // refresh banner. The shell already carries the transport cue.
                 // Revoked access remains enforced by source.invalidated above.
-                if (widget.surface != SpaceShellSurface.us)
+                if (widget.surface != SpaceShellSurface.us &&
+                    widget.surface != SpaceShellSurface.now)
                   MakoloFreshnessNotice(
                     freshness: const ProjectionSurfaceAdapter().freshnessCue(
                       freshness,
@@ -264,6 +267,9 @@ class _SpaceShellRootScreenState extends State<SpaceShellRootScreen> {
                         spaceId: actor.space.id,
                         onRefresh: _refresh,
                         mediaBaseUri: widget.runtime.api?.baseUri,
+                        api: widget.runtime.api,
+                        profileId: widget.runtime.session?.profileId,
+                        actorContext: widget.runtime.actorContext,
                       );
                     },
                   ),
@@ -285,6 +291,9 @@ class _SpaceProjectionBody extends StatelessWidget {
     required this.spaceId,
     required this.onRefresh,
     this.mediaBaseUri,
+    this.api,
+    this.profileId,
+    this.actorContext,
   });
 
   final SpaceShellSurface surface;
@@ -293,6 +302,9 @@ class _SpaceProjectionBody extends StatelessWidget {
   final String spaceId;
   final Future<void> Function() onRefresh;
   final Uri? mediaBaseUri;
+  final MakoloApiClient? api;
+  final String? profileId;
+  final ActorContextController? actorContext;
 
   @override
   Widget build(BuildContext context) {
@@ -340,12 +352,24 @@ class _SpaceProjectionBody extends StatelessWidget {
         ],
       );
     }
-    final space = _map(projection?.payload['space']);
+    final actor = _map(projection?.payload['actor']);
+    final viewer = _map(projection?.payload['viewer']);
+    // Existing owner-scoped snapshots remain the sole source. Only an exact
+    // actor/viewer binding can enable an authenticated media transport.
+    final exactMediaScope =
+        actor?['type'] == 'space' &&
+        actor?['id']?.toString() == spaceId &&
+        viewer?['type'] == 'profile' &&
+        viewer?['id']?.toString() == profileId;
     final nowView = NowView(
       key: ValueKey(
-        'space-now:${_text(space?['id'])}:${_text(projection?.payload['responsibility'])}',
+        'space-now:$spaceId:${_text(projection?.payload['responsibility'])}',
       ),
       selection: selection,
+      profileId: profileId,
+      actorSpaceId: spaceId,
+      actorContext: actorContext,
+      api: exactMediaScope ? api : null,
       onRetry: onRefresh,
       onOpenOwner: (destination) async {
         final path = NowScreen.ownerPathFor(destination);

@@ -85,45 +85,106 @@ class LoadedContextSearchBar extends StatelessWidget {
     super.key,
     required this.criteria,
     required this.surfaceKey,
+    this.compactFilters = false,
+    this.additionalChoices = const {},
+    this.selectedChoice,
+    this.onChoice,
   });
 
   final LoadedContextSearch criteria;
   final String surfaceKey;
 
+  /// The small popup is appropriate for a limited, local filter vocabulary.
+  /// Other surfaces retain the full modal for richer search criteria.
+  final bool compactFilters;
+  final Map<String, String> additionalChoices;
+  final String? selectedChoice;
+  final ValueChanged<String?>? onChoice;
+
+  Widget _searchInput() => TextField(
+    key: ValueKey('$surfaceKey-search-input'),
+    controller: criteria.input,
+    maxLines: 1,
+    decoration: InputDecoration(
+      labelText: 'Rechercher ici',
+      hintText: compactFilters ? null : 'Dans les éléments chargés',
+      prefixIcon: const Icon(Icons.search),
+      suffixIcon: criteria.active
+          ? IconButton(
+              tooltip: 'Effacer la recherche',
+              icon: const Icon(Icons.clear),
+              onPressed: criteria.input.clear,
+            )
+          : null,
+    ),
+  );
+
+  Widget _compact(BuildContext context) => Row(
+    children: [
+      Expanded(child: _searchInput()),
+      const SizedBox(width: 8),
+      PopupMenuButton<String>(
+        key: ValueKey('$surfaceKey-filter-button'),
+        tooltip: 'Afficher les filtres',
+        icon: Icon(
+          Icons.tune_rounded,
+          color: criteria.titleOnly || selectedChoice != null
+              ? Theme.of(context).colorScheme.primary
+              : null,
+        ),
+        onSelected: (value) {
+          if (value == '__title__') {
+            criteria.setTitleOnly(!criteria.titleOnly);
+          } else {
+            onChoice?.call(value == '__all__' ? null : value);
+          }
+        },
+        itemBuilder: (context) => [
+          CheckedPopupMenuItem(
+            key: ValueKey('$surfaceKey-filter-panel'),
+            value: '__title__',
+            checked: criteria.titleOnly,
+            child: const Text('Uniquement dans les intitulés'),
+          ),
+          if (additionalChoices.isNotEmpty) ...[
+            const PopupMenuDivider(),
+            CheckedPopupMenuItem(
+              value: '__all__',
+              checked: selectedChoice == null,
+              child: const Text('Toutes les réponses'),
+            ),
+            for (final choice in additionalChoices.entries)
+              CheckedPopupMenuItem(
+                value: choice.key,
+                checked: selectedChoice == choice.key,
+                child: Text(choice.value),
+              ),
+          ],
+        ],
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: criteria,
-    builder: (context, _) => SearchFilterBar(
-      searchField: TextField(
-        key: ValueKey('$surfaceKey-search-input'),
-        controller: criteria.input,
-        maxLines: 1,
-        decoration: InputDecoration(
-          labelText: 'Rechercher ici',
-          hintText: 'Dans les éléments chargés',
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: criteria.active
-              ? IconButton(
-                  tooltip: 'Effacer la recherche',
-                  icon: const Icon(Icons.clear),
-                  onPressed: criteria.input.clear,
-                )
-              : null,
-        ),
-      ),
-      filters: const SizedBox.shrink(),
-      filtersRefresh: criteria,
-      filtersBuilder: (context) => CheckboxListTile(
-        title: const Text('Uniquement dans les intitulés'),
-        value: criteria.titleOnly,
-        onChanged: (value) => criteria.setTitleOnly(value ?? false),
-      ),
-      filterButtonKey: ValueKey('$surfaceKey-filter-button'),
-      filterPanelKey: ValueKey('$surfaceKey-filter-panel'),
-      hasActiveFilters: criteria.titleOnly,
-      onClearFilters: () => criteria.setTitleOnly(false),
-      showResultsAction: true,
-    ),
+    builder: (context, _) => compactFilters
+        ? _compact(context)
+        : SearchFilterBar(
+            searchField: _searchInput(),
+            filters: const SizedBox.shrink(),
+            filtersRefresh: criteria,
+            filtersBuilder: (context) => CheckboxListTile(
+              title: const Text('Uniquement dans les intitulés'),
+              value: criteria.titleOnly,
+              onChanged: (value) => criteria.setTitleOnly(value ?? false),
+            ),
+            filterButtonKey: ValueKey('$surfaceKey-filter-button'),
+            filterPanelKey: ValueKey('$surfaceKey-filter-panel'),
+            hasActiveFilters: criteria.titleOnly,
+            onClearFilters: () => criteria.setTitleOnly(false),
+            showResultsAction: true,
+          ),
   );
 }
 

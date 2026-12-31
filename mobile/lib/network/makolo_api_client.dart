@@ -341,8 +341,49 @@ class MakoloApiClient {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
     TransferProgress? onProgress,
+  }) => _downloadScoped(
+    path,
+    destinationPath: destinationPath,
+    headers: headers,
+    cancel: cancel,
+    onProgress: onProgress,
+  );
+
+  /// Now reads cannot borrow another Profile or a later login after a refresh
+  /// or a delayed transfer. The ordinary download API remains unchanged.
+  Future<ApiResponse> downloadForProfile(
+    String path, {
+    required String destinationPath,
+    required String expectedProfileId,
+    MakoloCancelHandle? cancel,
+  }) => _downloadScoped(
+    path,
+    destinationPath: destinationPath,
+    cancel: cancel,
+    expectedProfileId: expectedProfileId,
+  );
+
+  Future<ApiResponse> _downloadScoped(
+    String path, {
+    required String destinationPath,
+    Map<String, String>? headers,
+    MakoloCancelHandle? cancel,
+    TransferProgress? onProgress,
+    String? expectedProfileId,
   }) async {
     var session = await _requireSession();
+    final lineage = session;
+    Future<void> validate() async {
+      if (expectedProfileId != null &&
+          (lineage.profileId != expectedProfileId ||
+              !lineage.sameLineage(await _tokens.readSession()) ||
+              cancel?.isCancelled == true)) {
+        await _deleteIfExists('$destinationPath.part');
+        throw const MakoloRequestCancelled();
+      }
+    }
+
+    await validate();
     var response = await _downloadOnce(
       path,
       destinationPath: destinationPath,
@@ -353,7 +394,12 @@ class MakoloApiClient {
     );
     if (response.statusCode == 401) {
       await _deleteIfExists('$destinationPath.part');
+      await validate();
       session = await _refreshAfterUnauthorized(session);
+      await validate();
+      if (expectedProfileId != null && !lineage.sameLineage(session)) {
+        throw const MakoloRequestCancelled();
+      }
       response = await _downloadOnce(
         path,
         destinationPath: destinationPath,
@@ -364,6 +410,7 @@ class MakoloApiClient {
       );
     }
 
+    await validate();
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final errorBody = await _readBounded('$destinationPath.part');
       await _deleteIfExists('$destinationPath.part');
@@ -373,17 +420,35 @@ class MakoloApiClient {
     final partial = File('$destinationPath.part');
     final destination = File(destinationPath);
     await destination.parent.create(recursive: true);
+    await validate();
     if (await destination.exists()) {
       await destination.delete();
     }
     await partial.rename(destinationPath);
+    try {
+      await validate();
+    } on MakoloRequestCancelled {
+      await _deleteIfExists(destinationPath);
+      rethrow;
+    }
     return response;
   }
 
   /// Read a published, owner-gated image through the authenticated Makolo
   /// transport. Widgets do not access bearer tokens, raw storage or Web.
   /// These bytes are only held in memory for the current presentation.
-  Future<Uint8List> getPresentationImage(String path) async {
+  Future<Uint8List> getPresentationImage(String path) =>
+      _getPresentationImage(path);
+
+  Future<Uint8List> getPresentationImageForProfile(
+    String path, {
+    required String expectedProfileId,
+  }) => _getPresentationImage(path, expectedProfileId: expectedProfileId);
+
+  Future<Uint8List> _getPresentationImage(
+    String path, {
+    String? expectedProfileId,
+  }) async {
     final uri = Uri.tryParse(path);
     if (uri == null ||
         uri.hasScheme ||
@@ -411,11 +476,27 @@ class MakoloApiClient {
     }
 
     var session = await _requireSession();
+    final lineage = session;
+    Future<void> validate() async {
+      if (expectedProfileId != null &&
+          (lineage.profileId != expectedProfileId ||
+              !lineage.sameLineage(await _tokens.readSession()))) {
+        throw const MakoloRequestCancelled();
+      }
+    }
+
+    await validate();
     var response = await request(session.accessToken);
     if (response.statusCode == 401) {
+      await validate();
       session = await _refreshAfterUnauthorized(session);
+      await validate();
+      if (expectedProfileId != null && !lineage.sameLineage(session)) {
+        throw const MakoloRequestCancelled();
+      }
       response = await request(session.accessToken);
     }
+    await validate();
     final status = response.statusCode ?? 0;
     if (status < 200 || status >= 300) {
       throw MakoloApiError.fromResponse(status, '');

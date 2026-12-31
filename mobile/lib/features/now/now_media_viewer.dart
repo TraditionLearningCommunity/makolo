@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../network/makolo_api_client.dart';
+import '../../network/api_error.dart';
 import '../../data/files/profile_paths.dart';
 import '../../data/files/profile_recognition_image_store.dart';
 import '../../platform/media/private_media_views.dart';
@@ -13,7 +15,10 @@ import '../../presentation/contracts/now_presentation.dart';
 
 /// Only first-party authenticated API paths may be downloaded from Now.
 /// Neither a media reference nor a presentation authorization flag is a URL.
-String? nowAuthorizedMediaPath(NowMediaBindingPresentation binding) {
+String? nowAuthorizedMediaPath(
+  NowMediaBindingPresentation binding, {
+  String? actorSpaceId,
+}) {
   if (!binding.canRender) return null;
   final raw = binding.url;
   if (raw == null || raw.trim().isEmpty) return null;
@@ -47,7 +52,10 @@ String? nowAuthorizedMediaPath(NowMediaBindingPresentation binding) {
       !uri.hasQuery &&
       !uri.hasFragment;
   final privateArtifact =
+      actorSpaceId == null &&
       binding.resourceRef.startsWith('journey_artifact:') &&
+      uri.path ==
+          '/api/v1/me/now/media/journey-artifacts/${binding.resourceRef.substring('journey_artifact:'.length)}/' &&
       permitted.hasMatch(uri.path) &&
       !uri.hasFragment &&
       (binding.kind == NowMediaKind.document
@@ -55,6 +63,92 @@ String? nowAuthorizedMediaPath(NowMediaBindingPresentation binding) {
           : !uri.hasQuery);
   if (!publicRecognition && !privateArtifact) return null;
   return uri.toString().substring(1);
+}
+
+/// The active Now scope is a read-only catalogue, not an authorization
+/// provider. An open viewer must lose its content when the selected occurrence,
+/// Profile or Space no longer exposes that binding. No cached private bytes
+/// cross that boundary.
+class NowMediaAccessScope extends ChangeNotifier {
+  Map<(String, String, String?, String?), int> _bindings = {};
+  int _leaseSequence = 0;
+  String? _profileId;
+  String? _spaceId;
+  bool _notifying = false;
+  int _generation = 0;
+  int get generation => _generation;
+
+  void replace(
+    List<NowSituationPresentation> situations,
+    String? profile,
+    String? space,
+  ) {
+    final next = <(String, String, String?, String?)>{
+      for (final situation in situations)
+        for (final binding in situation.mediaBindings)
+          if (nowAuthorizedMediaPath(binding, actorSpaceId: space) != null)
+            (
+              situation.identity,
+              binding.resourceRef,
+              binding.url,
+              binding.downloadUrl,
+            ),
+    };
+    if (_profileId == profile &&
+        _spaceId == space &&
+        next.length == _bindings.length &&
+        next.containsAll(_bindings.keys))
+      return;
+    final changedActor = _profileId != profile || _spaceId != space;
+    if (changedActor) _generation++;
+    final previous = changedActor
+        ? const <(String, String, String?, String?), int>{}
+        : _bindings;
+    _profileId = profile;
+    _spaceId = space;
+    _bindings = {
+      for (final key in next) key: previous[key] ?? ++_leaseSequence,
+    };
+    _changed();
+  }
+
+  int? leaseFor(
+    String situation,
+    NowMediaBindingPresentation media,
+    String? profile,
+    String? space,
+  ) => profile == _profileId && space == _spaceId
+      ? _bindings[(situation, media.resourceRef, media.url, media.downloadUrl)]
+      : null;
+
+  bool allows(
+    String situation,
+    NowMediaBindingPresentation media,
+    String? profile,
+    String? space, {
+    int? lease,
+  }) {
+    final current = leaseFor(situation, media, profile, space);
+    return current != null && (lease == null || lease == current);
+  }
+
+  void invalidate() {
+    _bindings = {};
+    _generation++;
+    _changed();
+  }
+
+  // The owner can update while building its surface underneath an open route.
+  // Notify after that synchronous build; the authorization predicate changes
+  // immediately and is also checked before opening/exporting a file.
+  void _changed() {
+    if (_notifying) return;
+    _notifying = true;
+    scheduleMicrotask(() {
+      _notifying = false;
+      notifyListeners();
+    });
+  }
 }
 
 /// A separate owner-issued route allows saving the original DOCX instead of
@@ -107,6 +201,13 @@ class NowMediaViewer extends StatefulWidget {
     this.downloads = const AndroidDeviceDownloads(),
     this.temporaryDirectory,
     this.profileId,
+    this.actorSpaceId,
+    this.scope,
+    this.situationIdentity,
+    this.scopeGeneration,
+    this.scopeLease,
+    this.gallery = const [],
+    this.onGalleryOpen,
   });
 
   final NowMediaBindingPresentation media;
@@ -115,6 +216,13 @@ class NowMediaViewer extends StatefulWidget {
   final DeviceDownloads downloads;
   final Directory? temporaryDirectory;
   final String? profileId;
+  final String? actorSpaceId;
+  final NowMediaAccessScope? scope;
+  final String? situationIdentity;
+  final int? scopeGeneration;
+  final int? scopeLease;
+  final List<NowMediaBindingPresentation> gallery;
+  final ValueChanged<NowMediaBindingPresentation>? onGalleryOpen;
 
   @override
   State<NowMediaViewer> createState() => _NowMediaViewerState();
@@ -131,12 +239,63 @@ class _NowMediaViewerState extends State<NowMediaViewer> {
   @override
   void initState() {
     super.initState();
+    widget.scope?.addListener(_scopeChanged);
     _load();
   }
 
+  bool get _authorized =>
+      widget.scope == null ||
+      (widget.scopeGeneration == widget.scope!.generation &&
+          widget.scopeLease != null &&
+          widget.situationIdentity != null &&
+          widget.scope!.allows(
+            widget.situationIdentity!,
+            widget.media,
+            widget.profileId,
+            widget.actorSpaceId,
+            lease: widget.scopeLease,
+          ));
+
+  void _scopeChanged() {
+    if (!mounted || _authorized) return;
+    _cancel.cancel();
+    final player = _player;
+    _player = null;
+    final file = _file;
+    if (player != null) {
+      unawaited(player.dispose().whenComplete(() => _removeFile(file)));
+    } else {
+      unawaited(_removeFile(file));
+    }
+    setState(() {
+      _file = null;
+      _loading = false;
+      _error = 'Ce média n’est plus disponible dans ce contexte.';
+    });
+  }
+
+  Future<ApiResponse> _download(String path, String destination) {
+    final profile = widget.profileId;
+    return profile == null
+        ? widget.api.download(
+            path,
+            destinationPath: destination,
+            cancel: _cancel,
+          )
+        : widget.api.downloadForProfile(
+            path,
+            destinationPath: destination,
+            expectedProfileId: profile,
+            cancel: _cancel,
+          );
+  }
+
   Future<void> _load() async {
-    final path = nowAuthorizedMediaPath(widget.media);
-    if (path == null) {
+    final path = nowAuthorizedMediaPath(
+      widget.media,
+      actorSpaceId: widget.actorSpaceId,
+    );
+    if (path == null || !_authorized) {
       if (mounted) {
         setState(() {
           _loading = false;
@@ -174,15 +333,13 @@ class _NowMediaViewerState extends State<NowMediaViewer> {
           : null;
       final mediaKey = '/$path';
       final local = await recognition?.read(mediaKey);
-      if (local != null) {
-        await file.writeAsBytes(local, flush: true);
-      } else {
-        await widget.api.download(
-          path,
-          destinationPath: file.path,
-          cancel: _cancel,
-        );
+      // A published picture can remain usable offline; an explicit owner
+      // denial evicts the retained copy. A private artifact is never retained.
+      try {
+        await _download(path, file.path);
         if (recognition != null &&
+            _authorized &&
+            !_cancel.isCancelled &&
             await file.length() <= ProfileRecognitionImageStore.maxImageBytes) {
           try {
             await recognition.save(mediaKey, await file.readAsBytes());
@@ -190,8 +347,22 @@ class _NowMediaViewerState extends State<NowMediaViewer> {
             // Filesystem quota failures never suppress an acquired photo.
           }
         }
+      } on MakoloApiError catch (error) {
+        if (const {401, 403, 404, 410}.contains(error.statusCode)) {
+          await recognition?.remove(mediaKey);
+          rethrow;
+        }
+        if (error.statusCode < 500 ||
+            local == null ||
+            !_authorized ||
+            _cancel.isCancelled)
+          rethrow;
+        await file.writeAsBytes(local, flush: true);
+      } on MakoloTransportError {
+        if (local == null || !_authorized || _cancel.isCancelled) rethrow;
+        await file.writeAsBytes(local, flush: true);
       }
-      if (!mounted) {
+      if (!mounted || !_authorized || _cancel.isCancelled) {
         await file.delete();
         return;
       }
@@ -202,7 +373,7 @@ class _NowMediaViewerState extends State<NowMediaViewer> {
           file.path,
         );
       }
-      if (!mounted) {
+      if (!mounted || !_authorized || _cancel.isCancelled) {
         await controller?.dispose();
         await file.delete();
         return;
@@ -214,7 +385,7 @@ class _NowMediaViewerState extends State<NowMediaViewer> {
       });
     } on Object {
       if (file != null && await file.exists()) await file.delete();
-      if (mounted) {
+      if (mounted && _authorized && !_cancel.isCancelled) {
         setState(() {
           _error = 'Impossible de charger ce média. Vérifiez votre connexion et vos droits.';
           _loading = false;
@@ -225,13 +396,15 @@ class _NowMediaViewerState extends State<NowMediaViewer> {
 
   Future<void> _save() async {
     final file = _file;
-    if (file == null || _sharing) return;
+    if (file == null || _sharing || !_authorized) return;
     setState(() => _sharing = true);
     File? original;
     try {
       // For text-rendered documents, allow the person to export the original
       // bytes, not only the safe plain-text projection used for reading.
-      final originalPath = widget.media.kind == NowMediaKind.document
+      final originalPath =
+          widget.actorSpaceId == null &&
+              widget.media.kind == NowMediaKind.document
           ? nowAuthorizedOriginalDownloadPath(widget.media)
           : null;
       if (originalPath != null) {
@@ -239,11 +412,7 @@ class _NowMediaViewerState extends State<NowMediaViewer> {
           '${file.parent.path}/original-${DateTime.now().microsecondsSinceEpoch}.'
           '${nowOriginalDocumentExtension(widget.media)}',
         );
-        await widget.api.download(
-          originalPath,
-          destinationPath: original.path,
-          cancel: _cancel,
-        );
+        await _download(originalPath, original.path);
       }
       // Only an explicit download tap exports the authorized bytes.
       final source = original ?? file;
@@ -255,6 +424,7 @@ class _NowMediaViewerState extends State<NowMediaViewer> {
           : widget.media.kind == NowMediaKind.document
           ? 'text/plain'
           : (widget.media.mimeType ?? 'application/octet-stream');
+      if (!_authorized || _cancel.isCancelled) return;
       final name = await widget.downloads.save(
         source: source,
         fileName: makoloDownloadName(
@@ -292,6 +462,7 @@ class _NowMediaViewerState extends State<NowMediaViewer> {
 
   @override
   void dispose() {
+    widget.scope?.removeListener(_scopeChanged);
     _cancel.cancel();
     final player = _player;
     if (player != null) {
@@ -302,11 +473,13 @@ class _NowMediaViewerState extends State<NowMediaViewer> {
     super.dispose();
   }
 
-  Future<void> _deleteFile() async {
-    final file = _file;
-    if (file != null && await file.exists()) {
+  Future<void> _deleteFile() => _removeFile(_file);
+
+  Future<void> _removeFile(File? file) async {
+    if (file != null) {
       try {
-        await file.delete();
+        await FileImage(file).evict();
+        if (await file.exists()) await file.delete();
       } on FileSystemException {
         /* Temporary cleanup. */
       }
@@ -316,11 +489,42 @@ class _NowMediaViewerState extends State<NowMediaViewer> {
   @override
   Widget build(BuildContext context) {
     final media = widget.media;
+    final images = widget.gallery
+        .where(
+          (item) =>
+              widget.scope?.allows(
+                widget.situationIdentity ?? '',
+                item,
+                widget.profileId,
+                widget.actorSpaceId,
+              ) ??
+              true,
+        )
+        .toList();
+    final index = images.indexWhere(
+      (item) => item.resourceRef == media.resourceRef,
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text(media.label ?? 'Média'),
         actions: [
-          if (_file != null)
+          if (_authorized && index >= 0 && images.length > 1) ...[
+            IconButton(
+              tooltip: 'Image précédente',
+              onPressed: index > 0
+                  ? () => widget.onGalleryOpen?.call(images[index - 1])
+                  : null,
+              icon: const Icon(Icons.chevron_left),
+            ),
+            IconButton(
+              tooltip: 'Image suivante',
+              onPressed: index + 1 < images.length
+                  ? () => widget.onGalleryOpen?.call(images[index + 1])
+                  : null,
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+          if (_file != null && _authorized)
             IconButton(
               tooltip: 'Télécharger dans Téléchargements',
               icon: const Icon(Icons.download_outlined),
@@ -329,7 +533,11 @@ class _NowMediaViewerState extends State<NowMediaViewer> {
         ],
       ),
       body: SafeArea(
-        child: _loading
+        child: !_authorized
+            ? const Center(
+                child: Text('Ce média n’est plus disponible dans ce contexte.'),
+              )
+            : _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
             ? Center(

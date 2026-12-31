@@ -23,6 +23,7 @@ class RetainedRecognitionImage extends StatefulWidget {
     this.height,
     this.fit = BoxFit.cover,
     this.storeOverride,
+    this.guardProfileTransfer = false,
   });
 
   final MakoloApiClient api;
@@ -34,6 +35,7 @@ class RetainedRecognitionImage extends StatefulWidget {
   final double? height;
   final BoxFit fit;
   final ProfileRecognitionImageStore? storeOverride;
+  final bool guardProfileTransfer;
 
   @override
   State<RetainedRecognitionImage> createState() =>
@@ -62,7 +64,8 @@ class _RetainedRecognitionImageState extends State<RetainedRecognitionImage> {
     if (oldWidget.path != widget.path ||
         oldWidget.profileId != widget.profileId ||
         oldWidget.api != widget.api ||
-        oldWidget.storeOverride != widget.storeOverride) {
+        oldWidget.storeOverride != widget.storeOverride ||
+        oldWidget.guardProfileTransfer != widget.guardProfileTransfer) {
       _bytes = null;
       unawaited(_restore());
     }
@@ -96,7 +99,15 @@ class _RetainedRecognitionImageState extends State<RetainedRecognitionImage> {
     try {
       // Even when local bytes exist, check the owner in the background.
       // An explicit 403/404 revokes this copy; an outage does not erase it.
-      final fresh = await widget.api.getPresentationImage(path);
+      final profile = widget.profileId;
+      final fresh = widget.guardProfileTransfer
+          ? profile == null
+                ? throw const MakoloRequestCancelled()
+                : await widget.api.getPresentationImageForProfile(
+                    path,
+                    expectedProfileId: profile,
+                  )
+          : await widget.api.getPresentationImage(path);
       if (fresh.isEmpty ||
           fresh.length > ProfileRecognitionImageStore.maxImageBytes) {
         throw const FormatException('Invalid recognition image');
@@ -111,7 +122,7 @@ class _RetainedRecognitionImageState extends State<RetainedRecognitionImage> {
         setState(() => _bytes = fresh);
       }
     } on MakoloApiError catch (error) {
-      if (error.statusCode == 403 || error.statusCode == 404) {
+      if (const {401, 403, 404, 410}.contains(error.statusCode)) {
         try {
           await store?.remove(path);
         } on Object {
@@ -121,6 +132,8 @@ class _RetainedRecognitionImageState extends State<RetainedRecognitionImage> {
           setState(() => _bytes = null);
         }
       }
+    } on MakoloRequestCancelled {
+      if (mounted && generation == _generation) setState(() => _bytes = null);
     } on Object {
       // A transient network failure preserves the last received image.
     }
