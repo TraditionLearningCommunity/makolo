@@ -34,6 +34,7 @@ class OccurrenceControlL5Tests(TestCase):
         )
         self.occurrence = Occurrence.objects.create(
             activity=self.activity,
+            status=OccurrenceStatus.SCHEDULED,
             start_at=timezone.now() - timedelta(minutes=5),
             end_at=timezone.now() + timedelta(hours=2),
         )

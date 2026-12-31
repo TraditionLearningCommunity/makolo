@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
-from activities.models import Activity, Occurrence
+from activities.models import Activity, Occurrence, OccurrenceStatus
 from authorization.constants import SystemRoleCode
 from authorization.services import grant_activity_role, revoke_mandate
 from capacity.models import CapacityPool
@@ -41,6 +41,7 @@ class ExperienceDepthsL5Tests(TestCase):
             activity=self.activity,
             start_at=timezone.now() - timedelta(minutes=5),
             end_at=timezone.now() + timedelta(hours=2),
+            status=OccurrenceStatus.SCHEDULED,
         )
         self.finance_mandate = grant_activity_role(
             profile=self.finance, activity=self.activity,

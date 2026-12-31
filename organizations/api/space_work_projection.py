@@ -45,7 +45,7 @@ from requirements.contracts import RequirementAssessmentState
 from services.models import ServiceRequirementAssessment
 from services.selectors import service_journeys_visible_to
 from subscriptions.entitlements import resolve_entitlement
-from operations.occurrence_live import occurrence_live_phase
+from operations.occurrence_live import occurrence_live_available, occurrence_live_phase
 from transport.models import TransportRoute, Vehicle
 
 
@@ -222,7 +222,8 @@ def _occurrence_item(occurrence, caps):
         links.update(
             {
                 "day_of": f"/api/v1/operations/occurrences/{occurrence.pk}/day-of/",
-                "live": f"/api/v1/operations/occurrences/{occurrence.pk}/live/",
+                **({"live": f"/api/v1/operations/occurrences/{occurrence.pk}/live/"}
+                   if occurrence_live_available(occurrence) else {}),
             }
         )
         capabilities.append("open_day_of")

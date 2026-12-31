@@ -22,9 +22,13 @@ def build_scanner_context(*, occurrence, actor, observed_at=None):
         return None
 
     event = Event.objects.filter(activity=activity).first()
-    cancelled = occurrence.status == OccurrenceStatus.CANCELLED
-    capabilities = [] if cancelled else ["scan"]
-    links = {} if cancelled else {
+    unavailable_reason = {
+        OccurrenceStatus.CANCELLED: "occurrence_cancelled",
+        OccurrenceStatus.COMPLETED: "occurrence_completed",
+        OccurrenceStatus.DRAFT: "occurrence_not_scheduled",
+    }.get(occurrence.status)
+    capabilities = [] if unavailable_reason else ["scan"]
+    links = {} if unavailable_reason else {
         "scan": f"/api/v1/scanner/occurrences/{occurrence.pk}/control/",
     }
 
@@ -68,12 +72,13 @@ def build_scanner_context(*, occurrence, actor, observed_at=None):
             "legacy_event_adapter": event is not None,
         },
         "next_scan": {
-            "state": "unavailable" if cancelled else "available",
-            "reason": "occurrence_cancelled" if cancelled else "canonical_access_control",
+            "state": "unavailable" if unavailable_reason else "available",
+            "reason": unavailable_reason or "canonical_access_control",
         },
         "capabilities": capabilities,
         "links": {
             **links,
-            "day_of": f"/api/v1/operations/occurrences/{occurrence.pk}/experience/day-of/",
+            **({"day_of": f"/api/v1/operations/occurrences/{occurrence.pk}/experience/day-of/"}
+               if occurrence.status != OccurrenceStatus.DRAFT else {}),
         },
     }
