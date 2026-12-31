@@ -19,6 +19,25 @@ for (const width of [390, 820, 1280]) {
     await tabs.getByRole('link', { name: 'Catalogue' }).click();
     await expect(tabs.getByRole('link', { name: 'Catalogue' })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('heading', { name: 'Abonnements', level: 1 })).toBeVisible();
+    // Visibility of the navigation and heading can precede the stylesheet
+    // responses after the document navigation. Measure the rendered layout,
+    // not the temporary mix of owner and Platform styles during loading.
+    await expect(page).toHaveURL(/\/operations\/subscriptions\/catalog\/$/);
+    await page.waitForLoadState('load');
+    const layoutAssets = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const activeStyles = [...document.querySelectorAll('link[rel="stylesheet"]')]
+        .filter(link => link.sheet && !link.disabled &&
+          (!link.media || window.matchMedia(link.media).matches))
+        .map(link => new URL(link.href).pathname);
+      return {
+        makolo: activeStyles.some(path => /\/dist\/makolo(?:\.[a-f0-9]+)?\.css$/.test(path)),
+        platform: activeStyles.some(path => /\/css\/platform(?:\.[a-f0-9]+)?\.css$/.test(path)),
+        workshop: activeStyles.some(path => /\/css\/platform-workshop(?:\.[a-f0-9]+)?\.css$/.test(path)),
+      };
+    });
+    expect(layoutAssets).toEqual({ makolo: true, platform: true, workshop: true });
+    await expect(page.getByRole('searchbox', { name: 'Rechercher une offre' })).toBeVisible();
     const layout = await page.evaluate(expectedWidth => {
       const scrollWidth = document.documentElement.scrollWidth;
       if (scrollWidth <= expectedWidth + 1) return { scrollWidth, overflows: [] };
