@@ -26,7 +26,7 @@ from .point_services import (
     acknowledge_point, close_point_responses, create_exchange_entry,
     point_visible_to, resolve_point, submit_point_response,
 )
-from .history import page_points_for_profile
+from .history import POINT_DEPTH_SECTIONS, page_points_for_profile
 from .timeline import recent_timeline_for_profile, group_timeline_points
 from .attention_projection import conversation_attention_sections
 from .participant_services import (
@@ -310,7 +310,7 @@ class ConversationPointHistoryView(ConversationInlineMediaPolicyMixin, Conversat
         conversation = self.get_conversation()
         query = (self.request.GET.get("q") or "").strip()[:120]
         section = (self.request.GET.get("section") or ("all" if query else "history")).strip()
-        if section not in {"history", "all", "active"}:
+        if section not in POINT_DEPTH_SECTIONS:
             section = "history"
         error = None
         try:
@@ -334,7 +334,7 @@ class ConversationPointHistoryView(ConversationInlineMediaPolicyMixin, Conversat
             "results": page["results"],
             "history_groups": group_timeline_points(
                 self.request.user, reversed(page["results"]),
-            ),
+            ) if section != "exchanges" else [],
             "next_cursor": page["next_cursor"],
             "next_query": urlencode(params),
             "history_error": error,
