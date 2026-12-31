@@ -137,14 +137,15 @@ def build_personal_ongoing_read_model(
     if not budget.full:
         transfers = list(
             get_ticket_transfers_visible_to(profile)
-            .filter(status=TransferStatus.PENDING)
+            .filter(status=TransferStatus.PENDING, expires_at__gt=observed_at)
             .filter(models.Q(sender=profile) | models.Q(recipient=profile))
             .order_by("-created_at", "id")[: budget.remaining]
         )
-        active_transfers = [transfer for transfer in transfers if transfer.is_pending_active]
+        # Apply the exact pending-active owner predicate at the same
+        # observation instant, before consuming the bounded page budget.
         entries.extend(
             PersonalOngoingEntry(kind="transfer", value=transfer)
-            for transfer in budget.take(active_transfers)
+            for transfer in budget.take(transfers)
         )
 
     if not budget.full:
