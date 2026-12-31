@@ -11,6 +11,7 @@ import '../../design/makolo_theme.dart';
 import '../../design/surface_states.dart';
 import '../../presentation/projection_surface_adapter.dart';
 import '../../selectors/projection_selector.dart';
+import '../../sync/freshness.dart';
 import 'access_repository.dart';
 import 'access_selector.dart';
 
@@ -23,6 +24,7 @@ class AccessDetailScreen extends StatefulWidget {
     this.onOpenJourney,
     this.onOpenPresentation,
     this.onOpenCredential,
+    this.onOpenTicketTransfer,
   });
 
   final String accessId;
@@ -31,6 +33,7 @@ class AccessDetailScreen extends StatefulWidget {
   final void Function(String journeyId)? onOpenJourney;
   final VoidCallback? onOpenPresentation;
   final ValueChanged<String>? onOpenCredential;
+  final Future<bool> Function(String, bool Function())? onOpenTicketTransfer;
 
   @override
   State<AccessDetailScreen> createState() => _AccessDetailScreenState();
@@ -42,6 +45,10 @@ class _AccessDetailScreenState extends State<AccessDetailScreen>
   static const _surfaceAdapter = ProjectionSurfaceAdapter();
 
   bool _refreshing = false;
+  bool _transferOpening = false,
+      _transferUnavailable = false,
+      _foreground = true;
+  int _transferEpoch = 0;
   int _epoch = 0;
   late Stream<List<StoredProjection>> _pages;
   late Stream<Set<String>> _revoked;
@@ -70,6 +77,9 @@ class _AccessDetailScreenState extends State<AccessDetailScreen>
         oldWidget.repository != widget.repository) {
       _epoch++;
       _refreshing = false;
+      ++_transferEpoch;
+      _transferUnavailable = false;
+      _transferOpening = false;
       _bind();
       unawaited(_refresh());
     }
@@ -77,7 +87,15 @@ class _AccessDetailScreenState extends State<AccessDetailScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_refresh());
+    if (state == AppLifecycleState.resumed) {
+      _foreground = true;
+      unawaited(_refresh());
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _foreground = false;
+      ++_transferEpoch;
+      _transferOpening = false;
+    }
   }
 
   @override
@@ -92,13 +110,38 @@ class _AccessDetailScreenState extends State<AccessDetailScreen>
     final epoch = _epoch;
     final repository = widget.repository;
     final accessId = widget.accessId;
-    setState(() => _refreshing = true);
+    setState(() {
+      _refreshing = true;
+      _transferUnavailable = false;
+    });
     try {
       await repository.refreshDetail(accessId);
     } on Object {
       // SyncSource records the owner failure and preserves usable local data.
     } finally {
       if (mounted && epoch == _epoch) setState(() => _refreshing = false);
+    }
+  }
+
+  Future<void> _openTransfer(String path) async {
+    if (_transferOpening || !_foreground || _transferUnavailable) return;
+    final epoch = _transferEpoch;
+    setState(() => _transferOpening = true);
+    final opened = await widget.onOpenTicketTransfer!(
+      path,
+      () => mounted && _foreground && epoch == _transferEpoch,
+    );
+    if (!mounted || epoch != _transferEpoch) return;
+    setState(() {
+      _transferOpening = false;
+      _transferUnavailable = !opened;
+    });
+    if (!opened) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Le transfert n’est pas disponible actuellement.'),
+        ),
+      );
     }
   }
 
@@ -206,6 +249,20 @@ class _AccessDetailScreenState extends State<AccessDetailScreen>
                         onOpenDayOf: widget.onOpenDayOf,
                         onOpenJourney: widget.onOpenJourney,
                         onOpenPresentation: widget.onOpenPresentation,
+                        onOpenTicketTransfer:
+                            source.reachability !=
+                                    ReachabilityState.reachable ||
+                                source.invalidated ||
+                                revoked.contains('beneficiary') ||
+                                presentation.ticketTransferWeb == null ||
+                                _transferOpening ||
+                                _transferUnavailable ||
+                                !_foreground ||
+                                widget.onOpenTicketTransfer == null
+                            ? null
+                            : () => _openTransfer(
+                                presentation.ticketTransferWeb!,
+                              ),
                         onOpenCredential:
                             credentialPath == null ||
                                 widget.onOpenCredential == null
@@ -231,6 +288,7 @@ class _AccessContent extends StatelessWidget {
     this.onOpenJourney,
     this.onOpenPresentation,
     this.onOpenCredential,
+    this.onOpenTicketTransfer,
   });
 
   final AccessDetailPresentation presentation;
@@ -238,6 +296,7 @@ class _AccessContent extends StatelessWidget {
   final void Function(String journeyId)? onOpenJourney;
   final VoidCallback? onOpenPresentation;
   final VoidCallback? onOpenCredential;
+  final VoidCallback? onOpenTicketTransfer;
 
   @override
   Widget build(BuildContext context) {
@@ -342,6 +401,17 @@ class _AccessContent extends StatelessWidget {
             ),
           ),
         ],
+        if (onOpenTicketTransfer != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: MakoloSpacing.inner,
+            ),
+            child: OutlinedButton.icon(
+              onPressed: onOpenTicketTransfer,
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('Gérer le transfert du billet (Web)'),
+            ),
+          ),
         if (onOpenPresentation != null && !presentation.knownOnly) ...[
           Padding(
             padding: const EdgeInsets.symmetric(

@@ -2,6 +2,7 @@ import '../../data/local/profile_store.dart';
 import '../../selectors/projection_selector.dart';
 import '../../sync/freshness.dart';
 import 'access_repository.dart';
+import 'access_transfer_web.dart';
 
 class DayOfHandoff {
   const DayOfHandoff({required this.occurrenceId, required this.path});
@@ -31,6 +32,7 @@ class AccessDetailPresentation {
     this.validUntil,
     this.journeyId,
     this.dayOf,
+    this.ticketTransferWeb,
   });
 
   final bool available;
@@ -42,6 +44,7 @@ class AccessDetailPresentation {
   final DateTime? validUntil;
   final String? journeyId;
   final DayOfHandoff? dayOf;
+  final String? ticketTransferWeb;
   final Set<String> capabilities;
   final FreshnessState? freshness;
   final bool sourceInvalidated;
@@ -170,6 +173,7 @@ class AccessDetailSelector {
       placeAddress: _string(place['address_line']),
       accessInstructions: _string(place['access_instructions']),
       dayOf: dayOf,
+      ticketTransferWeb: accessTransferWebPath(payload, projection.resourceKey),
       capabilities: capabilities,
       freshness: base.freshness,
       sourceInvalidated: source.invalidated,

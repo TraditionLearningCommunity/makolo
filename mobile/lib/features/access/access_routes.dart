@@ -6,6 +6,7 @@ import '../../presentation/mps/mps_access_presentation_screen.dart';
 import 'access_collection_screen.dart';
 import 'access_credential_screen.dart';
 import 'access_detail_screen.dart';
+import 'access_transfer_web.dart';
 
 List<RouteBase> accessRoutes(AppRuntime runtime) => [
   GoRoute(
@@ -43,6 +44,12 @@ List<RouteBase> accessRoutes(AppRuntime runtime) => [
         repository: repository,
         onOpenDayOf: (handoff) =>
             context.push('/occurrences/${handoff.occurrenceId}/day-of'),
+        onOpenTicketTransfer: (path, stillCurrent) => openAccessTransferWeb(
+          runtime: runtime,
+          accessId: accessId,
+          observedPath: path,
+          stillCurrent: stillCurrent,
+        ),
         onOpenJourney: (journeyId) => context.push('/journeys/$journeyId'),
         onOpenCredential: (credentialPath) => context.push(
           '/accesses/$accessId/credential',
