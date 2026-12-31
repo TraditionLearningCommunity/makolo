@@ -24,6 +24,7 @@ from services.personal_provider import has_personal_service_operator_scope
 from scanner.personal_contexts import personal_scanner_occurrences
 from journeys.personal_requests import personal_received_requests
 from access.personal_access import personal_managed_accesses
+from access.personal_grant import personal_grant_scope_ids
 
 
 class ActivityCreateView(LoginRequiredMixin, FormView):
@@ -185,9 +186,10 @@ class PersonalActivityListView(LoginRequiredMixin, TemplateView):
         page = Paginator(personal_operating_activities(self.request.user, query=query, state=state), 20).get_page(self.request.GET.get("page"))
         manage_ids = personal_activity_manage_ids(self.request.user)
         offer_ids = personal_offer_activity_ids(self.request.user, page)
+        grant_ids = personal_grant_scope_ids(self.request.user)
         context.update(
             page_obj=page,
-            items=[personal_activity_item(row, profile=self.request.user, manage_ids=manage_ids, offer_ids=offer_ids) for row in page],
+            items=[personal_activity_item(row, profile=self.request.user, manage_ids=manage_ids, offer_ids=offer_ids, grant_ids=grant_ids) for row in page],
             q=query, state=state, states=ActivityStatus.choices,
             has_personal_service_cases=has_personal_service_operator_scope(self.request.user),
             has_scanner_dates=personal_scanner_occurrences(self.request.user).exists(),

@@ -18,6 +18,7 @@ from .personal_occurrence import can_prepare_personal_occurrences
 from scanner.personal_contexts import personal_scanner_occurrences
 from journeys.personal_requests import personal_received_requests
 from access.personal_access import personal_managed_accesses
+from access.personal_grant import personal_grant_scope_ids
 from .selectors import personal_operating_activities
 from .services import create_activity, update_personal_activity_draft
 
@@ -54,8 +55,9 @@ class PersonalActivitiesAPIView(APIView):
         total = queryset.count()
         rows = list(queryset[offset:offset+limit])
         offer_ids = personal_offer_activity_ids(request.user, rows)
+        grant_ids = personal_grant_scope_ids(request.user)
         data = {
-            "items": [personal_activity_item(row, profile=request.user, manage_ids=manage_ids, offer_ids=offer_ids) for row in rows],
+            "items": [personal_activity_item(row, profile=request.user, manage_ids=manage_ids, offer_ids=offer_ids, grant_ids=grant_ids) for row in rows],
             "page": {"count": total, "offset": offset, "limit": limit, "has_more": offset+len(rows)<total},
             "links": {"self": reverse("activities_api:personal")},
         }

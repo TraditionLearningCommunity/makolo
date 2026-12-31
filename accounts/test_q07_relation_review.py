@@ -25,7 +25,9 @@ from accounts.merge_relation_review import (
     can_review_account_relation, own_relation_review, propose_relation_review,
     record_relation_audience, record_relation_decision, reviewer_relation_review,
 )
-from accounts.models import AccountMergeRelationDecision, AccountMergeReviewCheckpoint, UserDevice
+from accounts.models import (
+    AccountMergeRelationDecision, AccountMergeRelationReview, AccountMergeReviewCheckpoint, UserDevice,
+)
 from authorization.constants import PermissionCode, SystemRoleCode
 from authorization.models import Mandate, RolePermission
 from authorization.platform_services import grant_platform_role
@@ -254,6 +256,100 @@ class RelationReviewTests(TestCase):
         self.assertEqual(stranger.get(reviewer_url).status_code, 403)
         accept_merge_request(actor=self.source, request_id=self.req.pk, password=PASSWORD)
         self.assertEqual(reviewer.get(reviewer_url).status_code, 403)
+
+
+    def test_reviewer_queue_reaches_authorized_review_despite_many_hidden_proposals(self):
+        visible = self.propose()
+        self.approve(self.source)
+        self.approve(self.target)
+        User = get_user_model()
+        source = User.objects.create_user(username="q07-hidden-queue-source", password=PASSWORD)
+        target = User.objects.create_user(username="q07-hidden-queue-target", password=PASSWORD)
+        request = create_merge_request(actor=target, source_user_ids=[source.pk], password=PASSWORD)
+        accept_merge_request(actor=source, request_id=request.pk, password=PASSWORD)
+        proposer = request.participants.get(user=source)
+        # Historical and unconsented proposals are legitimate candidate rows,
+        # but none may block discovery of an actually authorized review.
+        hidden = AccountMergeRelationReview.objects.bulk_create([
+            AccountMergeRelationReview(request=request, proposer=proposer, reviewer=self.reviewer,
+                sequence=i, scope_fingerprint="a" * 64) for i in range(1, 52)
+        ])
+        reviewer = Client()
+        reviewer.force_login(self.reviewer)
+        path = reverse("account:relation-reviews")
+        response = reviewer.get(path)
+        visible_url = reverse("account:relation-review", kwargs={"review_id": visible.pk})
+        self.assertContains(response, f'href="{visible_url}"')
+        self.assertNotContains(response, source.username)
+        self.assertNotContains(response, target.username)
+        for review in hidden:
+            self.assertNotContains(response, str(review.pk))
+        self.assertEqual(reviewer.get(reverse("account:relation-review", kwargs={"review_id": hidden[-1].pk})).status_code, 403)
+        self.assertContains(reviewer.get(visible_url), self.source.username)
+        self.assertEqual(reviewer.post(visible_url, {"profile":self.reviewer.pk,
+            "revision":self.view(visible)["revision"], "disposition":"accepted"}).status_code, 302)
+        self.assertEqual(visible.decisions.get().disposition, "accepted")
+        self.assertFalse(self.plan()["execution_available"])
+
+    def test_reviewer_queue_paginates_current_scopes_and_rechecks_revocations(self):
+        def authorized_pair(index):
+            User = get_user_model()
+            source = User.objects.create_user(username=f"queue-source-{index}", password=PASSWORD)
+            target = User.objects.create_user(username=f"queue-target-{index}", password=PASSWORD)
+            request = create_merge_request(actor=target, source_user_ids=[source.pk], password=PASSWORD)
+            accept_merge_request(actor=source, request_id=request.pk, password=PASSWORD)
+            scope = own_relation_review(actor=source, request_id=request.pk)
+            review = propose_relation_review(actor=source, request_id=request.pk, reviewer_id=self.reviewer.pk,
+                revision=scope["proposal_revision"])
+            for actor in (source, target):
+                option = own_relation_review(actor=actor, request_id=request.pk)
+                record_relation_audience(actor=actor, request_id=request.pk, review_id=review.pk,
+                    revision=option["choice_revision"], disposition="approve")
+            return source, target, request, review
+
+        rows = [authorized_pair(index) for index in range(5)]
+        # Latest audience withdrawal must remove the row before pagination.
+        source, _, req, withdrawn = rows[-1]
+        option = own_relation_review(actor=source, request_id=req.pk)
+        record_relation_audience(actor=source, request_id=req.pk, review_id=withdrawn.pk,
+            revision=option["choice_revision"], disposition="withdraw")
+        # Current stored audience can still be stale when consent changes;
+        # canonical reviewer validation remains indispensable after prefilter.
+        source, _, req, stale = rows[-2]
+        accept_merge_request(actor=source, request_id=req.pk, password=PASSWORD)
+        reviewer = Client()
+        reviewer.force_login(self.reviewer)
+        path = reverse("account:relation-reviews")
+        with patch("accounts.relation_review_web.MAX_REVIEWS", 2):
+            first = reviewer.get(path)
+            self.assertEqual(first.status_code, 200)
+            self.assertNotContains(first, str(withdrawn.pk))
+            self.assertNotContains(first, str(stale.pk))
+            # One stale candidate occupies the coarse page, so the list is
+            # honestly partial but the current authorized item stays usable.
+            self.assertContains(first, str(rows[2][3].pk))
+            self.assertNotContains(first, str(rows[1][3].pk))
+            next_cursor = first.context["next_cursor"]
+            self.assertTrue(next_cursor)
+            self.assertContains(first, "Examens suivants")
+            second = reviewer.get(path, {"cursor":next_cursor})
+            self.assertEqual(second.status_code, 200)
+            for item in rows[:2]:
+                self.assertContains(second, str(item[3].pk))
+            for item in rows[2:]:
+                self.assertNotContains(second, str(item[3].pk))
+            self.assertIsNone(second.context["next_cursor"])
+            self.assertContains(second, "Examens précédents")
+            foreign_reviewer = Client()
+            grant_platform_role(profile=self.outside, role=SystemRoleCode.ACCOUNT_RELATION_REVIEWER, granted_by=self.staff)
+            foreign_reviewer.force_login(self.outside)
+            self.assertEqual(foreign_reviewer.get(path, {"cursor":next_cursor}).status_code, 400)
+            # Revocation between page navigation and decision never carries authority.
+            self.mandate.revoked_at = timezone.now()
+            self.mandate.status = "revoked"
+            self.mandate.save(update_fields=["status", "revoked_at", "updated_at"])
+            self.assertEqual(reviewer.get(path, {"cursor":next_cursor}).status_code, 403)
+            self.assertEqual(reviewer.get(reverse("account:relation-review", kwargs={"review_id": rows[0][3].pk})).status_code, 403)
 
 
 @skipUnless(connection.vendor == "postgresql", "Verrous PostgreSQL requis.")

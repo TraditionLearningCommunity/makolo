@@ -1,7 +1,7 @@
 {% extends 'base/app.html' %}
 {% block title %}Accès des activités | Makolo{% endblock %}
 {% block content %}
-<div class="mx-auto max-w-4xl space-y-5 pb-10">
+<div class="mx-auto max-w-4xl space-y-5 pb-10" hx-history="false">
   <header>
     <a href="{% url 'activities:personal' %}" class="mk-btn mk-btn-secondary">Mes activités</a>
     <h1 class="mk-page-title mt-3">Accès des activités</h1>
@@ -17,9 +17,8 @@
     <article class="border-b p-4 last:border-b-0" style="border-color:var(--mk-border)">
       <h2 class="font-bold">{{ item.activity.title }}</h2>
       <p>{{ item.holder_name }} · {{ item.status_label }}</p>
-      {% if item.display_start_at %}<p>Date : {{ item.display_start_at }}</p>{% endif %}
-      {% if item.display_valid_from %}<p>À partir du {{ item.display_valid_from }}</p>{% endif %}
-      {% if item.display_valid_until %}<p>Jusqu'au {{ item.display_valid_until }}</p>{% endif %}
+      {% include "access/personal_access_dates.html" with item=item only %}
+      {% if item.revocation %}<a href="{{ item.revocation.web_url }}" class="mk-btn mk-btn-secondary mt-2">Révoquer cet accès</a>{% endif %}
     </article>
   {% empty %}
     <p class="p-5">Aucun accès dans cette sélection.</p>

@@ -132,15 +132,20 @@ jobs:
           python manage.py check
           python manage.py makemigrations --check --dry-run
           python manage.py migrate --noinput
-      - name: Run Subscription catalogue regressions
+      - name: Run Subscription catalogue, S2 runtime and S3 eligibility regressions
         if: ${{ matrix.shard == 'catalog-runtime' }}
-        run: python manage.py test subscriptions.tests subscriptions.test_funded_coverages subscriptions.test_funded_coverage_native_api subscriptions.test_coverage_native_api
-      - name: Run Subscription S2 runtime regressions
-        if: ${{ matrix.shard == 'catalog-runtime' }}
-        run: python manage.py test subscriptions.test_s2_runtime subscriptions.test_s2_grant_regressions subscriptions.test_lot3_enforcement
-      - name: Run Subscription S3 eligibility regressions
-        if: ${{ matrix.shard == 'catalog-runtime' }}
-        run: python manage.py test subscriptions.test_s3_eligibility subscriptions.test_s3_requirement_validation requirements
+        run: >-
+          python manage.py test
+          subscriptions.tests
+          subscriptions.test_funded_coverages
+          subscriptions.test_funded_coverage_native_api
+          subscriptions.test_coverage_native_api
+          subscriptions.test_s2_runtime
+          subscriptions.test_s2_grant_regressions
+          subscriptions.test_lot3_enforcement
+          subscriptions.test_s3_eligibility
+          subscriptions.test_s3_requirement_validation
+          requirements
       - name: Run Subscription S4 transition regressions
         if: ${{ matrix.shard == 'transitions-security' }}
         run: python manage.py test subscriptions.test_s4_transitions subscriptions.test_s4_validation subscriptions.test_s4_payment_bridge subscriptions.test_s4_preview

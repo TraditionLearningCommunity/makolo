@@ -1,0 +1,8 @@
+{% if item.occurrence %}
+  {% if item.display_occurrence_label %}<p>{{ item.display_occurrence_label }}</p>{% endif %}
+  {% if item.display_occurrence_date %}<p>Date : {{ item.display_occurrence_date }}{% if item.display_occurrence_time %} · {{ item.display_occurrence_time|time:"H:i" }} ({{ item.display_occurrence_timezone }}){% endif %}</p>{% endif %}
+{% else %}
+  <p>Toute l’activité</p>
+{% endif %}
+{% if item.display_valid_from %}<p>À partir du {{ item.display_valid_from }}</p>{% endif %}
+{% if item.display_valid_until %}<p>Jusqu'au {{ item.display_valid_until }}</p>{% endif %}

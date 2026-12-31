@@ -30,8 +30,16 @@
   </form>
   <a href="{% url 'account:relation-reviews' %}">Retour aux examens</a>
   {% else %}
-    {% if incomplete %}<p>La liste est trop longue pour être affichée complètement.</p>{% endif %}
-    {% for review_id in entries %}<p><a href="{% url 'account:relation-review' review_id=review_id %}">Ouvrir l'examen {{ review_id }}</a></p>{% empty %}<p>Aucun examen autorisé disponible.</p>{% endfor %}
+    {% if not error %}
+      {% for review_id in entries %}<p><a href="{% url 'account:relation-review' review_id=review_id %}">Ouvrir l'examen {{ review_id }}</a></p>{% empty %}
+        {% if next_cursor or previous_cursor %}<p>Aucun examen actuellement autorisé sur cette page.</p>{% else %}<p>Aucun examen autorisé disponible.</p>{% endif %}
+      {% endfor %}
+    {% endif %}
+    {% if next_cursor or previous_cursor %}<nav class="flex flex-wrap gap-3" aria-label="Pages des examens">
+      {% if previous_cursor %}<a href="?cursor={{ previous_cursor|urlencode }}">Examens précédents</a>{% endif %}
+      {% if next_cursor %}<a href="?cursor={{ next_cursor|urlencode }}">Examens suivants</a>{% endif %}
+    </nav>{% endif %}
+    {% if previous_cursor or error %}<a href="{% url 'account:relation-reviews' %}">Revenir au début des examens</a>{% endif %}
   {% endif %}
 </div>
 {% endblock %}
