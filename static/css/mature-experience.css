@@ -418,3 +418,45 @@ a[aria-label="Revenir à Mon espace"]{display:none}
 .mk-ongoing-calendar__panel button{width:100%;min-height:44px;text-align:left;white-space:normal}
 .mk-ongoing-calendar__panel p{margin:4px 0;color:var(--mk-subtle)}
 .mk-ongoing-calendar__panel [hidden]{display:none!important}
+
+/* Now shared Profile / Space presentation. Geometry follows available facts,
+   not a new situation type. Keep older component rules for other consumers. */
+.mk-now-field{background:none;border:0;border-radius:0;overflow:visible;display:grid;gap:clamp(18px,3vw,28px)}
+.mk-now-field[hidden],.mk-now-field [hidden],.mk-now-tools[hidden],.mk-now-tools [hidden]{display:none!important}
+.mk-now-field .mk-now-unit{padding:clamp(12px,2.4vw,22px) 0;border:0;border-bottom:1px solid var(--mk-border);background:none;gap:12px;min-width:0;overflow-wrap:anywhere}
+.mk-now-field .mk-now-unit:last-child{border-bottom:0}
+.mk-now-field .mk-now-unit--action{padding:clamp(16px,3vw,24px);background:var(--mk-surface-solid);border:1px solid var(--mk-border);border-radius:20px;box-shadow:var(--mk-shadow-sm)}
+.mk-now-field .mk-now-unit--media .mk-now-unit__head h2{font-size:clamp(1.28rem,3vw,1.65rem)}
+.mk-now-unit__title-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mk-now-field .mk-now-n2-trigger{flex:0 0 44px;min-height:44px;min-width:44px;margin:0;padding:0;display:grid;place-items:center;border-radius:50%}
+.mk-now-n2-trigger svg{width:20px;height:20px}
+.mk-now-unit__media{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:12px;align-items:start}
+.mk-now-unit__media .mk-now-unit__hero{background:var(--mk-surface-solid);border:1px solid var(--mk-border);border-radius:16px;min-width:0}
+.mk-now-unit__hero>a[data-now-image]{display:block;cursor:zoom-in}
+.mk-now-unit__hero>a[data-now-image]:focus-visible{outline:3px solid var(--mk-brand);outline-offset:-4px}
+.mk-now-unit__hero img{aspect-ratio:auto;max-height:280px;object-fit:contain;background:var(--mk-surface-muted)}
+.mk-now-unit--media .mk-now-unit__hero:only-child img{max-height:390px}
+.mk-now-unit__hero video,.mk-now-unit__hero audio{display:block;max-width:100%;min-width:0}
+.mk-now-unit__hero video{min-height:0;aspect-ratio:16/9}
+.mk-now-unit__hero figcaption{padding:10px 12px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:.82rem;color:var(--mk-muted)}
+.mk-now-unit__hero figcaption a{color:var(--mk-brand);text-decoration:underline;text-underline-offset:3px}
+.mk-now-unit__hero>details,.mk-now-unit__hero>a:not([data-now-image]){margin:12px}
+.mk-now-unit__monitor{border-inline-start:3px solid var(--mk-brand);background:var(--mk-surface-muted);padding:12px 16px;border-radius:0 16px 16px 0;display:grid;gap:6px}
+.mk-now-unit__relations ul{list-style:none;padding:0;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))}
+.mk-now-unit__relations li{padding:12px;border:1px solid var(--mk-border);border-radius:13px;background:var(--mk-surface-solid)}
+.mk-now-tools{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.mk-now-tools label{display:grid;gap:4px;font-size:.78rem;font-weight:700;color:var(--mk-muted);min-width:0}
+.mk-now-tools .mk-now-search{flex:1 1 16rem}
+.mk-now-tools select,.mk-now-tools input{width:100%;max-width:100%;min-height:44px;border:1px solid var(--mk-border);background:var(--mk-surface-solid);color:var(--mk-text);border-radius:12px;padding:8px 12px}
+.mk-now-tools [role=status]{flex:1 0 100%;font-size:.9rem;color:var(--mk-muted)}
+.mk-now-image-dialog{margin:auto;padding:0;width:min(94vw,900px);max-width:94vw;max-height:90dvh;background:var(--mk-surface-solid);color:var(--mk-text);border:1px solid var(--mk-border);border-radius:20px;overflow:auto}
+.mk-now-image-dialog::backdrop{background:rgba(15,23,42,.72)}
+.mk-now-image-dialog header,.mk-now-image-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px}
+.mk-now-image-scroll{max-height:66dvh;overflow:auto}
+.mk-now-image-scroll img{display:block;margin:auto;max-width:100%;max-height:66dvh;object-fit:contain}
+.mk-now-image-dialog:has([aria-pressed=true]) img{max-height:none;max-width:none;width:150%;height:auto}
+@media(max-width:560px){.mk-now-tools label:not(.mk-now-search){flex:1 1 9rem}.mk-now-field .mk-now-unit{gap:10px}.mk-now-unit__media{grid-template-columns:1fr}}
+
+.mk-now-field .mk-now-unit__more{border:0;margin:0;padding:0}
+.mk-now-field .mk-now-unit__more summary{min-height:44px}
+.mk-now-field .mk-now-business-actions a{min-height:44px}

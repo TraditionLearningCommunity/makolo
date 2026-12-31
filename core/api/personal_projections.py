@@ -469,7 +469,6 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
             if (
                 key in active_sources
                 or key in waiting_sources
-                or len(waiting_sources) >= 3
             ):
                 continue
             waiting_sources.add(key)
@@ -489,15 +488,29 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
         if item["source"]["kind"] == "journey"
     }
     occurrence_by_journey = {}
+    day_of_journey_ids = set()
     if journey_ids:
-        occurrence_by_journey = {
-            str(pk): occurrence_id
-            for pk, occurrence_id in Journey.objects.filter(
-                pk__in=journey_ids,
-                beneficiary=profile,
-            ).values_list("pk", "occurrence_id")
-            if occurrence_id is not None
-        }
+        from operations.checkpoint_selectors import INELIGIBLE_JOURNEY_STATUSES
+        from operations.occurrence_live import occurrence_day_of_eligible
+
+        # The authorized Journey source already establishes the participant
+        # relation used by the Operations owner gate. Resolve all occurrences
+        # in a single query; do not emit a Jour J capability for a draft or
+        # infer a relationship from an unrelated occurrence.
+        linked_journeys = Journey.objects.filter(
+            pk__in=journey_ids, beneficiary=profile, occurrence__isnull=False,
+        ).select_related("occurrence").only(
+            "pk", "status", "activity_id", "occurrence_id",
+            "occurrence__id", "occurrence__activity_id", "occurrence__status",
+        )
+        for journey in linked_journeys:
+            occurrence_by_journey[str(journey.pk)] = journey.occurrence_id
+            if (
+                journey.status not in INELIGIBLE_JOURNEY_STATUSES
+                and journey.activity_id == journey.occurrence.activity_id
+                and occurrence_day_of_eligible(journey.occurrence)
+            ):
+                day_of_journey_ids.add(str(journey.pk))
     # Public recognition media is owned by Presentation and bound to an
     # eligible Activity. It must not reveal private Journey attachments.
     public_recognition_by_journey = {}
@@ -635,11 +648,12 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
                 "kind": "occurrence",
                 "id": str(occurrence_id),
             }
-            item["links"]["day_of"] = (
-                f"/api/v1/me/occurrences/{occurrence_id}/day-of/"
-            )
-            if "open_day_of" not in item["capabilities"]:
-                item["capabilities"].append("open_day_of")
+            if journey_id in day_of_journey_ids:
+                item["links"]["day_of"] = (
+                    f"/api/v1/me/occurrences/{occurrence_id}/day-of/"
+                )
+                if "open_day_of" not in item["capabilities"]:
+                    item["capabilities"].append("open_day_of")
         _decorate_now_semantics(action, item, observed_at=observed_at)
         media = artifact_media_by_journey.get(journey_id) or []
         recognition = public_recognition_by_journey.get(journey_id)

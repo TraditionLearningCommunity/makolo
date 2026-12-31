@@ -153,8 +153,9 @@ void main() {
       var reads = 0;
       final runtime = _runtime(
         MockClient((request) async {
-          if (request.url.path.endsWith('/day-of/'))
+          if (request.url.path.endsWith('/day-of/')) {
             return _catalog(scoped: scoped);
+          }
           reads++;
           expect(request.url.queryParameters, {'territory': 'participant'});
           return _readiness('participant');
@@ -176,8 +177,9 @@ void main() {
     var reads = 0;
     final runtime = _runtime(
       MockClient((request) async {
-        if (request.url.path.endsWith('/day-of/'))
+        if (request.url.path.endsWith('/day-of/')) {
           return _catalog(space: _space, scoped: false);
+        }
         reads++;
         return _readiness('participant');
       }),

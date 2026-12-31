@@ -363,7 +363,11 @@ class NowSelector {
       knowledgeState:
           _nestedString(raw, 'knowledge_context', 'knowledge_state') ??
           _string(raw['knowledge_state']),
-      emphasis: index == 0
+      attentionLevel: _semanticString(raw['attention'], 'level'),
+      emphasis:
+          (_semanticString(raw['attention'], 'level') == 'foreground' ||
+              (_semanticString(raw['attention'], 'level') == null &&
+                  index == 0))
           ? NowPresentationEmphasis.primary
           : NowPresentationEmphasis.secondary,
       responseLabel: responseLabel ?? (legacyCanOpen ? 'Ouvrir' : null),

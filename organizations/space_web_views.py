@@ -188,6 +188,18 @@ class SpaceNowView(SpaceProjectionViewMixin):
     space_page_title = "Maintenant"
     projection_builder = staticmethod(build_space_now_projection)
 
+    def render_to_response(self, context, **response_kwargs):
+        # One normalized presentation contract for both actor contexts;
+        # mutations and private media from the Profile surface are forbidden.
+        from core.home_views import _web_now_item
+
+        projection = context.get("projection") or {}
+        context["now_items"] = tuple(
+            _web_now_item(item, context="space")
+            for item in projection.get("items", ())
+        ) if context.get("projection_state") != "error" else ()
+        return super().render_to_response(context, **response_kwargs)
+
 
 class SpaceDiscoverView(SpaceWebMixin, DiscoveryHomeView):
     """Use the existing Discovery Web field with verified Space context."""

@@ -34,61 +34,10 @@
     {% endif %}
 
     {% if home.primary_attention %}
-    <section class="mk-now-primary" id="now-{{ home.primary_attention.identity }}" data-now-identity="{{ home.primary_attention.identity }}" aria-labelledby="home-focus-title">
-      <div class="mk-now-meta">
-        {% if home.primary_attention.deadline_label %}<span>{{ home.primary_attention.deadline_label }}</span>{% endif %}
-        {% if home.primary_attention.source_label %}<span>{{ home.primary_attention.source_label }}</span>{% endif %}
-      </div>
-      <h2 id="home-focus-title">{{ home.primary_attention.context_label }}</h2>
-      {% if home.primary_attention.state %}<p>{{ home.primary_attention.state }}</p>{% endif %}
-      {% if home.primary_attention.summary and home.primary_attention.summary != home.primary_attention.state %}<p>{{ home.primary_attention.summary }}</p>{% endif %}
-      {% if home.primary_attention.why_now and home.primary_attention.why_now != home.primary_attention.state and home.primary_attention.why_now != home.primary_attention.summary %}<p>{{ home.primary_attention.why_now }}</p>{% endif %}
-      {% if home.primary_attention.consequence and home.primary_attention.consequence != home.primary_attention.state and home.primary_attention.consequence != home.primary_attention.summary and home.primary_attention.consequence != home.primary_attention.why_now %}<p>{{ home.primary_attention.consequence }}</p>{% endif %}
-      {% if home.primary_attention.inline_media %}
-        <div class="mk-now-media space-y-3" aria-label="Médias de cette situation">
-          {% for media in home.primary_attention.inline_media %}
-          <figure class="space-y-2 border-t pt-3" style="border-color:var(--mk-border)">
-            {% if media.kind == "document" or media.kind == "pdf" %}<figcaption class="font-semibold">{{ media.label }}</figcaption>{% endif %}
-            {% include "core/_now_media_preview.html" with media=media only %}
-            {% if media.kind != "document" and media.kind != "pdf" %}<figcaption>{{ media.label }}</figcaption>{% endif %}
-            <a href="{{ media.download_url }}" class="inline-block text-sm underline" download>Enregistrer sur l’appareil</a>
-          </figure>
-          {% endfor %}
-        </div>
-      {% elif home.primary_attention.topology == "composition" %}
-        {% for summary in home.primary_attention.relation_summaries %}<p class="mk-now-relation">{{ summary }}</p>{% endfor %}
-        <ul aria-label="Démarches de la composition">
-          {% for member in home.primary_attention.relation_members %}
-            <li>{{ member.label }}{% if member.subtext %} — {{ member.subtext }}{% endif %}</li>
-          {% endfor %}
-        </ul>
-      {% elif home.primary_attention.topology == "waiting" %}
-        <p class="mk-now-wait">{{ home.primary_attention.turn|default:"En attente de la prochaine réponse." }}</p>
-        {% if home.primary_attention.horizon %}<p>{{ home.primary_attention.horizon }}</p>{% endif %}
-      {% endif %}
-      {% if home.primary_attention.preparation %}
-        <div aria-label="Préparé par Makolo">
-          {% for preparation in home.primary_attention.preparation %}<p>{{ preparation }}</p>{% endfor %}
-        </div>
-      {% endif %}
-      {% if home.primary_attention.direct_actions %}
-        <div class="mk-now-business-actions" aria-label="Décision de la situation">
-          {% for action in home.primary_attention.direct_actions %}
-            <form method="post" action="{{ action.url }}" data-now-direct data-owner-id="{{ action.owner_id }}" data-owner-kind="{{ action.owner_kind }}" data-capability="{{ action.capability }}">
-              {% csrf_token %}
-              <button type="submit"{% if forloop.first %} class="mk-now-cta mk-action-button" data-variant="primary"{% endif %}>{{ action.label }}</button>
-              <output aria-live="polite" role="status"></output>
-            </form>
-          {% endfor %}
-        </div>
-      {% elif home.primary_attention.url %}
-        <a href="{{ home.primary_attention.url }}" class="mk-now-cta mk-action-button" data-variant="primary">{{ home.primary_attention.action_label }}</a>
-      {% endif %}
-      <button type="button" class="mk-now-n2-trigger mk-action-button" data-variant="secondary" data-now-focus-trigger="{{ home.primary_attention.identity }}" aria-controls="now-n2-focus" aria-expanded="false">Comprendre <span aria-hidden="true">›</span></button>
-      <template data-now-focus="{{ home.primary_attention.identity }}">
-        {% include "core/_now_n2_focus.html" with item=home.primary_attention %}
-      </template>
-    </section>
+      {% include "core/_now_tools.html" %}
+      <section class="mk-now-list mk-now-field" id="now-stream" aria-label="Situations actuelles">
+        {% include "core/_now_stream_items.html" with items=home.page_items %}
+      </section>
     {% endif %}
 
     {% if home.primary_action and home.primary_action.identity != home.primary_attention.identity %}
@@ -97,18 +46,11 @@
       {% if home.primary_action.url %}<a href="{{ home.primary_action.url }}" class="mk-now-cta mk-action-button" data-variant="primary">{{ home.primary_action.action_label }}</a>{% endif %}
     </section>
     {% endif %}
-
-    {% if home.action_items %}
-    <section class="mk-now-list" id="now-stream" aria-label="Autres choses qui comptent maintenant">
-      {% include "core/_now_stream_items.html" with items=home.action_items %}
-    </section>
-    {% elif not home.primary_attention %}
+    {% if not home.primary_attention %}
     <section class="mk-calm-state" aria-labelledby="home-undetermined-title">
       <h2 id="home-undetermined-title">Situation à vérifier</h2>
       <p>Impossible de confirmer que tout est en ordre.</p>
     </section>
-    {% else %}
-    <section class="mk-now-list" id="now-stream" aria-label="Autres choses qui comptent maintenant"></section>
     {% endif %}
     {% if home.primary_attention %}
     <div id="now-infinite" data-next-token="{{ home.continuation_token|default:'' }}" data-state="{{ home.continuation_state|default:'end' }}" aria-live="polite">
@@ -117,20 +59,10 @@
     {% endif %}
   {% endif %}
   </div>
-  <aside class="mk-now-n2-focus" id="now-n2-focus" hidden aria-label="Comprendre la situation" aria-live="off">
-    <button type="button" class="mk-now-n2-close mk-action-button" data-variant="ghost" id="now-n2-close">‹ Retour à Maintenant</button>
-    <div id="now-n2-content" tabindex="-1"></div>
-  </aside>
+  {% include "core/_now_focus_panel.html" %}
 </div>
-{% load static %}
-<script src="{% static 'js/now-n2-focus.js' %}"></script>
-<script src="{% static 'js/now-continuation.js' %}"></script>
 {% endblock %}
 {% block extra_js %}
   {{ block.super }}
-  {% load static %}
-  <script defer src="{% static 'js/now-owner-actions.js' %}"></script>
-  <script defer src="{% static 'js/now-text-preview.js' %}"></script>
-  <script defer src="{% static 'js/now-continuation.js' %}"></script>
-  <script defer src="{% static 'js/now-n2-focus.js' %}"></script>
+  {% include "core/_now_scripts.html" %}
 {% endblock %}

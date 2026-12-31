@@ -1,0 +1,17 @@
+  {% if item.direct_actions %}
+    <div class="mk-now-business-actions" aria-label="Décision">
+      {% for action in item.direct_actions %}
+      <form method="post" action="{{ action.url }}" data-now-direct data-owner-id="{{ action.owner_id }}" data-owner-kind="{{ action.owner_kind }}" data-capability="{{ action.capability }}">
+        {% csrf_token %}
+        <button type="submit"{% if forloop.first %} class="mk-now-cta mk-action-button" data-variant="primary"{% endif %}>{{ action.label }}</button>
+        <output aria-live="polite" role="status"></output>
+      </form>
+      {% endfor %}
+    </div>
+  {% elif item.domain_actions %}
+    <div class="mk-now-business-actions" aria-label="Actions disponibles">
+      {% for action in item.domain_actions %}<a class="mk-action-button" data-variant="{% if forloop.first %}primary{% else %}secondary{% endif %}" href="{{ action.url }}">{{ action.label }}</a>{% endfor %}
+    </div>
+  {% elif item.url %}
+    <a class="mk-now-cta mk-action-button" data-variant="primary" href="{{ item.url }}">{{ item.action_label }}</a>
+  {% endif %}

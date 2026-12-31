@@ -56,39 +56,50 @@ def _consequence_text(consequence):
     return _display_value(consequence, "effect", "label")
 
 
-def _now_topology(item):
-    """Select a presentation geometry, never infer missing owner facts."""
-    members = item.get("relation_members") or ()
-    relations = item.get("relations") or ()
+def _now_visible_relations(item):
+    """A relation is displayable only with its actual owner-supplied members."""
     response = item.get("response") or {}
-    member_ids = {
-        member.get("id")
-        for member in members
-        if isinstance(member, dict) and isinstance(member.get("id"), str)
-    }
-    linked = any(
-        isinstance(relation, dict)
-        and isinstance(relation.get("kind"), str)
-        and relation["kind"].strip()
-        and isinstance(relation.get("member_ids"), (list, tuple))
-        and len({
-            value for value in relation["member_ids"]
-            if isinstance(value, str) and value in member_ids
-        }) >= 2
-        for relation in relations
-    )
-    if (
-        len(member_ids) >= 2
-        and linked
-        and _display_value(item.get("why_now"), "meaning")
+    if not (
+        _display_value(item.get("why_now"), "meaning")
         and _consequence_text(item.get("consequence"))
         and response.get("type")
     ):
+        return (), ()
+    members = {
+        member["id"]: member
+        for member in (item.get("relation_members") or ())
+        if isinstance(member, dict) and isinstance(member.get("id"), str)
+    }
+    linked = set()
+    relations = []
+    for relation in item.get("relations") or ():
+        if not (
+            isinstance(relation, dict)
+            and isinstance(relation.get("kind"), str)
+            and relation["kind"].strip()
+            and isinstance(relation.get("member_ids"), (list, tuple))
+        ):
+            continue
+        cited = relation["member_ids"]
+        if not all(isinstance(value, str) and value in members for value in cited):
+            continue
+        if len(set(cited)) < 2:
+            continue
+        linked.update(cited)
+        relations.append(relation)
+    return tuple(member for identifier, member in members.items() if identifier in linked), tuple(relations)
+
+
+def _now_topology(item, *, context="profile"):
+    """Select a presentation geometry, never infer missing owner facts."""
+    members, relations = _now_visible_relations(item)
+    response = item.get("response") or {}
+    if members and relations:
         return "composition"
     if any(
         binding.get("presentation_rank") == "primary"
         or binding.get("purpose") in {"understand", "establish", "act"}
-        for binding, _ in _now_admitted_media(item)
+        for binding, _ in _now_admitted_media(item, context=context)
     ):
         return "media"
     if any(
@@ -104,7 +115,7 @@ def _now_topology(item):
     return "meaning"
 
 
-def _now_admitted_media(item):
+def _now_admitted_media(item, *, context="profile"):
     """Bind presentation purpose to an exact authorized first-party resource."""
     from uuid import UUID
 
@@ -125,6 +136,8 @@ def _now_admitted_media(item):
         if kind not in {"image", "pdf", "document", "audio", "video"}:
             continue
         if ref.startswith("journey_artifact:") and path.startswith(private_prefix):
+            if context != "profile":
+                continue
             identifier = path[len(private_prefix):].strip("/")
             try:
                 UUID(identifier)
@@ -161,14 +174,12 @@ def _now_admitted_media(item):
             "kind": kind,
             "label": binding.get("label") or "Média associé à la situation",
         }))
-        if len(result) == 3:
-            break
     return tuple(result)
 
 
-def _now_inline_media(item):
+def _now_inline_media(item, *, context="profile"):
     """Public view-model contains no extra internal binding payload."""
-    return tuple(media for _, media in _now_admitted_media(item))
+    return tuple(media for _, media in _now_admitted_media(item, context=context))
 
 
 def _now_horizon(item):
@@ -256,8 +267,38 @@ def _now_web_direct_actions(item):
     return tuple(forms)
 
 
-def _web_now_item(item):
+def _now_domain_actions(item, url):
+    """Navigation to an already authorized owner, not a new mutation."""
+    if not url:
+        return ()
+    result = []
+    for action in item.get("business_actions") or ():
+        if not isinstance(action, dict):
+            continue
+        if (
+            action.get("interaction_depth") in {"domain_depth", "focused"}
+            and action.get("href") == url
+            and isinstance(action.get("label"), str)
+            and action["label"].strip()
+            and action.get("confirmation_required") is False
+        ):
+            candidate = {"url": url, "label": action["label"]}
+            if candidate not in result:
+                result.append(candidate)
+    return tuple(result)
+
+
+def _web_now_item(item, *, context="profile"):
+    if context not in {"profile", "space"}:
+        raise ValueError("Unknown Now presentation context.")
     response = item.get("response") or {}
+    media = _now_inline_media(item, context=context)
+    members, relations = _now_visible_relations(item)
+    url = _handoff_url(item)
+    if not isinstance(url, str) or not url.startswith("/") or url.startswith("//"):
+        url = None
+    if context == "space" and url and url.startswith("/api/v1/me/"):
+        url = None
     return SimpleNamespace(
         identity=item.get("id") or item["key"],
         context_label=item.get("human_context") or item.get("title") or "Makolo",
@@ -273,20 +314,21 @@ def _web_now_item(item):
         consequence=_consequence_text(item.get("consequence")),
         turn=_display_value(item.get("turn"), "label"),
         response_type=response.get("type") or "",
-        url=_handoff_url(item),
+        url=url,
         status_label="",
         deadline_label=_deadline_label(item.get("timing")),
         priority="",
         actionability=item.get("actionability") or "actionable",
         dimension=item.get("dimension"),
-        topology=_now_topology(item),
+        topology=_now_topology(item, context=context),
         horizon=_now_horizon(item),
         preparation=tuple(x for x in (item.get("makolo_preparation") or ()) if isinstance(x, str) and x.strip()),
-        inline_media=_now_inline_media(item),
-        direct_actions=_now_web_direct_actions(item),
-        media_labels=tuple(media["label"] for media in _now_inline_media(item)),
+        inline_media=media,
+        direct_actions=_now_web_direct_actions(item) if context == "profile" else (),
+        domain_actions=_now_domain_actions(item, url),
+        media_labels=tuple(binding["label"] for binding in media),
         relation_summaries=tuple(
-            rel["summary"] for rel in (item.get("relations") or ())
+            rel["summary"] for rel in relations
             if isinstance(rel, dict) and isinstance(rel.get("summary"), str) and rel["summary"].strip()
         ),
         relation_members=tuple(
@@ -294,7 +336,7 @@ def _web_now_item(item):
                 "label": member["label"],
                 "subtext": member.get("subtext") or "",
             }
-            for member in (item.get("relation_members") or ())
+            for member in members
             if isinstance(member, dict)
             and isinstance(member.get("label"), str)
             and member["label"].strip()

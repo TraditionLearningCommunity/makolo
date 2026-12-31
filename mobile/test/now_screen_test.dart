@@ -106,7 +106,7 @@ void main() {
       await tester.enterText(search, 'introuvable');
       await tester.pump();
       expect(
-        find.textContaining('Aucun résultat dans les éléments chargés.'),
+        find.textContaining('Aucun résultat pour le moment.'),
         findsOneWidget,
       );
       expect(find.textContaining('Tout est en ordre'), findsNothing);

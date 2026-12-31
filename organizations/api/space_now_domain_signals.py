@@ -22,6 +22,7 @@ from capacity.models import CapacityPool
 from capacity.selectors import capacity_availability_many
 from commerce.models import CommerceOrder, CommerceOrderStatus
 from operations.models import IncidentSeverity, IncidentStatus, OperationsIncident
+from operations.occurrence_live import occurrence_live_phase
 from payments.models import Payment, PaymentObligation, PaymentObligationStatus, PaymentStatus
 
 
@@ -124,7 +125,7 @@ def select_additional_space_now(
                     continue
                 observed_accesses.add(use.access_id)
                 occurrence = use.access.occurrence
-                if not occurrence or not occurrence.is_ongoing:
+                if not occurrence or occurrence_live_phase(occurrence, now=observed_at) != "live":
                     continue
                 items.append(make_situation(
                     space=space, source_kind="access_use", source_id=use.pk,

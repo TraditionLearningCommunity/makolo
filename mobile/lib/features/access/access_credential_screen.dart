@@ -57,8 +57,9 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
   void _actorChanged() {
     if (!mounted ||
         _actorInvalidated ||
-        widget.actorContext?.value == _openedActor)
+        widget.actorContext?.value == _openedActor) {
       return;
+    }
     // An Access credential belongs to its authenticated Profile, but the
     // route must not retain the visible secret when the acting context changes.
     // Reopen through the newly authorized context rather than rebinding here.
@@ -206,8 +207,9 @@ class _AccessCredentialScreenState extends State<AccessCredentialScreen>
   }
 
   Future<void> _load() async {
-    if (_loading || _detailDenied || _collectionDenied || _actorInvalidated)
+    if (_loading || _detailDenied || _collectionDenied || _actorInvalidated) {
       return;
+    }
     final generation = ++_generation;
     final requestedAccess = widget.accessId;
     final repository = widget.repository;

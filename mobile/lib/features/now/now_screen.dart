@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/local/profile_store.dart';
+import '../../app/runtime/actor_context.dart';
+import '../../app/runtime/actor_context_controller.dart';
 import '../../app/sync_lifecycle.dart';
 import '../../network/makolo_api_client.dart';
 import '../../design/action_controls.dart';
@@ -40,10 +42,12 @@ class NowScreen extends StatefulWidget {
     this.api,
     this.profileId,
     this.sync,
+    this.actorContext,
   });
 
   final PersonalRepository repository;
   final SyncEngine? sync;
+  final ActorContextController? actorContext;
   final MakoloApiClient? api;
   final String? profileId;
   final DateTime Function()? now;
@@ -430,6 +434,7 @@ class _NowScreenState extends State<NowScreen> {
       selection: selection,
       api: widget.api,
       profileId: widget.profileId,
+      actorContext: widget.actorContext,
       // The shell already signals connectivity; do not repeat it above
       // previously available Now content.
       refreshErrorMessage: null,
@@ -482,6 +487,8 @@ class NowView extends StatefulWidget {
     this.api,
     this.initialSelectedKey,
     this.profileId,
+    this.actorSpaceId,
+    this.actorContext,
     this.refreshErrorMessage,
     this.onRetry,
     this.onLoadMore,
@@ -499,6 +506,8 @@ class NowView extends StatefulWidget {
   final VoidCallback? onRetry;
   final String? initialSelectedKey;
   final String? profileId;
+  final String? actorSpaceId;
+  final ActorContextController? actorContext;
   final MakoloApiClient? api;
   final ValueChanged<StructuredDestination>? onOpenOwner;
 
@@ -510,6 +519,9 @@ class _NowViewState extends State<NowView> {
   final ScrollController _fieldController = ScrollController();
   final LoadedContextSearch _search = LoadedContextSearch();
   bool _wasSearchActive = false;
+  String? _responseFilter;
+  bool get _filtering => _search.active || _responseFilter != null;
+  final _mediaScope = NowMediaAccessScope();
   double? _beforeSearchOffset;
   String? _selectedKey;
   bool _newSituationsAvailable = false;
@@ -518,6 +530,12 @@ class _NowViewState extends State<NowView> {
   void initState() {
     super.initState();
     _selectedKey = widget.initialSelectedKey;
+    _mediaScope.replace(
+      widget.selection.situations,
+      widget.profileId,
+      widget.actorSpaceId,
+    );
+    widget.actorContext?.addListener(_actorChanged);
     _fieldController.addListener(_maybeLoadMore);
     _search.addListener(_searchChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeLoadMore());
@@ -526,7 +544,7 @@ class _NowViewState extends State<NowView> {
   void _maybeLoadMore() {
     if (!mounted ||
         !_fieldController.hasClients ||
-        _search.active ||
+        _filtering ||
         widget.loadingMore ||
         widget.loadMoreFailed ||
         widget.selection.continuation.state != NowContinuationState.more) {
@@ -540,11 +558,27 @@ class _NowViewState extends State<NowView> {
   @override
   void didUpdateWidget(covariant NowView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.profileId != widget.profileId) {
+    if (oldWidget.actorContext != widget.actorContext) {
+      oldWidget.actorContext?.removeListener(_actorChanged);
+      widget.actorContext?.addListener(_actorChanged);
+    }
+    if (_contextMatches) {
+      _mediaScope.replace(
+        widget.selection.situations,
+        widget.profileId,
+        widget.actorSpaceId,
+      );
+    } else {
+      _mediaScope.invalidate();
+    }
+    if (oldWidget.profileId != widget.profileId ||
+        oldWidget.actorSpaceId != widget.actorSpaceId ||
+        oldWidget.actorContext != widget.actorContext) {
       _newSituationsAvailable = false;
       _selectedKey = null;
       _wasSearchActive = false;
       _beforeSearchOffset = null;
+      _responseFilter = null;
       _search.clear();
     } else {
       final previous = oldWidget.selection.situations
@@ -581,8 +615,32 @@ class _NowViewState extends State<NowView> {
     }
   }
 
+  bool get _contextMatches {
+    final actor = widget.actorContext?.value;
+    if (actor == null) return true;
+    if (widget.actorContext?.profileId != widget.profileId) return false;
+    return widget.actorSpaceId == null
+        ? actor is PersonalActorContext
+        : actor is SpaceActorContext && actor.space.id == widget.actorSpaceId;
+  }
+
+  void _actorChanged() {
+    if (_contextMatches) {
+      _mediaScope.replace(
+        widget.selection.situations,
+        widget.profileId,
+        widget.actorSpaceId,
+      );
+    } else {
+      _mediaScope.invalidate();
+    }
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    widget.actorContext?.removeListener(_actorChanged);
+    _mediaScope.invalidate();
     _search.removeListener(_searchChanged);
     _search.dispose();
     _fieldController.dispose();
@@ -591,17 +649,17 @@ class _NowViewState extends State<NowView> {
 
   void _searchChanged() {
     if (!mounted) return;
-    if (!_wasSearchActive && _search.active && _fieldController.hasClients) {
+    if (!_wasSearchActive && _filtering && _fieldController.hasClients) {
       _beforeSearchOffset = _fieldController.offset;
-    } else if (_wasSearchActive && !_search.active) {
+    } else if (_wasSearchActive && !_filtering) {
       final previous = _beforeSearchOffset;
       _beforeSearchOffset = null;
       if (previous != null) {
-        final scope = widget.profileId;
+        final scope = (widget.profileId, widget.actorSpaceId);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted &&
-              widget.profileId == scope &&
-              !_search.active &&
+              (widget.profileId, widget.actorSpaceId) == scope &&
+              !_filtering &&
               _fieldController.hasClients) {
             _fieldController.jumpTo(
               previous
@@ -612,8 +670,8 @@ class _NowViewState extends State<NowView> {
         });
       }
     }
-    _wasSearchActive = _search.active;
-    if (!_search.active) {
+    _wasSearchActive = _filtering;
+    if (!_filtering) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _maybeLoadMore());
     }
     setState(() {
@@ -627,7 +685,21 @@ class _NowViewState extends State<NowView> {
         final title =
             _distinctPresentationText(item.humanContext, [item.meaning]) ??
             nowDisplayHeadline(item.meaning, item.humanContext);
-        return _search.matches(title, [item.meaning, item.humanContext]);
+        return (_responseFilter == null ||
+                item.responseType == _responseFilter) &&
+            _search.matches(title, [
+              item.meaning,
+              item.humanContext,
+              item.subject,
+              item.delta,
+              item.consequence,
+              item.whyNow,
+              item.turnLabel,
+              item.horizon,
+              ...item.makoloPreparation,
+              ...item.metadata,
+              ...item.relationMembers.map((member) => member.label),
+            ]);
       })
       .toList(growable: false);
 
@@ -642,11 +714,37 @@ class _NowViewState extends State<NowView> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_contextMatches) return const SizedBox.shrink();
     final selected = _selected;
+    const responseLabels = {
+      'act': 'Agir',
+      'decide': 'Décider',
+      'understand': 'Comprendre',
+      'prepare': 'Préparer',
+      'wait': 'Attendre',
+      'monitor': 'Suivre',
+      'waiting': 'En attente',
+    };
+    final choices = {
+      for (final item in widget.selection.situations)
+        if (responseLabels.containsKey(item.responseType))
+          item.responseType!: responseLabels[item.responseType]!,
+      if (_responseFilter != null)
+        _responseFilter!: responseLabels[_responseFilter]!,
+    };
     final field = _NowField(
       situations: _situations,
       search: _search,
-      scrollScope: (widget.profileId, widget.key),
+      filtering: _filtering,
+      responseChoices: choices,
+      responseFilter: _responseFilter,
+      onResponseFilter: (value) {
+        _responseFilter = value;
+        _searchChanged();
+      },
+      mediaScope: _mediaScope,
+      actorSpaceId: widget.actorSpaceId,
+      scrollScope: (widget.profileId, widget.actorSpaceId, widget.key),
       complete:
           widget.selection.continuation.state == NowContinuationState.end &&
           widget.selection.selectionState != 'partial' &&
@@ -689,7 +787,8 @@ class _NowViewState extends State<NowView> {
                 onClose: _closeDepth,
                 onOpenOwner: widget.onOpenOwner,
                 api: widget.api,
-
+                mediaScope: _mediaScope,
+                actorSpaceId: widget.actorSpaceId,
                 profileId: widget.profileId,
               ),
             ),
@@ -700,7 +799,8 @@ class _NowViewState extends State<NowView> {
                 onClose: _closeDepth,
                 onOpenOwner: widget.onOpenOwner,
                 api: widget.api,
-
+                mediaScope: _mediaScope,
+                actorSpaceId: widget.actorSpaceId,
                 profileId: widget.profileId,
               ),
             ),
@@ -718,7 +818,7 @@ class _NowViewState extends State<NowView> {
       content: content,
     );
     final cues = <Widget>[
-      if (_newSituationsAvailable && _selected == null && !_search.active)
+      if (_newSituationsAvailable && _selected == null && !_filtering)
         Align(
           alignment: Alignment.center,
           child: TextButton.icon(
@@ -728,13 +828,14 @@ class _NowViewState extends State<NowView> {
             label: const Text('De nouvelles informations'),
           ),
         ),
-      if (state.refreshing)
+      if (state.refreshing &&
+          state.availability != MakoloAvailabilityCue.content)
         Semantics(
           label: 'Actualisation en cours',
           child: const LinearProgressIndicator(minHeight: 2),
         ),
-      if (state.freshness != MakoloFreshnessCue.unknown &&
-          state.freshness != MakoloFreshnessCue.current)
+      if (state.freshness == MakoloFreshnessCue.revalidationRequired ||
+          state.freshness == MakoloFreshnessCue.expired)
         MakoloFreshnessNotice(freshness: state.freshness),
     ];
 
@@ -791,6 +892,12 @@ class _NowField extends StatelessWidget {
   const _NowField({
     required this.situations,
     required this.search,
+    required this.filtering,
+    required this.responseChoices,
+    required this.responseFilter,
+    required this.onResponseFilter,
+    required this.mediaScope,
+    required this.actorSpaceId,
     required this.scrollScope,
     required this.complete,
     required this.onLoadMore,
@@ -810,6 +917,12 @@ class _NowField extends StatelessWidget {
   final VoidCallback? onRetryMore;
   final List<NowSituationPresentation> situations;
   final LoadedContextSearch search;
+  final bool filtering;
+  final Map<String, String> responseChoices;
+  final String? responseFilter;
+  final ValueChanged<String?> onResponseFilter;
+  final NowMediaAccessScope mediaScope;
+  final String? actorSpaceId;
   final Object scrollScope;
   final bool complete;
   final VoidCallback? onLoadMore;
@@ -835,17 +948,34 @@ class _NowField extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.all(MakoloSpacing.md),
-          child: LoadedContextSearchBar(criteria: search, surfaceKey: 'now'),
+          child: LoadedContextSearchBar(
+            criteria: search,
+            surfaceKey: 'now',
+            compactFilters: true,
+            additionalChoices: responseChoices,
+            selectedChoice: responseFilter,
+            onChoice: onResponseFilter,
+          ),
         ),
-        if (search.active)
+        if (filtering)
           Padding(
             padding: const EdgeInsets.all(MakoloSpacing.md),
             child: Text(
-              loadedContextSearchSummary(situations.length, complete: complete),
+              situations.isEmpty
+                  ? complete
+                        ? 'Aucun résultat.'
+                        : 'Aucun résultat pour le moment. La sélection peut être incomplète.'
+                  : complete
+                  ? '${situations.length} résultat${situations.length == 1 ? '' : 's'}'
+                  : '${situations.length} résultat${situations.length == 1 ? '' : 's'}. La sélection peut être incomplète.',
             ),
           ),
         for (var index = 0; index < situations.length; index++) ...[
-          if (index == 1 && !search.active)
+          if (index > 0 &&
+              !filtering &&
+              situations[index - 1].emphasis ==
+                  NowPresentationEmphasis.primary &&
+              situations[index].emphasis == NowPresentationEmphasis.secondary)
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 MakoloSpacing.md,
@@ -871,13 +1001,12 @@ class _NowField extends StatelessWidget {
               onOpenOwner: onOpenOwner,
               api: api,
               profileId: profileId,
+              mediaScope: mediaScope,
+              actorSpaceId: actorSpaceId,
             ),
           ),
         ],
-        if (search.active &&
-            onLoadMore != null &&
-            !loadingMore &&
-            !loadMoreFailed)
+        if (filtering && onLoadMore != null && !loadingMore && !loadMoreFailed)
           Center(
             child: MakoloActionButton(
               label: 'Afficher davantage',
@@ -927,116 +1056,123 @@ String? _distinctPresentationText(String? value, Iterable<String?> others) {
   return text;
 }
 
+/// Composable media and owner actions. No S1–S5 widget owns a whole
+/// Situation: every block independently follows its projected semantic role.
 class _NowSemanticContent extends StatelessWidget {
   const _NowSemanticContent({
     required this.situation,
     required this.api,
     required this.profileId,
+    required this.actorSpaceId,
+    required this.mediaScope,
     required this.onOpenOwner,
     this.compact = false,
+    this.skipRecognition = false,
   });
 
   final NowSituationPresentation situation;
   final MakoloApiClient? api;
   final String? profileId;
+  final String? actorSpaceId;
+  final NowMediaAccessScope mediaScope;
   final ValueChanged<StructuredDestination>? onOpenOwner;
   final bool compact;
+  final bool skipRecognition;
 
   @override
   Widget build(BuildContext context) {
     final topology = topologyFor(situation);
     final theme = Theme.of(context);
-    // Never promote a media reference to the lead visual unless the
-    // authenticated reader can actually open it on this device.
-    final readable = situation.mediaBindings
+    final media = _NowMediaComposition(
+      situation: situation,
+      api: api,
+      profileId: profileId,
+      actorSpaceId: actorSpaceId,
+      scope: mediaScope,
+    );
+    final readable = media.readable;
+    final lead = readable
         .where(
-          (media) =>
-              media.canRender &&
-              api != null &&
-              nowAuthorizedMediaPath(media) != null,
+          (item) =>
+              item.canDominate &&
+              (item.kind == NowMediaKind.image ||
+                  item.kind == NowMediaKind.video) &&
+              item.purpose != NowMediaPurpose.recognize &&
+              const {
+                NowMediaTarget.situation,
+                NowMediaTarget.subject,
+                NowMediaTarget.state,
+                NowMediaTarget.delta,
+              }.contains(item.target),
         )
-        .toList(growable: false);
-    NowMediaBindingPresentation? dominantMedia;
-    for (final media in readable) {
-      if (media.canDominate) {
-        dominantMedia = media;
-        break;
-      }
-    }
+        .firstOrNull;
+    final waiting = const {
+      'wait',
+      'monitor',
+      'waiting',
+    }.contains(situation.responseType?.toLowerCase());
+    final remaining = readable
+        .where(
+          (item) =>
+              item != lead && !(skipRecognition && item == media.recognition),
+        )
+        .toList();
+    List<Widget> supportingFor(NowMediaTarget target) => [
+      for (final item in remaining)
+        if (item.target == target) media.support(context, item),
+    ];
+    final mediaBlocks = [
+      if (lead != null) media.lead(context, lead),
+      for (final item in remaining)
+        if (!const {
+          NowMediaTarget.makoloPreparation,
+          NowMediaTarget.turn,
+          NowMediaTarget.action,
+        }.contains(item.target))
+          media.support(context, item),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (dominantMedia != null) ...[
-          const SizedBox(height: MakoloSpacing.md),
-          Semantics(
-            button:
-                api != null && nowAuthorizedMediaPath(dominantMedia) != null,
-            label: dominantMedia.label ?? 'Lire le média dans Makolo',
-            child: InkWell(
-              onTap:
-                  api != null && nowAuthorizedMediaPath(dominantMedia) != null
-                  ? () => _openMedia(context, dominantMedia!)
-                  : null,
-              child: MakoloMediaFrame(
-                aspect: switch (dominantMedia.kind) {
-                  NowMediaKind.pdf => MakoloMediaAspect.document,
-                  NowMediaKind.video => MakoloMediaAspect.landscape,
-                  _ => MakoloMediaAspect.standard,
-                },
-                semanticLabel:
-                    dominantMedia.label ?? 'Média lié à la situation',
-                placeholder: MakoloMediaPlaceholder(
-                  icon: _mediaIcon(dominantMedia.kind),
-                  label: dominantMedia.label ?? 'Média associé',
-                ),
-                child:
-                    dominantMedia.kind == NowMediaKind.image &&
-                        api != null &&
-                        profileId != null &&
-                        nowAuthorizedMediaPath(dominantMedia) != null
-                    ? NowInlineMediaPreview(
-                        key: ValueKey(dominantMedia.resourceRef),
-                        media: dominantMedia,
-                        api: api!,
-                        profileId: profileId!,
-                        placeholder: MakoloMediaPlaceholder(
-                          icon: _mediaIcon(dominantMedia.kind),
-                          label: dominantMedia.label ?? 'Média associé',
-                        ),
-                      )
-                    : null,
-              ),
-            ),
-          ),
+        if (mediaBlocks.isNotEmpty) ...[
+          const SizedBox(height: MakoloSpacing.compact),
+          ...mediaBlocks,
         ],
         if (topology == NowTopology.composition) ...[
-          if (!compact)
-            for (final relation in situation.relations)
-              if (_distinctPresentationText(relation.summary, [
-                    situation.meaning,
-                    situation.whyNow,
-                    situation.consequence,
-                  ])
-                  case final summary?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
-                  child: Text(summary, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: MakoloSpacing.compact),
+          for (final relation in situation.relations)
+            if (_distinctPresentationText(relation.summary, [
+                  situation.meaning,
+                  situation.whyNow,
+                  situation.consequence,
+                ])
+                case final summary?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
+                child: Text(summary, style: theme.textTheme.bodyMedium),
+              ),
+          // A composed relation has independently meaningful members. Keep
+          // their content and relative order; do not disguise them as tags.
+          for (final member in situation.relationMembers)
+            Card(
+              margin: const EdgeInsets.only(bottom: MakoloSpacing.sm),
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(MakoloSpacing.compact),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(member.label, style: theme.textTheme.titleSmall),
+                    if (_distinctPresentationText(member.subtext, [
+                          member.label,
+                        ])
+                        case final subtext?)
+                      Text(subtext, style: theme.textTheme.bodyMedium),
+                  ],
                 ),
-          Padding(
-            padding: const EdgeInsets.only(top: MakoloSpacing.sm),
-            child: Wrap(
-              spacing: MakoloSpacing.sm,
-              runSpacing: MakoloSpacing.xs,
-              children: [
-                for (final member in situation.relationMembers)
-                  Chip(
-                    visualDensity: VisualDensity.compact,
-                    label: Text(member.label),
-                  ),
-              ],
+              ),
             ),
-          ),
         ],
         if (situation.knowledgeState case final knowledge?)
           if (knowledge != 'known' && knowledge != 'fresh')
@@ -1055,62 +1191,149 @@ class _NowSemanticContent extends StatelessWidget {
               padding: const EdgeInsets.only(top: MakoloSpacing.xs),
               child: Text(prepared, style: theme.textTheme.bodyMedium),
             ),
-        if (topology == NowTopology.waiting && situation.exitCondition != null)
-          Padding(
-            padding: const EdgeInsets.only(top: MakoloSpacing.sm),
-            child: Text(
-              situation.exitCondition!,
-              style: theme.textTheme.bodyMedium,
-            ),
-          ),
-        if (topology == NowTopology.waiting)
-          Row(
-            children: [
-              const Icon(Icons.hourglass_top_outlined),
-              const SizedBox(width: MakoloSpacing.md),
-              Expanded(
-                child: Text(
-                  situation.turnLabel ?? 'En attente d’une évolution.',
-                  style: theme.textTheme.bodyMedium,
+        ...supportingFor(NowMediaTarget.makoloPreparation),
+        if (waiting &&
+            (situation.turnLabel != null ||
+                situation.horizon != null ||
+                situation.exitCondition != null)) ...[
+          const SizedBox(height: MakoloSpacing.compact),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  width: 2,
+                  color: theme.colorScheme.outlineVariant,
                 ),
               ),
-            ],
-          ),
-        if (situation.businessActions.isNotEmpty) ...[
-          const SizedBox(height: MakoloSpacing.md),
-          NowActionGroup(
-            key: ValueKey('now-actions-${situation.identity}'),
-            situation: situation,
-            compact: compact,
-            api: api,
-            onOpenOwner:
-                situation.ownerDestination != null &&
-                    onOpenOwner != null &&
-                    NowScreen.ownerPathFor(situation.ownerDestination!) != null
-                ? () => onOpenOwner!(situation.ownerDestination!)
-                : null,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.only(left: MakoloSpacing.compact),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (situation.turnLabel != null)
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.schedule_outlined,
+                          size: 18,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: MakoloSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            situation.turnLabel!,
+                            style: theme.textTheme.labelLarge,
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (_distinctPresentationText(situation.horizon, [
+                        situation.turnLabel,
+                        ...situation.metadata,
+                      ])
+                      case final horizon?)
+                    Text(horizon, style: theme.textTheme.bodyMedium),
+                  if (_distinctPresentationText(situation.exitCondition, [
+                        situation.turnLabel,
+                        situation.horizon,
+                        situation.meaning,
+                      ])
+                      case final exit?)
+                    Text(exit, style: theme.textTheme.bodyMedium),
+                ],
+              ),
+            ),
           ),
         ],
-        for (final media in readable)
-          if (media != dominantMedia)
-            MakoloActionButton(
-              label: media.label ?? 'Lire le média dans Makolo',
-              onPressed: () => _openMedia(context, media),
-              icon: _mediaIcon(media.kind),
-              appearance: MakoloActionAppearance.quiet,
+        ...supportingFor(NowMediaTarget.turn),
+        ...supportingFor(NowMediaTarget.action),
+        if (situation.businessActions.isNotEmpty) ...[
+          const SizedBox(height: MakoloSpacing.md),
+          _actionBlock(
+            context,
+            NowActionGroup(
+              key: ValueKey('now-actions-${situation.identity}'),
+              situation: situation,
+              compact: compact,
+              // There are no scoped Space direct mutation routes in this owner
+              // contract. Existing domain handoffs remain available.
+              api: actorSpaceId == null ? api : null,
+              onOpenOwner:
+                  situation.ownerDestination != null &&
+                      onOpenOwner != null &&
+                      NowScreen.ownerPathFor(situation.ownerDestination!) !=
+                          null
+                  ? () => onOpenOwner!(situation.ownerDestination!)
+                  : null,
             ),
-        if (dominantMedia != null && readable.contains(dominantMedia))
-          MakoloActionButton(
-            label: 'Lire dans Makolo',
-            onPressed: () => _openMedia(context, dominantMedia!),
-            icon: Icons.open_in_full_outlined,
-            appearance: MakoloActionAppearance.quiet,
           ),
+        ],
       ],
     );
   }
 
-  IconData _mediaIcon(NowMediaKind kind) => switch (kind) {
+  Widget _actionBlock(BuildContext context, Widget action) {
+    final directDecision =
+        actorSpaceId == null &&
+        api != null &&
+        situation.businessActions.any(
+          (item) => NowOwnerAction.authorizedPath(situation, item) != null,
+        );
+    if (!directDecision) return action;
+    // One encapsulated decision group: its feedback, confirmation and actions
+    // concern the same owner transition, not the entire Situation.
+    return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(MakoloSpacing.compact),
+        child: action,
+      ),
+    );
+  }
+}
+
+/// Media belongs to its binding target and purpose. Recognition is compact
+/// beside the subject; evidence can dominate; document/audio controls are
+/// useful rows, never full-screen decorative posters.
+class _NowMediaComposition {
+  const _NowMediaComposition({
+    required this.situation,
+    required this.api,
+    required this.profileId,
+    required this.actorSpaceId,
+    required this.scope,
+  });
+  final NowSituationPresentation situation;
+  final MakoloApiClient? api;
+  final String? profileId;
+  final String? actorSpaceId;
+  final NowMediaAccessScope scope;
+
+  List<NowMediaBindingPresentation> get readable => situation.mediaBindings
+      .where(
+        (item) =>
+            api != null &&
+            profileId != null &&
+            nowAuthorizedMediaPath(item, actorSpaceId: actorSpaceId) != null,
+      )
+      .toList(growable: false);
+
+  NowMediaBindingPresentation? get recognition => readable
+      .where(
+        (item) =>
+            item.kind == NowMediaKind.image &&
+            item.purpose == NowMediaPurpose.recognize &&
+            const {
+              NowMediaTarget.subject,
+              NowMediaTarget.humanContext,
+              NowMediaTarget.situation,
+            }.contains(item.target),
+      )
+      .firstOrNull;
+
+  IconData _icon(NowMediaKind kind) => switch (kind) {
     NowMediaKind.image => Icons.image_outlined,
     NowMediaKind.pdf => Icons.picture_as_pdf_outlined,
     NowMediaKind.document => Icons.description_outlined,
@@ -1119,16 +1342,168 @@ class _NowSemanticContent extends StatelessWidget {
     NowMediaKind.coordinates => Icons.place_outlined,
     _ => Icons.insert_drive_file_outlined,
   };
+  String _label(NowMediaBindingPresentation media) =>
+      media.label ??
+      switch (media.kind) {
+        NowMediaKind.image => 'Image',
+        NowMediaKind.video => 'Vidéo',
+        NowMediaKind.audio => 'Audio',
+        NowMediaKind.pdf => 'PDF',
+        NowMediaKind.document => 'Document',
+        _ => 'Ressource',
+      };
 
-  void _openMedia(BuildContext context, NowMediaBindingPresentation media) {
-    final client = api;
-    if (client == null || nowAuthorizedMediaPath(media) == null) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) =>
-            NowMediaViewer(media: media, api: client, profileId: profileId),
+  Widget thumbnail(BuildContext context, NowMediaBindingPresentation item) =>
+      SizedBox(
+        width: 84,
+        height: 84,
+        child: _touchable(
+          context,
+          item,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(MakoloRadii.control),
+            child: _image(item, compact: true),
+          ),
+        ),
+      );
+
+  Widget _image(
+    NowMediaBindingPresentation item, {
+    bool compact = false,
+  }) => NowInlineMediaPreview(
+    key: ValueKey((
+      'now-image',
+      profileId,
+      actorSpaceId,
+      item.resourceRef,
+      item.url,
+    )),
+    media: item,
+    api: api!,
+    profileId: profileId!,
+    actorSpaceId: actorSpaceId,
+    placeholder: compact
+        ? ColoredBox(color: Colors.transparent, child: Icon(_icon(item.kind)))
+        : MakoloMediaPlaceholder(icon: _icon(item.kind), label: _label(item)),
+  );
+
+  Widget _touchable(
+    BuildContext context,
+    NowMediaBindingPresentation item,
+    Widget child,
+  ) => Semantics(
+    button: true,
+    label: 'Consulter ${_label(item)}',
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(MakoloRadii.control),
+        onTap: () => _open(context, item),
+        child: child,
       ),
-    );
+    ),
+  );
+
+  Widget lead(BuildContext context, NowMediaBindingPresentation item) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
+        child: _touchable(
+          context,
+          item,
+          MakoloMediaFrame(
+            aspect: item.aspect == 'portrait'
+                ? MakoloMediaAspect.document
+                : item.aspect == 'square'
+                ? MakoloMediaAspect.square
+                : MakoloMediaAspect.landscape,
+            semanticLabel: _label(item),
+            placeholder: MakoloMediaPlaceholder(
+              icon: _icon(item.kind),
+              label: _label(item),
+            ),
+            child: item.kind == NowMediaKind.image ? _image(item) : null,
+          ),
+        ),
+      );
+
+  Widget support(BuildContext context, NowMediaBindingPresentation item) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: MakoloSpacing.xs),
+        child: _touchable(
+          context,
+          item,
+          Row(
+            children: [
+              if (item.kind == NowMediaKind.image)
+                SizedBox(
+                  width: 56,
+                  height: 56,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(MakoloRadii.control),
+                    child: _image(item, compact: true),
+                  ),
+                )
+              else
+                SizedBox(width: 48, height: 48, child: Icon(_icon(item.kind))),
+              const SizedBox(width: MakoloSpacing.sm),
+              Expanded(
+                child: Text(
+                  _label(item),
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+              const Icon(Icons.open_in_full_rounded, size: 18),
+            ],
+          ),
+        ),
+      );
+
+  void _open(BuildContext context, NowMediaBindingPresentation item) {
+    final client = api;
+    if (client == null ||
+        !scope.allows(situation.identity, item, profileId, actorSpaceId))
+      return;
+    final navigator = Navigator.of(context);
+    final generation = scope.generation;
+    final gallery = item.kind == NowMediaKind.image
+        ? readable
+              .where((binding) => binding.kind == NowMediaKind.image)
+              .toList()
+        : const <NowMediaBindingPresentation>[];
+    MaterialPageRoute<void> route(NowMediaBindingPresentation media) {
+      final lease = scope.leaseFor(
+        situation.identity,
+        media,
+        profileId,
+        actorSpaceId,
+      );
+      return MaterialPageRoute<void>(
+        builder: (context) => NowMediaViewer(
+          media: media,
+          api: client,
+          profileId: profileId,
+          actorSpaceId: actorSpaceId,
+          scope: scope,
+          situationIdentity: situation.identity,
+          scopeGeneration: generation,
+          scopeLease: lease,
+          gallery: gallery,
+          onGalleryOpen: (next) {
+            if (scope.generation == generation &&
+                scope.allows(
+                  situation.identity,
+                  next,
+                  profileId,
+                  actorSpaceId,
+                )) {
+              navigator.pushReplacement<void, void>(route(next));
+            }
+          },
+        ),
+      );
+    }
+
+    navigator.push(route(item));
   }
 }
 
@@ -1142,6 +1517,8 @@ class _NowSituationUnit extends StatelessWidget {
     required this.onOpenOwner,
     required this.api,
     required this.profileId,
+    required this.actorSpaceId,
+    required this.mediaScope,
   });
 
   final NowSituationPresentation situation;
@@ -1150,6 +1527,8 @@ class _NowSituationUnit extends StatelessWidget {
   final ValueChanged<StructuredDestination>? onOpenOwner;
   final MakoloApiClient? api;
   final String? profileId;
+  final String? actorSpaceId;
+  final NowMediaAccessScope mediaScope;
 
   @override
   Widget build(BuildContext context) {
@@ -1194,6 +1573,21 @@ class _NowSituationUnit extends StatelessWidget {
         situation.responseLabel != null &&
         situation.businessActions.isEmpty;
 
+    final media = _NowMediaComposition(
+      situation: situation,
+      api: api,
+      profileId: profileId,
+      actorSpaceId: actorSpaceId,
+      scope: mediaScope,
+    );
+    final recognition = selected ? null : media.recognition;
+    final handoffLabel = situation.responseLabel == null
+        ? null
+        : nowDisplayHandoffLabel(
+            situation.responseLabel!,
+            situation.meaning,
+            situation.humanContext,
+          );
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -1207,110 +1601,126 @@ class _NowSituationUnit extends StatelessWidget {
             bottom: BorderSide(color: theme.colorScheme.outlineVariant),
           ),
         ),
-        child: InkWell(
-          onTap: onSelect,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: MakoloSpacing.md,
-              vertical: MakoloSpacing.compact,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(title, style: theme.textTheme.titleLarge),
-                    ),
-                    const SizedBox(width: MakoloSpacing.sm),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: MakoloSpacing.md,
+            vertical: MakoloSpacing.compact,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (recognition != null) ...[
+                    media.thumbnail(context, recognition),
+                    const SizedBox(width: MakoloSpacing.compact),
                   ],
-                ),
-                if (situation.topology == NowTopology.media)
-                  _NowSemanticContent(
-                    situation: situation,
-                    compact: true,
-                    api: api,
-                    profileId: profileId,
-                    onOpenOwner: onOpenOwner,
-                  ),
-                if (subject != null) ...[
-                  const SizedBox(height: MakoloSpacing.xs),
-                  Text(
-                    subject,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (description != null) ...[
-                  const SizedBox(height: MakoloSpacing.xs),
-                  Text(description, style: theme.textTheme.bodyMedium),
-                ],
-                if (delta != null) ...[
-                  const SizedBox(height: MakoloSpacing.xs),
-                  Text(
-                    delta,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-                if (consequence != null) ...[
-                  const SizedBox(height: MakoloSpacing.sm),
-                  Text(
-                    consequence,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                ],
-                if (whyNow != null) ...[
-                  const SizedBox(height: MakoloSpacing.sm),
-                  Text(
-                    whyNow,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (situation.topology != NowTopology.media)
-                  _NowSemanticContent(
-                    situation: situation,
-                    compact: true,
-                    api: api,
-                    profileId: profileId,
-                    onOpenOwner: onOpenOwner,
-                  ),
-                if (situation.metadata.isNotEmpty) ...[
-                  const SizedBox(height: MakoloSpacing.sm),
-                  MakoloMetadata(
-                    items: [
-                      for (final item in situation.metadata)
-                        MakoloMetadataItem(item),
-                    ],
-                  ),
-                ],
-                if (canOpenOwner) ...[
-                  const SizedBox(height: MakoloSpacing.xs),
-                  TextButton.icon(
-                    onPressed: () => onOpenOwner!(owner),
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                    label: Text(
-                      nowDisplayHandoffLabel(
-                        situation.responseLabel!,
-                        situation.meaning,
-                        situation.humanContext,
+                  Expanded(
+                    child: InkWell(
+                      onTap: onSelect,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: MakoloSpacing.xs,
+                        ),
+                        child: Text(
+                          title,
+                          style:
+                              situation.emphasis ==
+                                  NowPresentationEmphasis.primary
+                              ? theme.textTheme.titleLarge
+                              : theme.textTheme.titleMedium,
+                        ),
                       ),
                     ),
                   ),
+                  IconButton(
+                    key: ValueKey('now-focus-${situation.identity}'),
+                    tooltip: 'Approfondir la situation',
+                    onPressed: onSelect,
+                    icon: const Icon(Icons.open_in_full_rounded, size: 20),
+                  ),
                 ],
+              ),
+              if (subject != null) ...[
+                const SizedBox(height: MakoloSpacing.xs),
+                Text(
+                  subject,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ],
-            ),
+              if (description != null) ...[
+                const SizedBox(height: MakoloSpacing.xs),
+                Text(description, style: theme.textTheme.bodyMedium),
+              ],
+              if (delta != null) ...[
+                const SizedBox(height: MakoloSpacing.xs),
+                Text(
+                  delta,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              if (consequence != null) ...[
+                const SizedBox(height: MakoloSpacing.sm),
+                Text(
+                  consequence,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ],
+              if (whyNow != null) ...[
+                const SizedBox(height: MakoloSpacing.sm),
+                Text(
+                  whyNow,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (!selected)
+                _NowSemanticContent(
+                  situation: situation,
+                  compact: true,
+                  api: api,
+                  profileId: profileId,
+                  actorSpaceId: actorSpaceId,
+                  mediaScope: mediaScope,
+                  skipRecognition: true,
+                  onOpenOwner: onOpenOwner,
+                ),
+              if (situation.metadata.isNotEmpty) ...[
+                const SizedBox(height: MakoloSpacing.sm),
+                MakoloMetadata(
+                  items: [
+                    for (final item in situation.metadata)
+                      MakoloMetadataItem(item),
+                  ],
+                ),
+              ],
+              if (canOpenOwner && !selected) ...[
+                const SizedBox(height: MakoloSpacing.xs),
+                if (handoffLabel == 'Voir les détails')
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: IconButton(
+                      tooltip: 'Ouvrir la réalité concernée',
+                      icon: const Icon(Icons.arrow_outward_rounded),
+                      onPressed: () => onOpenOwner!(owner),
+                    ),
+                  )
+                else
+                  TextButton.icon(
+                    onPressed: () => onOpenOwner!(owner),
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                    label: Text(handoffLabel!),
+                  ),
+              ],
+            ],
           ),
         ),
       ),
@@ -1325,6 +1735,8 @@ class _NowDepth extends StatelessWidget {
     required this.onOpenOwner,
     required this.api,
     required this.profileId,
+    required this.actorSpaceId,
+    required this.mediaScope,
   });
 
   final NowSituationPresentation situation;
@@ -1332,6 +1744,8 @@ class _NowDepth extends StatelessWidget {
   final ValueChanged<StructuredDestination>? onOpenOwner;
   final MakoloApiClient? api;
   final String? profileId;
+  final String? actorSpaceId;
+  final NowMediaAccessScope mediaScope;
 
   Widget _section(String title, String content) => Padding(
     padding: const EdgeInsets.only(top: MakoloSpacing.lg),
@@ -1380,6 +1794,8 @@ class _NowDepth extends StatelessWidget {
       situation: situation,
       api: api,
       profileId: profileId,
+      actorSpaceId: actorSpaceId,
+      mediaScope: mediaScope,
       onOpenOwner: onOpenOwner,
     );
 
@@ -1427,16 +1843,6 @@ class _NowDepth extends StatelessWidget {
               const SizedBox(height: MakoloSpacing.md),
               detail,
             ],
-            if (topology == NowTopology.waiting &&
-                situation.horizon != null) ...[
-              const SizedBox(height: MakoloSpacing.md),
-              Text(
-                situation.horizon!,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
             if (situation.makoloPreparation.isNotEmpty) ...[
               const SizedBox(height: MakoloSpacing.lg),
               MakoloSection(
@@ -1461,15 +1867,30 @@ class _NowDepth extends StatelessWidget {
             ],
             if (canOpenOwner) ...[
               const SizedBox(height: MakoloSpacing.xl),
-              MakoloActionButton(
-                onPressed: () => onOpenOwner!(ownerDestination),
-                appearance: MakoloActionAppearance.primary,
-                label: nowDisplayHandoffLabel(
-                  situation.responseLabel!,
-                  situation.meaning,
-                  situation.humanContext,
+              if (nowDisplayHandoffLabel(
+                    situation.responseLabel!,
+                    situation.meaning,
+                    situation.humanContext,
+                  ) ==
+                  'Voir les détails')
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: IconButton(
+                    tooltip: 'Ouvrir la réalité concernée',
+                    onPressed: () => onOpenOwner!(ownerDestination),
+                    icon: const Icon(Icons.arrow_outward_rounded),
+                  ),
+                )
+              else
+                MakoloActionButton(
+                  onPressed: () => onOpenOwner!(ownerDestination),
+                  appearance: MakoloActionAppearance.primary,
+                  label: nowDisplayHandoffLabel(
+                    situation.responseLabel!,
+                    situation.meaning,
+                    situation.humanContext,
+                  ),
                 ),
-              ),
             ],
           ],
         ),

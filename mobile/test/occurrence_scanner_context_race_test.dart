@@ -66,7 +66,10 @@ void main() {
     await tester.enterText(field, 'synthetic-code');
     await tester.ensureVisible(find.text('Contrôler ce code'));
     await tester.tap(find.text('Contrôler ce code'));
-    await tester.pumpAndSettle();
+    // The action has an indeterminate progress indicator while the dialog
+    // awaits a decision; only advance the finite entrance transition.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Confirmer le contrôle'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Contrôler'));
     await tester.pump();
@@ -82,8 +85,9 @@ void main() {
     (tester) async {
       var posts = 0;
       final runtime = scannerRuntime((request) async {
-        if (request.url.path.endsWith('/context/'))
+        if (request.url.path.endsWith('/context/')) {
           return scannerContext('occ-1');
+        }
         posts++;
         return const MockResponse('{"detail":"Code invalide"}', 400);
       });
@@ -126,8 +130,9 @@ void main() {
     (tester) async {
       var posts = 0;
       final runtime = scannerRuntime((request) async {
-        if (request.url.path.endsWith('/context/'))
+        if (request.url.path.endsWith('/context/')) {
           return scannerContext('occ-1');
+        }
         posts++;
         return accepted;
       });
@@ -159,8 +164,9 @@ void main() {
     (tester) async {
       var posts = 0;
       final runtime = scannerRuntime((request) async {
-        if (request.url.path.endsWith('/context/'))
+        if (request.url.path.endsWith('/context/')) {
           return scannerContext('occ-1');
+        }
         posts++;
         return const MockResponse('{"detail":"Indisponible"}', 503);
       });
@@ -203,8 +209,9 @@ void main() {
       final pending = Completer<MockResponse>();
       var posts = 0;
       final runtime = scannerRuntime((request) async {
-        if (request.url.path.endsWith('/context/'))
+        if (request.url.path.endsWith('/context/')) {
           return scannerContext('occ-1');
+        }
         posts++;
         return pending.future;
       });

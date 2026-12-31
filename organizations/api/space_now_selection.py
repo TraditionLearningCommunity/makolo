@@ -147,9 +147,9 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
         candidates = list(occurrences[: SOURCE_SCAN_LIMIT + 1])
         scan_incomplete |= len(candidates) > SOURCE_SCAN_LIMIT
         # Being live is not sufficient. Require a current Operations action.
-        from operations.occurrence_live import resolve_occurrence_live
+        from operations.occurrence_live import occurrence_live_phase, resolve_occurrence_live
         for occurrence in candidates[:SOURCE_SCAN_LIMIT]:
-            if not occurrence.is_ongoing:
+            if occurrence_live_phase(occurrence, now=observed_at) != "live":
                 continue
             owner_fact = resolve_occurrence_live(
                 occurrence=occurrence, actor=profile, observed_at=observed_at,

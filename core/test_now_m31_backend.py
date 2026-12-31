@@ -1,0 +1,183 @@
+from datetime import timedelta
+from uuid import uuid4
+
+from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
+from django.utils import timezone
+from unittest.mock import patch
+
+from activities.models import Activity, ActivityStatus, ActivityVisibility, Occurrence, OccurrenceStatus
+from authorization.constants import SystemRoleCode
+from authorization.services import grant_space_role
+from journeys.models import Journey, JourneyStatus, WorkflowKind
+from journeys.collaboration_models import JourneyStep, JourneyStepStatus
+from core.api.personal_projections import build_personal_now_projection
+from core.home_views import _web_now_item
+from organizations.api.space_now_selection import select_space_now
+from organizations.models import Organization, SpaceArchetype
+
+User = get_user_model()
+
+
+class NowM31ProfileTests(TestCase):
+    def setUp(self):
+        self.actor = User.objects.create_user(username="now-m31-profile")
+        self.other = User.objects.create_user(username="now-m31-other")
+        self.activity = Activity.objects.create(
+            owner_profile=self.actor, created_by=self.actor, title="Démarche Now synthétique",
+        )
+        self.client.force_login(self.actor)
+
+    def api(self):
+        response = self.client.get(reverse("personal-projections:now"))
+        self.assertEqual(response.status_code, 200)
+        return response.json()["data"]
+
+    def journey(self, **kwargs):
+        return Journey.objects.create(
+            activity=self.activity, beneficiary=self.actor, initiated_by=self.actor,
+            workflow=WorkflowKind.REGISTRATION, **kwargs,
+        )
+
+    def test_draft_occurrence_does_not_grant_day_of_but_real_due_step_remains(self):
+        instant = timezone.now()
+        occurrence = Occurrence.objects.create(
+            activity=self.activity, status=OccurrenceStatus.DRAFT,
+            start_at=instant - timedelta(days=60),
+            end_at=instant - timedelta(days=60) + timedelta(hours=1),
+        )
+        journey = self.journey(status=JourneyStatus.CONFIRMED, occurrence=occurrence)
+        step = JourneyStep.objects.create(
+            journey=journey, title="Une étape réelle reste ouverte",
+            created_by=self.actor, is_required=True, due_at=instant - timedelta(days=50),
+        )
+        row = next(i for i in self.api()["items"] if i["source"]["id"] == str(journey.pk))
+        self.assertEqual(row["why_now"]["reason"], "participant_step_required")
+        self.assertEqual(row["timing"]["deadline_state"], "overdue")
+        self.assertEqual(row["occurrence"]["id"], str(occurrence.pk))
+        self.assertNotIn("day_of", row["links"])
+        self.assertNotIn("open_day_of", row["capabilities"])
+        occurrence.status = OccurrenceStatus.SCHEDULED
+        occurrence.save(update_fields=["status"])
+        row = next(i for i in self.api()["items"] if i["source"]["id"] == str(journey.pk))
+        self.assertIn("day_of", row["links"])
+        self.assertIn("open_day_of", row["capabilities"])
+        JourneyStep.objects.filter(pk=step.pk).update(status=JourneyStepStatus.COMPLETED)
+        self.assertFalse(any(i["source"]["id"] == str(journey.pk) for i in self.api()["items"]))
+
+    def test_four_distinct_current_waiting_journeys_are_not_hidden_by_visual_quota(self):
+        now = timezone.now()
+        ids = {str(self.journey(status=JourneyStatus.PENDING_APPROVAL,
+                                expires_at=now + timedelta(minutes=5)).pk) for _ in range(4)}
+        # Use an explicit overdue owner horizon, robust to midnight.
+        Journey.objects.filter(pk__in=ids).update(expires_at=now - timedelta(minutes=1))
+        data = self.api()
+        waiting = {i["source"]["id"] for i in data["items"] if i["dimension"] == "waiting"}
+        self.assertEqual(waiting & ids, ids)
+
+    def test_obtention_receipt_distinct_from_confirmed_journey(self):
+        from obtention.models import ObtentionModeCode
+        from obtention.services import (
+            activate_obtention_journey, create_obtention, create_obtention_journey,
+            record_beneficiary_receipt,
+        )
+        obtention = create_obtention(
+            actor=self.other, title="Louer un véhicule synthétique",
+            targets=[{"title": "Véhicule", "quantity": "1"}],
+            modes=[ObtentionModeCode.RECEIVE], result_label="Véhicule reçu",
+            status=ActivityStatus.PUBLISHED, visibility=ActivityVisibility.PUBLIC,
+        )
+        journey = activate_obtention_journey(journey=create_obtention_journey(
+            obtention=obtention, actor=self.actor, mode=ObtentionModeCode.RECEIVE,
+        ), actor=self.actor)
+        self.assertEqual(journey.status, JourneyStatus.CONFIRMED)
+        row = next(i for i in self.api()["items"] if i["source"]["id"] == str(journey.pk)
+                   and i["why_now"]["reason"] == "obtention_beneficiary_confirmation_required")
+        self.assertIn("réception", row["response"]["label"].lower())
+        self.assertIn("réception", row["why_now"]["meaning"].lower())
+        self.assertFalse(row["business_actions"])  # owner depth, not fictitious direct confirm
+        record_beneficiary_receipt(
+            journey=journey, target=journey.obtention_context.configuration.targets.first(),
+            actor=self.actor, received_quantity="1",
+        )
+        self.assertFalse(any(i["source"]["id"] == str(journey.pk) for i in self.api()["items"]))
+
+
+class NowM31SpaceTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="now-m31-space-owner")
+        self.space = Organization.objects.create(name="Now Space", slug="now-m31-space", created_by=self.owner)
+        grant_space_role(profile=self.owner, space=self.space, role=SystemRoleCode.SPACE_OWNER)
+        self.activity = Activity.objects.create(
+            space=self.space, created_by=self.owner, title="Situation collective",
+        )
+        self.client.force_login(self.owner)
+
+    def test_owner_phase_at_projection_observation_instant_not_wall_clock(self):
+        instant = timezone.now() + timedelta(days=3)
+        occurrence = Occurrence.objects.create(
+            activity=self.activity, status=OccurrenceStatus.SCHEDULED,
+            start_at=instant - timedelta(minutes=15), end_at=instant + timedelta(minutes=15),
+        )
+        with patch("operations.occurrence_live.resolve_occurrence_live", return_value={
+            "perspective": "operator", "next_action": {"type": "check_access", "label": "Examiner les accès"}
+        }):
+            data = select_space_now(profile=self.owner, space=self.space, observed_at=instant)
+            self.assertIn(str(occurrence.pk), {row["source"]["id"] for row in data["items"]})
+            data = select_space_now(profile=self.owner, space=self.space, observed_at=instant + timedelta(hours=1))
+            self.assertNotIn(str(occurrence.pk), {row["source"]["id"] for row in data["items"]})
+
+    def test_web_exposes_normalized_safe_space_items_across_all_archetypes(self):
+        instant = timezone.now()
+        occurrence = Occurrence.objects.create(
+            activity=self.activity, status=OccurrenceStatus.SCHEDULED,
+            start_at=instant - timedelta(minutes=15), end_at=instant + timedelta(minutes=15),
+        )
+        outsider = User.objects.create_user(username="now-m31-space-outsider")
+        with patch("operations.occurrence_live.resolve_occurrence_live", return_value={
+            "perspective": "space", "next_action": {"type": "check_access", "label": "Examiner les accès"}
+        }):
+            for archetype in SpaceArchetype.values:
+                with self.subTest(archetype=archetype):
+                    self.space.archetype = archetype
+                    self.space.save(update_fields=["archetype"])
+                    response = self.client.get(reverse("organizations:console-entry", kwargs={"slug": self.space.slug}))
+                    self.assertEqual(response.status_code, 200)
+                    items = response.context["now_items"]
+                    item = next(i for i in items if str(occurrence.pk) in i.identity)
+                    self.assertEqual(item.response_type, "act")
+                    self.assertEqual(item.direct_actions, ())
+                    self.assertEqual(item.inline_media, ())
+                    self.assertEqual(item.url, reverse("organizations:space-occurrence-day-of",
+                        kwargs={"slug": self.space.slug, "occurrence_id": occurrence.pk}))
+                    self.assertEqual(item.domain_actions[0]["url"], item.url)
+                    self.assertEqual(response.context["projection_state"], "partial")
+        self.client.force_login(outsider)
+        self.assertEqual(self.client.get(reverse("organizations:console-entry", kwargs={"slug": self.space.slug})).status_code, 404)
+
+
+class NowM31CommonPresentationTests(SimpleTestCase):
+    def test_no_profile_media_or_direct_mutation_in_space_and_no_unproven_relation(self):
+        media_id, owner_id = uuid4(), uuid4()
+        owner_action = reverse("ticket-waitlist-accept", kwargs={"pk": owner_id})
+        item = {
+            "id": "synthetic", "source": {"kind": "waitlist", "id": str(owner_id)},
+            "links": {"web": "/space/example/"}, "response": {"type": "act", "label": "Examiner"},
+            "business_actions": [
+                {"capability": "accept", "label": "Accepter", "href": owner_action,
+                 "interaction_depth": "direct_now", "confirmation_required": True},
+                {"capability": "open_owner", "label": "Examiner", "href": "/space/example/",
+                 "interaction_depth": "domain_depth", "confirmation_required": False},
+            ],
+            "media_bindings": [{"resource_ref": f"journey_artifact:{media_id}", "kind": "image",
+                "url": f"/api/v1/me/now/media/journey-artifacts/{media_id}/", "authorized": True}],
+            "relation_members": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
+            "relations": [{"kind": "dependency", "member_ids": ["a", "unknown"], "summary": "Relation non prouvée"}],
+        }
+        view = _web_now_item(item, context="space")
+        self.assertEqual(view.direct_actions, ())
+        self.assertEqual(view.inline_media, ())
+        self.assertEqual(view.relation_members, ())
+        self.assertEqual(view.relation_summaries, ())
+        self.assertEqual(view.domain_actions, ({"url": "/space/example/", "label": "Examiner"},))
