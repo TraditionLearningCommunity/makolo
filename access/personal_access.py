@@ -76,8 +76,14 @@ def personal_managed_access_item(access, *, actor=None, manage_ids=(), at=None, 
         "status_label": access.get_status_display(),
         "activity": {"id": str(access.activity_id), "title": access.activity.title},
         "occurrence": (
-            {"id": str(access.occurrence_id), "start_at": access.occurrence.start_at.isoformat()
-             if access.occurrence.start_at else None}
+            {
+                "id": str(access.occurrence_id),
+                "start_at": access.occurrence.start_at.isoformat() if access.occurrence.start_at else None,
+                "date": access.occurrence.start_date.isoformat() if access.occurrence.start_date else None,
+                "time": access.occurrence.start_time.isoformat() if access.occurrence.start_time else None,
+                "timezone": access.occurrence.timezone,
+                "label": access.occurrence.label,
+            }
             if access.occurrence_id else None
         ),
         "holder_name": _holder_label(access, actor=actor, holder_labels=holder_labels),

@@ -106,6 +106,10 @@ class PersonalManagedAccessTests(TestCase):
         row = next(item for item in rows if item["id"] == str(active.pk))
         self.assertIn("revocation", row)
         action = row["revocation"]
+        self.assertEqual(row["occurrence"], {
+            "id": str(occurrence.pk), "start_at": None, "date": "2027-01-03",
+            "time": None, "timezone": "Africa/Lubumbashi", "label": occurrence.label,
+        })
         self.assertNotIn("revocation", next(item for item in rows if item["id"] == str(self.revoked.pk)))
         self.assertContains(self.client.get(self.web), action["web_url"])
         confirmation = self.client.get(action["web_url"])
@@ -231,3 +235,22 @@ class PersonalManagedAccessTests(TestCase):
         self.assertEqual(DomainEventOutbox.objects.filter(
             source_id=str(self.valid.pk), event_type=DomainEventType.ACCESS_REVOKED,
         ).count(), 1)
+
+
+    def test_exact_occurrence_projection_keeps_owner_local_date_time_and_label(self):
+        from datetime import time
+        occurrence = create_occurrence(
+            activity=self.activity, timezone="Africa/Lubumbashi",
+            start_date=date(2027, 1, 5), start_time=time(14, 30, 15),
+            timing_kind=OccurrenceTimingKind.EXACT, label="Session locale",
+        )
+        active = issue_access(beneficiary=self.holder, activity=self.activity,
+                              occurrence=occurrence, create_credential=False)
+        self.client.force_login(self.owner)
+        row = next(item for item in self.client.get(self.api).json()["data"]["items"]
+                   if item["id"] == str(active.pk))
+        self.assertEqual(row["occurrence"]["date"], "2027-01-05")
+        self.assertEqual(row["occurrence"]["time"], "14:30:15")
+        self.assertEqual(row["occurrence"]["timezone"], "Africa/Lubumbashi")
+        self.assertEqual(row["occurrence"]["label"], "Session locale")
+        self.assertIsNotNone(row["occurrence"]["start_at"])

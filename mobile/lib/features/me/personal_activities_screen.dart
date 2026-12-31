@@ -31,6 +31,7 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
   String _state = '', _appliedQuery = '';
   int _offset = 0;
   bool _hasScannerDates = false, _hasReceivedRequests = false;
+  bool _hasManagedAccesses = false;
   bool _hasServiceCasesWeb = false, _serviceOpening = false;
   bool _foreground = true, _refreshWhenIdle = false;
   int _handoffGeneration = 0;
@@ -49,6 +50,7 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
         _items = null;
         _hasScannerDates = false;
         _hasReceivedRequests = false;
+        _hasManagedAccesses = false;
         _hasServiceCasesWeb = false;
       });
     }
@@ -62,6 +64,7 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
       setState(() {
         _hasScannerDates = false;
         _hasReceivedRequests = false;
+        _hasManagedAccesses = false;
         _hasServiceCasesWeb = false;
       });
       if (_busy) {
@@ -76,6 +79,7 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
       setState(() {
         _hasScannerDates = false;
         _hasReceivedRequests = false;
+        _hasManagedAccesses = false;
         _hasServiceCasesWeb = false;
       });
     }
@@ -96,6 +100,7 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
       _failed = false;
       _hasScannerDates = false;
       _hasReceivedRequests = false;
+      _hasManagedAccesses = false;
       _hasServiceCasesWeb = false;
       if (!append && _appliedQuery != _query.text.trim()) _items = null;
     });
@@ -125,6 +130,10 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
             _foreground &&
             handoffGeneration == _handoffGeneration &&
             page.hasServiceCasesWeb;
+        _hasManagedAccesses =
+            _foreground &&
+            handoffGeneration == _handoffGeneration &&
+            page.hasManagedAccesses;
       });
     } on Object catch (error) {
       if (!mounted || _invalidated) return;
@@ -246,6 +255,12 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
                     label: 'Demandes reçues',
                     icon: Icons.inbox_outlined,
                     onPressed: () => _open('/me/activities/received-requests'),
+                  ),
+                if (_hasManagedAccesses)
+                  MakoloActionButton(
+                    label: 'Accès des activités',
+                    icon: Icons.badge_outlined,
+                    onPressed: () => _open('/me/activities/managed-accesses'),
                   ),
                 if (_hasServiceCasesWeb)
                   MakoloActionButton(

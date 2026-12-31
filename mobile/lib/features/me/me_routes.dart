@@ -21,6 +21,7 @@ import 'personal_offers_screen.dart';
 import '../space/space_work_offer_editor_screen.dart';
 import 'personal_scanner_dates_screen.dart';
 import 'personal_received_requests_screen.dart';
+import 'personal_managed_accesses_screen.dart';
 import 'me_passport_screen.dart';
 import 'me_profile_screen.dart';
 import 'me_saved_screen.dart';
@@ -218,6 +219,14 @@ StatefulShellBranch meBranch(
                   ),
                 ),
               ],
+            ),
+            GoRoute(
+              parentNavigatorKey: rootNavigatorKey,
+              path: 'managed-accesses',
+              builder: (context, state) => PersonalManagedAccessesScreen(
+                key: ObjectKey(runtime),
+                runtime: runtime,
+              ),
             ),
             GoRoute(
               parentNavigatorKey: rootNavigatorKey,

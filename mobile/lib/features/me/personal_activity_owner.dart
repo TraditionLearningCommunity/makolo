@@ -5,6 +5,7 @@ import '../../network/api_error.dart';
 const personalActivitiesPath = 'api/v1/activities/personal/';
 const personalScannerDatesPath = 'api/v1/scanner/personal-occurrences/';
 const personalReceivedRequestsPath = 'api/v1/activities/personal/requests/';
+const personalManagedAccessesPath = 'api/v1/activities/personal/accesses/';
 const personalServiceCasesWebPath = '/services/operator/?context=personal';
 
 class PersonalActivityItem {
@@ -65,12 +66,14 @@ class PersonalActivityPage {
     this.hasMore, {
     this.hasScannerDates = false,
     this.hasReceivedRequests = false,
+    this.hasManagedAccesses = false,
     this.hasServiceCasesWeb = false,
   });
   final List<PersonalActivityItem> items;
   final bool hasMore;
   final bool hasScannerDates;
   final bool hasReceivedRequests;
+  final bool hasManagedAccesses;
   final bool hasServiceCasesWeb;
 }
 
@@ -140,6 +143,9 @@ class PersonalActivityOwner {
       hasReceivedRequests:
           (data['links'] as Map?)?['received_requests'] ==
           '/$personalReceivedRequestsPath',
+      hasManagedAccesses:
+          (data['links'] as Map?)?['managed_accesses'] ==
+          '/$personalManagedAccessesPath',
       hasServiceCasesWeb:
           (data['links'] as Map?)?['web_service_cases'] ==
           personalServiceCasesWebPath,
