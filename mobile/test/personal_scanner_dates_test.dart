@@ -168,7 +168,7 @@ void main() {
         find.text('Ce Scanner n’est plus autorisé dans le contexte actif.'),
         findsOneWidget,
       );
-      expect(find.text('Vérifier ce code'), findsNothing);
+      expect(find.text('Contrôler ce code'), findsNothing);
       router.pop();
       await tester.pumpAndSettle();
       expect(find.text('Aucune date à contrôler.'), findsOneWidget);
@@ -332,7 +332,7 @@ void main() {
       find.text('Autorisation confirmée pour cette Occurrence.'),
       findsNothing,
     );
-    expect(find.text('Vérifier ce code'), findsNothing);
+    expect(find.text('Contrôler ce code'), findsNothing);
     contextReply.complete(
       MockResponse(
         jsonEncode({

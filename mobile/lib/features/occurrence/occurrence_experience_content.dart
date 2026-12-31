@@ -81,6 +81,26 @@ class OccurrenceExperienceContent extends StatelessWidget {
     return value.toString();
   }
 
+  static String _accessStateLabel(String? state) => switch (state) {
+    'pending' => 'En préparation',
+    'valid' => 'Valide à la dernière vérification',
+    'used' => 'Déjà utilisé',
+    'revoked' => 'Révoqué',
+    'expired' => 'Expiré',
+    'cancelled' => 'Annulé',
+    _ => 'À vérifier',
+  };
+
+  static bool _hasCredentialOwnerLink(Map<String, dynamic> access) {
+    final id = _text(_map(access['identity'])['id']);
+    final path = _text(_map(access['links'])['credential']);
+    // Navigation only: the Access repository determines whether the
+    // underlying credential is retained and still eligible for display.
+    return id != null &&
+        RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(id) &&
+        path == '/api/v1/me/accesses/${Uri.encodeComponent(id)}/credential/';
+  }
+
   static String _capacityValue(Map<String, dynamic> item) {
     if (item['unlimited'] == true) return 'sans limite configurée';
     return '${item['available'] ?? 'à vérifier'} disponible(s)';
@@ -474,23 +494,25 @@ class OccurrenceExperienceContent extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Mon accès · ${_text(access['state']) ?? 'à vérifier'}'),
                 Text(
-                  access['usable'] == true
+                  'Mon accès · ${_accessStateLabel(_text(access['state']))}',
+                ),
+                Text(
+                  !remoteActionsAvailable
+                      ? 'La dernière observation ne confirme pas la validité actuelle.'
+                      : access['usable'] == true
                       ? 'Utilisable selon ses conditions'
                       : 'État d’utilisation à vérifier',
                 ),
                 if (_map(access['credential'])['presentable'] == true &&
-                    _text(_map(access['links'])['credential']) != null &&
+                    _hasCredentialOwnerLink(access) &&
                     onPresentCredential != null) ...[
                   const SizedBox(height: MakoloSpacing.sm),
                   FilledButton.icon(
-                    onPressed: remoteActionsAvailable
-                        ? () => onPresentCredential!(
-                            _text(_map(access['identity'])['id']) ?? '',
-                            _text(_map(access['links'])['credential'])!,
-                          )
-                        : null,
+                    onPressed: () => onPresentCredential!(
+                      _text(_map(access['identity'])['id'])!,
+                      _text(_map(access['links'])['credential'])!,
+                    ),
                     icon: const Icon(Icons.qr_code_2_rounded),
                     label: const Text('Présenter mon accès'),
                   ),

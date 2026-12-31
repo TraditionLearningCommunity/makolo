@@ -3,6 +3,51 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/features/occurrence/occurrence_experience_content.dart';
 
 void main() {
+  testWidgets('Jour J never opens an unrelated credential link', (
+    tester,
+  ) async {
+    var opened = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OccurrenceExperienceContent(
+            payload: const {
+              'phase': 'arrival',
+              'context': {
+                'activity': {'title': 'Formation'},
+                'occurrence': {'label': 'Session'},
+              },
+              'sections': {
+                'participant': {
+                  'access': [
+                    {
+                      'identity': {'id': 'access-1'},
+                      'state': 'valid',
+                      'usable': true,
+                      'credential': {'presentable': true},
+                      'links': {
+                        'credential': '/api/v1/me/accesses/other/credential/',
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+            live: false,
+            remoteActionsAvailable: false,
+            onPresentCredential: (_, _) => opened = true,
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.text('Mon accès · Valide à la dernière vérification'),
+      findsOneWidget,
+    );
+    expect(find.text('Présenter mon accès'), findsNothing);
+    expect(opened, isFalse);
+  });
+
   testWidgets('Jour J does not fabricate a time or hide place instructions', (
     tester,
   ) async {

@@ -6,6 +6,7 @@ import '../../design/action_controls.dart';
 
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
+import '../../auth/token_store.dart';
 import '../../network/api_error.dart';
 import '../../platform/scanner/code_scanner.dart';
 
@@ -17,11 +18,13 @@ class OccurrenceScannerScreen extends StatefulWidget {
     required this.runtime,
     required this.occurrenceId,
     this.actorSpaceId,
+    this.cameraBuilder,
   });
 
   final AppRuntime runtime;
   final String occurrenceId;
   final String? actorSpaceId;
+  final Widget Function(ValueChanged<ScannedCode>)? cameraBuilder;
 
   @override
   State<OccurrenceScannerScreen> createState() =>
@@ -37,13 +40,20 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
   bool _checking = false;
   bool _camera = false;
   bool _confirming = false;
-  bool _needsReview = false;
+  // A POST can commit while a page closes or the app backgrounds. The
+  // nonsecret review hold lives with the authenticated runtime, not the
+  // route or camera. No QR, token, owner result or history is persisted.
+  static final _reviewHolds = Expando<Set<String>>();
+  Set<String> get _holds => _reviewHolds[widget.runtime] ??= <String>{};
+  bool get _needsReview => _holds.contains(widget.occurrenceId);
   bool _denied = false;
   String? _unavailable;
   int _epoch = 0;
   int _attempt = 0;
 
   bool get _actorValid {
+    if (widget.runtime.isClosed || widget.runtime.session?.profileId == null)
+      return false;
     final actor = widget.runtime.actorContext?.value;
     final space = widget.actorSpaceId;
     return space == null
@@ -115,7 +125,6 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
       _checking = false;
       _busy = false;
       _confirming = false;
-      _needsReview = false;
       _denied = false;
       _unavailable = null;
     });
@@ -131,7 +140,7 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool resumeAfterReview = false}) async {
     if (!_actorValid || _checking) return;
     final epoch = ++_epoch;
     setState(() {
@@ -178,7 +187,11 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
       }
       setState(() {
         _context = data;
-        _needsReview = false;
+        // Rechecking the mandate alone says nothing about the previous POST.
+        if (resumeAfterReview) {
+          _holds.remove(widget.occurrenceId);
+          _result = null;
+        }
       });
     } on Object catch (error) {
       if (!mounted || epoch != _epoch) return;
@@ -193,7 +206,7 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
     }
   }
 
-  Future<void> _offerToken(String raw) async {
+  Future<void> _offerToken(String raw, {bool fromCamera = false}) async {
     final token = raw.trim();
     if (token.isEmpty ||
         token.length > 1024 ||
@@ -206,12 +219,18 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
       return;
     }
     final revision = _epoch;
-    final profile = widget.runtime.session?.profileId;
-    if (profile == null) return;
+    final session = widget.runtime.session;
+    if (session == null || session.profileId == null) return;
     setState(() {
-      _confirming = true;
+      _confirming = !fromCamera;
       _camera = false;
     });
+    // Starting the camera is the deliberate operator gesture. A manual
+    // code, unlike a camera detection, still requires explicit confirmation.
+    if (fromCamera) {
+      await _submit(token, session);
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -235,20 +254,23 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
     if (!mounted ||
         _epoch != revision ||
         !_actorValid ||
-        widget.runtime.session?.profileId != profile) {
+        !session.sameLineage(widget.runtime.session)) {
       return;
     }
     setState(() => _confirming = false);
     if (confirmed != true) return;
-    await _submit(token, profile);
+    await _submit(token, session);
   }
 
-  Future<void> _submit(String token, String profile) async {
+  Future<void> _submit(String token, AuthSession session) async {
+    final profile = session.profileId!;
     final currentEpoch = _epoch;
     final occurrenceId = widget.occurrenceId;
     final actorSpaceId = widget.actorSpaceId;
     final contextPath = _contextPath;
     final controlPath = _controlPath;
+    final holds = _holds;
+    var dispatched = false;
     if (_busy ||
         _checking ||
         _needsReview ||
@@ -258,19 +280,26 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
     }
     setState(() {
       _busy = true;
-      _needsReview = false;
       _result = null;
     });
     try {
       // Reconfirm owner authority immediately before every sensitive mutation.
       final api = widget.runtime.api;
-      if (api == null) throw StateError('Service Scanner indisponible');
+      if (api == null ||
+          !session.sameLineage(await widget.runtime.tokens.readSession())) {
+        throw const MakoloRequestCancelled();
+      }
       final verified = (await api.get(
         contextPath,
         expectedProfileId: profile,
       )).jsonObject()['data'];
       // A context check is asynchronous. Never dispatch a previously confirmed
       // mutation after the user has switched actor, occurrence or screen.
+      if (!mounted ||
+          _epoch != currentEpoch ||
+          !_actorValid ||
+          !session.sameLineage(await widget.runtime.tokens.readSession()))
+        return;
       if (!mounted || _epoch != currentEpoch || !_actorValid) return;
       if (verified is! Map ||
           (verified['identity'] is! Map ||
@@ -286,9 +315,14 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
                       actorSpaceId))) {
         throw StateError('Mandat Scanner à renouveler');
       }
-      final result = (await api.postForProfile(
+      // Mark dispatch before awaiting the response. A late response from an
+      // obsolete screen cannot release the review hold without an operator
+      // acknowledging the result; a refreshed GET cannot release it either.
+      holds.add(occurrenceId);
+      dispatched = true;
+      final result = (await api.postForSession(
         controlPath,
-        expectedProfileId: profile,
+        expectedSession: session,
         body: {
           'token': token,
           'client_reference':
@@ -296,21 +330,39 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
         },
       )).jsonObject();
       if (!mounted || _epoch != currentEpoch || !_actorValid) return;
-      setState(() => _result = result);
+      if (result['accepted'] is! bool ||
+          result['result'] is! String ||
+          result['message'] is! String ||
+          (result['accepted'] == true &&
+              (result['result'] != 'accepted' ||
+                  result['controlled_at'] is! String))) {
+        throw const FormatException('Résultat du propriétaire incomplet');
+      }
+      setState(() {
+        holds.remove(occurrenceId);
+        _result = result;
+      });
     } on Object catch (error) {
       if (!mounted || _epoch != currentEpoch) return;
+      final invalidRequest =
+          dispatched &&
+          error is MakoloApiError &&
+          const {400, 422}.contains(error.statusCode);
+      final denied =
+          error is MakoloApiError &&
+          const {401, 403, 404}.contains(error.statusCode);
       setState(() {
-        _needsReview = true;
+        if (invalidRequest) holds.remove(occurrenceId);
         _result = {
-          'accepted': false,
-          'message':
-              error is MakoloApiError &&
-                  const {401, 403, 404}.contains(error.statusCode)
-              ? 'Votre autorisation de contrôle doit être revérifiée.'
-              : 'Contrôle non confirmé. Vérifiez la connexion avant un nouvel essai.',
+          // Failure before dispatch is a non-attempt, not a refused QR.
+          'accepted': invalidRequest ? false : null,
+          'message': !dispatched
+              ? 'Contrôle non envoyé. Vérifiez les autorisations et la connexion.'
+              : invalidRequest
+              ? 'Code refusé. Corrigez la saisie avant un nouveau contrôle.'
+              : 'Contrôle non confirmé. Vérifiez le contrôle précédent avant de reprendre.',
         };
-        if (error is MakoloApiError &&
-            const {401, 403, 404}.contains(error.statusCode)) {
+        if (denied) {
           _context = null;
           _denied = true;
         }
@@ -320,6 +372,41 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
         _code.clear();
         setState(() => _busy = false);
       }
+    }
+  }
+
+  Future<void> _resumeAfterReview() async {
+    if (!_needsReview || _checking || _busy || !_actorValid) return;
+    final epoch = _epoch;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Vérifier le contrôle précédent'),
+        content: const Text(
+          'Avez-vous vérifié le contrôle précédent dans le registre autorisé '
+          'ou auprès du responsable compétent, sans rescanner ? '
+          'Reprendre ne confirme pas son résultat.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Pas encore'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Reprendre les contrôles'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || epoch != _epoch || !_actorValid)
+      return;
+    await _load(resumeAfterReview: true);
+  }
+
+  void _onCameraCode(ScannedCode code) {
+    if (_camera && !_busy && !_needsReview) {
+      unawaited(_offerToken(code.value, fromCamera: true));
     }
   }
 
@@ -405,22 +492,21 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
                       : MakoloActionPhase.available,
                 ),
                 if (_camera) ...[
+                  const Text(
+                    'Le code lu déclenche le contrôle. Une acceptation peut consommer un accès individuel.',
+                  ),
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 280,
-                    child: MakoloCodeScanner(
-                      onCode: (code) {
-                        if (_camera && !_busy && !_needsReview) {
-                          unawaited(_offerToken(code.value));
-                        }
-                      },
-                    ),
+                    child:
+                        widget.cameraBuilder?.call(_onCameraCode) ??
+                        MakoloCodeScanner(onCode: _onCameraCode),
                   ),
                 ],
                 const SizedBox(height: 20),
                 TextField(
                   controller: _code,
-                  enabled: !_busy && !_checking,
+                  enabled: !_busy && !_checking && !_needsReview,
                   decoration: const InputDecoration(
                     labelText: 'Saisie manuelle du justificatif',
                     hintText: 'Code de contrôle',
@@ -436,7 +522,7 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
                   onPressed: _busy || _checking || _confirming || _needsReview
                       ? null
                       : () => _offerToken(_code.text),
-                  label: 'Vérifier ce code',
+                  label: 'Contrôler ce code',
                   icon: Icons.verified_outlined,
                   phase: _busy || _confirming
                       ? MakoloActionPhase.processing
@@ -446,16 +532,16 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
                       ? MakoloActionPhase.unavailable
                       : MakoloActionPhase.available,
                 ),
-                if (_needsReview) ...[
+                if (_needsReview && !_busy) ...[
                   const SizedBox(height: 8),
                   const Text(
                     'Résultat non confirmé. Consultez les contrôles existants '
-                    'et revérifiez l’autorisation avant un nouveau scan.',
+                    'avant de reprendre. Un nouveau scan ne confirme pas la tentative précédente.',
                   ),
                   MakoloActionButton(
-                    label: 'Revérifier le contexte',
+                    label: 'Contrôle précédent vérifié : reprendre',
                     icon: Icons.refresh_rounded,
-                    onPressed: _checking || _busy ? null : _load,
+                    onPressed: _checking || _busy ? null : _resumeAfterReview,
                   ),
                 ],
                 const SizedBox(height: 16),
