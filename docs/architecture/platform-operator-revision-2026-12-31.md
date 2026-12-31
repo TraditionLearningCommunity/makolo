@@ -223,3 +223,18 @@ Les trois candidats possèdent des périmètres de fichiers disjoints. Le regrou
 - `trust.test_platform_proof_workshop`, `trust.test_security_m4`, `core.test_platform_trust_queue`, `core.test_platform_trust_noop`.
 
 Les tests isolés se recouvrent : ne pas additionner les effectifs des trois premières qualifications ou les attribuer à un autre SHA. La qualification PostgreSQL, navigateur réel et CI de cette union restent à exécuter ; aucune recette physique ni donnée réelle, aucune fusion vers main, aucun déploiement ni déplacement de ref. La convergence avec les domaines owners #522 et les arbitrages de référentiels/interopérabilité documentés demeurent nécessaires.
+
+## Convergence F05, correctif compact F8 et qualification T32
+
+La chaîne candidate reste issue de `c2c3f2c71f644d775f06865408ad974aaa039caa` : `1f85fc0bfe2c5f3918cfa016c7d94683c3ef7e31` (F04/F06/F17), `a885b13f5b87ae78bddb884807325d4794f3d84b` ([F05, retrait confirmé](platform-operator-f05-version-retirement-2026-12-31.md)), `7399adeb45c25838e415f4b65a07014b9db18dc2` ([F8 compact atelier](platform-operator-f8-compact-workshop-2026-12-31.md)). Le candidat indépendant `65dd964fd89b4a86b8345a699c0675d2f9e7e30a` ([T32 qualification Curation](platform-curation-t32-qualification-2026-12-31.md)) réconcilie la preuve avec la projection paginée réelle, sans changement source métier.
+
+Les 25 chemins distincts de la chaîne ont été confrontés au contenu GitHub au dernier SHA, et les 2 chemins de T32 ne se recouvrent pas (le test correspondait encore exactement au blob de base c2c3f avant intégration). L'union locale conserve les 27 blobs de ces candidats, vérifiés sans dérive. La seule modification complémentaire est le présent registre. Aucune réécriture du contrat ni aucune suppression de preuve historique.
+
+**59/59 tests Django SQLite réussis sur l'union locale**, sans erreur ni ignoré, migrations appliquées sur base synthétique neuve et base détruite, 9,033 s hors migrations. Tests exécutés :
+
+- `operations.test_subscription_features_workshop`, `operations.test_subscription_support_history`, `operations.test_subscription_catalog_workshop`, `operations.test_subscription_grant_queue`, `operations.test_subscription_version_retirement`
+- `core.test_platform_subscription_review_handoff`, `core.test_platform_subscription_observation`, `subscriptions.test_f2_billing`
+- `trust.test_platform_proof_workshop`, `trust.test_security_m4`, `core.test_platform_trust_queue`, `core.test_platform_trust_noop`
+- `services.test_task32_opportunities`, `core.test_platform_curation_queue`, `opportunities.test_t35_staff_web`.
+
+`manage.py check` PASS, `makemigrations --check --dry-run` aucune modification. `npm run build` exécuté avec les dépendances existantes : SHA-256 de tous les fichiers versionnés de `static/dist` et package-lock identiques avant/après. Syntaxe Node de la spec F8 : PASS. La correction du débordement à 820 px est basée sur le diagnostic de CI réel ; **le navigateur local demeure indisponible et la nouvelle mesure n'est pas revendiquée.** Le test de largeur n'a pas été assoupli, Axe est conservé. PostgreSQL et CI restent à qualifier sur cette convergence exacte. Aucune fusion vers main, déploiement, modification de ref ou de données réelles.
