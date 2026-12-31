@@ -6,6 +6,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from access.models import Access, AccessStatus
+from access.services import cancel_access, issue_access
 from activities.models import ActivityStatus, OccurrenceStatus
 from activities.services import create_activity, create_occurrence
 from authorization.constants import SystemRoleCode
@@ -129,4 +130,54 @@ class PersonalOperationsNowTests(TestCase):
             occurrence=self.occurrence, actor=self.participant, observed_at=self.now,
         )
         self.assertEqual(owner["next_action"]["reason"], "participant_access_pending")
+        self.assertEqual(self._rows(), [])
+
+    def test_standalone_pending_access_waits_without_claiming_right_or_duplicate_journey(self):
+        occurrence = self._occurrence()
+        access = issue_access(
+            beneficiary=self.participant, activity=self.activity, occurrence=occurrence,
+            status=AccessStatus.PENDING, create_credential=False,
+        )
+        self.assertIsNone(access.journey_id)
+        owner = resolve_participant_occurrence_live(
+            occurrence=occurrence, actor=self.participant, observed_at=self.now,
+        )
+        self.assertEqual(owner["next_action"]["reason"], "participant_access_pending")
+        items = self._rows()
+        self.assertEqual(len(items), 1)
+        item = items[0]
+        self.assertEqual(item["source"]["id"], str(occurrence.pk))
+        self.assertEqual(item["dimension"], "waiting")
+        self.assertEqual(item["why_now"]["reason"], "participant_access_pending")
+        self.assertEqual(item["business_actions"], [])
+        self.assertEqual(item["capabilities"], [])
+        self.assertNotIn(str(access.pk), str(item))
+        self.assertEqual(self._rows(self.other), [])
+        cancel_access(access=access, actor=self.owner)
+        self.assertEqual(self._rows(), [])
+
+    def test_future_validity_window_is_current_arrival_wait_not_valid_access(self):
+        occurrence = self._occurrence(
+            start=self.now + timedelta(minutes=15),
+            end=self.now + timedelta(hours=2),
+        )
+        access = issue_access(
+            beneficiary=self.participant, activity=self.activity, occurrence=occurrence,
+            status=AccessStatus.VALID, create_credential=False,
+        )
+        owner = resolve_participant_occurrence_live(
+            occurrence=occurrence, actor=self.participant, observed_at=self.now,
+        )
+        self.assertEqual(owner["next_action"]["reason"], "participant_access_not_yet_valid")
+        items = self._rows()
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["dimension"], "waiting")
+        self.assertEqual(items[0]["why_now"]["reason"], "participant_access_not_yet_valid")
+        self.assertEqual(items[0]["turn"]["type"], "none")
+        later = self.now + timedelta(minutes=20)
+        self.assertEqual(personal_occurrence_attention_situations(
+            personal_occurrence_attention_queryset(self.participant, later),
+            self.participant, later,
+        ), [])
+        self._journey(occurrence, self.participant)
         self.assertEqual(self._rows(), [])

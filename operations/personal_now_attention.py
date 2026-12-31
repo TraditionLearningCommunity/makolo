@@ -11,7 +11,7 @@ from datetime import timedelta, timezone as datetime_timezone
 from django.db.models import Exists, OuterRef, Q
 from django.urls import reverse
 
-from access.models import Access
+from access.models import Access, AccessStatus
 from activities.models import Occurrence, OccurrenceStatus, OccurrenceTimingKind
 from journeys.models import Journey
 from presentations.now_owner_attention import personal_owner_attention_situation
@@ -29,6 +29,7 @@ from .checkpoint_selectors import next_checkpoint
 
 
 _ACTIONS = {
+    "access_wait": ("Préparation de votre accès", "wait", "external"),
     "queue_called": ("Votre tour", "act", "profile"),
     "queue_wait": ("Votre place dans la file", "wait", "external"),
     "checkpoint_wait": ("Attente d'instructions", "wait", "external"),
@@ -54,6 +55,13 @@ def personal_occurrence_attention_queryset(profile, observed_at):
         beneficiary=profile, occurrence_id=OuterRef("pk"),
         activity_id=OuterRef("activity_id"),
     )
+    # No Journey-linked readiness duplication; standalone pending preparation
+    # and an explicitly not-yet-open validity window are real owner facts.
+    # Terminal historical Access alone does not prove current engagement.
+    standalone_access = accesses.filter(journey__isnull=True).filter(
+        Q(status=AccessStatus.PENDING)
+        | Q(status=AccessStatus.VALID, valid_from__gt=observed_at)
+    ).filter(Q(valid_until__isnull=True) | Q(valid_until__gt=observed_at))
     active_queues = QueueEntry.objects.filter(
         profile=profile, queue__occurrence_id=OuterRef("pk"),
         status__in=[QueueEntryStatus.WAITING, QueueEntryStatus.CALLED],
@@ -73,6 +81,7 @@ def personal_occurrence_attention_queryset(profile, observed_at):
         now_beneficiary=Exists(journeys), now_access=Exists(accesses),
         now_queue=Exists(active_queues), now_checkpoint=Exists(pending_checkpoints),
         now_placement=Exists(placements),
+        now_standalone_access=Exists(standalone_access),
     ).filter(
         Q(
             start_at__lte=observed_at + soon_threshold(),
@@ -84,14 +93,33 @@ def personal_occurrence_attention_queryset(profile, observed_at):
         ),
     ).filter(
         Q(now_beneficiary=True) | Q(now_access=True),
-        Q(now_queue=True) | Q(now_checkpoint=True) | Q(now_placement=True),
+        Q(now_queue=True) | Q(now_checkpoint=True) | Q(now_placement=True)
+        | Q(now_standalone_access=True, now_beneficiary=False),
     ).select_related("activity").order_by("pk")
+
+
+def _standalone_access_wait_supported(occurrence, profile, observed_at, reason):
+    """Only an Access-owned waiting fact that is not already a Journey lane."""
+    if Journey.objects.filter(
+        beneficiary=profile, activity_id=occurrence.activity_id,
+        occurrence=occurrence,
+    ).exclude(status__in=INELIGIBLE_JOURNEY_STATUSES).exists():
+        return False
+    accesses = Access.objects.filter(
+        beneficiary=profile, activity_id=occurrence.activity_id,
+        occurrence=occurrence, journey__isnull=True,
+    ).filter(Q(valid_until__isnull=True) | Q(valid_until__gt=observed_at))
+    if reason == "participant_access_pending":
+        return accesses.filter(status=AccessStatus.PENDING).exists()
+    if reason == "participant_access_not_yet_valid":
+        return accesses.filter(status=AccessStatus.VALID, valid_from__gt=observed_at).exists()
+    return False
 
 
 def _next_current_attention(occurrence, profile, observed_at, phase):
     """Read the minimum canonical facts needed by Operations' next-action rule.
 
-    On arrival only a called queue precedes spatial advice. During live,
+    On arrival access preparation/called queue precede spatial advice. During live,
     queue/checkpoint/placement precede spatial advice; this slice therefore
     need not invoke external weather/routing or load unrelated capacity/history.
     """
@@ -100,8 +128,6 @@ def _next_current_attention(occurrence, profile, observed_at, phase):
         .filter(status__in=[QueueEntryStatus.CALLED, QueueEntryStatus.WAITING])
         .values("status", "queue__label", "queue__checkpoint_id", "queue__checkpoint__label")
     )
-    if phase == "arrival" and not any(row["status"] == QueueEntryStatus.CALLED for row in queues):
-        return None
     # Preserve owner ordering: the first called entry wins before waiting.
     queue_rows = [
         {"status": row["status"], "label": row["queue__label"], "checkpoint_id": row["queue__checkpoint_id"]}
@@ -114,7 +140,7 @@ def _next_current_attention(occurrence, profile, observed_at, phase):
         ],
         "next_checkpoint": None,
     }
-    if phase == "live":
+    if phase == "live" and not any(row["status"] == QueueEntryStatus.CALLED for row in queue_rows):
         checkpoint = next_checkpoint(occurrence=occurrence, profile=profile)
         if checkpoint.checkpoint is not None:
             flow["next_checkpoint"] = {
@@ -136,6 +162,12 @@ def _next_current_attention(occurrence, profile, observed_at, phase):
         placements=placements, flow=flow, queues=queue_rows,
         spatial={"advices": []}, now=observed_at,
     )
+    if action.get("type") == "access_wait":
+        return action if _standalone_access_wait_supported(
+            occurrence, profile, observed_at, action["reason"],
+        ) else None
+    if phase == "arrival" and action.get("type") != "queue_called":
+        return None
     return action if action.get("type") in _ACTIONS else None
 
 
@@ -151,6 +183,8 @@ def personal_occurrence_attention_situations(rows, profile, observed_at):
         if not action:
             continue
         subject, response, turn = _ACTIONS[action["type"]]
+        if action["reason"] == "participant_access_not_yet_valid":
+            turn = "none"  # The window opens with time, not an inferred actor.
         result.append(personal_owner_attention_situation(
             profile=profile, source_kind="occurrence", source_id=occurrence.pk,
             kind="operations.participant_attention", context=occurrence.label or occurrence.activity.title,
