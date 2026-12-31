@@ -28,3 +28,7 @@ Il reste à rendre opérationnels les choix/dispositions par objet des familles 
 Aucune fusion, notification ou modification d'identité réelle.
 
 La migration 0020 a effectivement créé sa table et son entrée dans django_migrations en SQLite isolé. Le lancement ciblé `migrate accounts` a ensuite échoué dans le signal post_migrate global faute de la table Subscriptions, non créée par cette commande ciblée. Ce lancement ciblé n'est donc pas une qualification de migration globale ; aucune règle ou vérification existante n'a été affaiblie.
+
+### Qualification complémentaire du 31/12
+
+Les 15 blobs source/test/migration modifiés ont été comparés à l'identique au candidat exact `d2e69b0d95204377dca46bf1a42bfbb531791f74`. **43/43 PostgreSQL 16.2** réussis en 38,042 s, dont concurrence simultanée, schéma courant et seeds propriétaires. Aucun skip, compte ni mutation réelle. Reprise de la base SQLite historique isolée : 279 migrations inscrites, 0020 présente, table déclarations créée, integrity_check ok, zéro anomalie de clé étrangère. Le lancement historique PostgreSQL normal sur cluster vierge a appliqué 176 migrations avec OK, dont Accounts 0018,0019,0020 ; arrêt explicite à Conversations 0011 car extension système pg_trgm indisponible dans le PostgreSQL embarqué. La chaîne PostgreSQL complète n'est donc pas certifiée par ce banc, aucun contournement de migration ni simulation d'extension. Les tests ciblés PostgreSQL restent distincts de ce blocage d'environnement. Pas d'exécuteur, d'identité civile imposée, d'attribution d'autorité ni fusion réelle.
