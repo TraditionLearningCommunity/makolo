@@ -26,6 +26,7 @@ import '../../repositories/personal_repository.dart';
 import '../../sync/freshness.dart';
 import '../../sync/projection_contract.dart';
 import '../../sync/sync_engine.dart';
+import '../../sync/sync_source.dart';
 import '../../sync/owner_source_state.dart';
 import '../../sync/sync_status.dart';
 import 'now_selector.dart';
@@ -125,7 +126,7 @@ bool nowContinuationCanRebase(
 
 /// One acquisition overlay, shared by personal and Space Now. The root
 /// remains the sole authority for the scope; retained pages are bound to
-/// its exact receipt (or an unchanged signed root cursor).
+/// its exact receipt. A fresh acquisition starts a fresh traversal.
 class NowPagedProjection extends StatefulWidget {
   const NowPagedProjection({
     super.key,
@@ -138,6 +139,7 @@ class NowPagedProjection extends StatefulWidget {
     this.spaceId,
     this.spacePath,
     this.onRootRefresh,
+    this.onOwnerDenied,
   });
 
   final StoredProjection root;
@@ -149,6 +151,7 @@ class NowPagedProjection extends StatefulWidget {
   /// Canonical repository endpoint (including perspective).
   final String? spacePath;
   final VoidCallback? onRootRefresh;
+  final Future<void> Function(String code)? onOwnerDenied;
   final Widget Function(BuildContext, StoredProjection, bool, bool,
       VoidCallback?, VoidCallback?) builder;
 
@@ -188,14 +191,32 @@ class _NowPagedProjectionState extends State<NowPagedProjection> {
   bool _matchesPayload(Map<String, dynamic> data) {
     final actor = data['actor'];
     if (actor is! Map) return false;
-    if (widget.spaceId == null) return actor['id'] == widget.profileId;
     final viewer = data['viewer'];
+    if (widget.spaceId == null) {
+      return actor['id'] == widget.profileId &&
+          actor['type'] == 'profile' &&
+          viewer is Map &&
+          viewer['id'] == widget.profileId &&
+          viewer['type'] == 'profile';
+    }
     return actor['id'] == widget.spaceId &&
         actor['type'] == 'space' &&
         viewer is Map &&
         viewer['id'] == widget.profileId &&
         viewer['type'] == 'profile' &&
         data['responsibility'] == widget.root.payload['responsibility'];
+  }
+
+  bool get _rootScopeMatches {
+    final data = widget.root.payload;
+    final actor = data['actor'];
+    final viewer = data['viewer'];
+    if (widget.profileId == null) return true;
+    // Older retained snapshots may predate explicit actor/viewer fields.
+    // If owner identity is present, a mismatch is never rendered.
+    return (actor is! Map ||
+            actor['id'] == (widget.spaceId ?? widget.profileId)) &&
+        (viewer is! Map || viewer['id'] == widget.profileId);
   }
 
   String? _token(Object? raw) {
@@ -275,8 +296,7 @@ class _NowPagedProjectionState extends State<NowPagedProjection> {
       final facts = local.payload;
       if (facts['viewer_id'] != widget.profileId ||
           facts['responsibility'] != root.payload['responsibility'] ||
-          (!nowContinuationMatchesRoot(root, facts) &&
-              !nowContinuationCanRebase(root, facts))) return;
+          !nowContinuationMatchesRoot(root, facts)) return;
       final pageFacts = facts['page_facts'];
       if (pageFacts is! Map) return;
       setState(() {
@@ -385,7 +405,10 @@ class _NowPagedProjectionState extends State<NowPagedProjection> {
           : raw;
       final items = data['items'];
       final next = data['continuation'];
-      if (!_matchesPayload(data) || items is! List || next is! Map ||
+      if (!_matchesPayload(data) || items is! List ||
+          items.any((item) => item is! Map ||
+              (item['continuity_identity'] ?? item['id']) is! String) ||
+          next is! Map ||
           !const ['more', 'end'].contains(next['state']) ||
           (next['state'] == 'more' &&
               (_token(next) == null || _token(next) == token))) {
@@ -393,8 +416,16 @@ class _NowPagedProjectionState extends State<NowPagedProjection> {
       }
       if (!mounted || generation != _generation || !_scopeMatches) return;
       setState(() {
-        _items.addAll(items.whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item)));
+        final distinct = <String, Map<String, dynamic>>{
+          for (final item in _items)
+            ((item['continuity_identity'] ?? item['id']) as String): item,
+          for (final item in items.whereType<Map>())
+            ((item['continuity_identity'] ?? item['id']) as String):
+                Map<String, dynamic>.from(item),
+        };
+        _items
+          ..clear()
+          ..addAll(distinct.values);
         _next = Map<String, dynamic>.from(next);
         _pageFacts = {
           for (final key in ['coverage_state', 'selection', 'freshness',
@@ -414,6 +445,18 @@ class _NowPagedProjectionState extends State<NowPagedProjection> {
         if (_accessRejected || _cursorRejected) {
           try {
             await widget.store.deleteProjection(_kind, resourceKey: _resourceKey);
+            // Explicit owner denial must survive a process restart, and the
+            // existing SyncEngine revocation invalidates in-flight roots.
+            if (const [403, 404].contains(status) &&
+                mounted && generation == _generation) {
+              final revoke = widget.onOwnerDenied;
+              if (revoke != null) {
+                await revoke(status == 404 ? 'not_found' : 'permission_denied');
+              } else {
+                await widget.store.deleteProjection(widget.root.kind,
+                    resourceKey: _resourceKey);
+              }
+            }
           } on Object {
             // A rejected cursor is never retried as if still valid.
           }
@@ -429,7 +472,8 @@ class _NowPagedProjectionState extends State<NowPagedProjection> {
 
   @override
   Widget build(BuildContext context) {
-    if (_accessRejected || (!_scopeMatches && widget.profileId != null)) {
+    if (_accessRejected || !_rootScopeMatches ||
+        (!_scopeMatches && widget.profileId != null)) {
       return const MakoloEmptyState(
         title: 'Impossible de consulter cette situation actuellement.',
         icon: Icons.lock_outline,
@@ -546,6 +590,19 @@ class _NowScreenState extends State<NowScreen> {
       api: widget.api,
       actorContext: widget.actorContext,
       onRootRefresh: () => SyncRefreshScope.maybeOf(context)?.refresh(),
+      onOwnerDenied: widget.sync == null ? null : (code) {
+        final root = SyncEngine.roots.first;
+        return widget.sync!.revoke(
+          SyncSourceDefinition.projectionEnvelope(
+            sourceKey: root.key,
+            owner: 'Profile',
+            path: root.path,
+            projectionKind: root.key,
+            freshnessPolicy: const FreshnessPolicy(id: 'swr'),
+          ),
+          code: code,
+        );
+      },
       builder: (context, acquired, loading, failed, loadMore, retryMore) {
         return _buildAcquired(context, acquired, source, syncStatus,
             loading, failed, loadMore, retryMore);
@@ -781,6 +838,12 @@ class _NowViewState extends State<NowView> {
       );
     } else {
       _mediaScope.invalidate();
+      _selectedKey = null;
+      _responseFilter = null;
+      _beforeSearchOffset = null;
+      _wasSearchActive = false;
+      _newSituationsAvailable = false;
+      _search.clear();
     }
     if (mounted) setState(() {});
   }

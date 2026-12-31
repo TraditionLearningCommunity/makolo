@@ -99,7 +99,9 @@ class NowSelector {
     }
 
     final continuation = _continuation(projection.payload['continuation']);
-    final coverageState = _string(projection.payload['coverage_state']);
+    final coverageState = situations.length == items.length
+        ? _string(projection.payload['coverage_state'])
+        : null;
     final canContinue = continuation.state == NowContinuationState.more;
     final malformedOnly = items.isNotEmpty && situations.isEmpty;
     final isC0 = _string(projection.payload['surface']) == 'now_me';

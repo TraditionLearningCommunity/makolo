@@ -288,6 +288,8 @@ class _SpaceShellRootScreenState extends State<SpaceShellRootScreen> {
                         actorContext: widget.runtime.actorContext,
                         nowStore: repository.store,
                         nowPath: source.path,
+                        nowRevoke: repository.sync == null ? null : (code) =>
+                            repository.sync!.revoke(source, code: code),
                       );
                     },
                   ),
@@ -314,6 +316,7 @@ class _SpaceProjectionBody extends StatelessWidget {
     this.actorContext,
     this.nowStore,
     this.nowPath,
+    this.nowRevoke,
   });
 
   final SpaceShellSurface surface;
@@ -327,6 +330,7 @@ class _SpaceProjectionBody extends StatelessWidget {
   final ActorContextController? actorContext;
   final ProfileStore? nowStore;
   final String? nowPath;
+  final Future<void> Function(String code)? nowRevoke;
 
   @override
   Widget build(BuildContext context) {
@@ -363,6 +367,7 @@ class _SpaceProjectionBody extends StatelessWidget {
       spaceId: spaceId,
       spacePath: nowPath,
       onRootRefresh: () => unawaited(onRefresh()),
+      onOwnerDenied: nowRevoke,
       builder: _spaceNowAcquired,
     );
   }

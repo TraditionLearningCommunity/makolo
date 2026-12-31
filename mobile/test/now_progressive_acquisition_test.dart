@@ -199,8 +199,11 @@ void main() {
   testWidgets('revocation while acquiring hides the retained field', (tester) async {
     final api = _PageApi();
     addTearDown(api.close);
+    final store = _MemoryOverlay();
+    final root = _root('space-a');
+    store.entries['space.now:space-a'] = root;
     await PresentationHarness.pump(tester, child: _field(
-      root: _root('space-a'), store: _MemoryOverlay(), api: api, space: 'space-a'));
+      root: root, store: store, api: api, space: 'space-a'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Afficher davantage'));
     await tester.pump();
@@ -210,6 +213,34 @@ void main() {
     expect(find.text('Impossible de consulter cette situation actuellement.'),
       findsOneWidget);
     expect(find.text('Vous avez tout vu.'), findsNothing);
+    expect(store.entries.containsKey('space.now:space-a'), isFalse);
+  });
+
+  testWidgets('response for previous Space cannot enter current scope',
+      (tester) async {
+    final api = _PageApi();
+    addTearDown(api.close);
+    final store = _MemoryOverlay();
+    var space = 'space-a';
+    late StateSetter update;
+    await PresentationHarness.pump(tester, child: StatefulBuilder(
+      builder: (context, setter) {
+        update = setter;
+        return _field(root: _root(space), store: store, api: api, space: space);
+      }));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Afficher davantage'));
+    await tester.pump();
+    update(() => space = 'space-b');
+    await tester.pumpAndSettle();
+    api.pages.first.complete(_response('space-a', _payload(
+      space: 'space-a', rows: [_row('secret', 'Secret A')],
+      coverage: 'complete')));
+    await tester.pumpAndSettle();
+    expect(find.text('Secret A'), findsNothing);
+    expect(find.text('Vous avez tout vu.'), findsNothing);
+    expect(find.text('Afficher davantage'), findsOneWidget);
+    expect(store.entries, isEmpty);
   });
 
   test('Payment obligation enters its existing owner destination', () {
