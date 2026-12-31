@@ -2469,8 +2469,9 @@ void main() {
         onSignIn: () => requestedSignIn = true,
       ),
     );
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip('Partager l’opportunité'));
     await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
     expect(find.text('Partager avec…'), findsOneWidget);
     expect(find.text('Copier le lien'), findsOneWidget);
     expect(find.text('Afficher le QR'), findsOneWidget);

@@ -35,7 +35,22 @@ String? markHandoffRoute(MarkResult result, ActorContext actor) {
       ).toString();
     }
 
+    // Mobile's current Space context is cumulative. An old or narrow
+    // responsibility handoff must not widen into that context, and the
+    // exact identity as well as the slug must agree.
+    String? work(String path) =>
+        actor.perspective.isAll &&
+            data['space_id'] == actor.space.id &&
+            data['space_slug'] == actor.space.slug &&
+            data['responsibility'] == 'all'
+        ? path
+        : null;
+
     return switch ('$owner/$surface') {
+      'organizations/space_work' => work('/space/work'),
+      'organizations/space_published_activities' => work(
+        '/space/${Uri.encodeComponent(actor.space.slug)}/work/activities',
+      ),
       'activities/space_create' => creation('activities/new', {
         'generic',
         'community',
@@ -63,6 +78,7 @@ String? markHandoffRoute(MarkResult result, ActorContext actor) {
 
   return switch ('$owner/$surface') {
     'activities/personal_create' => '/me/activities/new',
+    'activities/personal_activities' => '/me/activities',
     'objectives/projects' => '/me/projects',
     'objectives/dossiers' => '/me/dossiers',
     'access/personal_accesses' => '/accesses',

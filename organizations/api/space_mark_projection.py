@@ -3,6 +3,7 @@ from __future__ import annotations
 import unicodedata
 from collections.abc import Mapping
 from uuid import UUID
+from urllib.parse import urlencode
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -13,13 +14,15 @@ from activities.selectors import occurrence_with_places
 from authorization.constants import PermissionCode
 from authorization.services import can
 from authorization.selectors import has_direct_space_permission
-from core.mark_orchestration import activity_creation_requested
+from core.mark_orchestration import activity_creation_requested, explicit_mark_collection_subject
 from operations.space_day_of import build_space_operator_day_of
 from organizations.models import SpaceArchetype
 from organizations.services import add_or_update_member, find_user_for_team
 from organizations.space_work_g2_creation import g2_creation_available
 from scanner.space_context import build_scanner_context
 from subscriptions.entitlements import resolve_entitlement
+
+from .space_work_projection import space_activity_work_scope_available
 
 
 def _fold(value):
@@ -86,6 +89,55 @@ def orchestrate_space_mark(*, profile, space, input_kind, value, context, observ
         )
 
     folded = _fold(value)
+
+    collection = explicit_mark_collection_subject(value)
+    if (
+        collection in {
+            "nos activites", "les activites de cet espace",
+            "nos activites publiees", "les activites publiees de cet espace",
+        }
+        and not _mapping(context.get("selected"))
+        and not any(context.get(key) for key in ("activity_id", "occurrence_id"))
+    ):
+        lens = responsibility or "all"
+        published = collection in {
+            "nos activites publiees", "les activites publiees de cet espace",
+        }
+        intent = "retrieve_space_activity_collection"
+        # Ask the owner for destination availability, not the count or titles
+        # of a Work projection. A selected responsibility is not a permission.
+        if not space_activity_work_scope_available(
+            profile=profile, space=space, responsibility_key=lens,
+        ):
+            return _response(
+                state="forbidden",
+                intent=intent,
+                message="Les activités ne sont pas accessibles dans cette responsabilité.",
+                result={"reason": "activity_work_scope_unavailable"},
+            )
+        query = {"responsibility": lens}
+        if published:
+            query["section"] = "activities"
+        return _response(
+            state="resolved",
+            intent=intent,
+            message=(
+                "Consultez les activités publiées accessibles dans ce contexte."
+                if published else
+                "Retrouvez les activités accessibles dans le Métier de cet Espace."
+            ),
+            result={
+                "space_id": str(space.pk),
+                "space_slug": space.slug,
+                "responsibility": lens,
+            },
+            handoff={
+                "owner": "organizations",
+                "surface": "space_published_activities" if published else "space_work",
+            },
+            links={"owner": reverse("organizations_api:workspace-work", kwargs={"slug": space.slug})
+                   + "?" + urlencode(query)},
+        )
 
     if activity_creation_requested(value):
         intent = "prepare_activity_creation"

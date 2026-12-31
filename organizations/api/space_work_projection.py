@@ -575,6 +575,24 @@ def _activity_scope_from_responsibility(profile, space, responsibility_key):
     return None
 
 
+def space_activity_work_scope_available(*, profile, space, responsibility_key=None):
+    """Destination availability only; the Work owner still projects every row.
+
+    Do not fetch an entire portfolio merely to offer a navigation action.
+    A valid narrow Activity lens intersects the current Work-read scope.
+    Direct portfolio readers may legitimately open an empty collection.
+    """
+    lens_ids = _activity_scope_from_responsibility(
+        profile, space, responsibility_key,
+    )
+    if lens_ids == set():
+        return False
+    if _space_has_activity_portfolio_access(profile, space):
+        return True
+    allowed = _mandated_activity_ids(profile, space)
+    return bool(allowed if lens_ids is None else allowed & lens_ids)
+
+
 def _journey_section(journey):
     if journey.blockers.filter(status=JourneyBlockerStatus.ACTIVE).exists():
         return "blocked"

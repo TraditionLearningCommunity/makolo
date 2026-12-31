@@ -82,7 +82,7 @@
 
     {% if mark_handoff_url %}
       <a href="{{ mark_handoff_url }}" class="mk-mark-start">
-        <span><strong>Continuer</strong><small>Ouvrir la suite de cette demande.</small></span>
+        <span>{% if mark_result.handoff.surface == "space_work" %}<strong>Ouvrir Métier</strong>{% elif mark_result.handoff.surface == "space_published_activities" %}<strong>Voir les activités publiées</strong>{% else %}<strong>Continuer</strong><small>Ouvrir la suite de cette demande.</small>{% endif %}</span>
       </a>
     {% endif %}
   </section>

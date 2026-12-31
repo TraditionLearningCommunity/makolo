@@ -32,6 +32,8 @@ class ConversationRepository {
   static const detailProjectionKind = 'conversation.detail';
   static const invitationsProjectionKind = 'conversation.invitations';
   static const depthProjectionKind = 'conversation.point.depth';
+  static const exchangeDirectoryProjectionKind =
+      'conversation.exchanges.directory';
   static const listFreshness = FreshnessPolicy(
     id: 'conversation-list-contextual',
     refreshRecommendedAfter: Duration(minutes: 15),
@@ -772,13 +774,35 @@ class ConversationRepository {
       if (error.statusCode == 403 || error.statusCode == 404) {
         await store.deleteProjection(detailProjectionKind, resourceKey: id);
         await store.deleteProjection(depthProjectionKind, resourceKey: id);
+        await store.deleteProjection(
+          exchangeDirectoryProjectionKind,
+          resourceKey: id,
+        );
       }
       rethrow;
     }
   }
 
-  Future<StoredProjection?> readPointDepth(String conversationId) =>
-      store.readProjection(depthProjectionKind, resourceKey: conversationId);
+  Future<void> forgetPointDepth(String conversationId) async {
+    await store.deleteProjection(
+      depthProjectionKind,
+      resourceKey: conversationId,
+    );
+    await store.deleteProjection(
+      exchangeDirectoryProjectionKind,
+      resourceKey: conversationId,
+    );
+  }
+
+  Future<StoredProjection?> readPointDepth(
+    String conversationId, {
+    String section = 'history',
+  }) => store.readProjection(
+    section == 'exchanges'
+        ? exchangeDirectoryProjectionKind
+        : depthProjectionKind,
+    resourceKey: conversationId,
+  );
 
   Future<Map<String, dynamic>> pointDepth({
     required String conversationId,
@@ -787,7 +811,7 @@ class ConversationRepository {
     String? cursor,
     int limit = 25,
   }) async {
-    if (!{'history', 'all', 'active'}.contains(section) ||
+    if (!{'history', 'all', 'active', 'exchanges'}.contains(section) ||
         limit < 1 ||
         limit > 60) {
       throw ArgumentError('Invalid Point depth selector.');
@@ -807,19 +831,65 @@ class ConversationRepository {
       queryParameters: params,
     );
     try {
-      final response = await engine.api.get(uri.toString());
+      final response = await engine.api.get(
+        uri.toString(),
+        expectedProfileId: profileId,
+        headers: {'X-Makolo-Profile': profileId},
+      );
       final payload = response.jsonObject();
       if (payload['results'] is! List || !payload.containsKey('next_cursor')) {
         throw const FormatException('Expected C5 Conversation Point history.');
       }
-      if (cursor == null && section == 'history' && query.trim().isEmpty) {
+      if (section == 'exchanges' &&
+          (payload['section'] != 'exchanges' ||
+              (payload['results'] as List).any(
+                (row) =>
+                    row is! Map ||
+                    row['kind'] != 'exchange' ||
+                    row['conversation_id']?.toString() != conversationId ||
+                    row['id']?.toString().isNotEmpty != true,
+              ))) {
+        throw const FormatException(
+          'Expected owner-approved Exchange directory.',
+        );
+      }
+      if (cursor == null &&
+          (section == 'history' || section == 'exchanges') &&
+          query.trim().isEmpty) {
         final now = DateTime.now().toUtc();
         try {
           await store.putProjection(
-            kind: depthProjectionKind,
+            kind: section == 'exchanges'
+                ? exchangeDirectoryProjectionKind
+                : depthProjectionKind,
             resourceKey: conversationId,
             schemaVersion: 1,
-            payload: payload,
+            payload: section == 'exchanges'
+                ? {
+                    ...payload,
+                    // A directory needs the Point metadata, not duplicated private
+                    // message previews or attachments already owned by Exchanges.
+                    'results': [
+                      for (final row in payload['results'] as List)
+                        {
+                          for (final key in [
+                            'id',
+                            'conversation_id',
+                            'kind',
+                            'title',
+                            'body',
+                            'lifecycle',
+                            'published_at',
+                            'updated_at',
+                            'author',
+                            'can_respond',
+                            'timeline_compact',
+                          ])
+                            if ((row as Map).containsKey(key)) key: row[key],
+                        },
+                    ],
+                  }
+                : payload,
             receivedAt: now,
             freshUntil: now.add(const Duration(minutes: 15)),
             expiresAt: now.add(const Duration(hours: 12)),
@@ -834,6 +904,10 @@ class ConversationRepository {
       if (error.statusCode == 403 || error.statusCode == 404) {
         await store.deleteProjection(
           depthProjectionKind,
+          resourceKey: conversationId,
+        );
+        await store.deleteProjection(
+          exchangeDirectoryProjectionKind,
           resourceKey: conversationId,
         );
         await store.deleteProjection(

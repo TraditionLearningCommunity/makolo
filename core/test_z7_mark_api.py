@@ -1,10 +1,12 @@
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import Client, TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from rest_framework.test import APIClient
 
+from access.models import Access
 from access.services import issue_access
 from accounts.models import User
 from activities.models import Activity, ActivityStatus, Occurrence, OccurrenceStatus
@@ -66,6 +68,108 @@ class Z7MakoloMarkAPIContractTests(TestCase):
                 self.assertIsNone(data["question"])
                 self.assertIsNone(data["action"])
         self.assertEqual(Activity.objects.count(), before)
+
+    def test_explicit_personal_activity_collection_follows_existing_owner(self):
+        mine = Activity.objects.create(
+            title="Atelier personnel de recette",
+            created_by=self.user,
+            owner_profile=self.user,
+            status=ActivityStatus.DRAFT,
+        )
+        self.client.force_authenticate(self.user)
+        browser = Client()
+        browser.force_login(self.user)
+        before = Activity.objects.count()
+        api_url = reverse("activities_api:personal")
+        web_url = reverse("activities:personal")
+        for text in ("Mes activités", "Retrouve mes activités", "Ouvre mes activités", "Montre mes activités"):
+            with self.subTest(text=text):
+                response = self._post(text)
+                self.assertEqual(response.status_code, 200)
+                data = response.json()["data"]
+                self.assertEqual(data["state"], "resolved")
+                self.assertEqual(data["handoff"], {"owner": "activities", "surface": "personal_activities"})
+                self.assertIsNone(data["question"])
+                self.assertIsNone(data["action"])
+                self.assertNotIn("id", data["result"])
+                self.assertNotIn("count", data["result"])
+                self.assertEqual(data["links"]["detail"], api_url)
+        result = self.client.get(api_url)
+        self.assertContains(result, mine.title)
+        self.assertNotContains(result, self.activity.title)
+        result = browser.post(reverse("core:makolo-mark"), {"intent": "Mes activités"})
+        self.assertRedirects(result, web_url)
+        self.assertContains(browser.get(web_url), mine.title)
+        self.assertNotContains(browser.get(web_url), self.activity.title)
+        self.assertEqual(Activity.objects.count(), before)
+        for text in ("Je ne veux pas ouvrir mes activités", "Mes activités à modifier"):
+            self.assertNotEqual(self._post(text).json()["data"].get("handoff"),
+                                {"owner": "activities", "surface": "personal_activities"})
+
+    def test_explicit_access_collection_does_not_choose_one_or_expose_foreign_access(self):
+        other_activity = Activity.objects.create(
+            title="Autre accès personnel de recette", created_by=self.other,
+            owner_profile=self.other, status=ActivityStatus.PUBLISHED,
+        )
+        mine = issue_access(beneficiary=self.user, activity=self.activity,
+                            source_key="mark-collection-first")
+        second = issue_access(beneficiary=self.user, activity=other_activity,
+                             source_key="mark-collection-second")
+        foreign_activity = Activity.objects.create(
+            title="Activité étrangère de recette", created_by=self.other,
+            owner_profile=self.other, status=ActivityStatus.PUBLISHED,
+        )
+        foreign = issue_access(beneficiary=self.other, activity=foreign_activity,
+                               source_key="mark-collection-foreign")
+        self.client.force_authenticate(self.user)
+        browser = Client()
+        browser.force_login(self.user)
+        before = Access.objects.count()
+        owner_api = reverse("personal-projections:accesses")
+        owner_web = reverse("core:participant-accesses")
+        for text in ("Mes accès", "Retrouve mes accès", "Montre mes accès", "Mes billets", "Ouvre mes tickets"):
+            with self.subTest(text=text):
+                response = self._post(text)
+                self.assertEqual(response.status_code, 200)
+                data = response.json()["data"]
+                self.assertEqual(data["state"], "resolved")
+                self.assertEqual(data["handoff"], {"owner": "access", "surface": "personal_accesses"})
+                self.assertIsNone(data["question"])
+                self.assertIsNone(data["action"])
+                self.assertNotIn("id", data["result"])
+                self.assertNotIn("count", data["result"])
+                self.assertNotContains(response, str(foreign.pk))
+                self.assertEqual(data["links"]["detail"], owner_api)
+        owner_response = self.client.get(owner_api)
+        self.assertContains(owner_response, str(mine.pk))
+        self.assertContains(owner_response, str(second.pk))
+        self.assertNotContains(owner_response, str(foreign.pk))
+        self.assertRedirects(browser.post(reverse("core:makolo-mark"), {"intent": "Mes accès"}), owner_web)
+        self.assertContains(browser.get(owner_web), other_activity.title)
+        self.assertNotContains(browser.get(owner_web), foreign_activity.title)
+
+        singular = self._post("Retrouve mon accès").json()["data"]
+        self.assertEqual(singular["state"], "needs_clarification")
+        foreign_response = self._post("Retrouve mes accès", context={
+            "selected": {"kind": "access", "id": str(foreign.pk)},
+        })
+        self.assertEqual(foreign_response.json()["data"]["state"], "unknown")
+        self.assertNotContains(foreign_response, str(foreign.pk))
+        self.assertEqual(Access.objects.count(), before)
+
+    def test_collection_verbs_and_existing_temporal_variants_do_not_select_one_project(self):
+        self.client.force_authenticate(self.user)
+        for text, owner, surface in (
+            ("Retrouve mes démarches en cours", "journey", "ongoing"),
+            ("Ouvre mes projets en cours", "objectives", "projects"),
+            ("Montre mes dossiers encours", "objectives", "dossiers"),
+        ):
+            with self.subTest(text=text):
+                data = self._post(text).json()["data"]
+                self.assertEqual(data["state"], "resolved")
+                self.assertEqual(data["handoff"], {"owner": owner, "surface": surface})
+                self.assertIsNone(data["question"])
+                self.assertNotIn("count", data["result"])
 
     def test_negated_activity_creation_is_not_a_creation_handoff(self):
         self.client.force_authenticate(self.user)

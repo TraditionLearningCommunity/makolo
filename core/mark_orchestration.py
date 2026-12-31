@@ -61,6 +61,15 @@ def activity_creation_requested(value: str) -> bool:
     }
 
 
+def explicit_mark_collection_subject(value: str) -> str:
+    """One navigation verb followed by an exact owner collection expression."""
+    subject = _fold(value).strip(" .!?")
+    for prefix in ("retrouve ", "ouvre ", "montre ", "voir "):
+        if subject.startswith(prefix):
+            return subject[len(prefix):]
+    return subject
+
+
 def _contains(value: str, phrases) -> bool:
     return any(phrase in value for phrase in phrases)
 
@@ -984,15 +993,34 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
     # An explicit plural collection is not a request to choose one object.
     # Keep specific references and singular continuations on their existing
     # owner resolution paths. No list, count or facts are inferred in Mark.
-    collection = folded.strip(" .!?")
+    # A temporal expression keeps the existing collection destination,
+    # without claiming an unimplemented filter or ignoring a negation.
+    collection = explicit_mark_collection_subject(text)
     if not selected["kind"] and not any(
-        context.get(key) for key in ("journey_id", "dossier_id", "project_id")
+        context.get(key)
+        for key in ("journey_id", "dossier_id", "project_id", "activity_id", "access_id")
     ):
-        if collection in {
-            "mes demarches", "retrouve mes demarches", "ouvre mes demarches",
-            "montre mes demarches", "mes demarches en cours",
-            "mes demarches encours",
-        }:
+        if collection == "mes activites":
+            return _simple_handoff(
+                situation=situation,
+                intent="retrieve_personal_activity_collection",
+                message="Consultez vos activités personnelles et celles qui relèvent de vos responsabilités.",
+                owner="activities",
+                surface="personal_activities",
+                api_link=reverse("activities_api:personal"),
+                web_route="activities:personal",
+            )
+        if collection in {"mes acces", "mes billets", "mes tickets"}:
+            return _simple_handoff(
+                situation=situation,
+                intent="retrieve_access_collection",
+                message="Consultez vos accès personnels.",
+                owner="access",
+                surface="personal_accesses",
+                api_link=reverse("personal-projections:accesses"),
+                web_route="core:participant-accesses",
+            )
+        if collection in {"mes demarches", "mes demarches en cours", "mes demarches encours"}:
             return _simple_handoff(
                 situation=situation,
                 intent="retrieve_journey_collection",
@@ -1003,8 +1031,7 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
                 web_route="core:participant-ongoing",
             )
         if collection in {
-            "mes projets", "retrouve mes projets", "ouvre mes projets",
-            "montre mes projets", "mes projets en cours", "mes projets encours",
+            "mes projets", "mes projets en cours", "mes projets encours",
         }:
             return _simple_handoff(
                 situation=situation,
@@ -1016,8 +1043,7 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
                 web_route="objectives:project-list",
             )
         if collection in {
-            "mes dossiers", "retrouve mes dossiers", "ouvre mes dossiers",
-            "montre mes dossiers", "mes dossiers en cours", "mes dossiers encours",
+            "mes dossiers", "mes dossiers en cours", "mes dossiers encours",
         }:
             return _simple_handoff(
                 situation=situation,

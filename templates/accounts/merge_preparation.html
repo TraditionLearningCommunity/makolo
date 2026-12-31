@@ -29,6 +29,10 @@
               <a href="{% url 'personal_assets:documents' %}" class="mk-action-button" data-variant="secondary">Mes documents</a>
               <a href="{% url 'sharing:passport-me-history' %}" class="mk-action-button" data-variant="secondary">Mes Passeports émis</a>
             </div>
+            <div class="space-y-1">
+              <a href="{% url 'core:participant-journeys' %}" class="mk-action-button" data-variant="secondary">Revoir mes démarches</a>
+              <p>Pour une démarche Service qui le permet, vous pouvez examiner la structure réutilisable depuis sa fiche. Vos engagements, données personnelles et droits ne sont pas transférés. Aucun partage n'est déclenché par la préparation.</p>
+            </div>
           </section>
         {% endif %}
         {% if item.identity_declaration %}

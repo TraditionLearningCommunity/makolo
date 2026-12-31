@@ -355,6 +355,24 @@ class SpaceMarkWS5View(SpaceWebMixin):
                     "organizations:space-work-create-g2",
                     kwargs={"slug": self.space.slug},
                 )
+        if (
+            result.get("state") == "resolved"
+            and handoff.get("owner") == "organizations"
+            and handoff.get("surface") in {"space_work", "space_published_activities"}
+        ):
+            responsibility = self.selected_responsibility["key"]
+            if (
+                payload.get("space_id") != str(self.space.pk)
+                or payload.get("space_slug") != self.space.slug
+                or payload.get("responsibility") != responsibility
+            ):
+                return ""
+            if handoff["surface"] == "space_work":
+                return self._space_nav_url("organizations:space-work")
+            return reverse(
+                "organizations:space-work-collection",
+                kwargs={"slug": self.space.slug, "section": "activities"},
+            ) + "?" + urlencode({"responsibility": responsibility, "page": 1})
         if handoff.get("owner") == "organizations" and handoff.get("surface") == "team":
             return reverse("organizations:console-team", kwargs={"slug": self.space.slug})
         return ""

@@ -75,11 +75,21 @@ List<RouteBase> continuityRoutes(AppRuntime runtime) => [
         );
       }
       final conversationId = state.pathParameters['id']!;
+      String? activeSpace() {
+        final actor = runtime.actorContext?.value;
+        return actor is SpaceActorContext ? actor.space.id : null;
+      }
+
+      final representedSpaceId = activeSpace();
       return ConversationHistoryScreen(
         repository: repository,
         conversationId: conversationId,
         initialQuery: state.uri.queryParameters['q'] ?? '',
         initialSection: state.uri.queryParameters['section'] ?? 'history',
+        representedSpaceId: representedSpaceId,
+        scopeActive: () =>
+            identical(runtime.conversations, repository) &&
+            activeSpace() == representedSpaceId,
         onOpenPoint: (pointId) => context.push(
           '/conversations/$conversationId?focus=${Uri.encodeQueryComponent(pointId)}',
         ),
@@ -128,6 +138,9 @@ List<RouteBase> continuityRoutes(AppRuntime runtime) => [
         ),
         onOpenHistory: () => context.push(
           '/conversations/${state.pathParameters['id']}/history',
+        ),
+        onOpenExchanges: () => context.push(
+          '/conversations/${state.pathParameters['id']}/history?section=exchanges',
         ),
         onOpenRelatedPoint: (pointId) => context.push(
           '/conversations/${state.pathParameters['id']}?focus=${Uri.encodeQueryComponent(pointId)}',

@@ -58,9 +58,60 @@ void main() {
     );
   });
 
+  test('collective work collection stays in the exact current Space and perspective', () {
+    final actor = SpaceActorContext(
+      space: SpaceActorIdentity(id: 'space-id', slug: 'space-slug'),
+    );
+    for (final entry in {
+      'space_work': '/space/work',
+      'space_published_activities': '/space/space-slug/work/activities',
+    }.entries) {
+      MarkResult result(String id, String slug, String responsibility) =>
+          MarkResult(
+            state: 'resolved',
+            handoff: {'owner': 'organizations', 'surface': entry.key},
+            raw: {
+              'result': {
+                'space_id': id,
+                'space_slug': slug,
+                'responsibility': responsibility,
+              },
+            },
+          );
+      expect(
+        markHandoffRoute(result('space-id', 'space-slug', 'all'), actor),
+        entry.value,
+      );
+      expect(
+        markHandoffRoute(result('other-id', 'space-slug', 'all'), actor),
+        isNull,
+      );
+      expect(
+        markHandoffRoute(result('space-id', 'other-slug', 'all'), actor),
+        isNull,
+      );
+      expect(
+        markHandoffRoute(
+          result('space-id', 'space-slug', 'mandate:fixture'),
+          actor,
+        ),
+        isNull,
+      );
+      expect(
+        markHandoffRoute(
+          result('space-id', 'space-slug', 'all'),
+          const PersonalActorContext(),
+        ),
+        isNull,
+      );
+    }
+  });
+
   test('personal creation and collection handoffs stay personal', () {
     const paths = {
       'activities/personal_create': '/me/activities/new',
+      'activities/personal_activities': '/me/activities',
+      'access/personal_accesses': '/accesses',
       'journey/ongoing': '/ongoing',
       'objectives/projects': '/me/projects',
       'objectives/dossiers': '/me/dossiers',

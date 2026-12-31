@@ -2925,6 +2925,11 @@ class _MarkResultView extends StatelessWidget {
                       handoff?['owner'] == 'journey'
                           ? 'Voir mes démarches'
                           : 'Voir En cours',
+                    'space_work' => 'Ouvrir Métier',
+                    'space_published_activities' =>
+                      'Voir les activités publiées',
+                    'personal_activities' => 'Voir mes activités',
+                    'personal_accesses' => 'Voir mes accès',
                     'projects' => 'Voir mes projets',
                     'dossiers' => 'Voir mes dossiers',
                     _ => 'Ouvrir la suite',

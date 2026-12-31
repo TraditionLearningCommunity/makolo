@@ -6,6 +6,7 @@ import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/continuity/conversation_history_screen.dart';
+import 'package:makolo_mobile/features/continuity/conversation_exchange_sheet.dart';
 import 'package:makolo_mobile/features/continuity/conversation_repository.dart';
 import 'package:makolo_mobile/features/continuity/conversation_screens.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
@@ -254,6 +255,418 @@ void main() {
       expect((local!.payload['personal_state'] as Map)['muted'], true);
       expect((local.payload['personal_state'] as Map)['archived'], true);
       expect((await repository.readList())!.payload['results'], isEmpty);
+    },
+  );
+
+  dbWidgets(
+    'CONV-41: owner exchange directory opens on its exact section and keeps exchanges distinct',
+    (tester) async {
+      final requests = <Uri>[];
+      final repository = repositoryFor((request) async {
+        requests.add(request.url);
+        if (request.url.path.endsWith('/points/')) {
+          final isExchange =
+              request.url.queryParameters['section'] == 'exchanges';
+          return MockResponse(
+            jsonEncode({
+              'results': isExchange
+                  ? [
+                      {
+                        ...point('e2', title: 'Discussion de préparation'),
+                        'kind': 'exchange',
+                        'conversation_id': 'conversation-1',
+                      },
+                      {
+                        ...point('e1', title: 'Discussion de suivi'),
+                        'kind': 'exchange',
+                        'conversation_id': 'conversation-1',
+                      },
+                    ]
+                  : [point('other', title: 'Un autre Point')],
+              'next_cursor': null,
+              'section': request.url.queryParameters['section'],
+            }),
+            200,
+          );
+        }
+        throw StateError('Unexpected request ${request.url}');
+      });
+      await PresentationHarness.pump(
+        tester,
+        child: ConversationHistoryScreen(
+          repository: repository,
+          conversationId: 'conversation-1',
+          initialSection: 'exchanges',
+          onOpenPoint: (_) {},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        requests.any((uri) => uri.queryParameters['section'] == 'exchanges'),
+        isTrue,
+      );
+      expect(find.text('Discussion de préparation'), findsOneWidget);
+      expect(find.text('Discussion de suivi'), findsOneWidget);
+      expect(find.text('Un autre Point'), findsNothing);
+    },
+  );
+
+  test('CONV-41: distinct directory cache, sanitized metadata, owner refusal purges both depths', () async {
+    var denied = false;
+    final repository = repositoryFor((request) async {
+      expect(request.headers['X-Makolo-Profile'], 'profile-a');
+      if (denied) return const MockResponse('{"detail":"Forbidden"}', 403);
+      return MockResponse(
+        jsonEncode({
+          'section': 'exchanges',
+          'next_cursor': 'next-owner',
+          'results': [
+            {
+              ...point('exchange-1'),
+              'kind': 'exchange',
+              'conversation_id': 'conversation-1',
+              'exchange_preview': [
+                {'body': 'private preview'},
+              ],
+            },
+          ],
+        }),
+        200,
+      );
+    });
+    await store.putProjection(
+      kind: ConversationRepository.depthProjectionKind,
+      resourceKey: 'conversation-1',
+      schemaVersion: 1,
+      payload: {
+        'results': [point('historic')],
+        'next_cursor': null,
+      },
+    );
+    await repository.pointDepth(
+      conversationId: 'conversation-1',
+      section: 'exchanges',
+    );
+    final cached = await repository.readPointDepth(
+      'conversation-1',
+      section: 'exchanges',
+    );
+    expect(cached!.payload['next_cursor'], 'next-owner');
+    expect((cached.payload['results'] as List).single['id'], 'exchange-1');
+    expect(
+      (cached.payload['results'] as List).single['exchange_preview'],
+      isNull,
+    );
+    expect(
+      ((await repository.readPointDepth('conversation-1'))!.payload['results']
+              as List)
+          .single['id'],
+      'historic',
+    );
+    denied = true;
+    await expectLater(
+      repository.pointDepth(
+        conversationId: 'conversation-1',
+        section: 'exchanges',
+      ),
+      throwsA(isA<Exception>()),
+    );
+    expect(
+      await repository.readPointDepth('conversation-1', section: 'exchanges'),
+      isNull,
+    );
+    expect(await repository.readPointDepth('conversation-1'), isNull);
+  });
+
+  dbWidgets(
+    'CONV-41: directory row directly opens canonical Exchange and retains Space scope',
+    (tester) async {
+      final calls = <Uri>[];
+      final repository = repositoryFor((request) async {
+        calls.add(request.url);
+        if (request.url.path.endsWith('/conversation-1/points/')) {
+          return MockResponse(
+            jsonEncode({
+              'section': 'exchanges',
+              'next_cursor': null,
+              'results': [
+                {
+                  ...point('e1', title: 'Discussion de suivi'),
+                  'kind': 'exchange',
+                  'conversation_id': 'conversation-1',
+                  'can_respond': true,
+                  'timeline_compact': true,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/entries/sync/')) {
+          return const MockResponse(
+            '{"viewer_profile_id":"profile-a","scope":"scope-a","point_id":"e1","next_version":0,"has_more":false,"results":[]}',
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/entries/')) {
+          return const MockResponse(
+            '{"viewer_profile_id":"profile-a","point_id":"e1","results":[],"next_cursor":null}',
+            200,
+          );
+        }
+        return const MockResponse('{"detail":"Temporary"}', 503);
+      });
+      await tester.runAsync(
+        () => store.putProjection(
+          kind: ConversationRepository.detailProjectionKind,
+          resourceKey: 'conversation-1',
+          schemaVersion: 1,
+          payload: {
+            'id': 'conversation-1',
+            'composer': {
+              'representable_space_id': 'space-a',
+              'media_kinds': ['image'],
+            },
+          },
+        ),
+      );
+      String? opened;
+      await PresentationHarness.pump(
+        tester,
+        child: ConversationHistoryScreen(
+          repository: repository,
+          conversationId: 'conversation-1',
+          initialSection: 'exchanges',
+          representedSpaceId: 'space-a',
+          onOpenPoint: (id) => opened = id,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('conversation-history-point-e1')));
+      await tester.pumpAndSettle();
+      final sheet = tester.widget<ConversationExchangeSheet>(
+        find.byType(ConversationExchangeSheet),
+      );
+      expect(sheet.pointId, 'e1');
+      expect(sheet.conversationId, 'conversation-1');
+      expect(sheet.representedSpaceId, 'space-a');
+      expect(sheet.canRespond, true);
+      expect(opened, isNull);
+      expect(
+        calls.any((uri) => uri.path.contains('/points/e1/entries/')),
+        isTrue,
+      );
+      Navigator.of(tester.element(find.byType(ConversationExchangeSheet)))
+          .pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Discussion de suivi'), findsOneWidget);
+      expect(find.byType(ConversationExchangeSheet), findsNothing);
+      await PresentationHarness.pump(
+        tester,
+        child: ConversationHistoryScreen(
+          repository: repository,
+          conversationId: 'conversation-1',
+          initialSection: 'exchanges',
+          representedSpaceId: 'space-b',
+          onOpenPoint: (id) => opened = id,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('conversation-history-point-e1')));
+      await tester.pumpAndSettle();
+      final readOnlySheet = tester.widget<ConversationExchangeSheet>(
+        find.byType(ConversationExchangeSheet),
+      );
+      expect(readOnlySheet.representedSpaceId, 'space-b');
+      expect(readOnlySheet.canRespond, false);
+      expect(opened, isNull);
+    },
+  );
+
+  dbWidgets(
+    'CONV-41: offline known directory remains usable without false empty',
+    (tester) async {
+      final repository = repositoryFor(
+        (_) async => const MockResponse('{"detail":"Offline"}', 503),
+      );
+      await tester.runAsync(
+        () => store.putProjection(
+          kind: ConversationRepository.exchangeDirectoryProjectionKind,
+          resourceKey: 'conversation-1',
+          schemaVersion: 1,
+          payload: {
+            'section': 'exchanges',
+            'results': [
+              {
+                ...point('saved', title: 'Discussion conservée'),
+                'kind': 'exchange',
+                'conversation_id': 'conversation-1',
+              },
+            ],
+            'next_cursor': null,
+          },
+        ),
+      );
+      await PresentationHarness.pump(
+        tester,
+        child: ConversationHistoryScreen(
+          repository: repository,
+          conversationId: 'conversation-1',
+          initialSection: 'exchanges',
+          onOpenPoint: (_) {},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Discussion conservée'), findsOneWidget);
+      expect(find.byKey(const Key('conversation-history-error')), findsNothing);
+      expect(find.text('Dernière lecture connue'), findsNothing);
+    },
+  );
+
+  dbWidgets(
+    'CONV-41: recorded owner revocation hides and purges cached directory',
+    (tester) async {
+      final repository = repositoryFor(
+        (_) async => const MockResponse('{"detail":"Forbidden"}', 403),
+      );
+      await tester.runAsync(() async {
+        await store.putProjection(
+          kind: ConversationRepository.exchangeDirectoryProjectionKind,
+          resourceKey: 'conversation-1',
+          schemaVersion: 1,
+          payload: {
+            'section': 'exchanges',
+            'results': [
+              {
+                ...point('saved', title: 'Discussion retirée'),
+                'kind': 'exchange',
+                'conversation_id': 'conversation-1',
+              },
+            ],
+            'next_cursor': null,
+          },
+        );
+        await repository.refreshDetail('conversation-1');
+      });
+      await PresentationHarness.pump(
+        tester,
+        child: ConversationHistoryScreen(
+          repository: repository,
+          conversationId: 'conversation-1',
+          initialSection: 'exchanges',
+          onOpenPoint: (_) {},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Discussion retirée'), findsNothing);
+      expect(
+        find.text('Cette conversation n’est plus accessible.'),
+        findsOneWidget,
+      );
+      final cached = await tester.runAsync(
+        () => repository.readPointDepth('conversation-1', section: 'exchanges'),
+      );
+      expect(cached, isNull);
+    },
+  );
+
+  dbWidgets('CONV-41: compact conversation header has direct Exchange entry', (
+    tester,
+  ) async {
+    var opened = 0;
+    final repository = repositoryFor((request) async {
+      if (request.url.path.endsWith('/conversation-1/')) {
+        return const MockResponse(
+          '{"id":"conversation-1","title":"Conversation de coordination","points":[],"essential":[],"composer":{"can_create":false,"media_kinds":[]}}',
+          200,
+        );
+      }
+      return const MockResponse('{"detail":"Temporary"}', 503);
+    });
+    await tester.runAsync(() => repository.refreshDetail('conversation-1'));
+    await PresentationHarness.pump(
+      tester,
+      viewport: const Size(360, 800),
+      textScale: 1.6,
+      child: ConversationDetailScreen(
+        id: 'conversation-1',
+        repository: repository,
+        onOpenHistory: () {},
+        onOpenExchanges: () => opened++,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final action = find.byKey(const Key('conversation-open-exchanges'));
+    expect(action.hitTestable(), findsOneWidget);
+    await tester.tap(action);
+    expect(opened, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  dbWidgets(
+    'CONV-41: search and signed continuation remain confined to Exchange section',
+    (tester) async {
+      final calls = <Uri>[];
+      final repository = repositoryFor((request) async {
+        calls.add(request.url);
+        final cursor = request.url.queryParameters['cursor'];
+        final query = request.url.queryParameters['q'];
+        final item = cursor != null
+            ? 'older'
+            : query != null
+            ? 'found'
+            : 'newest';
+        return MockResponse(
+          jsonEncode({
+            'section': 'exchanges',
+            'next_cursor': cursor == null && query == null
+                ? 'signed-exchange-cursor'
+                : null,
+            'results': [
+              {
+                ...point(item, title: 'Échange $item'),
+                'kind': 'exchange',
+                'conversation_id': 'conversation-1',
+              },
+            ],
+          }),
+          200,
+        );
+      });
+      await PresentationHarness.pump(
+        tester,
+        child: ConversationHistoryScreen(
+          repository: repository,
+          conversationId: 'conversation-1',
+          initialSection: 'exchanges',
+          onOpenPoint: (_) {},
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('conversation-history-more')));
+      await tester.pumpAndSettle();
+      expect(find.text('Échange older'), findsOneWidget);
+      expect(find.text('Échange newest'), findsOneWidget);
+      expect(calls.last.queryParameters['cursor'], 'signed-exchange-cursor');
+      await tester.enterText(
+        find.byKey(const Key('conversation-history-search')),
+        'suivi',
+      );
+      await tester.pump();
+      expect(
+        find.text('Aucun échange accessible pour cette recherche.'),
+        findsNothing,
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(calls.last.queryParameters['q'], 'suivi');
+      expect(calls.last.queryParameters['cursor'], isNull);
+      expect(
+        calls.every((uri) => uri.queryParameters['section'] == 'exchanges'),
+        isTrue,
+      );
+      expect(find.text('Échange found'), findsOneWidget);
+      expect(find.text('Échange older'), findsNothing);
     },
   );
 

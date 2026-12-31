@@ -1677,6 +1677,7 @@ class ConversationDetailScreen extends StatefulWidget {
     this.onOpenFormRequest,
     this.inlineFormBuilder,
     this.onOpenHistory,
+    this.onOpenExchanges,
     this.onOpenDetails,
     this.onOpenRelatedPoint,
     this.onOpenAuthor,
@@ -1689,6 +1690,7 @@ class ConversationDetailScreen extends StatefulWidget {
   final Future<void> Function(String requestId)? onOpenFormRequest;
   final Widget Function(String requestId)? inlineFormBuilder;
   final VoidCallback? onOpenHistory;
+  final VoidCallback? onOpenExchanges;
   final VoidCallback? onOpenDetails;
   final ValueChanged<String>? onOpenRelatedPoint;
   final ValueChanged<String>? onOpenAuthor;
@@ -2961,6 +2963,13 @@ class _ConversationDetailScreenState extends State<ConversationDetailScreen> {
                   ),
                 ),
                 actions: [
+                  if (widget.onOpenExchanges != null && available && permitted)
+                    MakoloIconActionButton(
+                      key: const Key('conversation-open-exchanges'),
+                      tooltip: 'Échanges',
+                      icon: Icons.forum_outlined,
+                      onPressed: widget.onOpenExchanges,
+                    ),
                   if (widget.onOpenHistory != null)
                     MakoloIconActionButton(
                       key: const Key('conversation-open-history'),

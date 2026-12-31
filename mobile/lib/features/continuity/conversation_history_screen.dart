@@ -6,6 +6,7 @@ import '../../design/action_controls.dart';
 
 import '../../network/api_error.dart';
 import 'conversation_repository.dart';
+import 'conversation_exchange_sheet.dart';
 
 List<Map<String, dynamic>> _pointRows(Object? raw) {
   if (raw is! List) return const [];
@@ -26,6 +27,8 @@ class ConversationHistoryScreen extends StatefulWidget {
     required this.onOpenPoint,
     this.initialQuery = '',
     this.initialSection = 'history',
+    this.representedSpaceId,
+    this.scopeActive,
   });
 
   final ConversationRepository repository;
@@ -33,6 +36,8 @@ class ConversationHistoryScreen extends StatefulWidget {
   final ValueChanged<String> onOpenPoint;
   final String initialQuery;
   final String initialSection;
+  final String? representedSpaceId;
+  final bool Function()? scopeActive;
 
   @override
   State<ConversationHistoryScreen> createState() =>
@@ -52,13 +57,19 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
   bool _initialAttempted = false;
   bool _showingLocal = false;
   int _generation = 0;
+  bool _openingExchange = false;
+
+  bool get _scopeActive => mounted && (widget.scopeActive?.call() ?? true);
+
+  String _validSection(String value) =>
+      {'history', 'all', 'active', 'exchanges'}.contains(value)
+      ? value
+      : 'history';
 
   @override
   void initState() {
     super.initState();
-    _section = {'history', 'all', 'active'}.contains(widget.initialSection)
-        ? widget.initialSection
-        : 'history';
+    _section = _validSection(widget.initialSection);
     _query = widget.initialQuery.trim();
     _queryController.text = _query;
     unawaited(_prepare());
@@ -68,7 +79,10 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
   void didUpdateWidget(covariant ConversationHistoryScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.repository != oldWidget.repository ||
-        widget.conversationId != oldWidget.conversationId) {
+        widget.conversationId != oldWidget.conversationId ||
+        widget.representedSpaceId != oldWidget.representedSpaceId ||
+        widget.initialSection != oldWidget.initialSection) {
+      _searchDebounce?.cancel();
       _generation++;
       _rows.clear();
       _nextCursor = null;
@@ -76,7 +90,7 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
       _initialAttempted = false;
       _showingLocal = false;
       _loading = false;
-      _section = widget.initialSection;
+      _section = _validSection(widget.initialSection);
       _query = widget.initialQuery.trim();
       _queryController.text = _query;
       unawaited(_prepare());
@@ -96,26 +110,38 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
     final generation = _generation;
     final repository = widget.repository;
     final conversationId = widget.conversationId;
-    if (_query.isEmpty && _section == 'history') {
+    final localSection = _section;
+    if (_query.isEmpty &&
+        (localSection == 'history' || localSection == 'exchanges')) {
       try {
         final source = await repository.readDetailSource(conversationId);
-        if (!mounted || generation != _generation) return;
+        if (!_scopeActive || generation != _generation) return;
         if (source.lastErrorCode == 'permission_denied' ||
             source.lastErrorCode == 'not_found') {
-          if (mounted) {
+          try {
+            await repository.forgetPointDepth(conversationId);
+          } on Object {
+            /* Refusal still controls the screen. */
+          }
+          if (_scopeActive && generation == _generation) {
             setState(() {
+              _rows.clear();
+              _nextCursor = null;
               _error = 'Cette conversation n’est plus accessible.';
               _initialAttempted = true;
             });
           }
           return;
         }
-        final cached = await repository.readPointDepth(conversationId);
+        final cached = await repository.readPointDepth(
+          conversationId,
+          section: localSection,
+        );
         if (cached != null &&
             mounted &&
             generation == _generation &&
             _query.isEmpty &&
-            _section == 'history') {
+            _section == localSection) {
           setState(() {
             _rows
               ..clear()
@@ -128,13 +154,17 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
         // The owner's network check will establish the visible final state.
       }
     }
-    if (mounted && generation == _generation) {
+    if (_scopeActive && generation == _generation) {
       unawaited(_load(reset: true, background: true));
     }
   }
 
-  Future<void> _load({bool reset = false, bool background = false}) async {
-    if (_loading) return;
+  Future<void> _load({
+    bool reset = false,
+    bool background = false,
+    bool preservePosition = false,
+  }) async {
+    if (_loading || !_scopeActive) return;
     final generation = ++_generation;
     final priorQuery = _query;
     final priorSection = _section;
@@ -156,7 +186,7 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
         section: priorSection,
         cursor: cursor,
       );
-      if (!mounted ||
+      if (!_scopeActive ||
           generation != _generation ||
           widget.conversationId.isEmpty ||
           _query != priorQuery ||
@@ -189,7 +219,16 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
           return;
         }
         if (reset) {
-          _scrollController.jumpTo(0);
+          _scrollController.jumpTo(
+            preservePosition
+                ? previousOffset
+                      .clamp(
+                        _scrollController.position.minScrollExtent,
+                        _scrollController.position.maxScrollExtent,
+                      )
+                      .toDouble()
+                : 0,
+          );
         } else {
           final delta =
               _scrollController.position.maxScrollExtent - previousExtent;
@@ -248,6 +287,7 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
       }
       _nextCursor = null;
       _rows.clear();
+      _initialAttempted = false;
       _showingLocal = false;
       _error = null;
       _loading = false;
@@ -265,11 +305,120 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
       _section = value;
       _nextCursor = null;
       _rows.clear();
+      _initialAttempted = false;
       _showingLocal = false;
       _error = null;
       _loading = false;
     });
-    unawaited(_load(reset: true));
+    if (value == 'exchanges' && _query.isEmpty) {
+      unawaited(_prepare());
+    } else {
+      unawaited(_load(reset: true));
+    }
+  }
+
+  Future<void> _openExchange(Map<String, dynamic> row) async {
+    if (!_scopeActive ||
+        _openingExchange ||
+        row['kind'] != 'exchange' ||
+        row['conversation_id']?.toString() != widget.conversationId) {
+      return;
+    }
+    final id = row['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    final repository = widget.repository;
+    final conversationId = widget.conversationId;
+    final representedSpaceId = widget.representedSpaceId;
+    final generation = _generation;
+    _openingExchange = true;
+    try {
+      Map<String, dynamic> capabilities = {};
+      try {
+        var detail = await repository.readDetail(conversationId);
+        if (detail?.payload['composer'] is! Map) {
+          await repository.refreshDetail(conversationId);
+          detail = await repository.readDetail(conversationId);
+        }
+        if (detail?.payload['composer'] is Map) {
+          capabilities = Map<String, dynamic>.from(
+            detail!.payload['composer'] as Map,
+          );
+        }
+        final source = await repository.readDetailSource(conversationId);
+        if (!_scopeActive || generation != _generation) return;
+        if (source.lastErrorCode == 'permission_denied' ||
+            source.lastErrorCode == 'not_found') {
+          try {
+            await repository.forgetPointDepth(conversationId);
+          } on Object {
+            /* Refusal still controls the screen. */
+          }
+          if (!_scopeActive || generation != _generation) return;
+          setState(() {
+            _rows.clear();
+            _nextCursor = null;
+            _error = 'Cette conversation n’est plus accessible.';
+          });
+          return;
+        }
+      } on MakoloApiError catch (error) {
+        if ({401, 403, 404}.contains(error.statusCode)) {
+          try {
+            await repository.forgetPointDepth(conversationId);
+          } on Object {
+            /* Refusal still controls the screen. */
+          }
+          if (_scopeActive && generation == _generation) {
+            setState(() {
+              _rows.clear();
+              _nextCursor = null;
+              _error = 'Cette conversation n’est plus accessible.';
+            });
+          }
+          return;
+        }
+      } on Object {
+        // The existing Exchange sheet owns entry acquisition and local content.
+      }
+      if (!mounted || !_scopeActive || generation != _generation) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        builder: (_) => FractionallySizedBox(
+          heightFactor: .92,
+          child: ConversationExchangeSheet(
+            repository: repository,
+            conversationId: conversationId,
+            pointId: id,
+            title: row['title']?.toString().trim().isNotEmpty == true
+                ? row['title'].toString()
+                : 'Échange',
+            canRespond:
+                row['can_respond'] == true &&
+                (representedSpaceId == null ||
+                    capabilities['representable_space_id'] ==
+                        representedSpaceId),
+            capabilities: capabilities,
+            representedSpaceId: representedSpaceId,
+            onPublished: (_) {
+              unawaited(
+                repository
+                    .refreshDetail(conversationId)
+                    .catchError((Object _) {}),
+              );
+            },
+          ),
+        ),
+      );
+      // If a permission changed while the thread was open, reconcile the
+      // directory on return without moving the user's scroll position.
+      if (_scopeActive && generation == _generation) {
+        unawaited(_load(reset: true, background: true, preservePosition: true));
+      }
+    } finally {
+      _openingExchange = false;
+    }
   }
 
   List<Widget> _chronologicalHistory(BuildContext context) {
@@ -298,7 +447,7 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
         );
         previousDay = day;
       }
-      if (row['timeline_compact'] == true) {
+      if (_section != 'exchanges' && row['timeline_compact'] == true) {
         var next = index + 1;
         while (next < _rows.length &&
             _rows[next]['timeline_compact'] == true &&
@@ -323,8 +472,13 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
             key: ValueKey('history-row-$id'),
             row: row,
             onOpenRelated: widget.onOpenPoint,
+            openExchange: _section == 'exchanges',
             onOpen: () {
-              if (id.isNotEmpty) widget.onOpenPoint(id);
+              if (_section == 'exchanges') {
+                unawaited(_openExchange(row));
+              } else if (id.isNotEmpty) {
+                widget.onOpenPoint(id);
+              }
             },
           ),
         );
@@ -336,10 +490,13 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_scopeActive) return const SizedBox.shrink();
     final themed = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Retrouver un Point'),
+        title: Text(
+          _section == 'exchanges' ? 'Échanges' : 'Retrouver un Point',
+        ),
         actions: [
           MakoloIconActionButton(
             tooltip: 'Actualiser',
@@ -365,9 +522,11 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
                   onChanged: _scheduleQuery,
                   maxLength: 120,
                   textInputAction: TextInputAction.search,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Rechercher',
-                    hintText: 'Point, décision, fichier…',
+                    hintText: _section == 'exchanges'
+                        ? 'Titre, message, fichier…'
+                        : 'Point, décision, fichier…',
                     prefixIcon: Icon(Icons.search_rounded),
                     border: OutlineInputBorder(),
                     counterText: '',
@@ -396,9 +555,15 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
                       selected: _section == 'active',
                       onSelected: (_) => _setSection('active'),
                     ),
+                    ChoiceChip(
+                      key: const Key('conversation-history-exchanges'),
+                      label: const Text('Échanges'),
+                      selected: _section == 'exchanges',
+                      onSelected: (_) => _setSection('exchanges'),
+                    ),
                   ],
                 ),
-                if (_showingLocal)
+                if (_showingLocal && _section != 'exchanges')
                   const Padding(
                     padding: EdgeInsets.only(top: 12),
                     child: Text('Dernière lecture connue'),
@@ -423,19 +588,26 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
                   ),
                 ],
                 const SizedBox(height: 18),
-                Text('Points accessibles', style: themed.textTheme.titleMedium),
-                const SizedBox(height: 4),
-                Text(
-                  'Retrouvez les informations et décisions passées.',
-                  style: themed.textTheme.bodySmall,
-                ),
+                if (_section != 'exchanges') ...[
+                  Text(
+                    'Points accessibles',
+                    style: themed.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Retrouvez les informations et décisions passées.',
+                    style: themed.textTheme.bodySmall,
+                  ),
+                ],
                 const SizedBox(height: 10),
                 if (_nextCursor != null && !_loading && _error == null)
                   Align(
                     alignment: Alignment.centerLeft,
                     child: MakoloActionButton(
                       key: const Key('conversation-history-more'),
-                      label: 'Voir les Points plus anciens',
+                      label: _section == 'exchanges'
+                          ? 'Voir les échanges plus anciens'
+                          : 'Voir les Points plus anciens',
                       onPressed: () => _load(),
                       icon: Icons.keyboard_arrow_up_rounded,
                       appearance: MakoloActionAppearance.quiet,
@@ -447,9 +619,13 @@ class _ConversationHistoryScreenState extends State<ConversationHistoryScreen> {
                     child: Center(child: CircularProgressIndicator()),
                   )
                 else if (_rows.isEmpty && _initialAttempted && _error == null)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Text('Aucun Point accessible pour ce filtre.'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Text(
+                      _section == 'exchanges'
+                          ? 'Aucun échange accessible pour cette recherche.'
+                          : 'Aucun Point accessible pour ce filtre.',
+                    ),
                   ),
                 ..._chronologicalHistory(context),
                 if (_loading && _rows.isNotEmpty)
@@ -521,10 +697,12 @@ class _HistoricalPointRow extends StatelessWidget {
     required this.row,
     required this.onOpen,
     required this.onOpenRelated,
+    this.openExchange = false,
   });
   final Map<String, dynamic> row;
   final VoidCallback onOpen;
   final ValueChanged<String> onOpenRelated;
+  final bool openExchange;
 
   @override
   Widget build(BuildContext context) {
@@ -561,7 +739,7 @@ class _HistoricalPointRow extends StatelessWidget {
         title,
         lifecycle,
         resolution,
-        'Ouvrir le Point',
+        openExchange ? 'Ouvrir l’échange' : 'Ouvrir le Point',
       ].where((v) => v.isNotEmpty).join(', '),
       child: Material(
         type: MaterialType.transparency,

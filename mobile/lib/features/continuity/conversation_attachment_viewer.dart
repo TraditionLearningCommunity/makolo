@@ -190,20 +190,33 @@ class _ConversationAttachmentViewerState
     var file = _file;
     if (file == null || _exporting) return;
     if (share ? !widget.allowShare : !widget.allowDownload) return;
+    final previewFile = file;
+    final generation = _generation;
+    final name = _attachment['name']?.toString() ?? 'Document Makolo';
+    final dot = name.lastIndexOf('.');
+    final stem = dot > 0 ? name.substring(0, dot) : name;
+    final extension = dot > 0 ? name.substring(dot + 1) : 'bin';
+    final exportName = makoloDownloadName(stem, extension);
+    Directory? shareDirectory;
     setState(() => _exporting = true);
     try {
       final authorize = widget.authorizeExport;
       if (authorize != null) file = await authorize(share);
+      if (!mounted || generation != _generation) return;
       if (share) {
-        await widget.sharing.shareFiles(paths: [file.path]);
+        // Keep opaque private viewer files isolated. The user explicitly
+        // requests an external share, so stage only the authorized bytes in
+        // a unique private directory under their functional display name.
+        shareDirectory = await file.parent.createTemp('share-');
+        final named = await file.copy(
+          '${shareDirectory.path}${Platform.pathSeparator}$exportName',
+        );
+        if (!mounted || generation != _generation) return;
+        await widget.sharing.shareFiles(paths: [named.path]);
       } else {
-        final name = _attachment['name']?.toString() ?? 'Document Makolo';
-        final dot = name.lastIndexOf('.');
-        final stem = dot > 0 ? name.substring(0, dot) : name;
-        final extension = dot > 0 ? name.substring(dot + 1) : 'bin';
         final saved = await widget.downloads.save(
           source: file,
-          fileName: makoloDownloadName(stem, extension),
+          fileName: exportName,
           mimeType:
               _attachment['mime_type']?.toString() ??
               'application/octet-stream',
@@ -224,8 +237,13 @@ class _ConversationAttachmentViewerState
         );
       }
     } finally {
-      if (file != null && file != _file && await file.exists()) {
-        await file.delete();
+      if (shareDirectory != null) {
+        await shareDirectory
+            .delete(recursive: true)
+            .catchError((Object _) => shareDirectory!);
+      }
+      if (file != null && file != previewFile) {
+        await file.delete().catchError((Object _) => file!);
       }
       if (mounted) setState(() => _exporting = false);
     }
@@ -554,6 +572,16 @@ class _ConversationAttachmentViewerState
     return SafeArea(
       child: Scaffold(
         appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: Navigator.of(context).canPop()
+              ? IconButton(
+                  tooltip: 'Retour',
+                  onPressed: _exporting
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                  icon: const BackButtonIcon(),
+                )
+              : null,
           title: Text(
             galleryLength > 1 ? '$title · ${_index + 1}/$galleryLength' : title,
             maxLines: 1,
@@ -590,11 +618,6 @@ class _ConversationAttachmentViewerState
                     : () => _fileAction(share: true),
                 icon: const Icon(Icons.share_outlined),
               ),
-            IconButton(
-              tooltip: 'Fermer',
-              onPressed: _exporting ? null : () => Navigator.of(context).pop(),
-              icon: const Icon(Icons.close_rounded),
-            ),
           ],
         ),
         body: FutureBuilder<File>(

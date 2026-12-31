@@ -60,6 +60,7 @@ class DiscoveryShareControl extends StatefulWidget {
     this.onSignIn,
     this.iconOnly = false,
     this.enabled = true,
+    this.explainOpportunityScope = false,
     this.showAsSheet = false,
     this.baseUri,
   });
@@ -74,8 +75,12 @@ class DiscoveryShareControl extends StatefulWidget {
   /// authorize fresh sharing. N1 keeps its established behavior.
   final bool enabled;
 
-  /// Carte uses the same Sharing operations but places choices in a
-  /// bottom sheet rather than obscuring a short map preview with a popup.
+  /// En cours may expose an authorized public opportunity from a private
+  /// continuity. Describe the scope of this menu; never confer authority.
+  final bool explainOpportunityScope;
+
+  /// Compatibility with Carte's compact icon presentation. All Sharing
+  /// choices now use the same bottom sheet, regardless of the entry.
   final bool showAsSheet;
   final Uri? baseUri;
 
@@ -96,7 +101,8 @@ class _DiscoveryShareControlState extends State<DiscoveryShareControl> {
         oldWidget.api != widget.api ||
         oldWidget.baseUri != widget.baseUri ||
         oldWidget.authenticated != widget.authenticated ||
-        oldWidget.enabled != widget.enabled) {
+        oldWidget.enabled != widget.enabled ||
+        oldWidget.explainOpportunityScope != widget.explainOpportunityScope) {
       // Opaque share tokens are bound to one owner identity and sender.
       ++_itemGeneration;
       _created = null;
@@ -274,55 +280,78 @@ class _DiscoveryShareControlState extends State<DiscoveryShareControl> {
 
   Future<void> _openOptionsSheet() async {
     if (_busy || !widget.enabled) return;
-    await showModalBottomSheet<void>(
+    final generation = _itemGeneration;
+    final selected = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
+      isScrollControlled: true,
       builder: (sheetContext) {
-        void choose(String action) {
-          Navigator.of(sheetContext).pop();
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _selectAction(action);
-          });
-        }
+        void choose(String action) => Navigator.of(sheetContext).pop(action);
 
         return SafeArea(
+          top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.authenticated || widget.onSignIn != null)
-                  ListTile(
-                    leading: const Icon(Icons.people_outline_rounded),
-                    title: Text(
-                      widget.authenticated
-                          ? 'Dans Makolo'
-                          : 'Dans Makolo · connexion requise',
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              24 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+            ),
+            child: SingleChildScrollView(
+              key: const Key('discovery-share-options-scroll'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.explainOpportunityScope)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Text(
+                        'Ce partage concerne l’opportunité publique, pas votre démarche.',
+                        style: Theme.of(sheetContext).textTheme.bodyMedium,
+                      ),
                     ),
-                    onTap: () => choose('makolo'),
+                  if (widget.authenticated || widget.onSignIn != null)
+                    ListTile(
+                      leading: const Icon(Icons.people_outline_rounded),
+                      title: Text(
+                        widget.authenticated
+                            ? 'Dans Makolo'
+                            : 'Dans Makolo · connexion requise',
+                      ),
+                      onTap: () => choose('makolo'),
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.ios_share_rounded),
+                    title: const Text('Partager avec…'),
+                    onTap: () => choose('external'),
                   ),
-                ListTile(
-                  leading: const Icon(Icons.ios_share_rounded),
-                  title: const Text('Partager avec…'),
-                  onTap: () => choose('external'),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.link_rounded),
-                  title: const Text('Copier le lien'),
-                  onTap: () => choose('copy'),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.qr_code_rounded),
-                  title: const Text('Afficher le QR'),
-                  onTap: () => choose('qr'),
-                ),
-              ],
+                  ListTile(
+                    leading: const Icon(Icons.link_rounded),
+                    title: const Text('Copier le lien'),
+                    onTap: () => choose('copy'),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.qr_code_rounded),
+                    title: const Text('Afficher le QR'),
+                    onTap: () => choose('qr'),
+                  ),
+                ],
+              ),
             ),
           ),
         );
       },
     );
+    // A menu belongs to the item and context from which it was opened.
+    // Rebuilds during a modal must not silently retarget a user's choice.
+    if (mounted &&
+        selected != null &&
+        generation == _itemGeneration &&
+        widget.enabled &&
+        !_busy) {
+      _selectAction(selected);
+    }
   }
 
   @override
@@ -347,59 +376,36 @@ class _DiscoveryShareControlState extends State<DiscoveryShareControl> {
               label: const Text('Partager'),
             );
     }
-    if (widget.showAsSheet) {
+    final icon = _busy
+        ? const SizedBox(
+            width: 19,
+            height: 19,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : const Icon(Icons.share_outlined);
+    final VoidCallback? onPressed = _busy
+        ? null
+        : () => unawaited(_openOptionsSheet());
+    if (widget.iconOnly || widget.showAsSheet) {
       return IconButton(
         tooltip: 'Partager l’opportunité',
-        onPressed: _busy ? null : () => unawaited(_openOptionsSheet()),
-        icon: _busy
-            ? const SizedBox(
-                width: 19,
-                height: 19,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.share_outlined),
+        onPressed: onPressed,
+        icon: icon,
       );
     }
-    return PopupMenuButton<String>(
-      tooltip: 'Partager l’opportunité',
-      enabled: widget.enabled && !_busy,
-      onSelected: _selectAction,
-      icon: widget.iconOnly
-          ? Icon(_busy ? Icons.hourglass_top_rounded : Icons.share_outlined)
-          : null,
-      itemBuilder: (_) => [
-        if (widget.authenticated || widget.onSignIn != null)
-          PopupMenuItem(
-            value: 'makolo',
-            child: Text(
-              widget.authenticated
-                  ? 'Dans Makolo'
-                  : 'Dans Makolo · connexion requise',
-            ),
-          ),
-        PopupMenuItem(value: 'external', child: Text('Partager avec…')),
-        PopupMenuItem(value: 'copy', child: Text('Copier le lien')),
-        PopupMenuItem(value: 'qr', child: Text('Afficher le QR')),
-      ],
-      child: widget.iconOnly
-          ? null
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_busy)
-                  const SizedBox(
-                    width: 19,
-                    height: 19,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                else
-                  const Icon(Icons.share_outlined),
-                if (!widget.iconOnly) ...[
-                  const SizedBox(height: 3),
-                  const Text('Partager', textAlign: TextAlign.center),
-                ],
-              ],
-            ),
+    return Tooltip(
+      message: 'Partager l’opportunité',
+      child: TextButton(
+        onPressed: onPressed,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            icon,
+            const SizedBox(height: 3),
+            const Text('Partager', textAlign: TextAlign.center),
+          ],
+        ),
+      ),
     );
   }
 }

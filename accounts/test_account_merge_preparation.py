@@ -411,3 +411,105 @@ class AccountMergePreparationTests(TestCase):
         self.assertFalse(fresh["execution_available"])
         self.assertFalse(fresh["final_confirmation_available"])
         self.assertNotEqual(fresh["revision"], prior_review["revision"])
+
+    def test_preparation_handoff_to_own_service_journey_preview_is_not_a_share(self):
+        from activities.models import Activity, ActivityStatus, ActivityVisibility
+        from journeys.models import Journey, WorkflowKind
+        from services.models import (
+            OpportunityPolicy, ServiceDetails, ServiceJourneyContext, ServiceKind,
+            ServicePlanTemplate, ServicePlanTemplateStatus, ServicePlanTemplateStep,
+        )
+        from sharing.models import JourneyShareAcceptance, ShareDelivery, ShareEnvelope
+
+        def service_journey(actor, label):
+            activity = Activity.objects.create(
+                owner_profile=actor, created_by=actor, title=label,
+                status=ActivityStatus.PUBLISHED, visibility=ActivityVisibility.PUBLIC,
+            )
+            service = ServiceDetails.objects.create(
+                activity=activity, service_kind=ServiceKind.APPLICATION_SUPPORT,
+                opportunity_policy=OpportunityPolicy.NONE,
+            )
+            template = ServicePlanTemplate.objects.create(
+                service=service, key="q07-owner-journey", version=1,
+                name="Parcours synthétique", created_by=actor,
+            )
+            ServicePlanTemplateStep.objects.create(
+                template=template, kind="action", title="Préparer les pièces", position=1,
+            )
+            template.status = ServicePlanTemplateStatus.PUBLISHED
+            template.save(update_fields=["status", "updated_at"])
+            journey = Journey.objects.create(
+                initiated_by=actor, beneficiary=actor, activity=activity,
+                workflow=WorkflowKind.SERVICE,
+            )
+            ServiceJourneyContext.objects.create(
+                journey=journey, service_plan_template=template,
+                objective=f"Objectif privé de {actor.username}",
+            )
+            return journey
+
+        source_journey = service_journey(self.source, "Démarche synthétique source")
+        target_journey = service_journey(self.target, "Démarche synthétique destination")
+        listing_url = reverse("core:participant-journeys")
+        label = "Revoir mes démarches"
+        counts = (Journey.objects.count(), ShareEnvelope.objects.count(),
+                  ShareDelivery.objects.count(), JourneyShareAcceptance.objects.count())
+        self.assertNotContains(self.client.get(self.path), label)
+        self.assertEqual(self.create().status_code, 302)
+        row = AccountMergeRequest.objects.get()
+        self.assertNotContains(self.client.get(self.path), label)
+        self.login(self.source)
+        self.assertEqual(self.client.post(self.path, {
+            "action": "consent", "request_id": row.pk, "password": PASSWORD,
+            "profile": self.source.pk,
+        }).status_code, 302)
+        for actor, own, foreign in (
+            (self.source, source_journey, target_journey),
+            (self.target, target_journey, source_journey),
+        ):
+            with self.subTest(actor=actor.username):
+                self.login(actor)
+                preparation = self.client.get(self.path)
+                self.assertContains(preparation, label)
+                self.assertContains(preparation, f'href="{listing_url}"')
+                self.assertIn("no-store", preparation.headers["Cache-Control"])
+                self.assertNotContains(preparation, foreign.activity.title)
+                self.assertNotContains(preparation, str(foreign.pk))
+                listing = self.client.get(listing_url)
+                own_detail_url = reverse("core:participant-journey-detail", args=[own.pk])
+                foreign_detail_url = reverse("core:participant-journey-detail", args=[foreign.pk])
+                self.assertContains(listing, own.activity.title)
+                self.assertContains(listing, f'href="{own_detail_url}"')
+                self.assertNotContains(listing, foreign.activity.title)
+                self.assertNotContains(listing, foreign_detail_url)
+                own_detail = self.client.get(own_detail_url)
+                preview_url = reverse("sharing:journey-reuse", args=[own.pk])
+                self.assertContains(own_detail, f'href="{preview_url}"')
+                preview = self.client.get(preview_url)
+                self.assertContains(preview, "Ce qui sera partagé")
+                self.assertContains(preview, "Ce qui ne sera pas partagé")
+                self.assertNotContains(preview, "Objectif privé de")
+                self.assertContains(preview, f'href="{own_detail_url}"')
+                self.assertEqual(self.client.get(foreign_detail_url).status_code, 404)
+                self.assertEqual(self.client.get(reverse("sharing:journey-reuse", args=[foreign.pk])).status_code, 403)
+                # Return to preparation in the same actor, with no implicit selection.
+                self.assertContains(self.client.get(self.path), label)
+                self.assertNotContains(self.client.get(self.path), foreign.activity.title)
+        self.login(self.source, remembered=False)
+        self.assertNotContains(self.client.get(self.path), label)
+        self.login(self.outsider)
+        self.assertNotContains(self.client.get(self.path), label)
+        self.login(self.source)
+        self.assertEqual(self.client.post(self.path, {
+            "action": "withdraw", "request_id": row.pk, "profile": self.source.pk,
+        }).status_code, 302)
+        self.assertNotContains(self.client.get(self.path), label)
+        # Withdrawal never removes the independent owner route.
+        self.assertContains(self.client.get(listing_url), source_journey.activity.title)
+        self.assertEqual((Journey.objects.count(), ShareEnvelope.objects.count(),
+                          ShareDelivery.objects.count(), JourneyShareAcceptance.objects.count()), counts)
+        for journey, actor in ((source_journey, self.source), (target_journey, self.target)):
+            journey.refresh_from_db()
+            self.assertEqual(journey.beneficiary_id, actor.pk)
+            self.assertEqual(journey.initiated_by_id, actor.pk)

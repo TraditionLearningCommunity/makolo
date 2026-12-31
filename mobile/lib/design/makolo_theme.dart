@@ -356,6 +356,12 @@ ThemeData _buildTheme({
   required MakoloSurfaces surfaces,
 }) {
   final textTheme = _makoloTextTheme(scheme.onSurface);
+  // The canonical brand indigo works on light surfaces and for filled
+  // brand controls with white text. As a foreground on dark surfaces,
+  // use the existing light violet role rather than changing the brand fill.
+  final actionForeground = brightness == Brightness.dark
+      ? scheme.secondary
+      : scheme.primary;
   const controlShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.all(Radius.circular(MakoloRadii.control)),
   );
@@ -381,6 +387,7 @@ ThemeData _buildTheme({
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
+        foregroundColor: actionForeground,
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(
           horizontal: MakoloSpacing.inner,
@@ -393,6 +400,7 @@ ThemeData _buildTheme({
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
+        foregroundColor: actionForeground,
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: MakoloSpacing.md),
         shape: controlShape,
@@ -420,9 +428,11 @@ ThemeData _buildTheme({
         borderRadius: BorderRadius.circular(MakoloRadii.control),
         borderSide: BorderSide(color: surfaces.border),
       ),
-      focusedBorder: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(MakoloRadii.control)),
-        borderSide: BorderSide(color: MakoloColors.indigo, width: 2),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: const BorderRadius.all(
+          Radius.circular(MakoloRadii.control),
+        ),
+        borderSide: BorderSide(color: actionForeground, width: 2),
       ),
       labelStyle: textTheme.bodyMedium,
       hintStyle: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),

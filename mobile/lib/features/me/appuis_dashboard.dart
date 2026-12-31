@@ -343,12 +343,16 @@ class _AppuisDashboardState extends State<AppuisDashboard> {
                 size: 27,
               ),
               const SizedBox(width: 9),
-              Text(
-                widget.space ? 'Notre reconnaissance' : 'Ma reconnaissance',
-                style: const TextStyle(
-                  fontSize: 17,
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
+              // Keep the contextual heading readable when the icon and
+              // a larger text scale leave a narrow heading column.
+              Expanded(
+                child: Text(
+                  widget.space ? 'Notre reconnaissance' : 'Ma reconnaissance',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
