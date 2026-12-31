@@ -12,6 +12,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 from funding.models import FundingContribution
 from groups.models import GroupSnapshot, GroupSnapshotMember
 from payments.models import FinancialAllocationLine
+from personal_assets.models import PersonalAssetVersion
 from sharing.models import PassportSnapshot
 from trust.credential_models import Credential
 
@@ -22,7 +23,7 @@ from .merge_identity_review import identity_plan_observation
 from .merge_interest_choices import private_interest_plan_observation
 from .merge_open_to_choices import private_open_to_plan_observation
 
-PLAN_VERSION = 6
+PLAN_VERSION = 7
 MAX_ROWS_PER_OWNER_RELATION = 256
 
 # These owner save contracts explicitly forbid rewriting their
@@ -41,6 +42,9 @@ HISTORICAL_ORIGINALS = (
     # Funding's original contributor is immutable. An observed obligation
     # link does not establish a payment, entitlement or new payer identity.
     ("funding.fundingcontribution.contributor_profile", FundingContribution, "contributor_profile_id"),
+    # A library version is immutable. Keep its original author without
+    # asserting continuity of the controller, subject, or associated uses.
+    ("personal_assets.personalassetversion.created_by", PersonalAssetVersion, "created_by_id"),
 )
 
 
@@ -174,7 +178,7 @@ def build_merge_dry_run_plan(*, actor, request_id):
         "mutations": [],
     }
     plan["observation_fingerprint"] = salted_hmac(
-        "makolo.merge.plan-observation.v6",
+        "makolo.merge.plan-observation.v7",
         json.dumps(plan, sort_keys=True, separators=(",", ":")),
         algorithm="sha256",
     ).hexdigest()
