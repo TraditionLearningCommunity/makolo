@@ -406,7 +406,11 @@ class _SpaceProjectionBody extends StatelessWidget {
       loadMoreFailed: failed,
       onRetryMore: retryMore,
       onOpenOwner: (destination) async {
-        final path = NowScreen.ownerPathFor(destination);
+        final current = actorContext?.value;
+        if (current is! SpaceActorContext ||
+            current.space.id != spaceId ||
+            actorContext?.profileId != profileId) return;
+        final path = NowScreen.ownerPathFor(destination, actorSpaceId: spaceId);
         if (path == null) return;
         await context.push(path);
         if (context.mounted) await onRefresh();

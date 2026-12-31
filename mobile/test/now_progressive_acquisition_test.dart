@@ -243,6 +243,14 @@ void main() {
     expect(store.entries, isEmpty);
   });
 
+  test('Recognition handoff is constrained to its exact active Space', () {
+    const destination = StructuredDestination(
+      kind: 'space_recognition', id: 'space-a', link: '/appuis');
+    expect(NowScreen.ownerPathFor(destination), isNull);
+    expect(NowScreen.ownerPathFor(destination, actorSpaceId: 'space-b'), isNull);
+    expect(NowScreen.ownerPathFor(destination, actorSpaceId: 'space-a'), '/appuis');
+  });
+
   test('Payment obligation enters its existing owner destination', () {
     expect(NowScreen.ownerPathFor(const StructuredDestination(
       kind: 'payment_obligation', id: 'obligation:1')),

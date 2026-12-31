@@ -57,7 +57,15 @@ class NowScreen extends StatefulWidget {
   @override
   State<NowScreen> createState() => _NowScreenState();
 
-  static String? ownerPathFor(StructuredDestination destination) {
+  static String? ownerPathFor(
+    StructuredDestination destination, {
+    String? actorSpaceId,
+  }) {
+    if (destination.kind.toLowerCase() == 'space_recognition') {
+      return actorSpaceId != null && destination.id == actorSpaceId
+          ? '/appuis'
+          : null;
+    }
     final encoded = StructuredDestination(
       kind: destination.kind,
       id: Uri.encodeComponent(destination.id),
@@ -1500,7 +1508,7 @@ class _NowSemanticContent extends StatelessWidget {
               onOpenOwner:
                   situation.ownerDestination != null &&
                       onOpenOwner != null &&
-                      NowScreen.ownerPathFor(situation.ownerDestination!) !=
+                      NowScreen.ownerPathFor(situation.ownerDestination!, actorSpaceId: actorSpaceId) !=
                           null
                   ? () => onOpenOwner!(situation.ownerDestination!)
                   : null,
@@ -1808,7 +1816,7 @@ class _NowSituationUnit extends StatelessWidget {
     final canOpenOwner =
         owner != null &&
         onOpenOwner != null &&
-        NowScreen.ownerPathFor(owner) != null &&
+        NowScreen.ownerPathFor(owner, actorSpaceId: actorSpaceId) != null &&
         situation.responseLabel != null &&
         situation.businessActions.isEmpty;
 
@@ -1998,7 +2006,7 @@ class _NowDepth extends StatelessWidget {
     final ownerDestination = situation.ownerDestination;
     final canOpenOwner =
         ownerDestination != null &&
-        NowScreen.ownerPathFor(ownerDestination) != null &&
+        NowScreen.ownerPathFor(ownerDestination, actorSpaceId: actorSpaceId) != null &&
         situation.responseLabel != null &&
         onOpenOwner != null &&
         situation.businessActions.isEmpty;

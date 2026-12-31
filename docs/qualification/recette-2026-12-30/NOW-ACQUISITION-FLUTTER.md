@@ -22,3 +22,7 @@ L'environnement Flutter précédemment installé n'existe plus après réinitial
 ### Durcissement après coordination Lot B
 
 Le curseur chiffré est non déterministe et la traversée relit les faits vivants : une nouvelle réception de racine ne réutilise jamais les anciennes pages sur la seule égalité d'identités. Un refus propriétaire 403/404 est raccordé à revoke(source, code) du SyncEngine existant, avec source Profile/Space exacte; en absence de sync, seul le snapshot dérivé de cette racine est retiré. Le test ajouté vérifie le retrait local, le rejet d'une réponse arrivée après changement d'Espace et l'absence de fausse fin. Un payload malformé ne peut attester l'exhaustivité. La remise en route et le revirement de l'autorité restent conditionnés à une nouvelle racine propriétaire.
+
+### Raccordement du nouveau producteur Recognition collectif (Lot A)
+
+Le handoff space_recognition vers la route existante /appuis n'est résolu que si l'identifiant collectif correspond à l'Espace courant. Le callback du shell recontrôle le contexte et le Profile juste avant la navigation. MeSupportScreen reste propriétaire de sa lecture et de ses actions; aucun raccourci mutationnel n'est introduit. Test de résolution positive/négative préparé.
