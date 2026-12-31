@@ -17,6 +17,8 @@ import '../continuity/objective_create_screen.dart';
 import '../continuity/objective_repository.dart';
 import 'me_screen.dart';
 import 'personal_activities_screen.dart';
+import 'personal_offers_screen.dart';
+import '../space/space_work_offer_editor_screen.dart';
 import 'personal_scanner_dates_screen.dart';
 import 'personal_received_requests_screen.dart';
 import 'me_passport_screen.dart';
@@ -224,6 +226,43 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
                 key: ObjectKey(runtime),
                 runtime: runtime,
               ),
+            ),
+            GoRoute(
+              path: ':id/offers',
+              builder: (context, state) => PersonalOffersScreen(
+                key: ValueKey((runtime, state.pathParameters['id'])),
+                runtime: runtime,
+                activityId: state.pathParameters['id']!,
+              ),
+              routes: [
+                GoRoute(
+                  path: 'new',
+                  builder: (context, state) =>
+                      SpaceWorkOfferEditorScreen.personal(
+                        key: ValueKey((
+                          runtime,
+                          state.pathParameters['id'],
+                          'new',
+                        )),
+                        runtime: runtime,
+                        activityId: state.pathParameters['id']!,
+                      ),
+                ),
+                GoRoute(
+                  path: ':offerId',
+                  builder: (context, state) =>
+                      SpaceWorkOfferEditorScreen.personal(
+                        key: ValueKey((
+                          runtime,
+                          state.pathParameters['id'],
+                          state.pathParameters['offerId'],
+                        )),
+                        runtime: runtime,
+                        activityId: state.pathParameters['id']!,
+                        offerId: state.pathParameters['offerId']!,
+                      ),
+                ),
+              ],
             ),
             GoRoute(
               path: ':id/draft',
