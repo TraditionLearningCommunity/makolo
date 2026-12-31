@@ -47,9 +47,11 @@ class Command(BaseCommand):
         event_place.timezone = "Africa/Lubumbashi"
         event_place.save(update_fields=["latitude", "longitude", "timezone", "updated_at"])
 
-        tomorrow = timezone.localdate() + timedelta(days=1)
-        event_start = datetime.combine(tomorrow, time(17, 30), tzinfo=TZ)
-        event_end = event_start + timedelta(hours=3)
+        tomorrow = timezone.localdate(timezone=TZ) + timedelta(days=1)
+        # The finite E2E run can cross Lubumbashi midnight after seeding.
+        # Keep distinct occurrences on both possible "tomorrow" dates;
+        # Discovery must still select only the requested local day.
+        fixture_days = (tomorrow, tomorrow + timedelta(days=1))
         category = EventCategory.objects.get(name="Culture E2E")
         activity = Activity.objects.create(
             space=event_space,
@@ -59,36 +61,39 @@ class Command(BaseCommand):
             status=ActivityStatus.PUBLISHED,
             visibility=ActivityVisibility.PUBLIC,
         )
-        occurrence = Occurrence.objects.create(
-            activity=activity,
-            label="Soirée Discovery E2E",
-            start_at=event_start,
-            end_at=event_end,
-            timezone="Africa/Lubumbashi",
-            status=OccurrenceStatus.SCHEDULED,
-        )
-        OccurrencePlace.objects.create(
-            occurrence=occurrence,
-            place=event_place,
-            role=OccurrencePlaceRole.PRIMARY,
-        )
+        for day in fixture_days:
+            event_start = datetime.combine(day, time(17, 30), tzinfo=TZ)
+            event_end = event_start + timedelta(hours=3)
+            occurrence = Occurrence.objects.create(
+                activity=activity,
+                label="Soirée Discovery E2E",
+                start_at=event_start,
+                end_at=event_end,
+                timezone="Africa/Lubumbashi",
+                status=OccurrenceStatus.SCHEDULED,
+            )
+            OccurrencePlace.objects.create(
+                occurrence=occurrence,
+                place=event_place,
+                role=OccurrencePlaceRole.PRIMARY,
+            )
+            pool = CapacityPool.objects.create(
+                activity=activity,
+                occurrence=occurrence,
+                label="Entrées Discovery E2E",
+                total_quantity=40,
+            )
+            Offer.objects.create(
+                activity=activity,
+                occurrence=occurrence,
+                capacity_pool=pool,
+                name="Inscription Discovery E2E",
+                unit_price=Decimal("0.00"),
+                currency="USD",
+                payment_mode=PaymentMode.NONE,
+                status=OfferStatus.ACTIVE,
+            )
         Event.objects.create(activity=activity, category=category, published_at=timezone.now())
-        pool = CapacityPool.objects.create(
-            activity=activity,
-            occurrence=occurrence,
-            label="Entrées Discovery E2E",
-            total_quantity=40,
-        )
-        Offer.objects.create(
-            activity=activity,
-            occurrence=occurrence,
-            capacity_pool=pool,
-            name="Inscription Discovery E2E",
-            unit_price=Decimal("0.00"),
-            currency="USD",
-            payment_mode=PaymentMode.NONE,
-            status=OfferStatus.ACTIVE,
-        )
 
         origin = Place.objects.get(name="Agence Mulykap Lubumbashi E2E")
         destination = Place.objects.get(name="Agence Mulykap Kolwezi E2E")
@@ -102,22 +107,23 @@ class Command(BaseCommand):
         destination.save(update_fields=["latitude", "longitude", "timezone", "updated_at"])
 
         service = TransportService.objects.get(activity__title="Lubumbashi → Kolwezi E2E")
-        departure_start = datetime.combine(tomorrow, time(8, 0), tzinfo=TZ)
-        departure = create_transport_departure(
-            service=service,
-            start_at=departure_start,
-            end_at=departure_start + timedelta(hours=4),
-            timezone_name="Africa/Lubumbashi",
-            capacity=24,
-            operational_reference="E2E-DISCOVERY-TOMORROW",
-        )
-        configure_transport_fare(
-            departure=departure,
-            name="Tarif Discovery E2E",
-            unit_price=Decimal("18.00"),
-            payment_mode=PaymentMode.UPFRONT,
-        )
-        publish_transport_departure(departure=departure)
+        for index, day in enumerate(fixture_days):
+            departure_start = datetime.combine(day, time(8, 0), tzinfo=TZ)
+            departure = create_transport_departure(
+                service=service,
+                start_at=departure_start,
+                end_at=departure_start + timedelta(hours=4),
+                timezone_name="Africa/Lubumbashi",
+                capacity=24,
+                operational_reference=("E2E-DISCOVERY-TOMORROW" if index == 0 else "E2E-DISCOVERY-ROLLOVER"),
+            )
+            configure_transport_fare(
+                departure=departure,
+                name="Tarif Discovery E2E",
+                unit_price=Decimal("18.00"),
+                payment_mode=PaymentMode.UPFRONT,
+            )
+            publish_transport_departure(departure=departure)
 
         for title, visibility in (
             ("Discovery Unlisted E2E", ActivityVisibility.UNLISTED),
@@ -130,17 +136,20 @@ class Command(BaseCommand):
                 status=ActivityStatus.PUBLISHED,
                 visibility=visibility,
             )
-            hidden_occurrence = Occurrence.objects.create(
-                activity=hidden,
-                start_at=event_start,
-                end_at=event_end,
-                timezone="Africa/Lubumbashi",
-                status=OccurrenceStatus.SCHEDULED,
-            )
-            OccurrencePlace.objects.create(
-                occurrence=hidden_occurrence,
-                place=event_place,
-                role=OccurrencePlaceRole.PRIMARY,
-            )
+            for day in fixture_days:
+                event_start = datetime.combine(day, time(17, 30), tzinfo=TZ)
+                event_end = event_start + timedelta(hours=3)
+                hidden_occurrence = Occurrence.objects.create(
+                    activity=hidden,
+                    start_at=event_start,
+                    end_at=event_end,
+                    timezone="Africa/Lubumbashi",
+                    status=OccurrenceStatus.SCHEDULED,
+                )
+                OccurrencePlace.objects.create(
+                    occurrence=hidden_occurrence,
+                    place=event_place,
+                    role=OccurrencePlaceRole.PRIMARY,
+                )
 
         self.stdout.write(self.style.SUCCESS("Discovery E2E fixtures ready."))
