@@ -34,7 +34,8 @@ jobs:
   conversations-postgresql:
     if: ${{ github.event_name == 'push' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    # Keep the schema qualification and complete test suite within the same budget as core PostgreSQL.
+    timeout-minutes: 18
     services:
       postgres:
         image: postgres:16-alpine
