@@ -30,7 +30,7 @@ from subscriptions.security_services import (
     revoke_entitlement_grant_for_actor,
 )
 from subscriptions.services import catalog_revision, publish_plan_version, retire_plan_version, save_plan_version_billing_terms
-from subscriptions.transition_models import SubscriptionRequirementAssessment, SubscriptionTransition
+from subscriptions.transition_models import OPEN_TRANSITION_STATUSES, SubscriptionRequirementAssessment, SubscriptionTransition
 
 from .services import audit_action
 from .subscription_forms import (
@@ -514,38 +514,44 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
         grants = EntitlementGrant.objects.none()
         if can_grants:
             grants = EntitlementGrant.objects.select_related("feature", "granted_by", "revoked_by")
-            grants = grants.filter(profile=subscription.profile) if subscription.profile_id else grants.filter(space=subscription.space)
+            grants = grants.filter(profile=subscription.profile_id) if subscription.profile_id else grants.filter(space=subscription.space_id)
+            grants = grants.order_by("-granted_at", "pk")
         transitions = SubscriptionTransition.objects.filter(subscription=subscription).select_related(
             "source_plan_version", "target_plan_version", "requested_by"
-        ).order_by("-requested_at")[:20]
+        ).order_by("-requested_at", "pk")
         pending_reviews = SubscriptionRequirementAssessment.objects.none()
         if can_reviews:
             pending_reviews = (
                 SubscriptionRequirementAssessment.objects.filter(
                     transition__subscription=subscription,
+                    transition__status__in=OPEN_TRANSITION_STATUSES,
                     plan_requirement__mode=RequirementMode.REVIEW,
                     state__in=[RequirementAssessmentState.UNASSESSED, RequirementAssessmentState.PENDING],
                 )
                 .select_related("plan_requirement", "transition")
-                .order_by("created_at")
+                .order_by("created_at", "pk")
             )
-        billing_links = list(SubscriptionBillingObligation.objects.filter(
+        billing_links = (SubscriptionBillingObligation.objects.filter(
             subscription=subscription,
-        ).select_related("obligation", "billing_terms__plan_version").order_by("-created_at", "-pk")[:21])
+        ).select_related("obligation", "billing_terms__plan_version").order_by("-created_at", "pk"))
+        params = self.request.GET
+        billing_page = Paginator(billing_links, 20).get_page(params.get("billing_page"))
+        transitions_page = Paginator(transitions, 20).get_page(params.get("transitions_page"))
+        reviews_page = Paginator(pending_reviews, 20).get_page(params.get("reviews_page"))
+        grants_page = Paginator(grants, 20).get_page(params.get("grants_page"))
         context.update(
             {
                 "subscription": subscription,
-                "billing_links": billing_links[:20],
-                "billing_links_partial": len(billing_links) > 20,
+                "billing_links": billing_page,
                 "product": build_subscription_product_view(
                     subscription, can_manage=can_manage, include_catalog=False, include_sources=True,
                 ),
                 "can_manage": can_manage,
                 "can_grants": can_grants,
                 "can_reviews": can_reviews,
-                "grants": grants,
-                "transitions": transitions,
-                "pending_reviews": pending_reviews,
+                "grants": grants_page,
+                "transitions": transitions_page,
+                "pending_reviews": reviews_page,
                 "grant_form": EntitlementGrantForm(subscription=subscription),
                 "review_form": SubscriptionReviewForm(),
                 "revoke_form": GrantRevokeForm(),
@@ -615,6 +621,7 @@ class OperationsSubscriptionReviewQueueView(SubscriptionOperationsPermissionMixi
         context = super().get_context_data(**kwargs)
         queryset = (
             SubscriptionRequirementAssessment.objects.filter(
+                transition__status__in=OPEN_TRANSITION_STATUSES,
                 plan_requirement__mode=RequirementMode.REVIEW,
                 state__in=[RequirementAssessmentState.UNASSESSED, RequirementAssessmentState.PENDING],
             )
@@ -624,7 +631,7 @@ class OperationsSubscriptionReviewQueueView(SubscriptionOperationsPermissionMixi
                 "transition__subscription__space",
                 "transition__target_plan_version",
             )
-            .order_by("created_at")
+            .order_by("created_at", "pk")
         )
         paginator = Paginator(queryset, 30)
         page = paginator.get_page(self.request.GET.get("page"))

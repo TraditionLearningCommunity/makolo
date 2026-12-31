@@ -203,3 +203,23 @@ Base de correction : HEAD distant vérifié de #539 `2c3efc7ecfdaa7562c61c0e7be6
 Vérification locale réellement exécutée : rendu Django 5.2.20 du partial exact avant/après avec données synthétiques (URLconf minimale), analyse HTML identifie avant 2 régions « Services observés », puis après 1 section et 1 région « Tableau des états de service », cinq noms de régions distincts et `tabindex=0` maintenu. Syntaxe du test Python (AST) et du scénario JavaScript (Node) conformes. Il s'agit d'un contrôle sémantique HTML, pas d'un PASS du test HTTP de l'application. Lancement réel Playwright/Chromium système tenté sur les deux rendus ; échec avant démarrage du navigateur : `EROFS` (profil temporaire Playwright impossible à créer sur l'environnement de lecture seule). Aucun contournement, aucun test navigateur revendiqué. Restent à exécuter le scénario Playwright ciblé et la suite distante sur le SHA effectivement convergé ; aucune qualification Axe ni overflow n'est déduite du contrôle HTML.
 
 Aucun changement de contrat, de permission, de workflow, de dépendance ou de déploiement.
+
+## Compléments F04/F06/F17 — continuité propriétaire et convergence ciblée
+
+Base commune exacte : `c2c3f2c71f644d775f06865408ad974aaa039caa` (#539), historique et qualifications ci-dessus conservés.
+
+| Tranche | Candidat détaché de réalisation | Résultat et preuve |
+|---|---|---|
+| F04 | `6faaa2e90369ede3c14ead947a874f433d415a31` | [Catalogue des définitions et offres](platform-operator-f04-feature-catalogue-2026-12-31.md) : consultation réelle des définitions, versions associées courantes/historiques/préparation, pagination, autorité propriétaire de catalogue. 11/11 SQLite. Aucun enforcement déclaré du seul fait d'une définition. |
+| F06 | `72214e537b124af95f4f88cccfad8f101ba51d7e` | [Continuité du support](platform-operator-f06-support-history-2026-12-31.md) : transitions, obligations, examens et droits exceptionnels paginés séparément ; seules les décisions encore admissibles par l'owner alimentent la file de travail, historique préservé. 17/17 SQLite. |
+| F17 | `2c046fc7b494e49b644def94a40bf4c46bceb89f` | [Atelier des attestations](platform-operator-f17-proof-workshop-2026-12-31.md) : continuité dans Platform, parcours intégral de la file, recherche et filtres owner, retrait et historique, frontières F10/F12/F19 confirmées. 13/13 SQLite. |
+
+Les trois candidats possèdent des périmètres de fichiers disjoints. Le regroupement local conserve exactement leurs 15 blobs, tous confrontés au SHA de leur contenu renvoyé par GitHub (15/15 conformes). Seule la présente synthèse est ajoutée. Le rapprochement entre les copies locales n'a identifié aucun changement de source autre que les chemins attendus, hors caches de test. Les droits, données et services owners sont inchangés. Aucun nouveau provider, IA, fonctionnalité fictive, paiement, migration ni dispositif de gouvernance supplémentaire.
+
+**Qualification commune réellement exécutée : 36/36 tests SQLite réussis, aucun échec ni ignoré, 6,319 s hors migrations.** Base synthétique neuve, chaîne de migrations exécutée, destruction de la base de test ; `manage.py check` sans problème, `makemigrations --check --dry-run` aucune modification. Modules rejoués :
+
+- `operations.test_subscription_features_workshop`, `operations.test_subscription_support_history`, `operations.test_subscription_catalog_workshop`, `operations.test_subscription_grant_queue`
+- `core.test_platform_subscription_review_handoff`, `core.test_platform_subscription_observation`, `subscriptions.test_f2_billing`
+- `trust.test_platform_proof_workshop`, `trust.test_security_m4`, `core.test_platform_trust_queue`, `core.test_platform_trust_noop`.
+
+Les tests isolés se recouvrent : ne pas additionner les effectifs des trois premières qualifications ou les attribuer à un autre SHA. La qualification PostgreSQL, navigateur réel et CI de cette union restent à exécuter ; aucune recette physique ni donnée réelle, aucune fusion vers main, aucun déploiement ni déplacement de ref. La convergence avec les domaines owners #522 et les arbitrages de référentiels/interopérabilité documentés demeurent nécessaires.
