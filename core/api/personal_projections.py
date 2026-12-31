@@ -439,11 +439,13 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
         # Local to this viewer's single projection; no cross-request cache.
         return load_now_dossier_readiness(profile)
 
+    incomplete_sources = set()
     result, metadata = resolve_mature_home_contextual_actions(
         profile,
         observed_at=observed_at,
         include_prepared_start=False,
         dossier_readiness_batch=dossier_readiness_batch,
+        incomplete_sources=incomplete_sources,
     )
     actions = pass_now_candidates_through_molongo(result.actions)
     # Current owner-backed waiting must not compete with an intervention
@@ -689,6 +691,8 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
     if type(continuation_offset) is not int or continuation_offset < 0:
         raise ValueError("Invalid Now continuation offset.")
     is_empty = not serialized_items
+    owner_coverage_incomplete = bool(incomplete_sources)
+    is_calm = is_empty and not owner_coverage_incomplete
     page = serialized_items[continuation_offset : continuation_offset + NOW_LIMIT + 1]
     has_more = len(page) > NOW_LIMIT
     page = page[:NOW_LIMIT]
@@ -699,14 +703,17 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
         "viewer": {"type": "profile", "id": profile_id},
         "freshness": {"state": "fresh", "observed_at": _iso(observed_at)},
         "selection": {
-            "state": "empty" if is_empty else "ready",
-            "reason": "no_current_attention_needed" if is_empty else None,
+            "state": "partial" if owner_coverage_incomplete else ("empty" if is_empty else "ready"),
+            "reason": (
+                "owner_coverage_incomplete" if owner_coverage_incomplete
+                else "no_current_attention_needed" if is_calm else None
+            ),
         },
-        "actor_attention_state": "calm" if is_empty else "active",
+        "actor_attention_state": "calm" if is_calm else ("unknown" if is_empty else "active"),
         "capabilities": [],
         "handoffs": [],
         "items": page,
-        "coverage_state": "partial" if has_more else "complete",
+        "coverage_state": "partial" if has_more or owner_coverage_incomplete else "complete",
         "continuation": (
             None if is_empty else {
                 "state": "more" if has_more else "end",
@@ -720,7 +727,7 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
             }
         ),
         "terminal": {
-            "state": "empty" if is_empty else "ok",
+            "state": "empty" if is_calm else "ok",
             # Human wording remains Presentation; the server owns the state.
             "message": None,
         },

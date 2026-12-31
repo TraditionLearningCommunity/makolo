@@ -127,13 +127,28 @@ def _register_meta(metadata, actions, meta, *, overwrite=False):
             metadata.setdefault(action.identity, meta)
 
 
-def _journey_actions(profile, *, observed_at, metadata):
-    journeys = list(
+def _coverage_limit(limit, coverage):
+    # Read one sentinel only when the caller needs an exhaustive-coverage claim.
+    return limit + 1 if coverage is not None else limit
+
+
+def _covered_window(candidates, *, limit, coverage, source):
+    candidates = list(candidates)
+    if coverage is not None and len(candidates) > limit:
+        coverage.add(source)
+    return candidates[:limit]
+
+
+def _journey_actions(profile, *, observed_at, metadata, coverage=None):
+    journeys = _covered_window(
         participant_readiness_queryset(
             profile,
             Journey.objects.filter(status__in=ACTIVE_JOURNEY_STATUSES),
         )
-        .order_by("-updated_at", "-created_at", "id")[:HOME_JOURNEY_CANDIDATE_LIMIT]
+        .order_by("-updated_at", "-created_at", "id")[
+            :_coverage_limit(HOME_JOURNEY_CANDIDATE_LIMIT, coverage)
+        ],
+        limit=HOME_JOURNEY_CANDIDATE_LIMIT, coverage=coverage, source="journey",
     )
     readiness_by_id = resolve_many(journeys, viewer=profile, observed_at=observed_at)
     actions = []
@@ -185,18 +200,25 @@ def _journey_actions(profile, *, observed_at, metadata):
     return actions
 
 
-def _dossier_actions(profile, *, observed_at, metadata, dossier_readiness_batch=None):
+def _dossier_actions(profile, *, observed_at, metadata, dossier_readiness_batch=None, coverage=None):
     actions = []
     if dossier_readiness_batch is not None:
         dossiers, readiness_by_id = dossier_readiness_batch()
-        dossiers = dossiers[:HOME_DOSSIER_CANDIDATE_LIMIT]
+        # The shared dependency-composition read may include more Dossiers than
+        # this generic-action lane. That does not establish its completeness.
+        dossiers = _covered_window(
+            dossiers, limit=HOME_DOSSIER_CANDIDATE_LIMIT, coverage=coverage, source="dossier",
+        )
     else:
-        dossiers = list(
+        dossiers = _covered_window(
             owned_dossiers_for_profile(profile)
             .filter(
                 lifecycle__in={DossierLifecycle.DRAFT, DossierLifecycle.ACTIVE},
             )
-            .order_by("-updated_at", "id")[:HOME_DOSSIER_CANDIDATE_LIMIT]
+            .order_by("-updated_at", "id")[
+                :_coverage_limit(HOME_DOSSIER_CANDIDATE_LIMIT, coverage)
+            ],
+            limit=HOME_DOSSIER_CANDIDATE_LIMIT, coverage=coverage, source="dossier",
         )
         readiness_by_id = resolve_owned_dossiers_readiness(
             dossiers,
@@ -289,11 +311,14 @@ def _presentation_action(
     )
 
 
-def _conversation_actions(profile, *, observed_at, metadata):
-    attention = attention_points_for_profile(
-        profile,
-        at=observed_at,
-        limit=HOME_CONVERSATION_LIMIT,
+def _conversation_actions(profile, *, observed_at, metadata, coverage=None):
+    attention = _covered_window(
+        attention_points_for_profile(
+            profile,
+            at=observed_at,
+            limit=_coverage_limit(HOME_CONVERSATION_LIMIT, coverage),
+        ),
+        limit=HOME_CONVERSATION_LIMIT, coverage=coverage, source="conversation",
     )
     if not attention:
         return []
@@ -376,10 +401,13 @@ def _conversation_actions(profile, *, observed_at, metadata):
     return actions
 
 
-def _action_proposal_actions(profile, *, observed_at, metadata):
-    proposals = list(
+def _action_proposal_actions(profile, *, observed_at, metadata, coverage=None):
+    proposals = _covered_window(
         action_proposals_requiring_actor_response(profile, at=observed_at)
-        .order_by("expires_at", "created_at", "id")[:HOME_ACTION_PROPOSAL_LIMIT]
+        .order_by("expires_at", "created_at", "id")[
+            :_coverage_limit(HOME_ACTION_PROPOSAL_LIMIT, coverage)
+        ],
+        limit=HOME_ACTION_PROPOSAL_LIMIT, coverage=coverage, source="action_proposal",
     )
     actions = []
     inbox_url = reverse("social:my-solicitations")
@@ -413,10 +441,15 @@ def _action_proposal_actions(profile, *, observed_at, metadata):
     return actions
 
 
-def _recognition_actions(profile, *, observed_at, metadata):
+def _recognition_actions(profile, *, observed_at, metadata, coverage=None):
     actions = []
     dashboard_url = reverse("recognition:dashboard")
-    redemptions = redemptions_requiring_beneficiary_response(profile)[:HOME_RECOGNITION_LIMIT]
+    redemptions = _covered_window(
+        redemptions_requiring_beneficiary_response(profile)[
+            :_coverage_limit(HOME_RECOGNITION_LIMIT, coverage)
+        ],
+        limit=HOME_RECOGNITION_LIMIT, coverage=coverage, source="recognition",
+    )
     for redemption in redemptions:
         action = _presentation_action(
             identity=ContextualActionIdentity(
@@ -447,13 +480,16 @@ def _recognition_actions(profile, *, observed_at, metadata):
     return actions
 
 
-def _waitlist_transfer_actions(profile, *, observed_at, metadata):
+def _waitlist_transfer_actions(profile, *, observed_at, metadata, coverage=None):
     actions = []
 
-    offered_entries = (
+    offered_entries = _covered_window(
         get_waitlist_entries_visible_to(profile)
         .filter(user=profile, status=WaitlistStatus.OFFERED)
-        .order_by("offer_expires_at", "created_at", "id")[:HOME_LEGACY_ACTION_LIMIT]
+        .order_by("offer_expires_at", "created_at", "id")[
+            :_coverage_limit(HOME_LEGACY_ACTION_LIMIT, coverage)
+        ],
+        limit=HOME_LEGACY_ACTION_LIMIT, coverage=coverage, source="waitlist",
     )
     for entry in offered_entries:
         if not entry.is_offer_active:
@@ -487,10 +523,13 @@ def _waitlist_transfer_actions(profile, *, observed_at, metadata):
             ),
         )
 
-    incoming_transfers = (
+    incoming_transfers = _covered_window(
         get_ticket_transfers_visible_to(profile)
         .filter(recipient=profile, status=TransferStatus.PENDING, expires_at__gt=observed_at)
-        .order_by("expires_at", "created_at", "id")[:HOME_LEGACY_ACTION_LIMIT]
+        .order_by("expires_at", "created_at", "id")[
+            :_coverage_limit(HOME_LEGACY_ACTION_LIMIT, coverage)
+        ],
+        limit=HOME_LEGACY_ACTION_LIMIT, coverage=coverage, source="ticket_transfer",
     )
     for transfer in incoming_transfers:
         action = _presentation_action(
@@ -628,6 +667,7 @@ def resolve_mature_home_contextual_actions(
     observed_at=None,
     include_prepared_start=True,
     dossier_readiness_batch=None,
+    incomplete_sources=None,
 ):
     """Compose the canonical cross-domain action context without projecting Web cards.
 
@@ -637,17 +677,27 @@ def resolve_mature_home_contextual_actions(
     observed_at = observed_at or timezone.now()
     metadata = {}
     actions = []
-    actions.extend(_journey_actions(profile, observed_at=observed_at, metadata=metadata))
+    actions.extend(_journey_actions(
+        profile, observed_at=observed_at, metadata=metadata, coverage=incomplete_sources,
+    ))
     actions.extend(_dossier_actions(
         profile, observed_at=observed_at, metadata=metadata,
-        dossier_readiness_batch=dossier_readiness_batch,
+        dossier_readiness_batch=dossier_readiness_batch, coverage=incomplete_sources,
     ))
     if include_prepared_start:
         actions.extend(_prepared_start_actions(profile, observed_at=observed_at, metadata=metadata))
-    actions.extend(_conversation_actions(profile, observed_at=observed_at, metadata=metadata))
-    actions.extend(_action_proposal_actions(profile, observed_at=observed_at, metadata=metadata))
-    actions.extend(_recognition_actions(profile, observed_at=observed_at, metadata=metadata))
-    actions.extend(_waitlist_transfer_actions(profile, observed_at=observed_at, metadata=metadata))
+    actions.extend(_conversation_actions(
+        profile, observed_at=observed_at, metadata=metadata, coverage=incomplete_sources,
+    ))
+    actions.extend(_action_proposal_actions(
+        profile, observed_at=observed_at, metadata=metadata, coverage=incomplete_sources,
+    ))
+    actions.extend(_recognition_actions(
+        profile, observed_at=observed_at, metadata=metadata, coverage=incomplete_sources,
+    ))
+    actions.extend(_waitlist_transfer_actions(
+        profile, observed_at=observed_at, metadata=metadata, coverage=incomplete_sources,
+    ))
     return resolve_contextual_actions(actions, observed_at=observed_at), metadata
 
 
