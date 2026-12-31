@@ -93,7 +93,24 @@ test('Platform Mandate can create a private Staff Plan draft and publish through
   await draftForm.locator('input[name="display_order"]').fill('90');
   await draftForm.getByRole('button', { name: 'Créer le draft' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Plan interne E2E Staff' })).toBeVisible();
+  // The workshop title identifies the managed version; the nested catalogue
+  // preview intentionally repeats its title, as the actual holder card will.
+  await expect(page.getByRole('heading', {
+    name: 'Plan interne E2E Staff', level: 2, exact: true,
+  })).toBeVisible();
+  const preview = page.getByRole('region', { name: 'Aperçu de la fiche catalogue' });
+  await expect(preview.getByRole('article', { name: 'Présentation de la version' })
+    .getByRole('heading', {
+      name: 'Plan interne E2E Staff', level: 3, exact: true,
+    })).toBeVisible();
+  await expect(preview.getByText('Cette version n’est pas proposée au catalogue public actuellement.', {
+    exact: true,
+  })).toBeVisible();
+  const privateVisibility = preview.getByText(
+    'Les réglages actuels ne permettent pas une présence dans le catalogue public en libre-service.',
+    { exact: true },
+  );
+  await expect(privateVisibility).toBeVisible();
   await expect(page.getByText('draft').first()).toBeVisible();
   await page.getByText('Préparer la publication', { exact: true }).click();
   await page.getByLabel('Raison de la publication').fill('Publication synthétique E2E');
@@ -101,6 +118,7 @@ test('Platform Mandate can create a private Staff Plan draft and publish through
   await page.getByRole('button', { name: 'Publier cette offre' }).click();
   await expect(page.getByText('published').first()).toBeVisible();
   await expect(page.getByText('Cette version est historique et consultable')).toBeVisible();
+  await expect(privateVisibility).toBeVisible();
 });
 
 
