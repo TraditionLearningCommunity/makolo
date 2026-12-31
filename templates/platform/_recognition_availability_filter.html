@@ -1,0 +1,12 @@
+<form method="get" class="formline" role="search" aria-label="Filtrer : {{ catalogue.label }}">
+    {% for key, value in catalogue.other_filters %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    <label for="{{ catalogue.prefix }}-query">Nom ou référence{% if catalogue.versioned %} de version{% endif %}</label>
+    <input id="{{ catalogue.prefix }}-query" name="{{ catalogue.prefix }}_q" type="search" value="{{ catalogue.query }}" maxlength="180">
+    <label for="{{ catalogue.prefix }}-status">Activation</label>
+    <select id="{{ catalogue.prefix }}-status" name="{{ catalogue.prefix }}_status">
+        <option value="">Tous les états</option>
+        <option value="active"{% if catalogue.status == 'active' %} selected{% endif %}>Activée</option>
+        <option value="inactive"{% if catalogue.status == 'inactive' %} selected{% endif %}>Désactivée</option>
+    </select>
+    <button type="submit">Filtrer</button>
+</form>

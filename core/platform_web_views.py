@@ -504,9 +504,35 @@ class PlatformRecognitionView(PlatformView):
                 policy_status_choices=PolicyStatus.choices,
             )
         if context["rewards_allowed"]:
-            context["rewards"] = RewardDefinition.objects.all()[:60]
+            context["reward_catalogue"] = self._availability_catalogue(
+                RewardDefinition.objects.order_by("name", "code", "-version", "pk"),
+                prefix="reward", label="Récompenses", versioned=True,
+            )
+            context["rewards"] = context["reward_catalogue"]["page"]
         if context["achievements_allowed"]:
-            context["achievements"] = AchievementDefinition.objects.all()[:60]
+            context["achievement_catalogue"] = self._availability_catalogue(
+                AchievementDefinition.objects.order_by("name", "code", "pk"),
+                prefix="achievement", label="Distinctions",
+            )
+            context["achievements"] = context["achievement_catalogue"]["page"]
+        # Preserve separate, already-authorized families when another filter is submitted.
+        filters = {}
+        if context["policy_allowed"]:
+            filters.update(policy_q=context["policy_query"], policy_status=context["policy_status"],
+                           policy_page=context["policies"].number)
+        for kind in ("reward", "achievement"):
+            catalogue = context.get(f"{kind}_catalogue")
+            if catalogue:
+                filters.update({f"{kind}_q": catalogue["query"],
+                                f"{kind}_status": catalogue["status"],
+                                f"{kind}_page": catalogue["page"].number})
+        for kind in ("reward", "achievement"):
+            catalogue = context.get(f"{kind}_catalogue")
+            if catalogue:
+                catalogue["other_filters"] = [(key, value) for key, value in filters.items()
+                                               if not key.startswith(f"{kind}_") and value]
+        context["policy_other_filters"] = [(key, value) for key, value in filters.items()
+                                           if not key.startswith("policy_") and value]
         if context["audit_allowed"]:
             context["recognition_ledger"] = (
                 RecognitionLedgerEntry.objects.select_related("actor_profile")
@@ -518,6 +544,29 @@ class PlatformRecognitionView(PlatformView):
                 .select_related("actor").order_by("-created_at")[:50]
             )
         return context
+
+    def _availability_catalogue(self, definitions, *, prefix, label, versioned=False):
+        from django.core.paginator import Paginator
+        from django.db.models import Q
+
+        query = self.request.GET.get(f"{prefix}_q", "").strip()[:180]
+        status = self.request.GET.get(f"{prefix}_status", "")
+        if status not in ("active", "inactive"):
+            status = ""
+        if query:
+            matches = Q(name__icontains=query) | Q(code__icontains=query)
+            if versioned:
+                code, separator, version = query.rpartition(":v")
+                if separator and code and version.isascii() and version.isdigit() and len(version) <= 9:
+                    matches |= Q(code=code, version=int(version))
+            definitions = definitions.filter(matches)
+        if status:
+            definitions = definitions.filter(is_active=status == "active")
+        return {
+            "prefix": prefix, "label": label, "versioned": versioned,
+            "query": query, "status": status,
+            "page": Paginator(definitions, 40).get_page(self.request.GET.get(f"{prefix}_page")),
+        }
 
 
 class PlatformRecognitionSimulationView(PlatformView):
