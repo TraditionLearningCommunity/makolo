@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views.generic import TemplateView
 
 from core.api.personal_projections import build_personal_now_projection, now_continuation_offset
+from core.api.now_acquisition import NowTraversalChanged
 
 
 def _deadline_label(timing):
@@ -299,11 +300,23 @@ def _web_now_item(item, *, context="profile"):
         url = None
     if context == "space" and url and url.startswith("/api/v1/me/"):
         url = None
+    action_label = response.get("label") or item.get("title") or "Ouvrir"
+    if url and response.get("type") in {"wait", "waiting", "monitor", "understand"}:
+        # Opening the owner detail is navigation, not the waiting state itself.
+        if action_label in (item.get("state_meaning"), item.get("summary")):
+            kind = (item.get("source") or {}).get("kind")
+            action_label = {
+                "journey": "Consulter la démarche",
+                "dossier": "Consulter le dossier",
+                "payment_obligation": "Consulter le paiement",
+                "occurrence": "Consulter l’activité",
+                "conversation": "Ouvrir la conversation",
+            }.get(kind, "Consulter")
     return SimpleNamespace(
         identity=item.get("id") or item["key"],
         context_label=item.get("human_context") or item.get("title") or "Makolo",
         source_label=item.get("owner_label") or "",
-        action_label=response.get("label") or item.get("title") or "Ouvrir",
+        action_label=action_label,
         summary=item.get("summary") or "",
         state=item.get("state_meaning") or "",
         subject=_display_value(item.get("subject"), "label", "name"),
@@ -344,8 +357,8 @@ def _web_now_item(item, *, context="profile"):
     )
 
 
-def _now_web_context(data):
-    projected = [_web_now_item(item) for item in data.get("items", [])]
+def _now_web_context(data, *, context="profile"):
+    projected = [_web_now_item(item, context=context) for item in data.get("items", [])]
     primary_attention = projected[0] if projected else None
     selection = data.get("selection") or {}
     freshness = data.get("freshness") or {}
@@ -354,6 +367,15 @@ def _now_web_context(data):
     continuation_state = (
         continuation.get("state") if isinstance(continuation, dict) else None
     )
+    traversal = data.get("coverage_scope") or {}
+    traversal_start = (
+        traversal.get("started_at") if traversal.get("kind") == "owner_traversal" else None
+    )
+    coverage = data.get("coverage_state") or "unknown"
+    if coverage == "complete" and not traversal_start:
+        coverage = "unknown"
+    if coverage not in {"partial", "complete", "unknown"}:
+        coverage = "unknown"
     selection_state = selection.get("state") or "unknown"
     freshness_state = freshness.get("state") or "unknown"
     terminal_state = terminal.get("state") or "unknown"
@@ -365,6 +387,7 @@ def _now_web_context(data):
     )
     is_calm = (
         data.get("actor_attention_state") == "calm"
+        and coverage != "partial"
         and selection_state == "empty"
         and terminal_state == "empty"
         and continuation_state in {None, "end", "END"}
@@ -383,6 +406,8 @@ def _now_web_context(data):
         is_stale=freshness_state == "stale",
         terminal_message=terminal.get("message") or "",
         selection_reason=selection.get("reason") or "",
+        coverage_state=coverage,
+        traversal_start=traversal_start,
         continuation_state=continuation_state,
         continuation_token=(continuation.get("token") if isinstance(continuation, dict) else None),
     )
@@ -408,7 +433,10 @@ class MatureParticipantHomeView(LoginRequiredMixin, TemplateView):
             )
         except (signing.BadSignature, KeyError, ValueError, TypeError):
             return HttpResponseBadRequest("Suite de résultats indisponible.")
-        response = super().get(request, *args, **kwargs)
+        try:
+            response = super().get(request, *args, **kwargs)
+        except NowTraversalChanged:
+            return HttpResponseBadRequest("Suite de résultats indisponible.")
         response["Cache-Control"] = "private, no-store"
         return response
 

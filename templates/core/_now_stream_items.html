@@ -5,9 +5,9 @@
     {% if item.source_label %}<p class="mk-now-unit__subject">{{ item.source_label }}</p>{% endif %}
     <div class="mk-now-unit__title-row">
       <h2 id="now-heading-{{ item.identity }}">{{ item.context_label }}</h2>
-      {% if item.url or item.domain_actions or item.direct_actions or item.why_now or item.consequence or item.preparation or item.relation_members or item.exit_condition %}
+      {% if item.why_now and item.why_now != item.state and item.why_now != item.summary or item.consequence and item.consequence != item.state and item.consequence != item.summary or item.preparation or item.relation_members or item.exit_condition and item.response_type != "wait" and item.response_type != "waiting" and item.response_type != "monitor" or item.url and item.response_type == "understand" or item.url and item.response_type == "wait" or item.url and item.response_type == "waiting" or item.url and item.response_type == "monitor" %}
       <button type="button" class="mk-now-n2-trigger mk-action-button" data-variant="ghost" data-now-focus-trigger="{{ item.identity }}" aria-controls="now-n2-focus" aria-expanded="false" aria-label="Approfondir : {{ item.context_label }}" title="Approfondir">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 5h6v6M19 5l-8 8M11 5H5v14h14v-6"/></svg>
+        <span>Détails</span>
       </button>
       {% endif %}
     </div>
@@ -49,16 +49,6 @@
   <template data-now-focus="{{ item.identity }}">
     {% include "core/_now_n2_focus.html" with item=item %}
   </template>
-  {% if item.why_now or item.consequence or item.preparation or item.exit_condition %}
-    <details class="mk-now-unit__more">
-      <summary class="mk-disclosure-trigger"><span class="mk-now-unit__closed">Voir plus</span><span class="mk-now-unit__opened">Voir moins</span></summary>
-      <div class="mk-now-unit__depth">
-        {% if item.why_now and item.why_now != item.state and item.why_now != item.summary %}<p>{{ item.why_now }}</p>{% endif %}
-        {% if item.consequence and item.consequence != item.state and item.consequence != item.summary and item.consequence != item.why_now %}<p>{{ item.consequence }}</p>{% endif %}
-        {% for preparation in item.preparation %}<p>{{ preparation }}</p>{% endfor %}
-        {% if item.exit_condition and item.response_type != "wait" and item.response_type != "monitor" and item.response_type != "waiting" %}<p>{{ item.exit_condition }}</p>{% endif %}
-      </div>
-    </details>
-  {% endif %}
+
 </article>
 {% endfor %}

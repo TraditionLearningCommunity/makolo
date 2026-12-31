@@ -41,7 +41,13 @@
   {% if item.knowledge_state and item.knowledge_state != "known" and item.knowledge_state != "fresh" %}
     <p class="mk-now-unit__knowledge">Information à vérifier</p>
   {% endif %}
-  {% if item.consequence %}
+  {% if item.media_labels %}
+    <section class="mk-now-n2-section" aria-label="Médias associés">
+      <h3>Éléments associés</h3>
+      <ul class="mk-now-n2-relations">{% for label in item.media_labels %}<li>{{ label }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if item.consequence and item.consequence != item.state and item.consequence != item.summary %}
     <section class="mk-now-n2-section">
       <h3>Ce que ça change</h3>
       <p>{{ item.consequence }}</p>
@@ -58,6 +64,9 @@
       <h3>Déjà préparé</h3>
       {% for preparation in item.preparation %}<p>{{ preparation }}</p>{% endfor %}
     </section>
+  {% endif %}
+  {% if item.exit_condition and item.response_type != "wait" and item.response_type != "waiting" and item.response_type != "monitor" %}
+    <section class="mk-now-n2-section"><h3>Quand cette situation prend fin</h3><p>{{ item.exit_condition }}</p></section>
   {% endif %}
   {% include "core/_now_actions.html" with item=item %}
 </section>

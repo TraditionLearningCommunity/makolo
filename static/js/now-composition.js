@@ -33,7 +33,8 @@
       let count = 0;
       for (const item of all) {
         const body = Array.from(item.querySelectorAll("[data-now-search-text], .mk-now-unit__depth, figcaption"))
-          .map(el => el.textContent).join(" ");
+          .map(el => el.textContent).join(" ") + " " +
+          (item.querySelector("template[data-now-focus]")?.content?.textContent || "");
         const match = (!query || normalize(body).includes(query)) &&
           (!response.value || item.dataset.nowResponse === response.value) &&
           (!timing.value || item.dataset.nowTiming === timing.value);
@@ -41,8 +42,8 @@
         if (match) count++;
       }
       const active = Boolean(query || response.value || timing.value);
-      const more = document.getElementById("now-infinite")?.dataset.state === "more" ||
-        root.querySelector('[data-space-state="partial"]');
+      const footer = document.getElementById("now-infinite");
+      const more = !footer || footer.dataset.state !== "end" || footer.dataset.coverage !== "complete";
       status.hidden = !active || count > 0;
       status.textContent = status.hidden ? "" : more
         ? "Aucune situation trouvée parmi celles affichées pour le moment."
@@ -56,6 +57,7 @@
     tools.addEventListener("input", () => apply(true));
     tools.addEventListener("change", () => apply(true));
     new MutationObserver(() => apply(false, true)).observe(stream, {childList:true});
+    root.addEventListener("now:coverage", () => apply(false, true));
   }
 
   const dialog = document.getElementById("now-image-dialog");

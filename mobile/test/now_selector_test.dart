@@ -332,7 +332,8 @@ void main() {
     expect(situation.ownerDestination?.id, 'journey:visa');
     expect(result.serverFreshnessState, 'fresh');
     expect(result.actorAttentionState, 'active');
-    expect(result.continuation.state, NowContinuationState.end);
+    expect(result.continuation.state, NowContinuationState.unknown);
+    expect(result.coverageComplete, isFalse);
   });
 
   test('empty items do not imply calm when server selection is not empty', () {

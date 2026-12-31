@@ -428,7 +428,7 @@ a[aria-label="Revenir à Mon espace"]{display:none}
 .mk-now-field .mk-now-unit--action{padding:clamp(16px,3vw,24px);background:var(--mk-surface-solid);border:1px solid var(--mk-border);border-radius:20px;box-shadow:var(--mk-shadow-sm)}
 .mk-now-field .mk-now-unit--media .mk-now-unit__head h2{font-size:clamp(1.28rem,3vw,1.65rem)}
 .mk-now-unit__title-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.mk-now-field .mk-now-n2-trigger{flex:0 0 44px;min-height:44px;min-width:44px;margin:0;padding:0;display:grid;place-items:center;border-radius:50%}
+.mk-now-field .mk-now-n2-trigger{flex:0 0 auto;min-height:44px;min-width:44px;margin:0;padding:0 12px;display:grid;place-items:center;border-radius:999px;white-space:nowrap}
 .mk-now-n2-trigger svg{width:20px;height:20px}
 .mk-now-unit__media{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:12px;align-items:start}
 .mk-now-unit__media .mk-now-unit__hero{background:var(--mk-surface-solid);border:1px solid var(--mk-border);border-radius:16px;min-width:0}

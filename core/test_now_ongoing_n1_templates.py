@@ -33,8 +33,10 @@ class PersonalN1TemplateTests(SimpleTestCase):
         self.assertIn('data-next-token="opaque-test-next"', html)
         self.assertIn('data-continuation-state="more"', html)
         self.assertIn('data-now-identity="nown1-one"', html)
-        self.assertIn("Voir plus", html)
-        self.assertIn("Voir moins", html)
+        self.assertEqual(html.count('data-now-focus-trigger="nown1-one"'), 1)
+        self.assertIn("Détails", html)
+        self.assertIn("Une pièce est demandée.", html)
+        self.assertNotIn("mk-now-unit__more", html)
         self.assertIn("Un document est à vérifier.", html)
 
     def test_now_public_recognition_media_requires_exact_published_binding(self):

@@ -21,19 +21,14 @@
       <h2 id="home-clear-title">{% if home.terminal_message %}{{ home.terminal_message }}{% else %}Tout est en ordre. ✓{% endif %}</h2>
     </section>
   {% else %}
-    {% if home.is_partial %}
-    <section class="mk-now-secondary" role="status" aria-labelledby="home-partial-title">
-      <div><h2 id="home-partial-title">Informations incomplètes</h2><p>Certaines informations peuvent manquer.</p></div>
-      <a href="{{ request.get_full_path }}" class="mk-now-cta mk-action-button" data-variant="primary">Actualiser</a>
-    </section>
-    {% elif home.is_stale %}
+    {% if home.is_stale %}
     <section class="mk-now-secondary" role="status" aria-labelledby="home-stale-title">
       <div><h2 id="home-stale-title">Informations à actualiser</h2><p>Ces informations peuvent avoir changé.</p></div>
       <a href="{{ request.get_full_path }}" class="mk-now-cta mk-action-button" data-variant="primary">Actualiser</a>
     </section>
     {% endif %}
 
-    {% if home.primary_attention %}
+    {% if home.primary_attention or home.continuation_state == "more" %}
       {% include "core/_now_tools.html" %}
       <section class="mk-now-list mk-now-field" id="now-stream" aria-label="Situations actuelles">
         {% include "core/_now_stream_items.html" with items=home.page_items %}
@@ -46,16 +41,14 @@
       {% if home.primary_action.url %}<a href="{{ home.primary_action.url }}" class="mk-now-cta mk-action-button" data-variant="primary">{{ home.primary_action.action_label }}</a>{% endif %}
     </section>
     {% endif %}
-    {% if not home.primary_attention %}
+    {% if not home.primary_attention and home.continuation_state != "more" %}
     <section class="mk-calm-state" aria-labelledby="home-undetermined-title">
       <h2 id="home-undetermined-title">Situation à vérifier</h2>
       <p>Impossible de confirmer que tout est en ordre.</p>
     </section>
     {% endif %}
-    {% if home.primary_attention %}
-    <div id="now-infinite" data-next-token="{{ home.continuation_token|default:'' }}" data-state="{{ home.continuation_state|default:'end' }}" aria-live="polite">
-      <span id="now-infinite-status">{% if home.continuation_state == "end" %}Fin de la liste{% endif %}</span>
-    </div>
+    {% if home.primary_attention or home.continuation_state == "more" %}
+    {% include "core/_now_continuation_footer.html" %}
     {% endif %}
   {% endif %}
   </div>

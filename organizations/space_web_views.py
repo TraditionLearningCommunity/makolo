@@ -4,11 +4,13 @@ import logging
 from urllib.parse import urlencode
 
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.http import Http404
+from django.core import signing
+from django.http import Http404, HttpResponseBadRequest
 from django.urls import reverse
 from django.views.generic import TemplateView
 
 from discovery.views import DiscoveryHomeView
+from core.api.now_acquisition import NowTraversalChanged
 
 from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
@@ -157,6 +159,8 @@ class SpaceProjectionViewMixin(SpaceWebMixin):
         context = super().get_context_data(**kwargs)
         try:
             projection = self.projection_builder(**self.projection_kwargs())
+        except NowTraversalChanged:
+            return HttpResponseBadRequest("Suite de résultats indisponible.")
         except Exception:
             logger.exception(
                 "Space projection failed",
@@ -188,16 +192,42 @@ class SpaceNowView(SpaceProjectionViewMixin):
     space_page_title = "Maintenant"
     projection_builder = staticmethod(build_space_now_projection)
 
+    def get_template_names(self):
+        if (self.request.GET.get("continuation")
+                and self.request.headers.get("X-Requested-With") == "XMLHttpRequest"):
+            return ["core/_now_page_fragment.html"]
+        return super().get_template_names()
+
+    def get(self, request, *args, **kwargs):
+        self._now_cursor = None
+        token = request.GET.get("continuation")
+        if token:
+            from core.api.now_acquisition import decode_now_cursor, space_scope
+            try:
+                self._now_cursor = decode_now_cursor(
+                    token, space_scope(request.user, self.space, self.selected_responsibility["key"])
+                )
+            except (signing.BadSignature, KeyError, ValueError, TypeError):
+                return HttpResponseBadRequest("Suite de résultats indisponible.")
+        response = super().get(request, *args, **kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    def projection_kwargs(self):
+        kwargs = super().projection_kwargs()
+        if self._now_cursor is not None:
+            kwargs["continuation_state"] = self._now_cursor
+        return kwargs
+
     def render_to_response(self, context, **response_kwargs):
-        # One normalized presentation contract for both actor contexts;
-        # mutations and private media from the Profile surface are forbidden.
-        from core.home_views import _web_now_item
+        # Both actor contexts share presentation; the collective path still
+        # excludes personal private media and personal direct mutations.
+        from core.home_views import _now_web_context
 
         projection = context.get("projection") or {}
-        context["now_items"] = tuple(
-            _web_now_item(item, context="space")
-            for item in projection.get("items", ())
-        ) if context.get("projection_state") != "error" else ()
+        home = _now_web_context(projection, context="space")
+        context["home"] = home
+        context["now_items"] = home.page_items
         return super().render_to_response(context, **response_kwargs)
 
 

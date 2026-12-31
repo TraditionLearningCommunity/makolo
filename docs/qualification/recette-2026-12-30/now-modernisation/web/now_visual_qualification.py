@@ -29,6 +29,9 @@ from organizations.models import Organization
 from authorization.constants import SystemRoleCode
 from authorization.services import grant_space_role, grant_activity_role
 from django.contrib.auth import get_user_model
+from recognition.economy import redeem_reward
+from recognition.models import RewardDefinition
+from recognition.services import get_or_create_account
 
 OUTPUT=Path(os.environ["NOW_VISUAL_OUTPUT"])
 OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -51,6 +54,9 @@ class NowVisualQualification(TestCase):
         second=Activity.objects.create(created_by=self.user,owner_profile=self.user,title="Démarche de formation")
         journey=Journey.objects.create(initiated_by=self.user,beneficiary=self.user,activity=second,workflow=WorkflowKind.REGISTRATION,status=JourneyStatus.APPROVED)
         JourneyStep.objects.create(journey=journey,title="Préparer inscription",is_required=True,due_at=now+timedelta(hours=2),created_by=self.user)
+        waiting_activity=Activity.objects.create(created_by=self.user,owner_profile=self.user,title="Réponse attendue pour la formation")
+        Journey.objects.create(initiated_by=self.user,beneficiary=self.user,activity=waiting_activity,
+            workflow=WorkflowKind.REGISTRATION,status=JourneyStatus.PENDING_APPROVAL,expires_at=now-timedelta(minutes=1))
         space=Organization.objects.create(name="Espace de recette",slug="now-visual-space",created_by=self.user)
         grant_space_role(profile=self.user,space=space,role=SystemRoleCode.SPACE_OWNER,granted_by=self.user)
         activity=Activity.objects.create(title="Atelier collectif",slug="now-visual-atelier",created_by=self.user,space=space,status=ActivityStatus.PUBLISHED,visibility=ActivityVisibility.PUBLIC)
@@ -61,6 +67,13 @@ class NowVisualQualification(TestCase):
         applicant=get_user_model().objects.create_user(username="now-visual-applicant",email="now-visual-applicant@example.test")
         pending=Journey.objects.create(initiated_by=applicant,beneficiary=applicant,activity=activity,workflow=WorkflowKind.REGISTRATION,status=JourneyStatus.SUBMITTED)
         JourneyRequest.objects.create(journey=pending,requester=applicant)
+        sender=get_or_create_account(profile=applicant)
+        sender.points_balance=100; sender.lifetime_earned=100; sender.save()
+        reward=RewardDefinition.objects.create(code="visual-recipe-gift",version=1,name="Bénéfice de recette pour l’espace",
+            points_cost=20,beneficiary_allowed=True,acceptance_required=True,fulfillment={"owner_domain":"external"})
+        redeem_reward(owner_account=sender,reward=reward,idempotency_key="visual-recipe-gift-1",
+            actor_profile=applicant,beneficiary_space=space)
+
         self.client.force_login(self.user)
         profile=reverse("core:participant-home")
         collective=reverse("organizations:console-entry",kwargs={"slug":space.slug})
