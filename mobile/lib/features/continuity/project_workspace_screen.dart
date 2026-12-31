@@ -160,6 +160,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
     final selected = _selectedSpaceSlug;
     if (previous.id != widget.id ||
         previous.repository != widget.repository ||
+        previous.actorContext != widget.actorContext ||
+        previous.api != widget.api ||
         selected != _spaceSlug) {
       _contextRevision++;
       _spaceSlug = selected;
@@ -556,7 +558,17 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
     }
   }
 
-  Future<void> _lifecycle(Map<String, dynamic> project) async {
+  bool _lifecycleContextCurrent(int revision) {
+    if (!mounted) return false;
+    if (revision != _contextRevision) {
+      _notice('Le contexte a changé. Reprenez cette action.');
+      return false;
+    }
+    return _enabled;
+  }
+
+  Future<void> _lifecycle(Map<String, dynamic> project, int revision) async {
+    if (!_lifecycleContextCurrent(revision)) return;
     final changes = project['allowed_transitions'] is List
         ? project['allowed_transitions'] as List
         : const [];
@@ -580,13 +592,15 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
         ),
       ),
     );
-    if (chosen == null || !mounted) return;
+    if (chosen == null || !_lifecycleContextCurrent(revision)) return;
     final yes = await _confirm(
       'Changer l’état du Projet ?',
       'Chaque Dossier conserve son état propre.',
       'Confirmer',
     );
-    if (yes) await _send('${_base}lifecycle/', {'lifecycle': chosen});
+    if (yes && _lifecycleContextCurrent(revision)) {
+      await _send('${_base}lifecycle/', {'lifecycle': chosen});
+    }
   }
 
   Future<void> _edit(Map<String, dynamic> project) async {
@@ -1230,6 +1244,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
   /// The only Project actions menu lives in the top bar. The owner
   /// capabilities (never actor context labels) decide its entries.
   Widget _projectTopActions(Map<String, dynamic> project) {
+    final revision = _contextRevision;
     final actions = [
       if (_has(project, 'project.dossier.link')) 'link',
       if (_has(project, 'project.edit')) 'edit',
@@ -1247,7 +1262,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
           case 'edit':
             _edit(project);
           case 'lifecycle':
-            _lifecycle(project);
+            _lifecycle(project, revision);
         }
       },
       itemBuilder: (_) => [

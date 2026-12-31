@@ -219,6 +219,8 @@ class _DossierWorkspaceState extends State<DossierWorkspaceScreen> {
     final nextSpace = _selectedSpaceSlug;
     if (old.id != widget.id ||
         old.repository != widget.repository ||
+        old.actorContext != widget.actorContext ||
+        old.api != widget.api ||
         nextSpace != _spaceSlug) {
       _contextRevision++;
       _spaceSlug = nextSpace;
@@ -736,7 +738,17 @@ class _DossierWorkspaceState extends State<DossierWorkspaceScreen> {
     }
   }
 
-  Future<void> _lifecycle(Map<String, dynamic> payload) async {
+  bool _lifecycleContextCurrent(int revision) {
+    if (!mounted) return false;
+    if (revision != _contextRevision) {
+      _notice('Le contexte a changé. Reprenez cette action.');
+      return false;
+    }
+    return _canMutate;
+  }
+
+  Future<void> _lifecycle(Map<String, dynamic> payload, int revision) async {
+    if (!_lifecycleContextCurrent(revision)) return;
     final allowed = payload['allowed_transitions'] is List
         ? payload['allowed_transitions'] as List
         : const [];
@@ -744,12 +756,14 @@ class _DossierWorkspaceState extends State<DossierWorkspaceScreen> {
       for (final value in allowed)
         {'id': '$value', 'label': _humanState(value)},
     ]);
-    if (selected == null || !mounted) return;
+    if (selected == null || !_lifecycleContextCurrent(revision)) return;
     final yes = await _confirm(
       'Changer l’état du Dossier ?',
       'Les démarches liées conserveront leur propre cycle de vie.',
     );
-    if (yes) await _command('lifecycle', {'lifecycle': selected});
+    if (yes && _lifecycleContextCurrent(revision)) {
+      await _command('lifecycle', {'lifecycle': selected});
+    }
   }
 
   Future<void> _assign(Map<String, dynamic> payload) async {
@@ -800,6 +814,7 @@ class _DossierWorkspaceState extends State<DossierWorkspaceScreen> {
 
   /// Owner actions belong in the top AppBar, not between Dossier sections.
   Widget _dossierMenu(Map<String, dynamic> data) {
+    final revision = _contextRevision;
     final menu = [
       if (_cap(data, 'dossier.edit')) 'edit',
       if (_cap(data, 'dossier.dependency.add')) 'dependency',
@@ -820,7 +835,7 @@ class _DossierWorkspaceState extends State<DossierWorkspaceScreen> {
           case 'project':
             _projectAction(data);
           case 'lifecycle':
-            _lifecycle(data);
+            _lifecycle(data, revision);
         }
       },
       itemBuilder: (_) => [
