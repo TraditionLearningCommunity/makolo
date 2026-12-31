@@ -14,6 +14,7 @@ class NowSelection {
     this.actorAttentionState,
     this.serverFreshnessState,
     this.coverageState,
+    this.coverageScope,
     this.continuation = const NowContinuationPresentation(
       state: NowContinuationState.unknown,
     ),
@@ -26,8 +27,10 @@ class NowSelection {
   final String? actorAttentionState;
   final String? serverFreshnessState;
   final String? coverageState;
+  final String? coverageScope;
   bool get coverageComplete =>
       coverageState == 'complete' &&
+      coverageScope == 'owner_traversal' &&
       continuation.state == NowContinuationState.end &&
       state.failure == MakoloFailureCue.none &&
       state.freshness != MakoloFreshnessCue.revalidationRequired &&
@@ -102,6 +105,11 @@ class NowSelector {
     final coverageState = situations.length == items.length
         ? _string(projection.payload['coverage_state'])
         : null;
+    final scope = projection.payload['coverage_scope'];
+    final coverageScope = scope is Map &&
+        _string(scope['started_at']) != null
+        ? _string(scope['kind'])
+        : null;
     final canContinue = continuation.state == NowContinuationState.more;
     final malformedOnly = items.isNotEmpty && situations.isEmpty;
     final isC0 = _string(projection.payload['surface']) == 'now_me';
@@ -154,6 +162,7 @@ class NowSelector {
       serverFreshnessState: serverFreshnessState,
       continuation: continuation,
       coverageState: coverageState,
+      coverageScope: coverageScope,
       calmIsCurrent: calmIsCurrent,
       state: MakoloSurfacePresentation(
         availability: situations.isEmpty && !canContinue &&

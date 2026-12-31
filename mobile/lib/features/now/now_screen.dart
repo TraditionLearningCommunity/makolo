@@ -229,6 +229,19 @@ class _NowPagedProjectionState extends State<NowPagedProjection> {
         (viewer is! Map || viewer['id'] == widget.profileId);
   }
 
+  bool _sameTraversal(Map<String, dynamic> data) {
+    final rootScope = widget.root.payload['coverage_scope'];
+    if (rootScope is! Map || rootScope['kind'] != 'owner_traversal') {
+      // Legacy pages are still readable, but cannot establish exhaustion.
+      return true;
+    }
+    final pageScope = data['coverage_scope'];
+    return pageScope is Map &&
+        pageScope['kind'] == 'owner_traversal' &&
+        rootScope['started_at'] is String &&
+        pageScope['started_at'] == rootScope['started_at'];
+  }
+
   String? _token(Object? raw) {
     if (raw is! Map || raw['state'] != 'more') return null;
     final token = raw['token'];
@@ -308,7 +321,8 @@ class _NowPagedProjectionState extends State<NowPagedProjection> {
           facts['responsibility'] != root.payload['responsibility'] ||
           !nowContinuationMatchesRoot(root, facts)) return;
       final pageFacts = facts['page_facts'];
-      if (pageFacts is! Map) return;
+      if (pageFacts is! Map ||
+          !_sameTraversal(Map<String, dynamic>.from(pageFacts))) return;
       setState(() {
         _items.addAll((facts['items'] as List)
             .whereType<Map>()
@@ -415,7 +429,7 @@ class _NowPagedProjectionState extends State<NowPagedProjection> {
           : raw;
       final items = data['items'];
       final next = data['continuation'];
-      if (!_matchesPayload(data) || items is! List ||
+      if (!_matchesPayload(data) || !_sameTraversal(data) || items is! List ||
           items.any((item) => item is! Map ||
               (item['continuity_identity'] ?? item['id']) is! String) ||
           next is! Map ||
@@ -438,7 +452,7 @@ class _NowPagedProjectionState extends State<NowPagedProjection> {
           ..addAll(distinct.values);
         _next = Map<String, dynamic>.from(next);
         _pageFacts = {
-          for (final key in ['coverage_state', 'selection', 'freshness',
+          for (final key in ['coverage_state', 'coverage_scope', 'selection', 'freshness',
             'terminal', 'actor_attention_state'])
             if (data.containsKey(key)) key: data[key],
         };

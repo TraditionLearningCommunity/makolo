@@ -100,6 +100,7 @@ Map<String, dynamic> _payload({
   'items': rows,
   'selection': {'state': coverage == 'partial' ? 'partial' : 'ready'},
   'coverage_state': coverage,
+  'coverage_scope': {'kind': 'owner_traversal', 'started_at': '2026-12-31T00:00:00Z'},
   'continuation': {'state': next == null ? 'end' : 'more', 'token': next},
   'actor_attention_state': 'active',
   'terminal': {'state': 'ok'},
@@ -289,6 +290,39 @@ void main() {
     expect(find.text('Vous avez tout vu.'), findsNothing);
     expect(find.text('Afficher davantage'), findsOneWidget);
     expect(store.entries, isEmpty);
+  });
+
+  testWidgets('a different traversal receipt cannot establish exhaustion',
+      (tester) async {
+    final api = _PageApi();
+    addTearDown(api.close);
+    await PresentationHarness.pump(tester, child: _field(
+      root: _root(null), store: _MemoryOverlay(), api: api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Afficher davantage'));
+    await tester.pump();
+    final other = _payload(rows: [_row('wrong', 'Autre parcours')],
+        coverage: 'complete')
+      ..['coverage_scope'] = {
+        'kind': 'owner_traversal', 'started_at': '2026-12-31T01:00:00Z'};
+    api.pages.single.complete(_response(null, other));
+    await tester.pumpAndSettle();
+    expect(find.text('Autre parcours'), findsNothing);
+    expect(find.text('Vous avez tout vu.'), findsNothing);
+    expect(find.text('Réessayer'), findsOneWidget);
+  });
+
+  testWidgets('legacy completed selection cannot attest whole Now traversal',
+      (tester) async {
+    final data = _payload(rows: [_row('legacy', 'Situation acquise')],
+        coverage: 'complete')..remove('coverage_scope');
+    final root = StoredProjection(kind: 'personal.now', schemaVersion: 1,
+        payload: data, receivedAt: DateTime.utc(2026, 12, 31));
+    await PresentationHarness.pump(tester, child: _field(
+      root: root, store: _MemoryOverlay(), api: null));
+    await tester.pumpAndSettle();
+    expect(find.text('Situation acquise'), findsOneWidget);
+    expect(find.text('Vous avez tout vu.'), findsNothing);
   });
 
   test('Recognition handoff is constrained to its exact active Space', () {
