@@ -14,6 +14,8 @@ from organizations.space_work_g3_offer_owner import (
     SpaceOfferOwnerForm, initial_offer, offer_owner_scope, write_offer,
 )
 
+from commerce.offer_authoring import offer_payload, offer_options
+
 from .workspace_projection import workspace_spaces
 
 
@@ -47,25 +49,8 @@ class SpaceWorkG3OfferAPIView(APIView):
                 "kind": "activity", "id": str(activity.pk),
                 "title": activity.title,
             },
-            "offer": (
-                {
-                    "kind": "offer", "id": str(offer.pk), "name": offer.name,
-                    "status": offer.status, "unit_price": str(offer.unit_price),
-                    "currency": offer.currency,
-                    "payment_mode": offer.payment_mode,
-                    "min_quantity": offer.min_quantity,
-                    "max_quantity": offer.max_quantity,
-                    "description": offer.description,
-                } if offer else None
-            ),
-            "options": {
-                "payment_modes": list(SpaceOfferOwnerForm.base_fields[
-                    "payment_mode"
-                ].choices),
-                "statuses": list(SpaceOfferOwnerForm.base_fields[
-                    "status"
-                ].choices),
-            },
+            "offer": offer_payload(offer),
+            "options": offer_options(),
         }, status=201 if created else 200)
         response["Cache-Control"] = "private, no-store"
         return response

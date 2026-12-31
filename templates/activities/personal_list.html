@@ -20,6 +20,7 @@
       <h2 class="font-bold">{{ item.title }}</h2>
       <p class="text-sm">{{ item.state_label }} · {% if item.relationship == 'owner' %}Je porte cette activité{% else %}Responsabilité confiée{% endif %}</p>
       {% if item.short_description %}<p class="mt-2">{{ item.short_description }}</p>{% endif %}
+      {% if item.links.web_offers %}<a class="mk-btn mk-btn-secondary mt-2" href="{{ item.links.web_offers }}">Préparer les tarifs</a>{% endif %}
       {% if item.links.web_draft %}<a class="mk-btn mk-btn-secondary mt-2" href="{{ item.links.web_draft }}">Reprendre le brouillon</a>{% endif %}
     </article>
   {% empty %}
