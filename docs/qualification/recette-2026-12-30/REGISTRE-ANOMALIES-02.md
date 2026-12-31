@@ -205,7 +205,7 @@ Ordre recommandé : (1) blocages fonctionnels et données techniques exposées, 
 
 # Volet Espace — complément du deuxième recensement
 
-**31 décembre 2026, 19h05–19h15, Samsung, thème sombre.** Espace générique de recette Coordination Now (recette), propriétaire Alain Kabeya, un membre affiché. Captures et décisions de Gilbert dans la discussion ; SHA applicatif de cette série non reconfirmé, ne pas attribuer automatiquement les observations au HEAD documentaire. Aucune mutation de gouvernance attestée. Les 115 références ci-dessous sont des observations, exigences et vérifications, pas 115 bugs indépendants. Les alias NOW/TR/MEDIA et les recouvrements avec le premier registre doivent être rapprochés dans la matrice d'audit, sans effacer les ID.
+**31 décembre 2026, 19h05–19h15, Samsung, thème sombre.** Espace générique de recette Coordination Now (recette), propriétaire Alain Kabeya, un membre affiché. Captures et décisions de Gilbert dans la discussion ; SHA applicatif de cette série non reconfirmé, ne pas attribuer automatiquement les observations au HEAD documentaire. Aucune mutation de gouvernance attestée. Les 116 références ci-dessous sont des observations, exigences et vérifications, pas 116 bugs indépendants. Les alias NOW/TR/MEDIA et les recouvrements avec le premier registre doivent être rapprochés dans la matrice d'audit, sans effacer les ID.
 
 ## 11. Space Now
 
