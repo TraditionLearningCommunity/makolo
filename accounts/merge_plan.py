@@ -20,11 +20,12 @@ from .merge_preflight import build_merge_preflight
 from .merge_consents import _actor_id, _uuid
 from .models import AccountMergeRequest, AccountMergeReviewCheckpoint
 from .merge_identity_review import identity_plan_observation
+from .merge_identity_declarations import identity_declaration_plan_observation
 from .merge_mandate_review import mandate_plan_observation
 from .merge_interest_choices import private_interest_plan_observation
 from .merge_open_to_choices import private_open_to_plan_observation
 
-PLAN_VERSION = 8
+PLAN_VERSION = 9
 MAX_ROWS_PER_OWNER_RELATION = 256
 
 # These owner save contracts explicitly forbid rewriting their
@@ -145,6 +146,7 @@ def build_merge_dry_run_plan(*, actor, request_id):
         algorithm="sha256",
     ).hexdigest()
     identity = identity_plan_observation(participants=participants)
+    declaration_revision = identity_declaration_plan_observation(request=row, participants=participants)
     interest_revision = private_interest_plan_observation(request=row, participants=participants)
     open_to_revision = private_open_to_plan_observation(request=row, participants=participants)
     mandate_revision = mandate_plan_observation(source_ids=source_ids, target_id=row.target_id)
@@ -168,6 +170,7 @@ def build_merge_dry_run_plan(*, actor, request_id):
         "private_interest_proposals": interest_revision,
         "private_open_to_proposals": open_to_revision,
         "mandate_owner_observation": mandate_revision,
+        "identity_declaration_observation": declaration_revision,
         "status": "partial_owner_review",
         "identity": {
             "retain_target_user_id": str(row.target_id),
@@ -183,7 +186,7 @@ def build_merge_dry_run_plan(*, actor, request_id):
         "mutations": [],
     }
     plan["observation_fingerprint"] = salted_hmac(
-        "makolo.merge.plan-observation.v8",
+        "makolo.merge.plan-observation.v9",
         json.dumps(plan, sort_keys=True, separators=(",", ":")),
         algorithm="sha256",
     ).hexdigest()

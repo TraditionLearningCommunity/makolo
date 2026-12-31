@@ -168,15 +168,15 @@ def _locked_request(actor_id, request_id):
     return request, ids, users
 
 
-def locked_source_preparation_scope(*, actor, request_id):
-    """Participant-owned source projection. Caller holds an outer atomic block.
+def locked_participant_preparation_scope(*, actor, request_id, source_only=False):
+    """Participant-owned projection. Caller holds an outer atomic block.
 
     Unanimous current preparation consent is not proof of human identity or
     authorization to change any owner record.
     """
     actor_id = _actor_id(actor)
     request, ids, users = _locked_request(actor_id, request_id)
-    if request.target_id == actor_id:
+    if source_only and request.target_id == actor_id:
         raise PermissionDenied
     now = timezone.now()
     _check_open(request, now)
@@ -188,6 +188,11 @@ def locked_source_preparation_scope(*, actor, request_id):
         raise ValidationError("Tous les comptes doivent confirmer la préparation.")
     participant = next(p for p in participants if p.user_id == actor_id)
     return request, participant, users[actor_id], participants
+
+
+def locked_source_preparation_scope(*, actor, request_id):
+    """Existing source-only scope; destination remains excluded."""
+    return locked_participant_preparation_scope(actor=actor, request_id=request_id, source_only=True)
 
 
 @transaction.atomic

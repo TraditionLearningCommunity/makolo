@@ -21,6 +21,7 @@ from .merge_consents import (
 )
 from .merge_preparation import open_merge_requests, participant_preparation_status
 from .merge_plan import record_merge_review_checkpoint
+from .merge_identity_declarations import own_identity_declaration, record_identity_declaration
 from .merge_interest_choices import own_private_interest_choices, record_private_interest_choice
 from .merge_ownership_handoff import own_ownership_handoff
 from .merge_open_to_choices import own_private_open_to_choices, record_private_open_to_choice
@@ -50,6 +51,12 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
             private_open_to = []
             private_open_to_error = None
             ownership_handoff = None
+            identity_declaration = None
+            if all_known and summary["all_consents_current"]:
+                try:
+                    identity_declaration = own_identity_declaration(actor=request.user, request_id=row.pk)
+                except ValidationError:
+                    pass
             if all_known and summary["all_consents_current"] and row.target_id != request.user.pk:
                 try:
                     private_interests = own_private_interest_choices(actor=request.user, request_id=row.pk)
@@ -78,6 +85,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                 "private_open_to": private_open_to,
                 "private_open_to_error": private_open_to_error,
                 "ownership_handoff": ownership_handoff,
+                "identity_declaration": identity_declaration,
                 "known": all_known,
                 "reviewed": row.pk == review_id and review_receipt is not None,
                 "review_receipt": review_receipt,
@@ -101,7 +109,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
         if request.POST.get("profile") != str(request.user.pk):
             raise PermissionDenied("Le profil actif a changé.")
         action = request.POST.get("action")
-        if action not in {"create", "consent", "withdraw", "review", "interest-choice", "open-to-choice"}:
+        if action not in {"create", "consent", "withdraw", "review", "interest-choice", "open-to-choice", "identity-declaration"}:
             return self._render(request, error="Action indisponible.", status=400)
         # The password attempt budget must not prevent a participant from
         # stopping a preparation (including on a shared connection).
@@ -109,7 +117,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
         # Recording a bounded proposal does not check a password. Keep this
         # budget distinct from authentication attempts so a source can decide
         # individually for several interests without weakening password limits.
-        interest_choice = action in {"interest-choice", "open-to-choice"}
+        interest_choice = action in {"interest-choice", "open-to-choice", "identity-declaration"}
         identities = [value_rate_identity("user", str(request.user.pk))]
         if not withdrawal:
             identities.append(client_rate_identity(request))
@@ -167,6 +175,14 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                         disposition=request.POST.get("disposition"),
                     )
                     messages.success(request, "Votre proposition est enregistrée. Aucune disponibilité n’a été transférée.")
+                elif action == "identity-declaration":
+                    if not set(row.participants.values_list("user_id", flat=True)) <= set(known):
+                        raise PermissionDenied
+                    record_identity_declaration(
+                        actor=request.user, request_id=request_id, revision=request.POST.get("revision"),
+                        disposition=request.POST.get("disposition"),
+                    )
+                    messages.success(request, "Votre déclaration est enregistrée. Aucun droit ni compte n’a été modifié.")
                 elif action == "review":
                     # Do not expose private cross-owner diagnostics, even to a
                     # participant. The destination may request a fresh,

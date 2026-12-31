@@ -692,6 +692,40 @@ class AccountMergeOpenToChoice(UUIDModel):
 
 
 
+class AccountMergeIdentityDeclaration(UUIDModel):
+    """One participant's voluntary declaration, not verified identity."""
+
+    participant = models.ForeignKey(
+        AccountMergeParticipant, on_delete=models.PROTECT, related_name="identity_declarations",
+    )
+    sequence = models.PositiveIntegerField()
+    scope_fingerprint = models.CharField(max_length=64)
+    disposition = models.CharField(max_length=24, choices=[
+        ("declare_common", "Déclarer un titulaire commun"),
+        ("request_review", "Souhaiter un examen par les propriétaires"),
+        ("withhold", "Ne pas faire de déclaration"),
+    ])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["participant", "sequence"],
+                                    name="acct_merge_identity_seq_unique"),
+            models.CheckConstraint(condition=Q(sequence__gt=0),
+                                   name="acct_merge_identity_seq_positive"),
+            models.CheckConstraint(condition=Q(disposition__in=["declare_common", "request_review", "withhold"]),
+                                   name="acct_merge_identity_choice_valid"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Une déclaration enregistrée reste historique.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Une déclaration enregistrée reste historique.")
+
+
 class AccountMergeReviewCheckpoint(UUIDModel):
     """Append-only observation of a preparation review, never final consent."""
 

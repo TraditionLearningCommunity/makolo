@@ -19,6 +19,22 @@
       {% if item.all_consents_current %}
         <p>Tous les comptes ont confirmé leur préparation. La fusion elle-même n’est pas encore disponible.</p>
         <p>Ces confirmations établissent le contrôle de chaque compte, pas une identité commune. La continuité de certaines responsabilités nécessite des preuves et validations supplémentaires selon les règles des domaines. Aucun document d’identité civile n’est imposé pour cette préparation.</p>
+        {% if item.identity_declaration %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="revision" value="{{ item.identity_declaration.revision }}">
+            <fieldset>
+              <legend class="font-bold">Votre déclaration sur les comptes concernés</legend>
+              <p>Vous pouvez déclarer un titulaire commun, souhaiter un examen selon les règles des domaines concernés, ou ne pas faire de déclaration. Ce choix ne déclenche pas de sollicitation ni de validation à ce stade. Il ne constitue ni une identité vérifiée ni une demande de transfert. Seule votre déclaration est affichée ici.</p>
+              <label class="block"><input type="radio" name="disposition" value="declare_common" required {% if item.identity_declaration.disposition == "declare_common" %}checked{% endif %}> Je déclare que ces comptes correspondent au même titulaire.</label>
+              <label class="block"><input type="radio" name="disposition" value="request_review" required {% if item.identity_declaration.disposition == "request_review" %}checked{% endif %}> Je souhaite un examen par les propriétaires concernés.</label>
+              <label class="block"><input type="radio" name="disposition" value="withhold" required {% if item.identity_declaration.disposition == "withhold" %}checked{% endif %}> Je ne fais pas cette déclaration.</label>
+            </fieldset>
+            <button type="submit" name="action" value="identity-declaration" class="mk-action-button" data-variant="secondary">Enregistrer mon choix</button>
+          </form>
+        {% endif %}
         {% if item.known and item.is_destination %}
           {% if item.reviewed %}
             <p role="status">Préparation examinée. L’examen de préparation est enregistré, sans confirmation finale. Les originaux historiques restent intacts. Les décisions des domaines doivent encore être qualifiées avant toute fusion. Aucun compte ni patrimoine n’a été modifié.</p>
