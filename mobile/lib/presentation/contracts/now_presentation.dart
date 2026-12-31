@@ -135,6 +135,7 @@ class NowSituationPresentation {
     this.whyNow,
     this.whyNowReason,
     this.serverState,
+    this.attentionLevel,
     this.subject,
     this.delta,
     this.exitCondition,
@@ -164,6 +165,7 @@ class NowSituationPresentation {
   final String? whyNow;
   final String? whyNowReason;
   final String? serverState;
+  final String? attentionLevel;
   final String? subject;
   final String? delta;
   final String? exitCondition;

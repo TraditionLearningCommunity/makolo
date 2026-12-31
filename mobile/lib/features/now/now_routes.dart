@@ -12,6 +12,7 @@ StatefulShellBranch nowBranch(AppRuntime runtime) => StatefulShellBranch(
         api: runtime.api,
         profileId: runtime.session?.profileId,
         sync: runtime.sync,
+        actorContext: runtime.actorContext,
       ),
     ),
   ],

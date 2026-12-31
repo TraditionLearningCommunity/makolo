@@ -326,7 +326,7 @@ class _NowActionGroupState extends State<NowActionGroup> {
                   : direct
                   ? () => unawaited(_execute(action))
                   : widget.onOpenOwner;
-              final label = widget.compact && !direct
+              final label = !direct
                   ? nowDisplayHandoffLabel(
                       action.label,
                       widget.situation.meaning,
@@ -345,6 +345,18 @@ class _NowActionGroupState extends State<NowActionGroup> {
                   : !active
                   ? MakoloActionPhase.unavailable
                   : MakoloActionPhase.available;
+              // A repeated generic handoff is a depth icon, not another
+              // textual command. Real owner action labels remain untouched.
+              if (!direct && label == 'Voir les détails') {
+                return IconButton(
+                  key: ValueKey(
+                    'now-business-action-${widget.situation.identity}-$index',
+                  ),
+                  tooltip: 'Ouvrir la réalité concernée',
+                  onPressed: callback,
+                  icon: const Icon(Icons.arrow_outward_rounded),
+                );
+              }
               return MakoloActionButton(
                 key: ValueKey(
                   'now-business-action-${widget.situation.identity}-$index',
