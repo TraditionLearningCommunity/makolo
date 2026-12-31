@@ -107,10 +107,15 @@ class MobileMatureNowSeedTests(TestCase):
     def test_real_projection_reports_counts_and_explicit_coverage(self):
         report = collect_mobile_mature_now_report(self.primary, self.space)
         for context in ("profile", "space"):
-            self.assertGreater(report[context]["admitted"], 0)
-            self.assertGreaterEqual(len(report[context]["families"]), 2)
+            self.assertGreaterEqual(report[context]["admitted"], 50)
+            self.assertGreaterEqual(len(report[context]["families"]), 3)
             self.assertIn(report[context]["coverage"], {"partial", "complete"})
+            self.assertEqual(report[context]["terminal"], "end")
             self.assertEqual(report[context]["admitted"], sum(report[context]["families"].values()))
+        self.assertEqual(report["profile"]["coverage"], "complete")
+        self.assertEqual(report["profile"]["media"], {"image": 1, "pdf": 1, "document": 1})
+        # Space producer coverage is independent of the number of cards.
+        self.assertEqual(report["space"]["coverage"], "partial")
 
     @override_settings(IS_DEVELOPMENT=False, IS_TEST=False, IS_E2E=False)
     def test_command_refuses_nonlocal_environment(self):
