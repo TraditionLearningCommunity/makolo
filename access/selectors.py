@@ -72,7 +72,7 @@ def access_credential_is_presentable_to(profile, access, *, at=None):
 
     occurrence = getattr(access, "occurrence", None)
     if occurrence is not None:
-        if occurrence.status == OccurrenceStatus.CANCELLED:
+        if occurrence.status in {OccurrenceStatus.CANCELLED, OccurrenceStatus.COMPLETED}:
             return False
         if occurrence.end_at is not None and occurrence.end_at < at:
             return False

@@ -17,7 +17,9 @@ from authorization.services import can, effective_permission_codes, has_platform
 from core.api.day_of_projection import build_personal_day_of_data
 from scanner.permissions import user_can_scan_activity
 
-from .occurrence_live import occurrence_live_phase, resolve_occurrence_live
+from .occurrence_live import (
+    occurrence_day_of_eligible, occurrence_live_available, occurrence_live_phase, resolve_occurrence_live,
+)
 from .participant_occurrence_live import resolve_participant_occurrence_live
 from .permissions import (
     user_can_manage_activity_operations,
@@ -25,7 +27,6 @@ from .permissions import (
 )
 
 
-_LIVE_PHASES = {"arrival", "live"}
 
 
 def _institutional_journeys(*, occurrence, viewer, actor_space_id=None):
@@ -93,6 +94,8 @@ def resolve_occurrence_experience(*, occurrence, viewer, surface, observed_at, a
         raise ValueError("Unsupported Occurrence experience surface")
     if not viewer or not getattr(viewer, "is_authenticated", False):
         return None
+    if not occurrence_day_of_eligible(occurrence):
+        return None
     if actor_space_id is not None:
         # Actor is explicitly a Space, not a switch among business roles.
         # Confirm an actual current non-platform mandate for that Space.
@@ -119,7 +122,7 @@ def resolve_occurrence_experience(*, occurrence, viewer, surface, observed_at, a
 
     phase = occurrence_live_phase(occurrence, now=observed_at)
     # Live is an explicit per-Occurrence opt-in, never implied by schedule.
-    live_available = bool(getattr(occurrence, "live_enabled", False)) and phase in _LIVE_PHASES
+    live_available = occurrence_live_available(occurrence, phase=phase)
     if surface == "live" and not live_available:
         return None
 
@@ -144,7 +147,7 @@ def resolve_occurrence_experience(*, occurrence, viewer, surface, observed_at, a
     if operator is not None and operator.get("perspective") not in {"space", "operator"}:
         operator = None
 
-    scanner_allowed = phase != "cancelled" and same_operator_space and user_can_scan_activity(
+    scanner_allowed = phase not in {"cancelled", "after"} and same_operator_space and user_can_scan_activity(
         viewer, occurrence.activity, occurrence=occurrence,
     )
     # These are independent owner permissions; no fictitious finance/logistics

@@ -7,8 +7,8 @@ import '../../design/action_controls.dart';
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../design/behavior_states.dart';
-import '../../design/makolo_components.dart';
 import '../../design/makolo_theme.dart';
+import '../journey/journey_request_owner_content.dart';
 
 /// Online-only JourneyRequest owner depth for an authenticated Space actor.
 /// Now cannot decide on a cached capability or claim a local optimistic result.
@@ -143,26 +143,10 @@ class _SpaceRequestScreenState extends State<SpaceRequestScreen> {
       return;
     }
     final label = decision == 'approve' ? 'approuver' : 'refuser';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Confirmer votre décision'),
-        content: Text('Voulez-vous $label cette demande ?'),
-        actions: [
-          MakoloActionButton(
-            label: 'Annuler',
-            appearance: MakoloActionAppearance.quiet,
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-          ),
-          MakoloActionButton(
-            label: 'Confirmer',
-            appearance: decision == 'approve'
-                ? MakoloActionAppearance.primary
-                : MakoloActionAppearance.danger,
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-          ),
-        ],
-      ),
+    final confirmed = await confirmJourneyRequestDecision(
+      context,
+      decision: decision,
+      message: 'Voulez-vous $label cette demande ?',
     );
     if (confirmed != true || !mounted || !_actorValid) return;
     final epoch = _epoch;
@@ -251,83 +235,32 @@ class _SpaceRequestScreenState extends State<SpaceRequestScreen> {
           : ListView(
               padding: const EdgeInsets.all(MakoloSpacing.lg),
               children: [
-                if (space?['name'] is String) ...[
-                  Text(
-                    space!['name'] as String,
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: MakoloSpacing.sm),
-                ],
-                Semantics(
-                  header: true,
-                  child: Text(
-                    (activity?['title'] as String?) ?? 'Demande',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
+                JourneyRequestOwnerContent(
+                  title: (activity?['title'] as String?) ?? 'Demande',
+                  scopeLabel: space?['name'] is String
+                      ? space!['name'] as String
+                      : null,
+                  statusLabel: switch (request['status']) {
+                    'pending' => 'En attente de décision',
+                    'approved' => 'Approuvée',
+                    'rejected' => 'Refusée',
+                    _ => 'État de la demande à vérifier',
+                  },
+                  purposeLabel: request['purpose_label'] is String
+                      ? request['purpose_label'] as String
+                      : null,
+                  submittedAt: submittedAt,
+                  message: request['message'] is String
+                      ? request['message'] as String
+                      : null,
+                  canDecide: canDecide,
+                  onDecision: (decision) => unawaited(_decide(decision)),
+                  stateExplanation: canDecide
+                      ? 'Cette demande attend votre décision.'
+                      : request['status'] == 'pending'
+                      ? 'Aucune décision n’est autorisée dans votre contexte actuel.'
+                      : null,
                 ),
-                const SizedBox(height: MakoloSpacing.lg),
-                MakoloSection(
-                  title: 'État établi',
-                  child: MakoloCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        MakoloStatus(
-                          label: request['status'] == 'pending'
-                              ? 'En attente de décision'
-                              : request['status'] == 'approved'
-                              ? 'Approuvée'
-                              : request['status'] == 'rejected'
-                              ? 'Refusée'
-                              : 'État de la demande à vérifier',
-                        ),
-                        const SizedBox(height: MakoloSpacing.md),
-                        if (request['purpose_label'] is String)
-                          Text(request['purpose_label'] as String),
-                        if (submittedAt != null) ...[
-                          const SizedBox(height: MakoloSpacing.xs),
-                          Text(
-                            'Reçue le ${MaterialLocalizations.of(context).formatMediumDate(submittedAt)}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                        if (canDecide) ...[
-                          const SizedBox(height: MakoloSpacing.md),
-                          const Text('Cette demande attend votre décision.'),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                if (request['message'] is String &&
-                    (request['message'] as String).trim().isNotEmpty) ...[
-                  const SizedBox(height: MakoloSpacing.lg),
-                  MakoloSection(
-                    title: 'Précisions communiquées',
-                    child: MakoloCard(
-                      child: Text(request['message'] as String),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: MakoloSpacing.lg),
-                if (canDecide) ...[
-                  MakoloActionButton(
-                    label: 'Approuver',
-                    appearance: MakoloActionAppearance.primary,
-                    onPressed: () => unawaited(_decide('approve')),
-                    icon: Icons.check_circle_outline_rounded,
-                  ),
-                  const SizedBox(height: MakoloSpacing.sm),
-                  MakoloActionButton(
-                    label: 'Refuser',
-                    appearance: MakoloActionAppearance.danger,
-                    onPressed: () => unawaited(_decide('reject')),
-                    icon: Icons.cancel_outlined,
-                  ),
-                ] else if (request['status'] == 'pending')
-                  const Text(
-                    'Aucune décision n’est autorisée dans votre contexte actuel.',
-                  ),
               ],
             ),
     );

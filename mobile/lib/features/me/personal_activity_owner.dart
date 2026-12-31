@@ -4,6 +4,7 @@ import '../../network/api_error.dart';
 
 const personalActivitiesPath = 'api/v1/activities/personal/';
 const personalScannerDatesPath = 'api/v1/scanner/personal-occurrences/';
+const personalReceivedRequestsPath = 'api/v1/activities/personal/requests/';
 
 class PersonalActivityItem {
   PersonalActivityItem.fromJson(Map<String, dynamic> json, String profileId)
@@ -57,10 +58,12 @@ class PersonalActivityPage {
     this.items,
     this.hasMore, {
     this.hasScannerDates = false,
+    this.hasReceivedRequests = false,
   });
   final List<PersonalActivityItem> items;
   final bool hasMore;
   final bool hasScannerDates;
+  final bool hasReceivedRequests;
 }
 
 /// The owner explicitly sends no-store. Nothing here persists potentially
@@ -126,6 +129,9 @@ class PersonalActivityOwner {
       hasScannerDates:
           (data['links'] as Map?)?['scanner_occurrences'] ==
           '/$personalScannerDatesPath',
+      hasReceivedRequests:
+          (data['links'] as Map?)?['received_requests'] ==
+          '/$personalReceivedRequestsPath',
     );
   }
 

@@ -1,6 +1,7 @@
 from collections import Counter
 
 from access.models import Access, AccessStatus
+from activities.models import OccurrenceStatus
 from authorization.constants import PermissionCode
 from authorization.services import can
 from capacity.selectors import capacity_availability, pools_for_occurrence
@@ -38,6 +39,12 @@ _PARTICIPANT_SAFE_PREFIXES = (
 
 
 def occurrence_live_phase(occurrence, *, now=None):
+    # Owner lifecycle beats proposed timing. A draft is preparation, while a
+    # completed date is historical even if its proposed end time is future.
+    if occurrence.status == OccurrenceStatus.DRAFT:
+        return "before"
+    if occurrence.status == OccurrenceStatus.COMPLETED:
+        return "after"
     state = get_temporal_context(occurrence, now=now).state
     return {
         TemporalState.UPCOMING: "before",
@@ -46,6 +53,20 @@ def occurrence_live_phase(occurrence, *, now=None):
         TemporalState.ENDED: "after",
         TemporalState.CANCELLED: "cancelled",
     }[state]
+
+
+def occurrence_day_of_eligible(occurrence):
+    """Draft preparation is not a published operational Occurrence surface."""
+    return occurrence.status != OccurrenceStatus.DRAFT
+
+
+def occurrence_live_available(occurrence, *, now=None, phase=None):
+    """Owner-backed Live opt-in and phase, never inferred from a date alone."""
+    return (
+        occurrence.status == OccurrenceStatus.SCHEDULED
+        and bool(occurrence.live_enabled)
+        and (phase if phase is not None else occurrence_live_phase(occurrence, now=now)) in {"arrival", "live"}
+    )
 
 
 def resolve_live_perspective(*, actor, occurrence):
