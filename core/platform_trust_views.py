@@ -15,7 +15,9 @@ from authorization.constants import PermissionCode
 from authorization.services import can
 from operations.services import audit_action
 from trust.forms import DisputeStaffForm, ReportStaffForm, VerificationDecisionForm
-from trust.models import Dispute, Report, VerificationClaim
+from trust.models import (
+    Dispute, DisputeStatus, Report, ReportStatus, VerificationClaim, VerificationStatus,
+)
 from trust.services import (
     close_dispute, decide_dispute, decide_verification, open_dispute,
     request_dispute_information, resolve_report, revoke_verification,
@@ -31,24 +33,61 @@ CASE_TYPES = {
 }
 CONSEQUENCES = {
     "verification": (
-        ("review", "Placer en revue : assigne l'examen sans vérifier la demande"),
-        ("verify", "Vérifier : attribue un résultat Trust, avec éventuel effet sur le Space"),
-        ("reject", "Rejeter : rend cette demande non vérifiée"),
-        ("revoke", "Révoquer : retire un résultat vérifié existant"),
+        ("review", "Ouvre l’examen sans accorder la vérification."),
+        ("verify", "Établit le résultat de la vérification."),
+        ("reject", "La demande n’aboutit pas à une vérification."),
+        ("revoke", "Retire la vérification existante."),
     ),
     "report": (
-        ("triage", "Trier : qualifie le signalement"),
-        ("investigate", "Investiguer : ouvre l'examen du problème"),
-        ("resolve", "Résoudre : enregistre une décision finale de résolution"),
-        ("dismiss", "Classer : enregistre une décision finale sans suite"),
-        ("dispute", "Ouvrir litige : crée, si permis, le litige rattaché au report"),
+        ("triage", "Enregistre le tri du signalement."),
+        ("investigate", "Ouvre l’examen du problème."),
+        ("resolve", "Enregistre une résolution finale."),
+        ("dismiss", "Termine le signalement sans suite."),
+        ("dispute", "Ouvre un litige lié au signalement, sans changer son état."),
     ),
     "dispute": (
-        ("request_info", "Demander information : place le litige en attente"),
-        ("decide", "Décider : enregistre la décision et le remedy, sans exécuter un remboursement"),
-        ("close", "Clore : clôture un litige déjà décidé"),
+        ("request_info", "Place le litige en attente d’information."),
+        ("decide", "Enregistre la décision et la mesure demandée ; aucun remboursement n’est exécuté ici."),
+        ("close", "Clôture le litige après sa décision."),
     ),
 }
+
+
+def _available_case_actions(case_type, case, actor, related_dispute):
+    """Display the owner's current transitions, not a replacement authorization.
+
+    POST still revalidates the current row and calls the owner service; this
+    presentation also omits repeated decisions already rejected by Platform.
+    """
+    state = case.status
+    if case_type == "verification":
+        if state == VerificationStatus.VERIFIED:
+            return {"revoke"}
+        if actor.pk in {case.requested_by_id, case.subject_profile_id}:
+            return set()
+        if state == VerificationStatus.REQUESTED:
+            return {"review", "verify", "reject"}
+        if state == VerificationStatus.UNDER_REVIEW:
+            return {"verify", "reject"}
+        return set()
+    if case_type == "report":
+        actions = set()
+        if state not in {ReportStatus.RESOLVED, ReportStatus.DISMISSED}:
+            actions = {"triage", "investigate", "resolve", "dismiss"}
+            if state == ReportStatus.TRIAGED:
+                actions.discard("triage")
+            elif state == ReportStatus.INVESTIGATING:
+                actions.discard("investigate")
+        if related_dispute is None and (case.space_id or (case.activity_id and case.activity.space_id)):
+            actions.add("dispute")
+        return actions
+    if state == DisputeStatus.CLOSED:
+        return set()
+    if state == DisputeStatus.DECIDED:
+        return {"close"}
+    if state == DisputeStatus.AWAITING_INFORMATION:
+        return {"decide"}
+    return {"request_info", "decide"}
 
 
 class PlatformTrustCaseView(LoginRequiredMixin, TemplateView):
@@ -76,6 +115,12 @@ class PlatformTrustCaseView(LoginRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         obj = self._case()
         model, form_type, label = CASE_TYPES[self.case_type]
+        related_dispute = getattr(obj, "dispute", None) if self.case_type == "report" else None
+        available = _available_case_actions(self.case_type, obj, self.request.user, related_dispute)
+        form = kwargs.get("decision_form", form_type())
+        choices = [(code, name) for code, name in form.fields["action"].choices if code in available]
+        form.fields["action"].choices = choices
+        labels = dict(choices)
         context.update(
             platform_modules=platform_modules_for(self.request.user),
             platform_page="trust",
@@ -84,8 +129,11 @@ class PlatformTrustCaseView(LoginRequiredMixin, TemplateView):
             case_type=self.case_type,
             case_status=obj.get_status_display(),
             version_token=obj.updated_at.isoformat(),
-            consequences=CONSEQUENCES[self.case_type],
-            decision_form=kwargs.get("decision_form", form_type()),
+            consequences=tuple((labels[code], description) for code, description in
+                               CONSEQUENCES[self.case_type] if code in labels),
+            decision_form=form,
+            can_decide=bool(choices),
+            related_dispute=related_dispute,
             error_message=kwargs.get("error_message", ""),
         )
         # Evidence is strictly a protected owner deep-link: no filenames,
@@ -181,7 +229,10 @@ class PlatformTrustCaseView(LoginRequiredMixin, TemplateView):
                 after={"status": current.status, "related_id": str(outcome.pk) if outcome.pk != current.pk else None},
                 metadata={"reason": reason},
             )
-        messages.success(request, f"Décision Trust appliquée : {before} vers {current.status}. Motif enregistré.")
+        if self.case_type == "report" and isinstance(outcome, Dispute):
+            messages.success(request, "Litige ouvert. Le signalement reste accessible dans son dossier.")
+            return redirect("platform_web:trust-case", case_type="dispute", pk=outcome.pk)
+        messages.success(request, f"Décision enregistrée. État du dossier : {current.get_status_display()}.")
         return redirect(request.path)
 
     def _apply(self, obj, action, data, actor):

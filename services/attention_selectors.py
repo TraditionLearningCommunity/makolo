@@ -11,7 +11,7 @@ from journeys.collaboration_models import (
     JourneyBlockerStatus,
     JourneyStepStatus,
 )
-from journeys.models import Journey, WorkflowKind
+from journeys.models import Journey, JourneyStatus, TERMINAL_JOURNEY_STATUSES, WorkflowKind
 from opportunities.models import (
     OpportunityPublicationStatus,
     OpportunitySourceStatus,
@@ -177,6 +177,7 @@ def opportunity_curator_attention(profile):
         withdrawn = Opportunity.objects.filter(
             publication_status=OpportunityPublicationStatus.WITHDRAWN,
             service_contexts__journey__workflow=WorkflowKind.SERVICE,
+            service_contexts__journey__status__in=set(JourneyStatus.values) - TERMINAL_JOURNEY_STATUSES,
         ).distinct()
     return {
         "submissions": submissions,

@@ -83,6 +83,30 @@ class ServiceOpportunityRequirementTests(TestCase):
         assign_journey(journey=journey, profile=self.manager, responsibility=JourneyAssignmentResponsibility.LEAD, is_primary=True, assigned_by=self.manager)
         return journey
 
+    def test_curator_attention_withdrawn_requires_a_real_nonterminal_journey(self):
+        from django.urls import reverse
+        from authorization.platform_services import grant_platform_role
+        from journeys.services import cancel_journey
+        from opportunities.services import withdraw_opportunity
+        from services.attention_selectors import opportunity_curator_attention
+
+        grant_platform_role(profile=self.outsider, role=SystemRoleCode.OPPORTUNITY_CURATOR)
+        self.client.force_login(self.outsider)
+        first = self._case()
+        second = self._case(beneficiary=self.other_beneficiary)
+        withdraw_opportunity(opportunity=self.opportunity, actor=self.curator)
+        route = reverse("platform_web:curation")
+        self.assertIn(self.opportunity, self.client.get(route).context["withdrawn"])
+        cancel_journey(journey=first, actor=self.beneficiary)
+        self.assertIn(self.opportunity, self.client.get(route).context["withdrawn"])
+        cancel_journey(journey=second, actor=self.other_beneficiary)
+        self.assertFalse(opportunity_curator_attention(self.outsider)["withdrawn_with_active_journeys"].exists())
+        self.assertNotIn(self.opportunity, self.client.get(route).context["withdrawn"])
+        owner_dashboard = self.client.get(reverse("opportunities:staff-dashboard"))
+        self.assertNotIn(self.opportunity, owner_dashboard.context["withdrawn_with_active_journeys"])
+        self.assertEqual(first.service_context.opportunity_id, self.opportunity.pk)
+        self.assertEqual(second.service_context.opportunity_id, self.opportunity.pk)
+
     def test_required_policy_blocks_start_until_opportunity_is_attached(self):
         journey = create_service_journey(service=self.service, initiated_by=self.beneficiary, beneficiary=self.beneficiary, template=self.template)
         assign_journey(journey=journey, profile=self.manager, responsibility=JourneyAssignmentResponsibility.LEAD, is_primary=True, assigned_by=self.manager)

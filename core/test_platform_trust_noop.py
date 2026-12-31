@@ -8,8 +8,8 @@ from authorization.platform_services import grant_platform_role
 from authorization.services import grant_space_role, revoke_mandate
 from operations.models import OperationsAuditLog
 from organizations.models import Organization
-from trust.models import Dispute, ReportCategory, ReportStatus
-from trust.services import create_report, resolve_report
+from trust.models import Dispute, ReportCategory, ReportStatus, VerificationClaimType
+from trust.services import create_report, resolve_report, request_verification, decide_dispute, close_dispute
 
 
 class PlatformTrustOwnerEffectTests(TestCase):
@@ -91,6 +91,49 @@ class PlatformTrustOwnerEffectTests(TestCase):
         report.refresh_from_db()
         self.assertEqual(report.status, ReportStatus.TRIAGED)
         self.assertEqual(self.report_audit(report).count(), 1)
+
+    def test_operator_case_offers_only_current_work_and_returns_to_related_case(self):
+        self.client.force_login(self.reviewer)
+        report = resolve_report(
+            report=self.create_report(), actor=self.reviewer, resolution_code="fixture_final",
+        )
+        opened = self.client.get(self.path(report))
+        self.assertEqual(opened.status_code, 200)
+        self.assertEqual(list(opened.context["decision_form"].fields["action"].choices),
+                         [("dispute", "Ouvrir un litige")])
+        event = self.client.post(self.path(report), self.payload(report, "dispute"))
+        dispute = Dispute.objects.get(report=report)
+        dispute_path = reverse("platform_web:trust-case", kwargs={"case_type": "dispute", "pk": dispute.pk})
+        self.assertRedirects(event, dispute_path, fetch_redirect_response=False)
+        detail = self.client.get(dispute_path)
+        self.assertContains(detail, "Litige ouvert")
+        self.assertEqual([value for value, _ in detail.context["decision_form"].fields["action"].choices],
+                         ["request_info", "decide"])
+        report_detail = self.client.get(self.path(report))
+        self.assertContains(report_detail, dispute_path)
+        self.assertNotContains(report_detail, 'name="confirm"')
+        self.assertContains(report_detail, "Aucune décision à prendre ici")
+
+        decide_dispute(dispute=dispute, actor=self.reviewer, decision_code="fixture",
+                       decision_summary="Décision de recette synthétique")
+        detail = self.client.get(dispute_path)
+        self.assertEqual([value for value, _ in detail.context["decision_form"].fields["action"].choices],
+                         ["close"])
+        close_dispute(dispute=dispute, actor=self.reviewer)
+        self.assertNotContains(self.client.get(dispute_path), 'name="confirm"')
+
+    def test_verification_labels_follow_owner_state_and_review_responsibility(self):
+        claim = request_verification(actor=self.owner, subject_profile=self.owner,
+                                     claim_type=VerificationClaimType.PROFILE_IDENTITY)
+        path = reverse("platform_web:trust-case", kwargs={"case_type": "verification", "pk": claim.pk})
+        self.client.force_login(self.reviewer)
+        opened = self.client.get(path)
+        self.assertEqual([value for value, _ in opened.context["decision_form"].fields["action"].choices],
+                         ["review", "verify", "reject"])
+        report = self.create_report()
+        opened = self.client.get(self.path(report))
+        self.assertContains(opened, "Trier")
+        self.assertNotContains(opened, "Cible et état owner")
 
     def test_distinct_dispute_is_owner_effect_even_when_report_is_unchanged(self):
         self.client.force_login(self.reviewer)
