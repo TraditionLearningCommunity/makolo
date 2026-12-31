@@ -18,3 +18,19 @@ L'[artefact de diagnostic 18355611947](https://github.com/TraditionLearningCommu
 ## État de qualification
 
 **12/12 tests Django SQLite réussis**, base synthétique neuve (migrations appliquées puis base détruite), aucun échec ni ignoré, 2,545 s hors migrations : `operations.test_subscription_catalog_workshop`, `operations.test_subscription_features_workshop`, `operations.test_subscription_version_retirement`. Cette preuve vérifie les pages et formulaires, pas leur mise en page physique. **Aucune qualification navigateur locale n'est revendiquée** : Chromium exécutable absent ; la mesure historique à 820 demeure l'échec de référence jusqu'au rejeu. Le diagnostic de nœuds en cas d'un nouvel échec doit permettre de confirmer ou préciser la cause. Aucune fusion, aucun déploiement, aucun changement de ref et aucune donnée réelle.
+
+## Requalification : mesurer la composition une fois les styles réellement reçus
+
+La référence `a662791b3962badb77e7a7c8a87cc832e964564f` présente trois échecs du même test, aux largeurs 390, 820 et 1 280 px, [job E2E 164250028248](https://github.com/TraditionLearningCommunity/makolo/actions/runs/53043990776/job/164250028248). La publication interne F2 auparavant bloquée par les deux titres réussit sur cette référence. Les trois diagnostics donnent uniquement un champ INPUT de largeur viewport+27, placé à x=1, et un scrollWidth viewport+28.
+
+Les traces navigateur archivées dans l'artefact GitHub Actions 18363465015 démontrent une mesure effectuée avant réception des deux feuilles principales. Temps de fin de réponses réseau relativement au début de `evaluateExpression`, en millisecondes :
+
+| Largeur | makolo.css (dist) | platform.css | platform-workshop.css |
+|---:|---:|---:|---:|
+| 390 | +10,20 | +11,44 | −26,94 |
+| 820 | +10,62 | +12,02 | −25,49 |
+| 1280 | +11,72 | +9,95 | −23,64 |
+
+Les trois captures sont prises après l'échec ; celle à 820 px montre le champ « Rechercher une offre » effectivement contenu dans la grille après réception des styles. La trace démontre le mélange transitoire des feuilles, et explique pourquoi le même code a pu réussir dans une CI antérieure. Elle ne fournit pas une nouvelle valeur de scrollWidth après chargement : aucune certification du résultat final n'en est déduite.
+
+Le test attend maintenant l'URL du catalogue, l'événement load, les polices prêtes et vérifie que les trois feuilles réelles et applicables (potentiellement versionnées par manifest) sont présentes avant de mesurer le DOM visible. Aucune attente à durée fixe et aucune répétition de l'assertion jusqu'au succès ; la borne originale scrollWidth <= largeur+1, la vérification des trois largeurs, les assertions d'autorité/raccordement et Axe sont conservées. Aucun changement CSS ou de logique applicative. Syntaxe JavaScript vérifiée ; le Chromium local officiel reste indisponible (403 CDN lors de l'installation précédente). Le nouveau job navigateur doit établir la qualification effective.
