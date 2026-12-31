@@ -1,0 +1,50 @@
+{
+  "scenarios": [
+    {
+      "viewport": [
+        1366,
+        768
+      ],
+      "route": "profile-desktop",
+      "situations": 2,
+      "search_clear": true,
+      "depth": true,
+      "image_text": true
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "route": "profile-mobile",
+      "situations": 2,
+      "search_clear": true,
+      "depth": true,
+      "image_text": true
+    },
+    {
+      "viewport": [
+        1366,
+        768
+      ],
+      "route": "space-desktop",
+      "situations": 1,
+      "search_clear": true,
+      "depth": true,
+      "image_text": false
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "route": "space-mobile",
+      "situations": 1,
+      "search_clear": true,
+      "depth": true,
+      "image_text": false
+    }
+  ],
+  "page_errors": [],
+  "transport": "Django test client real GET + Chromium route interception; no socket"
+}
