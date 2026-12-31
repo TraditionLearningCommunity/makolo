@@ -177,7 +177,7 @@ class CanonicalAdminMatrixTests(TestCase):
     def test_recognition_owner_service_requires_reason_and_audits(self):
         from unittest.mock import patch
         from recognition.governance_services import (
-            policy_configuration_fingerprint, record_policy_simulation, publish_policy_for_actor,
+            policy_configuration_fingerprint, policy_publication_review, record_policy_simulation, publish_policy_for_actor,
         )
         from recognition.models import RecognitionPolicy, PolicyStatus
         policy = RecognitionPolicy.objects.create(code="admin-owner", version=1, name="Owner")
@@ -205,9 +205,10 @@ class CanonicalAdminMatrixTests(TestCase):
         self.assertTrue(OperationsAuditLog.objects.filter(
             target_id=str(policy.pk), action="recognition.policy_simulated",
         ).exists())
+        publication_version = policy_publication_review(actor=self.tech, policy=policy)["confirmation"]
         publish_policy_for_actor(
             actor=self.tech, policy_id=policy.pk,
-            expected_status=PolicyStatus.SIMULATED, expected_configuration=version,
+            expected_status=PolicyStatus.SIMULATED, expected_configuration=publication_version,
             reason="Controlled technical publication",
         )
         self.assertTrue(OperationsAuditLog.objects.filter(
@@ -217,7 +218,7 @@ class CanonicalAdminMatrixTests(TestCase):
         with self.assertRaises(ValidationError):
             publish_policy_for_actor(
                 actor=self.tech, policy_id=policy.pk,
-                expected_status=PolicyStatus.SIMULATED, expected_configuration=version,
+                expected_status=PolicyStatus.SIMULATED, expected_configuration=publication_version,
                 reason="Repeat publication blocked",
             )
 

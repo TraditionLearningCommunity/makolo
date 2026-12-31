@@ -1,5 +1,31 @@
-<p class="subtle">Disponibilité et capacités des services raccordés à Makolo Platform.</p>
-<div class="tablebox" role="region" aria-label="Connexions Platform" tabindex="0">
-<table><thead><tr><th scope="col">Service raccordé</th><th scope="col">État</th><th scope="col">Fonctions disponibles</th></tr></thead><tbody>
-{% for connection in connections %}<tr><th scope="row">{{ connection.display_name }}</th><td>{{ connection.status_label }}</td><td>{% if connection.capability_labels %}{{ connection.capability_labels|join:', ' }}{% else %}Aucune capacité active{% endif %}</td></tr>{% empty %}<tr><td colspan="3">Aucune connexion Platform configurée.</td></tr>{% endfor %}
-</tbody></table></div>
+<section class="section" aria-labelledby="platform-connections-heading">
+  <h2 id="platform-connections-heading">Connexions administratives</h2>
+  <p class="subtle">Connexions globales déjà enregistrées. Leur état ne règle pas, à lui seul, l'accès des utilisateurs aux services.</p>
+  <div class="tablebox" role="region" aria-label="Tableau des connexions Platform" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">Service raccordé</th><th scope="col">État</th><th scope="col">Fonctions configurées</th></tr></thead>
+      <tbody>
+        {% for connection in connections %}<tr><th scope="row">{{ connection.display_name }}</th><td>{{ connection.status_label }}</td><td>{% if connection.capability_labels %}{{ connection.capability_labels|join:', ' }}{% else %}Aucune capacité active{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="3">Aucune connexion Platform configurée.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="section" aria-labelledby="owner-services-heading">
+  <h2 id="owner-services-heading">Configuration des services existants</h2>
+  <p class="subtle">Les paramètres restent gérés par leurs domaines. Ici, leur présence ou leur activation est observée, pas leur fonctionnement à distance.</p>
+  <div class="tablebox" role="region" aria-label="Tableau des états de configuration" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">Service</th><th scope="col">Fonction</th><th scope="col">Configuration</th><th scope="col">Vérification</th><th scope="col">Conditions d'usage</th></tr></thead>
+      <tbody>{% for service in interoperability.owner_services %}
+        <tr><th scope="row">{{ service.display_name }}</th><td>{{ service.capability_label }}</td><td>{{ service.configuration_label }}</td><td>{{ service.verification_label }}</td><td>{{ service.usage_label }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+</section>
+{% if not interoperability.actions and not interoperability.extensions and not interoperability.webhooks %}
+<section class="section" aria-labelledby="extension-services-heading">
+  <h2 id="extension-services-heading">Actions et extensions</h2>
+  <p>Aucun catalogue d'actions, d'extensions ou de webhooks n'est raccordé à cet atelier.</p>
+</section>
+{% endif %}

@@ -31,7 +31,13 @@
 <button type="submit">Publier la révision v{{ row.item.version }}</button>
 </form>
 {% endif %}</div>
-{% empty %}<p>Aucune révision. Utiliser le workflow propriétaire de création.</p>{% endfor %}
+{% empty %}<p>Aucune révision. Utiliser l’éditeur des révisions et sources.</p>{% endfor %}
+{% if revision_page.has_other_pages %}
+<nav aria-label="Pages des versions">
+{% if revision_page.has_previous %}<a class="link secondary" href="?revisions_page={{ revision_page.previous_page_number }}&amp;sources_page={{ source_page.number }}#revisions">Précédente</a>{% endif %}
+<span>Page {{ revision_page.number }} sur {{ revision_page.paginator.num_pages }}</span>
+{% if revision_page.has_next %}<a class="link secondary" href="?revisions_page={{ revision_page.next_page_number }}&amp;sources_page={{ source_page.number }}#revisions">Suivante</a>{% endif %}
+</nav>{% endif %}
 </section>
 <section class="section" aria-labelledby="sources">
 <h2 id="sources">Sources et contrôle</h2>
@@ -56,6 +62,12 @@
 <button type="submit">Enregistrer le contrôle</button>
 </form>
 {% endif %}</div>{% empty %}<p>Pas de source enregistrée ; publication indisponible tant qu'une source primaire active manque.</p>{% endfor %}
+{% if source_page.has_other_pages %}
+<nav aria-label="Pages des sources">
+{% if source_page.has_previous %}<a class="link secondary" href="?revisions_page={{ revision_page.number }}&amp;sources_page={{ source_page.previous_page_number }}#sources">Précédente</a>{% endif %}
+<span>Page {{ source_page.number }} sur {{ source_page.paginator.num_pages }}</span>
+{% if source_page.has_next %}<a class="link secondary" href="?revisions_page={{ revision_page.number }}&amp;sources_page={{ source_page.next_page_number }}#sources">Suivante</a>{% endif %}
+</nav>{% endif %}
 </section>
 {% if can_manage and opportunity.publication_status != 'merged' %}
 <section class="section">

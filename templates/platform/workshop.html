@@ -1,0 +1,16 @@
+{% extends "platform/page.html" %}
+{% load static %}
+{% block platform_html_class %}dark{% endblock %}
+{% block platform_head %}
+<link rel="stylesheet" href="{% static 'dist/makolo.css' %}">
+<link rel="stylesheet" href="{% static 'css/makolo-ui.css' %}">
+<link rel="stylesheet" href="{% static 'css/makolo-compat.css' %}">
+<link rel="stylesheet" href="{% static 'css/makolo-brand.css' %}">
+<link rel="stylesheet" href="{% static 'css/makolo-a11y.css' %}">
+<link rel="stylesheet" href="{% static 'css/platform-workshop.css' %}">
+{% endblock %}
+{% block platform_content %}
+<div class="platform-workshop" hx-history="false">
+{% block workshop_content %}{% endblock %}
+</div>
+{% endblock %}

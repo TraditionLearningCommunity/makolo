@@ -1,9 +1,13 @@
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
-from django.db.models import Q
+from django.db.models import BooleanField, Case, Q, Value, When
 from django.shortcuts import get_object_or_404, redirect
+from django.utils.decorators import method_decorator
+from django.utils.http import urlencode
 from django.views import View
+from django.views.decorators.cache import never_cache
 from django.views.generic import FormView, TemplateView
 
 from .forms import (
@@ -13,9 +17,11 @@ from .forms import (
     OrganizationReviewForm,
 )
 from .incident_services import create_incident, update_incident
-from .models import ModerationStatus
+from .models import IncidentCategory, IncidentSeverity, IncidentStatus, ModerationStatus
 from .permissions import user_can_access_operations
-from .product_overview import build_product_operations_overview
+from .product_overview import (
+    DEMO_SEED, TERMINAL_INCIDENT_STATUSES, _without_demo_seed, build_product_operations_overview,
+)
 from .selectors import (
     get_moderation_cases,
     get_operations_events,
@@ -123,38 +129,108 @@ class EventModerationView(StaffOperationsMixin, View):
         return redirect("operations:events")
 
 
+@method_decorator(never_cache, name="dispatch")
 class OperationsIncidentsView(StaffOperationsMixin, TemplateView):
     template_name = "operations/incidents.html"
+    page_size = 30
+    status_choices = [("active", "Non clôturés"), *IncidentStatus.choices]
+    population_choices = [("operational", "Hors démonstration"), ("demo", "Démonstration")]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         queryset = get_operations_incidents(self.request.user)
         status = (self.request.GET.get("status") or "").strip()
         severity = (self.request.GET.get("severity") or "").strip()
+        category = (self.request.GET.get("category") or "").strip()
+        population = (self.request.GET.get("population") or "").strip()
         query = (self.request.GET.get("q") or "").strip()
-        if status:
-            queryset = queryset.filter(status=status)
-        if severity:
-            queryset = queryset.filter(severity=severity)
-        if query:
-            queryset = queryset.filter(Q(title__icontains=query) | Q(description__icontains=query))
-        context["incidents"] = queryset[:100]
-        context["selected_status"] = status
-        context["selected_severity"] = severity
-        context["query"] = query
+        invalid_filter = (
+            (status and status not in {"active", *IncidentStatus.values})
+            or (severity and severity not in IncidentSeverity.values)
+            or (category and category not in IncidentCategory.values)
+            or (population and population not in {"operational", "demo"})
+            or len(query) > 100
+        )
+        if invalid_filter:
+            # A malformed filter is not a request for the entire register.
+            queryset = queryset.none()
+        else:
+            if status == "active":
+                queryset = queryset.exclude(status__in=TERMINAL_INCIDENT_STATUSES)
+            elif status:
+                queryset = queryset.filter(status=status)
+            if severity:
+                queryset = queryset.filter(severity=severity)
+            if category:
+                queryset = queryset.filter(category=category)
+            if population == "operational":
+                queryset = _without_demo_seed(queryset)
+            elif population == "demo":
+                queryset = queryset.filter(metadata__seed=DEMO_SEED)
+            if query:
+                queryset = queryset.filter(Q(title__icontains=query) | Q(description__icontains=query))
+
+        # List needs only these owner-approved presentation fields. Raw incident
+        # description/resolution/metadata are not selected; explicit detail
+        # still uses the separate owner-protected detail view.
+        queryset = (
+            queryset.select_related(None)
+            .select_related("organization", "event__activity", "assigned_to")
+            .only(
+                "id", "title", "category", "severity", "status", "created_at",
+                "organization__name", "event__activity__title", "assigned_to__email",
+            )
+            .annotate(
+                demo_record=Case(
+                    When(metadata__seed=DEMO_SEED, then=Value(True)),
+                    default=Value(False), output_field=BooleanField(),
+                ),
+            )
+            .order_by("-created_at", "id")
+        )
+        page = Paginator(queryset, self.page_size).get_page(self.request.GET.get("page"))
+        context.update(
+            incidents=page.object_list,
+            page_obj=page,
+            status_choices=self.status_choices,
+            severity_choices=IncidentSeverity.choices,
+            category_choices=IncidentCategory.choices,
+            population_choices=self.population_choices,
+            selected_status=status,
+            selected_severity=severity,
+            selected_category=category,
+            selected_population=population,
+            query=query[:100],
+            invalid_filter=invalid_filter,
+            filter_query=urlencode({
+                key: value for key, value in {
+                    "status": status, "severity": severity, "category": category,
+                    "population": population, "q": query,
+                }.items() if value and not invalid_filter
+            }),
+        )
         return context
 
 
+@method_decorator(never_cache, name="dispatch")
 class OperationsIncidentCreateView(StaffOperationsMixin, FormView):
     template_name = "operations/incident_form.html"
     form_class = OperationsIncidentCreateForm
 
+    def get_initial(self):
+        initial = super().get_initial()
+        category = self.request.GET.get("category")
+        if category in IncidentCategory.values:
+            initial["category"] = category
+        return initial
+
     def form_valid(self, form):
-        create_incident(actor=self.request.user, **form.cleaned_data)
+        incident = create_incident(actor=self.request.user, **form.cleaned_data)
         messages.success(self.request, "Incident Operations créé.")
-        return redirect("operations:incidents")
+        return redirect("operations:incident-detail", pk=incident.pk)
 
 
+@method_decorator(never_cache, name="dispatch")
 class OperationsIncidentDetailView(StaffOperationsMixin, TemplateView):
     template_name = "operations/incident_detail.html"
 

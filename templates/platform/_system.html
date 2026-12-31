@@ -35,4 +35,12 @@
     </tbody></table>
   </div>
   <p class="muted">Une relance nécessite une vérification technique et n’est pas disponible depuis cet écran.</p>
+  <div class="section-heading">
+    <div><h2>Suivi opérationnel</h2><p>Un échec observé n'est pas nécessairement un incident enregistré. Retrouver les incidents documentés ou en ouvrir un si la situation le justifie.</p></div>
+  </div>
+  <div class="wrap">
+    <a class="link secondary" href="{% url 'operations:incidents' %}?category=notification">Incidents de notification</a>
+    <a class="link secondary" href="{% url 'operations:incidents' %}?category=automation">Incidents d'automatisation</a>
+    <a class="link" href="{% url 'operations:incident-new' %}">Ouvrir un incident</a>
+  </div>
 </section>

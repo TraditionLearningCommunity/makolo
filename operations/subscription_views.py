@@ -4,7 +4,8 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Max, Q
+from django.db import transaction
+from django.db.models import Exists, Max, OuterRef, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.views import View
@@ -12,12 +13,14 @@ from django.views.generic import TemplateView
 
 from authorization.constants import PermissionCode
 from authorization.services import can
+from core.platform_workshop import PlatformSubscriptionWorkshopMixin
 from requirements.contracts import RequirementAssessmentState, RequirementMode
 from subscriptions.authorization import get_subscription_for_actor, subscriptions_visible_to_actor
-from subscriptions.contracts import PlanVersionStatus
+from subscriptions.contracts import PlanVersionStatus, SubscriptionPlanType, SubscriptionSubjectType
 from subscriptions.eligibility_models import EntitlementRequirement, PlanRequirement
+from subscriptions.billing_models import SubscriptionBillingObligation
 from subscriptions.models import PlanBenefit, PlanEntitlement, PlanVersion, SubscriptionPlan
-from subscriptions.product_read import build_subscription_product_view
+from subscriptions.product_read import billing_terms_display, build_subscription_product_view
 from subscriptions.review_services import review_subscription_requirement
 from subscriptions.runtime_models import EntitlementGrant
 from subscriptions.security_services import (
@@ -26,14 +29,16 @@ from subscriptions.security_services import (
     create_entitlement_grant_for_actor,
     revoke_entitlement_grant_for_actor,
 )
-from subscriptions.services import publish_plan_version, retire_plan_version
+from subscriptions.services import catalog_revision, publish_plan_version, retire_plan_version, save_plan_version_billing_terms
 from subscriptions.transition_models import SubscriptionRequirementAssessment, SubscriptionTransition
 
+from .services import audit_action
 from .subscription_forms import (
     EntitlementGrantForm,
     EntitlementRequirementForm,
     GrantRevokeForm,
     PlanBenefitForm,
+    PlanBillingTermsForm,
     PlanEntitlementForm,
     PlanRequirementForm,
     PlanVersionForm,
@@ -58,14 +63,16 @@ SUBSCRIPTION_OPERATIONS_PERMISSIONS = (
 )
 
 
-class SubscriptionOperationsPermissionMixin(LoginRequiredMixin):
+class SubscriptionOperationsPermissionMixin(PlatformSubscriptionWorkshopMixin, LoginRequiredMixin):
     login_url = "core:login"
     required_permissions = SUBSCRIPTION_OPERATIONS_PERMISSIONS
 
     def dispatch(self, request, *args, **kwargs):
         if not any(can(request.user, code) for code in self.required_permissions):
             raise PermissionDenied("Permission plateforme Subscription requise.")
-        return super().dispatch(request, *args, **kwargs)
+        response = super().dispatch(request, *args, **kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class SubscriptionCatalogViewMixin(SubscriptionOperationsPermissionMixin):
@@ -107,10 +114,44 @@ class OperationsSubscriptionCatalogView(SubscriptionCatalogViewMixin, TemplateVi
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        plans = SubscriptionPlan.objects.select_related("current_version").prefetch_related("versions").order_by(
-            "subject_type", "plan_type", "code"
+        plans = SubscriptionPlan.objects.select_related("current_version").order_by(
+            "subject_type", "plan_type", "code", "pk"
         )
-        context["plans"] = plans
+        query = (self.request.GET.get("q") or "").strip()[:120]
+        subject = self.request.GET.get("subject", "")
+        plan_type = self.request.GET.get("type", "")
+        status = self.request.GET.get("status", "")
+        if subject in SubscriptionSubjectType.values:
+            plans = plans.filter(subject_type=subject)
+        else:
+            subject = ""
+        if plan_type in SubscriptionPlanType.values:
+            plans = plans.filter(plan_type=plan_type)
+        else:
+            plan_type = ""
+        if status in PlanVersionStatus.values:
+            plans = plans.filter(Exists(PlanVersion.objects.filter(
+                plan_id=OuterRef("pk"), status=status,
+            )))
+        else:
+            status = ""
+        if query:
+            names = PlanVersion.objects.filter(plan_id=OuterRef("pk")).filter(
+                Q(name__icontains=query) | Q(short_description__icontains=query)
+            )
+            plans = plans.filter(Q(code__icontains=query) | Exists(names))
+        page = Paginator(plans, 25).get_page(self.request.GET.get("page"))
+        context.update({
+            "plans": page.object_list,
+            "page_obj": page,
+            "query": query,
+            "subject_filter": subject,
+            "type_filter": plan_type,
+            "status_filter": status,
+            "subject_choices": SubscriptionSubjectType.choices,
+            "type_choices": SubscriptionPlanType.choices,
+            "status_choices": PlanVersionStatus.choices,
+        })
         context["can_manage"] = can(self.request.user, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE)
         context["plan_form"] = SubscriptionPlanForm()
         return context
@@ -157,8 +198,9 @@ class OperationsSubscriptionPlanView(SubscriptionCatalogViewMixin, TemplateView)
 
 
 class OperationsPlanVersionCreateView(SubscriptionCatalogManageMixin, View):
+    @transaction.atomic
     def post(self, request, plan_id):
-        plan = get_object_or_404(SubscriptionPlan, pk=plan_id)
+        plan = get_object_or_404(SubscriptionPlan.objects.select_for_update(), pk=plan_id)
         form = PlanVersionForm(request.POST)
         if form.is_valid():
             highest = plan.versions.aggregate(value=Max("version"))["value"] or 0
@@ -183,7 +225,7 @@ class OperationsPlanVersionView(SubscriptionCatalogViewMixin, TemplateView):
 
     def get_version(self):
         return get_object_or_404(
-            PlanVersion.objects.select_related("plan")
+            PlanVersion.objects.select_related("plan", "billing_terms")
             .prefetch_related(
                 "benefits",
                 "entitlements__feature",
@@ -198,6 +240,7 @@ class OperationsPlanVersionView(SubscriptionCatalogViewMixin, TemplateView):
         version = self.get_version()
         can_manage = can(self.request.user, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE)
         editable = can_manage and version.status == PlanVersionStatus.DRAFT
+        billing_terms = getattr(version, "billing_terms", None)
         context.update(
             {
                 "version": version,
@@ -205,6 +248,10 @@ class OperationsPlanVersionView(SubscriptionCatalogViewMixin, TemplateView):
                 "can_manage": can_manage,
                 "editable": editable,
                 "version_form": PlanVersionForm(instance=version),
+                "billing_terms": billing_terms,
+                "billing_display": billing_terms_display(version),
+                "billing_form": PlanBillingTermsForm(terms=billing_terms),
+                "publication_revision": catalog_revision(version) if editable else None,
                 "benefit_form": PlanBenefitForm(),
                 "entitlement_form": PlanEntitlementForm(plan_version=version),
                 "requirement_form": PlanRequirementForm(),
@@ -214,8 +261,21 @@ class OperationsPlanVersionView(SubscriptionCatalogViewMixin, TemplateView):
 
 
 class OperationsPlanVersionUpdateView(SubscriptionCatalogManageMixin, View):
+    @transaction.atomic
     def post(self, request, version_id):
-        version = get_object_or_404(PlanVersion, pk=version_id, status=PlanVersionStatus.DRAFT)
+        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
+        if request.POST.get("section") == "billing":
+            form = PlanBillingTermsForm(request.POST)
+            if form.is_valid():
+                try:
+                    save_plan_version_billing_terms(version, **form.cleaned_data)
+                except ValidationError as exc:
+                    messages.error(request, "; ".join(exc.messages))
+                else:
+                    messages.success(request, "Conditions tarifaires du brouillon enregistrées.")
+            else:
+                messages.error(request, "Conditions tarifaires non enregistrées : vérifiez les valeurs.")
+            return redirect("operations:subscription-version", version_id=version.pk)
         form = PlanVersionForm(request.POST, instance=version)
         if form.is_valid():
             try:
@@ -230,8 +290,9 @@ class OperationsPlanVersionUpdateView(SubscriptionCatalogManageMixin, View):
 
 
 class OperationsPlanBenefitCreateView(SubscriptionCatalogManageMixin, View):
+    @transaction.atomic
     def post(self, request, version_id):
-        version = get_object_or_404(PlanVersion, pk=version_id, status=PlanVersionStatus.DRAFT)
+        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
         form = PlanBenefitForm(request.POST)
         if form.is_valid():
             benefit = form.save(commit=False)
@@ -248,8 +309,9 @@ class OperationsPlanBenefitCreateView(SubscriptionCatalogManageMixin, View):
 
 
 class OperationsPlanBenefitDeleteView(SubscriptionCatalogManageMixin, View):
+    @transaction.atomic
     def post(self, request, version_id, benefit_id):
-        version = get_object_or_404(PlanVersion, pk=version_id, status=PlanVersionStatus.DRAFT)
+        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
         benefit = get_object_or_404(PlanBenefit, pk=benefit_id, plan_version=version)
         benefit.delete()
         messages.success(request, "Benefit retiré du draft.")
@@ -257,8 +319,9 @@ class OperationsPlanBenefitDeleteView(SubscriptionCatalogManageMixin, View):
 
 
 class OperationsPlanEntitlementCreateView(SubscriptionCatalogManageMixin, View):
+    @transaction.atomic
     def post(self, request, version_id):
-        version = get_object_or_404(PlanVersion.objects.select_related("plan"), pk=version_id, status=PlanVersionStatus.DRAFT)
+        version = get_object_or_404(PlanVersion.objects.select_for_update().select_related("plan"), pk=version_id, status=PlanVersionStatus.DRAFT)
         form = PlanEntitlementForm(request.POST, plan_version=version)
         if form.is_valid():
             entitlement = PlanEntitlement(
@@ -278,8 +341,9 @@ class OperationsPlanEntitlementCreateView(SubscriptionCatalogManageMixin, View):
 
 
 class OperationsPlanEntitlementDeleteView(SubscriptionCatalogManageMixin, View):
+    @transaction.atomic
     def post(self, request, version_id, entitlement_id):
-        version = get_object_or_404(PlanVersion, pk=version_id, status=PlanVersionStatus.DRAFT)
+        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
         entitlement = get_object_or_404(PlanEntitlement, pk=entitlement_id, plan_version=version)
         entitlement.delete()
         messages.success(request, "Entitlement retiré du draft.")
@@ -287,8 +351,9 @@ class OperationsPlanEntitlementDeleteView(SubscriptionCatalogManageMixin, View):
 
 
 class OperationsPlanRequirementCreateView(SubscriptionCatalogManageMixin, View):
+    @transaction.atomic
     def post(self, request, version_id):
-        version = get_object_or_404(PlanVersion.objects.select_related("plan"), pk=version_id, status=PlanVersionStatus.DRAFT)
+        version = get_object_or_404(PlanVersion.objects.select_for_update().select_related("plan"), pk=version_id, status=PlanVersionStatus.DRAFT)
         form = PlanRequirementForm(request.POST)
         if form.is_valid():
             requirement = PlanRequirement(
@@ -318,8 +383,9 @@ class OperationsPlanRequirementCreateView(SubscriptionCatalogManageMixin, View):
 
 
 class OperationsPlanRequirementDeleteView(SubscriptionCatalogManageMixin, View):
+    @transaction.atomic
     def post(self, request, version_id, requirement_id):
-        version = get_object_or_404(PlanVersion, pk=version_id, status=PlanVersionStatus.DRAFT)
+        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
         requirement = get_object_or_404(PlanRequirement, pk=requirement_id, plan_version=version)
         requirement.delete()
         messages.success(request, "Requirement retiré du draft.")
@@ -327,8 +393,9 @@ class OperationsPlanRequirementDeleteView(SubscriptionCatalogManageMixin, View):
 
 
 class OperationsEntitlementRequirementCreateView(SubscriptionCatalogManageMixin, View):
+    @transaction.atomic
     def post(self, request, version_id, entitlement_id):
-        version = get_object_or_404(PlanVersion, pk=version_id, status=PlanVersionStatus.DRAFT)
+        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
         entitlement = get_object_or_404(PlanEntitlement, pk=entitlement_id, plan_version=version)
         form = EntitlementRequirementForm(request.POST)
         if form.is_valid():
@@ -356,8 +423,9 @@ class OperationsEntitlementRequirementCreateView(SubscriptionCatalogManageMixin,
 
 
 class OperationsEntitlementRequirementDeleteView(SubscriptionCatalogManageMixin, View):
+    @transaction.atomic
     def post(self, request, version_id, entitlement_id, requirement_id):
-        version = get_object_or_404(PlanVersion, pk=version_id, status=PlanVersionStatus.DRAFT)
+        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
         entitlement = get_object_or_404(PlanEntitlement, pk=entitlement_id, plan_version=version)
         requirement = get_object_or_404(EntitlementRequirement, pk=requirement_id, plan_entitlement=entitlement)
         requirement.delete()
@@ -366,14 +434,34 @@ class OperationsEntitlementRequirementDeleteView(SubscriptionCatalogManageMixin,
 
 
 class OperationsPlanVersionPublishView(SubscriptionCatalogManageMixin, View):
+    @transaction.atomic
     def post(self, request, version_id):
-        version = get_object_or_404(PlanVersion, pk=version_id)
+        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id)
+        revision = (request.POST.get("expected_revision") or "").strip()
+        reason = (request.POST.get("reason") or "").strip()
+        if request.POST.get("confirmed") != "yes" or not revision or not reason or len(reason) > 500:
+            messages.error(request, "Confirmez la publication de cette version et indiquez sa raison.")
+            return redirect("operations:subscription-version", version_id=version.pk)
+        if not can(request.user, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE):
+            raise PermissionDenied
+        plan = SubscriptionPlan.objects.select_for_update().get(pk=version.plan_id)
+        previous = str(plan.current_version_id) if plan.current_version_id else None
         try:
-            publish_plan_version(version)
+            published = publish_plan_version(version, expected_revision=revision)
         except ValidationError as exc:
             messages.error(request, "; ".join(exc.messages))
         else:
-            messages.success(request, f"{version.name} est publiée.")
+            audit_action(
+                actor=request.user,
+                action="subscription.plan_version.publish",
+                target_type="plan_version",
+                target_id=published.pk,
+                summary="Publication d’une version d’offre",
+                before={"status": PlanVersionStatus.DRAFT, "current_version_id": previous},
+                after={"status": published.status, "current_version_id": str(published.pk)},
+                metadata={"reason": reason},
+            )
+            messages.success(request, f"{published.name} est publiée.")
         return redirect("operations:subscription-version", version_id=version.pk)
 
 
@@ -441,10 +529,17 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
                 .select_related("plan_requirement", "transition")
                 .order_by("created_at")
             )
+        billing_links = list(SubscriptionBillingObligation.objects.filter(
+            subscription=subscription,
+        ).select_related("obligation", "billing_terms__plan_version").order_by("-created_at", "-pk")[:21])
         context.update(
             {
                 "subscription": subscription,
-                "product": build_subscription_product_view(subscription, can_manage=can_manage, include_catalog=False),
+                "billing_links": billing_links[:20],
+                "billing_links_partial": len(billing_links) > 20,
+                "product": build_subscription_product_view(
+                    subscription, can_manage=can_manage, include_catalog=False, include_sources=True,
+                ),
                 "can_manage": can_manage,
                 "can_grants": can_grants,
                 "can_reviews": can_reviews,

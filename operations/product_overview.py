@@ -170,7 +170,7 @@ def build_product_operations_overview(user):
 
     signals = []
     if critical_incidents:
-        signals.append(_signal("critical_incidents", "critical", "incidents", "Incidents critiques ouverts", "Des incidents critiques nécessitent une prise en charge immédiate.", critical_incidents, "/operations/incidents/"))
+        signals.append(_signal("critical_incidents", "critical", "incidents", "Incidents critiques ouverts", "Des incidents critiques nécessitent une prise en charge immédiate.", critical_incidents, "/operations/incidents/?status=active&severity=critical&population=operational"))
     if invalid_webhooks:
         signals.append(_signal("invalid_webhooks", "critical", "payments", "Signatures webhook invalides", "Des événements de paiement ont été reçus avec une signature invalide. Aucun payload brut n'est exposé ici.", invalid_webhooks, "/operations/"))
     if stuck_webhooks:

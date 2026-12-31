@@ -1,2 +1,27 @@
-<p class="subtle">Interventions du périmètre opérationnel, dans la limite des 60 dernières traces disponibles. Les traces restent distinctes lorsque leur rattachement à une même intervention n’est pas confirmé.</p>
-{% include "platform/_audit_rows.html" with journal_label="Journal des interventions" %}
+{% if audit_targeted %}
+<section class="section">
+  <h2>Interventions de contrôle : {{ audit_target_name }}</h2>
+  <p class="muted">Nom actuel de la cible ({{ audit_target_kind }}). Les traces conservent leurs informations historiques.</p>
+  <a class="link secondary" href="{{ audit_investigation_url }}">Examiner cette cible</a>
+  <a class="link secondary" href="{% url 'platform_web:audit' %}">Retour au journal récent</a>
+  {% if audit_continued %}<a class="link secondary" href="{{ audit_restart_url }}">Retour aux traces les plus récentes</a>{% endif %}
+  <p>{% if audit_target_kind == 'organisation' %}Changements de situation et de vérification enregistrés pour cette organisation.{% else %}Mesures de modération enregistrées pour cet événement.{% endif %} Cet historique ne couvre pas tous les travaux du propriétaire.</p>
+</section>
+{% else %}
+<p class="subtle">Interventions du périmètre opérationnel, dans la limite des 60 dernières traces disponibles. Pour remonter l’historique d’une organisation ou d’un événement, ouvrez sa fiche depuis Investiguer.</p>
+{% endif %}
+{% if audit_page_count %}
+  <p>{{ audit_page_count }} trace{{ audit_page_count|pluralize }} affichée{{ audit_page_count|pluralize }} : du {{ audit_page_oldest|date:'d/m/Y à H:i' }} au {{ audit_page_newest|date:'d/m/Y à H:i' }}.</p>
+{% endif %}
+<p class="muted">Les traces restent distinctes lorsque leur rattachement à une même intervention n’est pas confirmé.</p>
+{% if audit_targeted %}
+  {% include "platform/_audit_rows.html" with journal_label="Interventions de contrôle liées à cette cible" journal_empty="Aucune autre trace de contrôle admissible dans cet historique." %}
+  {% if audit_next_url %}
+  <a class="link secondary" href="{{ audit_next_url }}">Voir les traces antérieures</a>
+  {% elif audit_page_count %}
+  <p class="muted">Fin des traces de contrôle disponibles pour ce parcours. Le journal ne garantit pas une couverture complète de tous les faits historiques.</p>
+  {% endif %}
+{% else %}
+  {% include "platform/_audit_rows.html" with journal_label="Journal des interventions" %}
+  {% if audit_more %}<p class="muted">Le journal comporte des traces antérieures à celles affichées ici.</p>{% endif %}
+{% endif %}

@@ -1,10 +1,11 @@
 {% load static %}
 <!doctype html>
-<html lang="fr">
+<html lang="fr" class="{% block platform_html_class %}{% endblock %}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0F172A"><title>{% if platform_page == 'system' %}Système{% elif platform_page == 'investigation_detail' and target_kind == 'space' %}Organisation{% elif platform_page == 'investigation_detail' and target_kind == 'event' %}Événement{% else %}{{ platform_heading }}{% endif %} — Makolo Platform</title>
 {% include "partials/brand_head.html" %}
+{% block platform_head %}{% endblock %}
 <link rel="stylesheet" href="{% static 'css/platform.css' %}">
 <script defer src="{% static 'js/platform-shell.js' %}"></script>
 </head>
@@ -31,10 +32,7 @@
 {% elif platform_page == 'trust' %}
 {% include "platform/trust_queue.html" %}
 {% elif platform_page == 'curation' %}
-<section class="section"><h2>Propositions</h2>{% for item in submissions %}<div class="module"><div><strong>{{ item.title|default:item.url }}</strong><p class="muted">{{ item.get_status_display }}</p></div><a class="link secondary" href="{% url 'platform_web:submission-review' item.pk %}">Revoir et décider</a></div>{% empty %}<p>Aucune proposition en attente.</p>{% endfor %}</section>
-<section class="section"><h2>Sources à contrôler</h2>{% for item in sources %}<div class="module"><div><strong>{{ item.source_name }}</strong><p class="muted">{{ item.get_status_display }}</p></div><a class="link secondary" href="{% url 'platform_web:curation-detail' item.opportunity_id %}">Inspecter</a></div>{% empty %}<p>Aucune source signalée.</p>{% endfor %}</section>
-<section class="section"><h2>Retraits et démarches actives</h2>{% for item in withdrawn %}<div class="module"><strong>{{ item.current_revision.title|default:'Opportunité retirée' }}</strong><a class="link secondary" href="{% url 'opportunities:staff-detail' item.pk %}">Inspecter les conséquences</a></div>{% empty %}<p>Pas de retrait nécessitant une attention.</p>{% endfor %}</section>
-<a class="link" href="{% url 'opportunities:staff-dashboard' %}">Ouvrir la gestion des opportunités</a>
+{% include "platform/_curation.html" %}
 {% elif platform_page == 'subscriptions' %}
 <section class="section"><h2>Parcours autorisés</h2>
 {% if catalog_allowed %}<div class="module"><span>Catalogue, plans et versions</span><a class="link secondary" href="{% url 'operations:subscription-catalog' %}">Consulter</a></div>{% endif %}

@@ -56,7 +56,10 @@ class OperatorWorkspaceTests(TestCase):
         self.client.force_login(self.operator)
         overview = self.client.get(reverse("platform_web:home"))
         self.assertContains(overview, "Incidents critiques ouverts")
-        self.assertContains(overview, 'href="' + reverse("operations:incidents") + '"')
+        self.assertContains(
+            overview,
+            'href="' + reverse("operations:incidents") + '?status=active&amp;severity=critical&amp;population=operational"',
+        )
         self.assertContains(overview, "Examiner les incidents")
         self.assertNotContains(overview, "owner existant")
         work = self.client.get(reverse("platform_web:operations"))

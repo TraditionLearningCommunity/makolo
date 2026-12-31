@@ -18,7 +18,7 @@ from authorization.constants import PermissionCode
 from authorization.services import can
 from core.platform_presentation import platform_modules_for
 from interoperability.presentation import present_connection
-from interoperability.projections import build_interoperability_payload
+from interoperability.platform_projection import build_platform_interoperability_payload
 from operations.product_overview import build_product_operations_overview
 from operations.selectors import (
     get_operations_audit_logs, get_operations_incidents,
@@ -95,9 +95,25 @@ class PlatformAuditView(PlatformView):
     page = "audit"
     heading = "Journal opérateur"
 
+    def get(self, request, *args, **kwargs):
+        from core.platform_audit_projection import InvalidAuditCriteria
+        from django.http import HttpResponseBadRequest
+
+        try:
+            return super().get(request, *args, **kwargs)
+        except InvalidAuditCriteria:
+            return HttpResponseBadRequest("Cette suite du journal n’est plus disponible.")
+
     def get_context_data(self, **kwargs):
+        from core.platform_audit_projection import build_platform_audit_page
+
         context = super().get_context_data(**kwargs)
-        context["audit_rows"] = get_operations_audit_logs(self.request.user).order_by("-created_at")[:60]
+        context.update(build_platform_audit_page(
+            self.request.user,
+            target_type=self.request.GET.get("target_type") or "",
+            target_id=self.request.GET.get("target_id") or "",
+            before=self.request.GET.get("before") or "",
+        ))
         return context
 
 
@@ -253,27 +269,13 @@ class PlatformEventInvestigationView(PlatformView):
 class PlatformInteroperabilityView(PlatformView):
     module = "interoperability"
     page = "interoperability"
-    heading = "Interopérabilité"
+    heading = "Connexions"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        from intelligence.interoperability import (
-            platform_provider_connections,
-            project_provider_connection,
-        )
-
-        connections = [
-            project_provider_connection(item, manageable=True)
-            for item in platform_provider_connections()
-        ]
-        context["interoperability"] = build_interoperability_payload(
-            context="platform",
-            connections=connections,
-            self_link="/api/v1/platform/interoperability/",
-            actor=self.request.user,
-            authority_context="platform",
-        )
-        context["connections"] = [present_connection(row) for row in connections]
+        payload = build_platform_interoperability_payload(self.request.user)
+        context["interoperability"] = payload
+        context["connections"] = [present_connection(row) for row in payload["connections"]]
         return context
 
 
@@ -297,12 +299,15 @@ class PlatformCurationView(PlatformView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        from services.attention_selectors import opportunity_curator_attention
-        attention = opportunity_curator_attention(self.request.user)
-        context["can_opportunity_merge"] = can(self.request.user, PermissionCode.OPPORTUNITIES_MERGE)
-        context["submissions"] = attention["submissions"][:30]
-        context["sources"] = attention["sources"][:30]
-        context["withdrawn"] = attention["withdrawn_with_active_journeys"][:30]
+        from core.platform_curation_queue import build_curation_queue
+        # The inherited merge detail has its own working context. Do not
+        # query every editorial lane while confirming an individual merge.
+        if self.page == "curation":
+            context.update(build_curation_queue(self.request.user, self.request.GET))
+        else:
+            context["can_opportunity_merge"] = can(
+                self.request.user, PermissionCode.OPPORTUNITIES_MERGE
+            )
         return context
 
 
@@ -493,7 +498,8 @@ class PlatformRecognitionView(PlatformView):
         return context
 
 
-class PlatformRecognitionSimulationView(PlatformRecognitionView):
+class PlatformRecognitionSimulationView(PlatformView):
+    module = "recognition_governance"
     page = "recognition_simulation"
     heading = "Simulation Recognition"
 
@@ -665,7 +671,8 @@ class PlatformEventDecisionView(PlatformDecisionView):
         )
 
 
-class PlatformRecognitionActionView(PlatformRecognitionView):
+class PlatformRecognitionActionView(PlatformView):
+    module = "recognition_governance"
     template_name = "platform/recognition_action.html"
     page = "recognition_action"
     heading = "Décision Recognition"
@@ -686,27 +693,31 @@ class PlatformRecognitionActionView(PlatformRecognitionView):
         context = super().get_context_data(**kwargs)
         from recognition.models import RecognitionPolicy
         policy = get_object_or_404(RecognitionPolicy, pk=self.kwargs["pk"])
-        from recognition.models import PolicyStatus, RecognitionCursor
-        from recognition.governance_services import _boundary, policy_configuration_fingerprint
-        current = RecognitionPolicy.objects.filter(status=PolicyStatus.ACTIVE).exclude(
-            pk=policy.pk
-        ).order_by("-effective_from").first()
-        cursor = RecognitionCursor.objects.filter(pk="recognition-v1").first()
-        now = timezone.now()
-        proposed = max(now, policy.effective_from or now)
-        context["active_policy"] = current
-        context["publication_boundary"] = (
-            _boundary(cursor=cursor, target=proposed) if cursor else proposed
+        from recognition.governance_services import (
+            _boundary, policy_configuration_fingerprint, policy_publication_review,
         )
-        context["publication_requires_schedule"] = bool(cursor or policy.effective_from and policy.effective_from > now)
+        review = None
+        if self.action == "publish":
+            from recognition.models import RecognitionCursor
+            from recognition.runtime import active_policy
+            cursor = RecognitionCursor.objects.filter(pk="recognition-v1").first()
+            now = timezone.now()
+            proposed = max(now, policy.effective_from or now)
+            context["active_policy"] = active_policy(at=now)
+            context["publication_boundary"] = (
+                _boundary(cursor=cursor, target=proposed) if cursor else proposed
+            )
+            context["publication_requires_schedule"] = bool(cursor or policy.effective_from and policy.effective_from > now)
+            review = policy_publication_review(actor=self.request.user, policy=policy)
         context.update(
             policy=policy,
-            expected_configuration=policy_configuration_fingerprint(policy),
+            expected_configuration=review["confirmation"] if review else policy_configuration_fingerprint(policy),
+            publication_review=review,
             recognition_action=self.action,
             impact=(
-                "La simulation enregistre un état simulé sans publication ni attribution de crédits."
+                "La simulation examine les faits disponibles sans publier ni attribuer de crédits."
                 if self.action == "simulate" else
-                "La publication active ou planifie la Policy à sa frontière temporelle. Elle peut remplacer la Policy active."
+                "La publication active ou planifie la politique. Elle peut remplacer la politique en vigueur."
             ),
         )
         return context
@@ -726,7 +737,7 @@ class PlatformRecognitionActionView(PlatformRecognitionView):
                     expected_configuration=request.POST.get("expected_configuration", ""),
                     reason=request.POST.get("reason", ""),
                 )
-                messages.success(request, "Simulation enregistrée : %s Signals. Publication inchangée." % result["signals"])
+                messages.success(request, "Simulation enregistrée : %s signaux examinés. Aucune publication." % result["signals"])
             else:
                 result = publish_policy_for_actor(
                     actor=request.user, policy_id=self.kwargs["pk"],
@@ -734,7 +745,12 @@ class PlatformRecognitionActionView(PlatformRecognitionView):
                     expected_configuration=request.POST.get("expected_configuration", ""),
                     reason=request.POST.get("reason", ""),
                 )
-                messages.success(request, "Policy %s ; frontière : %s." % (result["status"], result["effective_from"].isoformat()))
+                from recognition.models import PolicyStatus
+                from django.utils.formats import date_format
+                state = "Politique activée" if result["status"] == PolicyStatus.ACTIVE else "Politique planifiée"
+                messages.success(request, "%s ; prise d’effet : %s." % (
+                    state, date_format(timezone.localtime(result["effective_from"]), "d/m/Y à H:i"),
+                ))
         except ValidationError as exc:
             return self.render_to_response(
                 {**self.get_context_data(), "error_message": "; ".join(exc.messages)},

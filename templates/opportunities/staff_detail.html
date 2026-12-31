@@ -1,6 +1,7 @@
 {% extends 'base/app.html' %}
 {% block title %}Curation Opportunity | Makolo{% endblock %}
 {% block content %}
+<a class="mk-btn mk-btn-secondary" href="{% url 'platform_web:curation-detail' opportunity.pk %}">Retour au dossier de curation</a>
 <div class="space-y-6">
   <section class="mk-panel p-6"><div class="flex flex-wrap items-start justify-between gap-4"><div><span class="mk-kicker">Opportunity</span><h1 class="mk-page-title mt-2">{{ opportunity.current_revision.title|default:'Brouillon sans révision publiée' }}</h1><p class="mk-page-copy mt-2">{{ opportunity.get_kind_display }} · {{ opportunity.get_publication_status_display }}</p></div><a class="mk-btn mk-btn-secondary" href="{% url 'opportunities:staff-dashboard' %}">Retour à la curation</a></div></section>
 

@@ -10,6 +10,7 @@ from django.views.generic import TemplateView
 
 from authorization.constants import PermissionCode
 from authorization.services import can
+from core.platform_workshop import PlatformSubscriptionWorkshopMixin
 from subscriptions.authorization import (
     entitlement_grants_visible_to_actor, get_entitlement_grant_for_actor,
 )
@@ -23,7 +24,7 @@ class GrantDecisionForm(forms.Form):
     confirm = forms.BooleanField(label="Je confirme le retrait de ce droit exceptionnel.")
 
 
-class _GrantView(LoginRequiredMixin, TemplateView):
+class _GrantView(PlatformSubscriptionWorkshopMixin, LoginRequiredMixin, TemplateView):
     login_url = "core:login"
 
     def dispatch(self, request, *args, **kwargs):

@@ -1,5 +1,6 @@
 from django.urls import path
 from .platform_trust_views import PlatformTrustCaseView
+from .platform_authority_views import PlatformOwnAuthorityView
 from .platform_curation_views import PlatformCurationDecisionView, PlatformCurationDetailView, PlatformSubmissionReviewView
 
 from .platform_web_views import (
@@ -12,6 +13,7 @@ app_name = "platform_web"
 
 urlpatterns = [
     path("", PlatformHomeView.as_view(), name="home"),
+    path("responsabilites/", PlatformOwnAuthorityView.as_view(), name="self-authority"),
     path("investigate/", PlatformInvestigateView.as_view(), name="investigate"),
     path("investigate/spaces/<uuid:pk>/", PlatformSpaceInvestigationView.as_view(), name="investigation-space"),
     path("investigate/events/<uuid:pk>/", PlatformEventInvestigationView.as_view(), name="investigation-event"),

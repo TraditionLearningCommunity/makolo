@@ -1,10 +1,4 @@
 <header class="top">
   <span class="top-context">Espace de travail</span>
-  <details class="operator-authority"><summary>Mes responsabilités</summary>
-    <ul>
-      {% for module in platform_modules %}
-      <li>{% include "platform/_module_name.html" with module=module only %}</li>
-      {% empty %}<li>Aucune responsabilité disponible.</li>{% endfor %}
-    </ul>
-  </details>
+  <a class="link secondary" href="{% url 'platform_web:self-authority' %}"{% if platform_page == "self_authority" %} aria-current="page"{% endif %}>Mes responsabilités</a>
 </header>

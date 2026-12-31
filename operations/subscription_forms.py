@@ -4,6 +4,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from requirements.contracts import RequirementAssessmentState, RequirementMode
+from subscriptions.billing_models import BillingPeriodUnit
 from subscriptions.contracts import RequirementDisclosure, RequirementFailurePolicy, RequirementPhase
 from subscriptions.evaluators import evaluator_definitions
 from subscriptions.models import FeatureDefinition, PlanBenefit, PlanVersion, SubscriptionPlan, technical_code_validator
@@ -95,6 +96,27 @@ class PlanVersionForm(forms.ModelForm):
         }
 
     def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _style_fields(self)
+
+
+class PlanBillingTermsForm(forms.Form):
+    amount = forms.DecimalField(label="Montant", min_value=0, max_digits=12, decimal_places=2)
+    currency = forms.CharField(label="Devise", min_length=3, max_length=3)
+    billing_period_unit = forms.ChoiceField(
+        label="Période",
+        choices=(
+            (BillingPeriodUnit.DAY, "Jour"), (BillingPeriodUnit.WEEK, "Semaine"),
+            (BillingPeriodUnit.MONTH, "Mois"), (BillingPeriodUnit.YEAR, "Année"),
+        ),
+    )
+    billing_period_count = forms.IntegerField(label="Nombre de périodes", min_value=1)
+    payment_due_days = forms.IntegerField(label="Échéance de paiement (jours)", min_value=0)
+    grace_period_days = forms.IntegerField(label="Délai de grâce (jours)", min_value=0)
+
+    def __init__(self, *args, terms=None, **kwargs):
+        if terms is not None:
+            kwargs.setdefault("initial", {field: getattr(terms, field) for field in self.base_fields})
         super().__init__(*args, **kwargs)
         _style_fields(self)
 

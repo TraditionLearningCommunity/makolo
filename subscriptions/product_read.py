@@ -5,6 +5,7 @@ from typing import Any
 
 from requirements.contracts import RequirementAssessmentState
 
+from .billing_models import PlanVersionBillingTerms
 from .contracts import (
     CatalogVisibility,
     PlanEligibilityStatus,
@@ -103,6 +104,27 @@ def _benefits(version):
     )
 
 
+def billing_terms_display(version):
+    """Owner terms, never inferred price, payment or renewal."""
+    try:
+        terms = version.billing_terms
+    except PlanVersionBillingTerms.DoesNotExist:
+        return None
+    units = {"day": "jour", "week": "semaine", "month": "mois", "year": "an"}
+    unit = units[terms.billing_period_unit]
+    count = terms.billing_period_count
+    period = unit if count == 1 else f"{count} {unit}" + ("" if unit == "mois" else "s")
+    amount = f"{terms.amount:.2f}"
+    return {
+        "amount": amount,
+        "currency": terms.currency,
+        "period": period,
+        "label": f"{amount} {terms.currency} / {period}",
+        "payment_due_days": terms.payment_due_days,
+        "grace_period_days": terms.grace_period_days,
+    }
+
+
 def _item_card(item):
     version = item.plan_version
     return {
@@ -111,11 +133,12 @@ def _item_card(item):
         "name": version.name,
         "description": version.short_description,
         "benefits": _benefits(version),
+        "billing": billing_terms_display(version),
         "kind": item.item_type,
     }
 
 
-def _capability_rows(subscription):
+def _capability_rows(subscription, *, include_sources=False):
     results = resolve_effective_entitlements(subscription.subject)
     active = {code: result for code, result in results.items() if result.effective_value is not None}
     if not active:
@@ -149,6 +172,13 @@ def _capability_rows(subscription):
                 "allowed": result.allowed,
                 "over_limit": result.over_limit,
                 "reason_code": result.reason_code,
+                **({"sources": tuple(
+                    {
+                        "type": source.source_type,
+                        "plan_code": source.plan_code,
+                        "version": source.plan_version,
+                    } for source in result.sources
+                )} if include_sources else {}),
             }
         )
     return tuple(rows)
@@ -198,7 +228,7 @@ def _catalog_rows(subscription, active_items):
             plan__is_active=True,
             plan__subject_type=subscription.subject_type,
         )
-        .select_related("plan")
+        .select_related("plan", "billing_terms")
         .prefetch_related("benefits", "requirements")
         .order_by("display_order", "plan__code", "version")
     )
@@ -224,6 +254,7 @@ def _catalog_rows(subscription, active_items):
                 "name": version.name,
                 "description": version.short_description,
                 "benefits": _benefits(version),
+                "billing": billing_terms_display(version),
                 "plan_type": version.plan.plan_type,
                 "current": current,
                 "eligibility": result.status,
@@ -296,13 +327,13 @@ def _ongoing_rows(subscription):
     return tuple(rows)
 
 
-def build_subscription_product_view(subscription, *, can_manage, include_catalog=True):
+def build_subscription_product_view(subscription, *, can_manage, include_catalog=True, include_sources=False):
     active_items = list(
         SubscriptionItem.objects.filter(
             subscription=subscription,
             status=SubscriptionItemStatus.ACTIVE,
         )
-        .select_related("plan", "plan_version")
+        .select_related("plan", "plan_version", "plan_version__billing_terms")
         .prefetch_related("plan_version__benefits")
         .order_by("item_type", "starts_at", "id")
     )
@@ -327,7 +358,7 @@ def build_subscription_product_view(subscription, *, can_manage, include_catalog
         },
         current_base=_item_card(base_item) if base_item else None,
         active_addons=tuple(_item_card(item) for item in addon_items),
-        capabilities=_capability_rows(subscription),
+        capabilities=_capability_rows(subscription, include_sources=include_sources),
         catalog=_catalog_rows(subscription, active_items) if include_catalog else (),
         transition=_transition_row(subscription),
         ongoing_conditions=_ongoing_rows(subscription),

@@ -75,14 +75,14 @@ test('Platform Mandate can create a private Staff Plan draft and publish through
   await login(page, 'staff@e2e.makolo.test');
   await page.goto('/operations/subscriptions/catalog/');
 
-  await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Offres' })).toBeVisible();
   const code = `e2e.staff.${Date.now()}`;
-  const createPlan = page.getByRole('heading', { name: 'Créer un Plan' }).locator('..');
+  const createPlan = page.getByRole('heading', { name: 'Créer une offre' }).locator('..');
   await createPlan.locator('input[name="code"]').fill(code);
   await createPlan.locator('select[name="plan_type"]').selectOption('base');
   await createPlan.locator('select[name="subject_type"]').selectOption('profile');
   await createPlan.locator('input[name="is_active"]').check();
-  await createPlan.getByRole('button', { name: 'Créer le Plan' }).click();
+  await createPlan.getByRole('button', { name: 'Créer l’offre' }).click();
 
   await expect(page.getByRole('heading', { name: code })).toBeVisible();
   const draftForm = page.getByRole('heading', { name: 'Nouvelle version draft' }).locator('..');
@@ -95,7 +95,10 @@ test('Platform Mandate can create a private Staff Plan draft and publish through
 
   await expect(page.getByRole('heading', { name: 'Plan interne E2E Staff' })).toBeVisible();
   await expect(page.getByText('draft').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Publier via le service' }).click();
+  await page.getByText('Préparer la publication', { exact: true }).click();
+  await page.getByLabel('Raison de la publication').fill('Publication synthétique E2E');
+  await page.getByLabel('Je confirme la publication de cette version.').check();
+  await page.getByRole('button', { name: 'Publier cette offre' }).click();
   await expect(page.getByText('published').first()).toBeVisible();
   await expect(page.getByText('Cette version est historique et consultable')).toBeVisible();
 });

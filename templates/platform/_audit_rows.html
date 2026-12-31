@@ -5,7 +5,8 @@
   <strong>{% include "platform/_audit_action_label.html" with row=row only %}</strong>
   {% if row.action == 'organization.verification_changed' or row.action == 'event.moderation.unlist' or row.action == 'event.moderation.private' or row.action == 'event.moderation.cancel' or row.action == 'event.moderation.restore_public' or row.action == 'incident.created' or row.action == 'incident.updated' %}<p class="muted">{{ row.summary }}</p>{% endif %}
   {% if row.action == 'platform.space_lifecycle_decision' or row.action == 'organization.verification_changed' or row.action == 'event.moderation.unlist' or row.action == 'event.moderation.private' or row.action == 'event.moderation.cancel' or row.action == 'event.moderation.restore_public' %}{% if row.metadata.reason %}<p>Motif : {{ row.metadata.reason }}</p>{% endif %}{% endif %}
+  {% for change in row.changes %}<p>{{ change.label }} : {{ change.before }} → {{ change.after }}</p>{% endfor %}
   <details><summary>Trace d’intervention</summary><dl><dt>Référence de l’action</dt><dd>{{ row.action }}</dd><dt>Type de cible</dt><dd>{{ row.target_type }}</dd><dt>Référence de la cible</dt><dd>{{ row.target_id }}</dd><dt>Résumé enregistré</dt><dd>{{ row.summary }}</dd></dl></details>
 </th><td>{{ row.actor.get_full_name|default:row.actor.username|default:'Auteur non disponible' }}</td><td>{{ row.created_at|date:'d/m/Y H:i:s' }}</td></tr>
-{% empty %}<tr><td colspan="3">Aucune intervention enregistrée dans cet historique.</td></tr>{% endfor %}
+{% empty %}<tr><td colspan="3">{{ journal_empty|default:"Aucune intervention enregistrée dans cet historique." }}</td></tr>{% endfor %}
 </tbody></table></div>

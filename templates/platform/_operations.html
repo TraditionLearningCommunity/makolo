@@ -2,14 +2,15 @@
 <section aria-labelledby="queues-heading">
   <h2 id="queues-heading">Traiter et suivre</h2>
   <nav class="work-queues" aria-label="Files de travail opérationnelles">
-    <a class="work-queue" href="{% url 'operations:incidents' %}"><strong>Incidents</strong><span>Consulter les situations et suivre leur résolution.</span></a>
+    <a class="work-queue" href="{% url 'operations:incidents' %}"><strong>Incidents</strong><span>Consulter les situations documentées et suivre leur résolution.</span></a>
+    <a class="work-queue" href="{% url 'operations:incidents' %}?category=support"><strong>Assistance</strong><span>Examiner les incidents d'assistance documentés.</span></a>
     <a class="work-queue" href="{% url 'operations:organizations' %}"><strong>Organisations</strong><span>Examiner les organisations et leur situation.</span></a>
     <a class="work-queue" href="{% url 'operations:events' %}"><strong>Événements</strong><span>Suivre les événements de cette verticale.</span></a>
     <a class="work-queue" href="{% url 'operations:moderation' %}"><strong>Modération</strong><span>Traiter les situations de la file.</span></a>
   </nav>
 </section>
 <section class="section" aria-labelledby="incidents-heading">
-  <div class="section-heading"><h2 id="incidents-heading">Incidents ouverts récemment</h2><a class="link secondary" href="{% url 'operations:incidents' %}">Tous les incidents</a></div>
+  <div class="section-heading"><h2 id="incidents-heading">Incidents ouverts récemment</h2><div class="wrap"><a class="link secondary" href="{% url 'operations:incidents' %}">Tous les incidents</a> <a class="link" href="{% url 'operations:incident-new' %}">Ouvrir un incident</a></div></div>
   <div class="tablebox" role="region" aria-label="Incidents ouverts récemment" tabindex="0">
     <table class="work-table"><thead><tr><th scope="col">Situation</th><th scope="col">Gravité</th><th scope="col">Signalé le</th><th scope="col">Suivre</th></tr></thead><tbody>
     {% for incident in overview.incidents %}

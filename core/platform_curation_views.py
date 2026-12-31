@@ -3,6 +3,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
@@ -59,13 +60,21 @@ class PlatformCurationDetailView(LoginRequiredMixin, TemplateView):
         opportunity = get_object_or_404(
             Opportunity.objects.select_related("current_revision", "merged_into"), pk=self.kwargs["pk"]
         )
+        revision_page = Paginator(
+            opportunity.revisions.order_by("-version", "pk"), 25,
+        ).get_page(self.request.GET.get("revisions_page"))
+        source_page = Paginator(
+            opportunity.sources.order_by("-is_primary", "source_name", "pk"), 25,
+        ).get_page(self.request.GET.get("sources_page"))
         context.update(
             platform_modules=platform_modules_for(self.request.user),
             platform_page="curation",
             platform_heading="Dossier de curation",
             opportunity=opportunity,
-            revision_rows=[{"item": row, "version": row.created_at.isoformat()} for row in opportunity.revisions.order_by("-version")[:30]],
-            source_rows=[{"item": row, "version": row.updated_at.isoformat()} for row in opportunity.sources.order_by("-is_primary", "source_name")[:30]],
+            revision_page=revision_page,
+            source_page=source_page,
+            revision_rows=[{"item": row, "version": row.created_at.isoformat()} for row in revision_page],
+            source_rows=[{"item": row, "version": row.updated_at.isoformat()} for row in source_page],
             can_manage=can(self.request.user, PermissionCode.OPPORTUNITIES_MANAGE),
             can_check_source=can(self.request.user, PermissionCode.OPPORTUNITIES_SOURCES_VERIFY),
             can_merge=can(self.request.user, PermissionCode.OPPORTUNITIES_MERGE),

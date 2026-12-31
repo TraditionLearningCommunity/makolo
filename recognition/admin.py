@@ -17,7 +17,8 @@ from .models import (
     RecognitionRedemption, RecognitionRule, RecognitionSignal, RewardDefinition,
 )
 from .governance_services import (
-    policy_configuration_fingerprint, record_policy_simulation, publish_policy_for_actor,
+    policy_configuration_fingerprint, policy_publication_review,
+    record_policy_simulation, publish_policy_for_actor,
 )
 
 
@@ -96,6 +97,7 @@ class RecognitionPolicyAdmin(admin.ModelAdmin):
             self.message_user(request, "Sélectionnez une seule Policy.", level=messages.ERROR)
             return
         policy = queryset.get(pk=policy_ids[0])
+        review = policy_publication_review(actor=request.user, policy=policy) if action == "publish_or_schedule" else None
         if request.POST.get("confirm_governance") == "1":
             form = RecognitionPolicyDecisionForm(request.POST)
             if form.is_valid():
@@ -114,7 +116,7 @@ class RecognitionPolicyAdmin(admin.ModelAdmin):
         else:
             form = RecognitionPolicyDecisionForm(initial={
                 "expected_status": policy.status,
-                "expected_configuration": policy_configuration_fingerprint(policy),
+                "expected_configuration": review["confirmation"] if review else policy_configuration_fingerprint(policy),
             })
         return TemplateResponse(
             request,
@@ -126,6 +128,7 @@ class RecognitionPolicyAdmin(admin.ModelAdmin):
                 "policy": policy,
                 "form": form,
                 "action": action,
+                "publication_review": review,
                 "action_checkbox_name": admin.helpers.ACTION_CHECKBOX_NAME,
             },
         )

@@ -1,0 +1,66 @@
+{% if curation_can_manage %}
+<section class="section" aria-labelledby="curation-create">
+<h2 id="curation-create">Préparer une nouvelle opportunité</h2>
+<p>Le brouillon reste privé jusqu’à la publication d’une révision par le service propriétaire.</p>
+<form method="post" action="{% url 'opportunities:staff-create' %}">
+{% csrf_token %}
+{{ curation_create_form.as_p }}
+<button type="submit">Créer le brouillon</button>
+</form>
+</section>
+{% endif %}
+<form method="get" class="section" aria-label="Filtrer les opportunités et les files">
+<label for="curation-lane">Travail à consulter</label>
+<select id="curation-lane" name="lane">
+<option value="">Toutes les files</option>
+{% for code,label in curation_lane_choices %}<option value="{{ code }}"{% if curation_lane == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
+</select>
+<label for="curation-query">Titre, émetteur ou nom de source</label>
+<input type="search" id="curation-query" name="q" value="{{ curation_query }}" maxlength="120">
+<label for="curation-status">État du catalogue</label>
+<select id="curation-status" name="status">
+<option value="">Tous les états</option>
+{% for code,label in curation_status_choices %}<option value="{{ code }}"{% if curation_status == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
+</select>
+<button type="submit">Rechercher</button>
+<a class="link secondary" href="{% url 'platform_web:curation' %}">Tous les dossiers</a>
+</form>
+{% for lane in curation_lanes %}
+<section class="section" aria-labelledby="curation-{{ lane.kind }}">
+<h2 id="curation-{{ lane.kind }}">{{ lane.title }}</h2>
+{% for item in lane.page %}
+<div class="module">
+<div>
+{% if lane.kind == 'submissions' %}
+<strong>{{ item.title|default:"Proposition sans titre" }}</strong><p class="muted">{{ item.get_status_display }}</p>
+{% elif lane.kind == 'sources' %}
+<strong>{{ item.source_name }}</strong><p class="muted">{{ item.get_status_display }} · {{ item.opportunity.current_revision.title|default:"Opportunité sans titre publié" }}</p>
+{% else %}
+<strong>{% firstof item.current_revision.title item.latest_revision_title "Opportunité sans titre" %}</strong><p class="muted">{{ item.get_kind_display }} · {{ item.get_publication_status_display }}{% if item.current_revision %} · Version {{ item.current_revision.version }}{% endif %}</p>
+{% endif %}
+</div>
+{% if lane.kind == 'submissions' %}
+<a class="link secondary" href="{% url 'platform_web:submission-review' item.pk %}">Revoir et décider</a>
+{% elif lane.kind == 'sources' %}
+<a class="link secondary" href="{% url 'platform_web:curation-detail' item.opportunity_id %}">Inspecter la source</a>
+{% else %}
+<a class="link secondary" href="{% url 'platform_web:curation-detail' item.pk %}">{% if lane.kind == 'withdrawn' %}Inspecter les conséquences{% else %}Ouvrir le dossier{% endif %}</a>
+{% endif %}
+</div>
+{% empty %}
+<p>Aucun dossier correspondant dans cette file.</p>
+{% endfor %}
+{% if lane.page.has_other_pages %}
+<nav aria-label="Pages de {{ lane.title }}">
+{% if curation_lane == lane.kind %}
+{% if lane.page.has_previous %}<a class="link secondary" href="?lane={{ lane.kind }}&amp;q={{ curation_query|urlencode }}&amp;status={{ curation_status|urlencode }}&amp;page={{ lane.page.previous_page_number }}">Précédente</a>{% endif %}
+<span>Page {{ lane.page.number }} sur {{ lane.page.paginator.num_pages }}</span>
+{% if lane.page.has_next %}<a class="link secondary" href="?lane={{ lane.kind }}&amp;q={{ curation_query|urlencode }}&amp;status={{ curation_status|urlencode }}&amp;page={{ lane.page.next_page_number }}">Suivante</a>{% endif %}
+{% else %}
+<a class="link secondary" href="?lane={{ lane.kind }}&amp;q={{ curation_query|urlencode }}&amp;status={{ curation_status|urlencode }}">Consulter toute la file ({{ lane.page.paginator.count }})</a>
+{% endif %}
+</nav>
+{% endif %}
+</section>
+{% endfor %}
+<a class="link secondary" href="{% url 'opportunities:staff-dashboard' %}">Ouvrir l’éditeur propriétaire des opportunités</a>
