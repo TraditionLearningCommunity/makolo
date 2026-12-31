@@ -2,7 +2,7 @@
   <div class="section-heading"><div><h2 id="services-heading">Services observés</h2><p class="muted">Dernière observation : {{ overview.generated_at|date:'d/m/Y à H:i' }}</p></div><a class="link secondary" href="{% url 'platform_web:interoperability' %}">Connexions</a></div>
   <p>{% if overview.health == 'healthy' %}Aucun signal critique ou élevé observé dans le périmètre opérationnel.{% elif overview.health == 'critical' %}<span class="status critical">Signal critique observé</span>{% elif overview.health == 'degraded' %}<span class="status degraded">Signal élevé observé</span>{% else %}État général non établi.{% endif %}</p>
   <p class="muted">Cette observation ne confirme pas le fonctionnement de chaque service.</p>
-  <div class="tablebox" role="region" aria-label="Services observés" tabindex="0">
+  <div class="tablebox" role="region" aria-label="Tableau des états de service" tabindex="0">
     <table><thead><tr><th scope="col">Service</th><th scope="col">État observé</th><th scope="col">Dernier signal de présence</th></tr></thead><tbody>
     {% for worker in overview.workers %}
     <tr><th scope="row"><details><summary>{% if worker.worker_name == 'autopilot' %}Automatisations{% elif worker.worker_name == 'observer' %}Observation{% else %}Service observé {{ forloop.counter }}{% endif %}</summary><dl><dt>Nom technique</dt><dd>{{ worker.worker_name }}</dd><dt>Instance</dt><dd>{{ worker.instance_id }}</dd></dl></details></th>

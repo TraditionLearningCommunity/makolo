@@ -192,3 +192,14 @@ SQLite, 3/3, 1,147 s hors migrations. Les suites se recouvrent, ne pas additionn
 `npm ci` et `npm run build` réussis sur la convergence : les artefacts
 versionnés dans static/dist sont identiques à f76df28. Pas de modification
 de dépendances ni de workflow.
+
+
+## Correctif R11 — nom accessible de la région tableau Système
+
+La recette GitHub du candidat `eac8845`, [run 52983305828, job E2E 164047521138](https://github.com/TraditionLearningCommunity/makolo/actions/runs/52983305828/job/164047521138), a signalé une ambiguïté stricte dans `e2e/specs/platform-operator.spec.mjs` (région « Services observés »). La section `aria-labelledby=services-heading` et la région du tableau `aria-label=Services observés` possédaient le même nom accessible. Le défaut est fonctionnel pour le lecteur d'écran et pour le ciblage clavier : il ne s'agit pas de contourner le test.
+
+Base de correction : HEAD distant vérifié de #539 `2c3efc7ecfdaa7562c61c0e7be61d2c0000df7a2` (préserve le complément documentaire §213 parallèle). Correction `templates/platform/_system.html` : la section conserve son titre « Services observés », le tableau défilable et focusable reçoit le nom distinct « Tableau des états de service ». Le test Playwright vérifie explicitement l'unicité de chacune des deux régions, conserve la visibilité du tableau, le focus, Axe et le contrôle de débordement. Le test Django `core/test_platform_accessibility.py` vérifie le libellé de la section et celui distinct de la région clavier.
+
+Vérification locale réellement exécutée : rendu Django 5.2.20 du partial exact avant/après avec données synthétiques (URLconf minimale), analyse HTML identifie avant 2 régions « Services observés », puis après 1 section et 1 région « Tableau des états de service », cinq noms de régions distincts et `tabindex=0` maintenu. Syntaxe du test Python (AST) et du scénario JavaScript (Node) conformes. Il s'agit d'un contrôle sémantique HTML, pas d'un PASS du test HTTP de l'application. Lancement réel Playwright/Chromium système tenté sur les deux rendus ; échec avant démarrage du navigateur : `EROFS` (profil temporaire Playwright impossible à créer sur l'environnement de lecture seule). Aucun contournement, aucun test navigateur revendiqué. Restent à exécuter le scénario Playwright ciblé et la suite distante sur le SHA effectivement convergé ; aucune qualification Axe ni overflow n'est déduite du contrôle HTML.
+
+Aucun changement de contrat, de permission, de workflow, de dépendance ou de déploiement.

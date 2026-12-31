@@ -48,7 +48,9 @@ test('Compact operator navigation and system tables retain visible keyboard dest
   );
   await expect(page.getByRole('link', { name: 'Ouvrir Confiance' })).toBeVisible();
   await nav.getByRole('link', { name: 'Système' }).click();
-  const tableRegion = page.getByRole('region', { name: 'Services observés' });
+  await expect(page.getByRole('region', { name: 'Services observés', exact: true })).toHaveCount(1);
+  const tableRegion = page.getByRole('region', { name: 'Tableau des états de service', exact: true });
+  await expect(tableRegion).toHaveCount(1);
   await expect(tableRegion.getByRole('table')).toBeVisible();
   await tableRegion.focus();
   await expect(tableRegion).toBeFocused();

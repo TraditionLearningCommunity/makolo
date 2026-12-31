@@ -42,7 +42,10 @@ class PlatformAccessibilityTests(TestCase):
                             and region.get('aria-label') for region in parser.regions))
         labels = [region['aria-label'] for region in parser.regions]
         self.assertEqual(len(labels), len(set(labels)))
-        self.assertIn("Services observés", labels)
+        self.assertIn("Tableau des états de service", labels)
+        self.assertNotIn("Services observés", labels)
+        self.assertContains(response, 'aria-labelledby="services-heading"')
+        self.assertContains(response, '<h2 id="services-heading">Services observés</h2>', html=True)
 
     def test_overview_capabilities_have_specific_visible_link_names(self):
         response = self.client.get(reverse("platform_web:home"))
