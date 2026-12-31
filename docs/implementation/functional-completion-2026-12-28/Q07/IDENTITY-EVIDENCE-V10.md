@@ -34,3 +34,5 @@ La migration additive 0021 ne modifie ni claim/proof ni données existantes. Le 
 
 Migration globale SQLite de la base synthétique déjà migrée v9 : Accounts 0021 appliquée avec succès. Le registre strict comporte 376 modèles, sans classification inconnue ou obsolète.
 Contrôles SQLite de la base migrée : 280 entrées django_migrations, intégrité `ok`, zéro violation de clé étrangère.
+
+Qualification complémentaire 31/12 : **48/48 PostgreSQL 16.2**, 52,201 s, même suite ciblée v10 avec concurrence réelle v9, aucune omission. Les 15 blobs runtime/test/migration modifiés du candidat `ae73e0cdfeb23947d36034288e91dba37dd0596c` ont été comparés à l'identique à la copie locale. Schéma de test courant et seeds canoniques ; cluster synthétique isolé arrêté. Reprise des migrations historiques normales sur la base synthétique précédente : 0021 désormais enregistrée exactement une fois, mais chaîne globale toujours bloquée par absence de l'extension pg_trgm dans le banc embarqué à Conversations 0011. Aucun contournement ni certification historique PostgreSQL globale. SQLite 280 migrations/intégrité/FK conforme. Aucun transfert, notification externe ou compte réel.
