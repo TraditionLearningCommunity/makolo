@@ -6,10 +6,13 @@ from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.views import View
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView
 
 from authorization.constants import PermissionCode
 from authorization.services import can
+from authorization.selectors import has_direct_activity_permission
 from journeys.collaboration_models import (
     JourneyArtifactReview,
     JourneyArtifactReviewStatus,
@@ -38,6 +41,8 @@ from payments.models import PaymentEvidence
 from payments.obligation_services import reject_payment_evidence, verify_payment_evidence
 
 from .attention_selectors import facilitator_attention_journeys, manager_attention_journeys
+from .personal_provider import personal_service_operator_scope
+from .operator_lifecycle import lifecycle_availability, pending_intake_reviews, execute_lifecycle_action
 from .configuration_services import create_intake_question, update_service_details
 from .models import ServiceDetails, ServiceIntakeQuestion, ServicePlanTemplate
 from .operator_forms import (
@@ -86,6 +91,10 @@ def _operator_journey(actor, pk):
     )
     if journey is None or service_case_scope(actor, journey) not in OPERATOR_SCOPES:
         raise Http404
+    if journey.activity.is_personal:
+        _, personal_cases = personal_service_operator_scope(actor)
+        if not personal_cases.filter(pk=journey.pk).exists():
+            raise Http404
     return journey
 
 
@@ -102,6 +111,7 @@ def _safe_action(view, action, *, success_message):
         messages.success(view.request, success_message)
 
 
+@method_decorator(never_cache, name="dispatch")
 class ServiceOperatorDashboardView(LoginRequiredMixin, TemplateView):
     template_name = "services/operator_dashboard.html"
     login_url = "core:login"
@@ -109,7 +119,17 @@ class ServiceOperatorDashboardView(LoginRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         actor = self.request.user
-        queryset = service_journeys_visible_to(actor).exclude(beneficiary=actor)
+        personal_context = self.request.GET.get("context") == "personal"
+        if personal_context:
+            configurable, queryset = personal_service_operator_scope(actor)
+        else:
+            configurable = ServiceDetails.objects.none()
+            _, personal_cases = personal_service_operator_scope(actor)
+            queryset = service_journeys_visible_to(actor).exclude(beneficiary=actor).filter(
+                Q(activity__space__isnull=False) | Q(activity__owner_profile__isnull=True)
+                | Q(pk__in=personal_cases.values("pk"))
+            )
+        scope_queryset = queryset
         q = (self.request.GET.get("q") or "").strip()[:120]
         if q:
             queryset = queryset.filter(
@@ -128,7 +148,9 @@ class ServiceOperatorDashboardView(LoginRequiredMixin, TemplateView):
         context.update(
             {
                 "page_obj": Paginator(queryset, PAGE_SIZE).get_page(self.request.GET.get("page")),
-                "attention_count": service_journeys_visible_to(actor).exclude(beneficiary=actor).filter(pk__in=attention_ids).count(),
+                "attention_count": scope_queryset.filter(pk__in=attention_ids).count(),
+                "personal_context": personal_context,
+                "configurable_services": Paginator(configurable, PAGE_SIZE).get_page(self.request.GET.get("config_page")),
                 "query": q,
                 "attention_only": self.request.GET.get("attention") == "1",
             }
@@ -136,6 +158,7 @@ class ServiceOperatorDashboardView(LoginRequiredMixin, TemplateView):
         return context
 
 
+@method_decorator(never_cache, name="dispatch")
 class ServiceOperatorCaseView(LoginRequiredMixin, TemplateView):
     template_name = "services/operator_case.html"
     login_url = "core:login"
@@ -167,9 +190,17 @@ class ServiceOperatorCaseView(LoginRequiredMixin, TemplateView):
                 "can_verify_evidence": _permission(self.request.user, journey, PermissionCode.ACTIVITY_SERVICES_PAYMENT_EVIDENCE_VERIFY),
                 "note_form": ServiceNoteForm(),
                 "blocker_form": ServiceBlockerForm(),
-                "assignment_form": ServiceAssignmentForm(),
+                "can_create_assignment": not journey.activity.is_personal and _permission(
+                    self.request.user, journey, PermissionCode.ACTIVITY_SERVICES_ASSIGNMENTS_MANAGE
+                ),
+                "assignment_form": ServiceAssignmentForm() if not journey.activity.is_personal and _permission(
+                    self.request.user, journey, PermissionCode.ACTIVITY_SERVICES_ASSIGNMENTS_MANAGE
+                ) else None,
             }
         )
+        availability = lifecycle_availability(self.request.user, journey)
+        context.update(availability)
+        context["pending_intake_reviews"] = pending_intake_reviews(journey) if availability["can_decide_intake"] else journey.requests.none()
         return context
 
 
@@ -181,6 +212,27 @@ class _CaseActionView(LoginRequiredMixin, View):
 
     def done(self):
         return redirect("services:operator-case", pk=self.kwargs["pk"])
+
+
+@method_decorator(never_cache, name="dispatch")
+class ServiceLifecycleActionView(_CaseActionView):
+    def post(self, request, *args, **kwargs):
+        journey = self.journey()
+        action = request.POST.get("action", "")
+        _safe_action(
+            self,
+            lambda: execute_lifecycle_action(
+                actor=request.user, journey=journey, action=action,
+                request_id=request.POST.get("request_id") or None,
+                comment=request.POST.get("comment") or "",
+            ),
+            success_message={
+                "approve": "Demande acceptée.", "reject": "Demande refusée.",
+                "confirm": "Prestation confirmée.", "start": "Prestation démarrée.",
+                "fulfill": "Prestation réalisée.",
+            }.get(action, ""),
+        )
+        return self.done()
 
 
 class ServiceStepStartView(_CaseActionView):
@@ -386,13 +438,17 @@ class ServiceArtifactDownloadView(LoginRequiredMixin, View):
         return response
 
 
+@method_decorator(never_cache, name="dispatch")
 class ServiceConfigurationView(LoginRequiredMixin, TemplateView):
     template_name = "services/operator_service_config.html"
     login_url = "core:login"
 
     def _service(self):
         service = get_object_or_404(ServiceDetails.objects.select_related("activity", "activity__space"), pk=self.kwargs["service_pk"])
-        if not can(self.request.user, PermissionCode.ACTIVITY_SERVICES_CONFIGURE, activity=service.activity):
+        if service.activity.is_personal:
+            if not has_direct_activity_permission(self.request.user, service.activity, PermissionCode.ACTIVITY_SERVICES_CONFIGURE):
+                raise Http404
+        elif not can(self.request.user, PermissionCode.ACTIVITY_SERVICES_CONFIGURE, activity=service.activity):
             raise PermissionDenied("La configuration de ce Service n'est pas autorisée.")
         return service
 
