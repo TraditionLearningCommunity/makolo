@@ -87,3 +87,17 @@ Le run SQLite normal migré distinct (six premiers tests) a été lancé mais n'
 ### Approfondissement Access autonome
 
 `operations.occurrence_live._participant_next_action` établit explicitement `participant_access_pending` ou `participant_access_not_yet_valid` lorsque l'Access lui-même appartient au bénéficiaire. Le lien n'exige pas nécessairement une Journey (`profile_is_checkpoint_beneficiary`). L'existence d'une occurrence ni le simple statut PENDING n'accorde un droit valable. Le nouveau lane retenu ne concerne que l'Access **sans Journey**, sans Journey bénéficiaire admissible à la même occurrence, en arrivée/Live, statut PENDING ou fenêtre VALID pas encore ouverte, avec fin non dépassée. Le propriétaire doit encore retourner exactement le motif d'attente. Le futur VALID reste une fenêtre non ouverte, pas un Accès utilisable ; TURN temporel = none. Un Access expiré, annulé, révoqué ou transféré ne devient pas une invitation à régulariser une participation historique. Aucun QR ou secret ni nouvelle autorité, et la profondeur Jour J réautorise la relation canonique. La première extension a passé les 10 tests au schéma courant seedé en 8,519 s ; la dernière précision TURN none et son assertion nécessitent le rejeu exact en cours lors de l'enregistrement. Les preuves distinctes ne constituent pas une certification de la convergence du lot B.
+
+### Rejeu Access final
+
+Commit exact testé : `c4330e912a40efac73ae1e7bf5e87b4ebca31ebe`. Les deux blobs code/test vérifiés à l'identique sur GitHub après enregistrement (respectivement `bbe49f54f4d0d5e9981a79652be4ea6b99bb31a3` et `570d2d8dcd35a78db976f9592161bf327569b033`). Rejeu séparé des six tests Operations au même schéma courant SQLite initialisé et seedé par fonctions de données canoniques : **6/6 réussis en 24,724 secondes**, zéro erreur, zéro ignoré, Django check sans anomalie. Les quatre tests Payments/Recognition inchangés avaient passé la suite précédente de 10. Ne pas additionner ces suites comme des tests indépendants supplémentaires. Cas supplémentaires : Access autonome PENDING réel créé par service sans représentation de credential, attente jusqu'à annulation ; fenêtre future VALID lors de l'arrivée, TURN none et aucun droit utilisable inventé, disparition à ouverture effective et aucune duplication Journey. L'absence d'Access ID dans la situation a été vérifiée, la profondeur propriétaire reste la seule autorité.
+
+```text
+Ran 6 tests in 24.724s
+OK
+Destroying test database for alias 'default'...
+Found 6 test(s).
+System check identified no issues (0 silenced).
+```
+
+La qualification historique SQLite distincte est toujours en initialisation, sans résultat final au moment de ce rejeu. Aucun PostgreSQL ni recette physique n'est attribué à cet essai.
