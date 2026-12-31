@@ -4,11 +4,13 @@ import '../../design/behavior_states.dart';
 import '../../design/makolo_components.dart';
 import '../../design/makolo_patterns.dart';
 import '../../design/makolo_theme.dart';
+import '../../design/expansion_storage_boundary.dart';
 import '../../presentation/contracts/space_presentation.dart';
 
 class SpacePilotSurface extends StatelessWidget {
-  const SpacePilotSurface({super.key, required this.payload});
+  const SpacePilotSurface({super.key, required this.payload, this.scrollScope});
   final Map<String, dynamic> payload;
+  final Object? scrollScope;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +39,7 @@ class SpacePilotSurface extends StatelessWidget {
         ? analytics['money'] as List
         : const [];
     return ListView(
-      key: const PageStorageKey('space-pilot-secondary'),
+      key: PageStorageKey<Object>(('space-pilot-secondary', scrollScope)),
       padding: const EdgeInsets.all(MakoloSpacing.lg),
       children: [
         const MakoloDetailHeader(
@@ -74,43 +76,59 @@ class SpacePilotSurface extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: MakoloSpacing.md),
               child: MakoloCard(
-                child: ExpansionTile(
-                  title: Text(spaceText(signal['title']) ?? 'Observation'),
-                  subtitle: spaceText(signal['summary']) == null
-                      ? null
-                      : Text(spaceText(signal['summary'])!),
-                  childrenPadding: const EdgeInsets.all(MakoloSpacing.md),
-                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (spaceText(signal['why']) case final String why)
-                      Text(why),
-                    const SizedBox(height: MakoloSpacing.sm),
-                    if (spaceMap(signal['evidence'])
-                        case final Map<String, dynamic> evidence)
-                      Text(
-                        '${spaceMetricLabels[evidence['metric_key']] ?? 'Mesure observée'} : ${evidence['value'] ?? 'Inconnu'}',
-                      ),
-                    if (spaceText(signal['owner']) case final String owner)
-                      Text('Source : $owner'),
-                    if (spaceText(signal['uncertainty'])
-                        case final String uncertainty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: MakoloSpacing.sm),
-                        child: MakoloAttentionBlock(
-                          title: 'Limites de cette observation',
-                          body: uncertainty,
-                          icon: Icons.info_outline,
+                child: MakoloExpansionStorageBoundary(
+                  child: ExpansionTile(
+                    title: Text(spaceText(signal['title']) ?? 'Observation'),
+                    subtitle: spaceText(signal['summary']) == null
+                        ? null
+                        : Text(spaceText(signal['summary'])!),
+                    childrenPadding: const EdgeInsets.all(MakoloSpacing.md),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (spaceText(signal['why']) case final String why)
+                        Text(why),
+                      const SizedBox(height: MakoloSpacing.sm),
+                      if (spaceMap(signal['evidence'])
+                          case final Map<String, dynamic> evidence)
+                        Text(
+                          '${spaceMetricLabels[evidence['metric_key']] ?? 'Mesure observée'} : ${evidence['value'] ?? 'Inconnu'}',
                         ),
-                      ),
-                  ],
+                      if (spaceText(signal['owner']) case final String owner)
+                        Text('Source : $owner'),
+                      if (spaceText(signal['uncertainty'])
+                          case final String uncertainty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: MakoloSpacing.sm),
+                          child: MakoloAttentionBlock(
+                            title: 'Limites de cette observation',
+                            body: uncertainty,
+                            icon: Icons.info_outline,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
         if (activityMetrics.isNotEmpty)
-          ExpansionTile(
-            title: const Text('Activités et démarches de cet Espace'),
+          MakoloExpansionStorageBoundary(
+            child: ExpansionTile(
+              title: const Text('Activités et démarches de cet Espace'),
+              children: [
+                for (final value in activityMetrics)
+                  if (spaceMap(value) case final Map<String, dynamic> metric)
+                    ListTile(
+                      title: Text(spaceMetricLabels[metric['key']] ?? 'Mesure'),
+                      subtitle: Text(spaceMetricValue(metric)),
+                    ),
+              ],
+            ),
+          ),
+        MakoloExpansionStorageBoundary(
+          child: ExpansionTile(
+            title: const Text('Mesures des événements'),
             children: [
-              for (final value in activityMetrics)
+              for (final value in metrics)
                 if (spaceMap(value) case final Map<String, dynamic> metric)
                   ListTile(
                     title: Text(spaceMetricLabels[metric['key']] ?? 'Mesure'),
@@ -118,32 +136,24 @@ class SpacePilotSurface extends StatelessWidget {
                   ),
             ],
           ),
-        ExpansionTile(
-          title: const Text('Mesures des événements'),
-          children: [
-            for (final value in metrics)
-              if (spaceMap(value) case final Map<String, dynamic> metric)
-                ListTile(
-                  title: Text(spaceMetricLabels[metric['key']] ?? 'Mesure'),
-                  subtitle: Text(spaceMetricValue(metric)),
-                ),
-          ],
         ),
         if (money.isNotEmpty)
-          ExpansionTile(
-            title: const Text('Montants par devise'),
-            children: [
-              for (final value in money)
-                if (spaceMap(value) case final Map<String, dynamic> row)
-                  ListTile(
-                    title: Text(
-                      spaceText(row['currency']) ?? 'Devise non précisée',
+          MakoloExpansionStorageBoundary(
+            child: ExpansionTile(
+              title: const Text('Montants par devise'),
+              children: [
+                for (final value in money)
+                  if (spaceMap(value) case final Map<String, dynamic> row)
+                    ListTile(
+                      title: Text(
+                        spaceText(row['currency']) ?? 'Devise non précisée',
+                      ),
+                      subtitle: Text(
+                        'Brut : ${row['gross'] ?? 'Inconnu'} · Remboursements : ${row['refunds'] ?? 'Inconnu'} · Net : ${row['net'] ?? 'Inconnu'}',
+                      ),
                     ),
-                    subtitle: Text(
-                      'Brut : ${row['gross'] ?? 'Inconnu'} · Remboursements : ${row['refunds'] ?? 'Inconnu'} · Net : ${row['net'] ?? 'Inconnu'}',
-                    ),
-                  ),
-            ],
+              ],
+            ),
           ),
       ],
     );

@@ -224,7 +224,14 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
                   Expanded(
                     child: relations
                         ? relationsBody(payload)
-                        : SpacePilotSurface(payload: payload),
+                        : SpacePilotSurface(
+                            payload: payload,
+                            scrollScope: (
+                              widget.runtime.session?.profileId,
+                              space.id,
+                              actor?.perspective.id,
+                            ),
+                          ),
                   ),
                 ],
               );
