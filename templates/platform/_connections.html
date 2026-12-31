@@ -1,0 +1,5 @@
+<p class="subtle">Disponibilité et capacités des services raccordés à Makolo Platform.</p>
+<div class="tablebox" role="region" aria-label="Connexions Platform" tabindex="0">
+<table><thead><tr><th scope="col">Service raccordé</th><th scope="col">État</th><th scope="col">Fonctions disponibles</th></tr></thead><tbody>
+{% for connection in connections %}<tr><th scope="row">{{ connection.display_name }}</th><td>{{ connection.status_label }}</td><td>{% if connection.capability_labels %}{{ connection.capability_labels|join:', ' }}{% else %}Aucune capacité active{% endif %}</td></tr>{% empty %}<tr><td colspan="3">Aucune connexion Platform configurée.</td></tr>{% endfor %}
+</tbody></table></div>

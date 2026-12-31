@@ -3,7 +3,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0F172A"><title>{{ platform_heading }} — Makolo Platform</title>
+<meta name="theme-color" content="#0F172A"><title>{% if platform_page == 'system' %}Système{% elif platform_page == 'investigation_detail' and target_kind == 'space' %}Organisation{% elif platform_page == 'investigation_detail' and target_kind == 'event' %}Événement{% else %}{{ platform_heading }}{% endif %} — Makolo Platform</title>
 {% include "partials/brand_head.html" %}
 <link rel="stylesheet" href="{% static 'css/platform.css' %}">
 </head>
@@ -14,7 +14,7 @@
 <div class="workspace">
 {% include "platform/_topbar.html" %}
 <main id="main-content" class="main" tabindex="-1">
-<h1>{{ platform_heading }}</h1>
+<h1>{% if platform_page == 'system' %}Système{% elif platform_page == 'investigation_detail' and target_kind == 'space' %}Organisation{% elif platform_page == 'investigation_detail' and target_kind == 'event' %}Événement{% else %}{{ platform_heading }}{% endif %}</h1>
 {% if messages %}<div role="status" aria-live="polite">{% for message in messages %}<p class="notice">{{ message }}</p>{% endfor %}</div>{% endif %}
 {% block platform_content %}
 {% if platform_page == 'overview' %}
@@ -22,46 +22,11 @@
 {% elif platform_page == 'operations' %}
 {% include "platform/_operations.html" %}
 {% elif platform_page == 'system' %}
-<p class="subtle">État du runtime observé via Operations. Un worker absent n’est pas considéré comme sain.</p>
-<section class="section"><h2>Workers observés</h2><div class="tablebox" role="region" aria-label="Workers observés" tabindex="0"><table><thead><tr><th scope="col">Worker</th><th scope="col">Instance</th><th scope="col">État</th><th scope="col">Dernier heartbeat</th></tr></thead><tbody>
-{% for worker in overview.workers %}<tr><td>{{ worker.worker_name }}</td><td>{{ worker.instance_id }}</td><td>{% if worker.stale %}En retard{% else %}{{ worker.state }}{% endif %}</td><td>{{ worker.last_seen_at|date:'d/m/Y H:i:s' }}</td></tr>{% empty %}<tr><td colspan="4">Aucun heartbeat observé ; état des workers inconnu.</td></tr>{% endfor %}</tbody></table></div></section>
-<section class="section"><h2>Signaux système</h2><p>Signaux couverts par Operations : {% if overview.health == 'healthy' %}aucun signal critique ou élevé selon les règles actuelles{% elif overview.health == 'critical' %}<span class="status critical">signal critique</span>{% elif overview.health == 'degraded' %}<span class="status degraded">signal élevé</span>{% else %}état inconnu{% endif %}. Ce bilan ne certifie pas l'état de chaque worker. Dernière observation : {{ overview.generated_at|date:'d/m/Y H:i:s' }}.</p><a class="link secondary" href="{% url 'platform_web:interoperability' %}">Connexions</a></section>
-<section class="section">
-<h2>Domain Events et consommateurs</h2>
-<p class="muted">Observation à {{ domain_events.observed_at|date:'d/m/Y H:i:s' }}. {{ domain_events.coverage }}. Ce n'est pas un diagnostic universel de tous les services.</p>
-{% if not domain_events.events_observed %}<p>Aucun Domain Event enregistré dans cette observation.</p>{% endif %}
-{% if not domain_events.consumptions_observed %}<p>Aucune consommation enregistrée ; activité des consommateurs non établie.</p>{% endif %}
-<div class="tablebox" role="region" aria-label="États des enregistrements observés" tabindex="0"><table>
-<caption>États des enregistrements observés</caption>
-<thead><tr><th scope="col">Source</th><th scope="col">En attente</th><th scope="col">En cours</th><th scope="col">Traité</th><th scope="col">Ignoré</th><th scope="col">Échoué</th></tr></thead>
-<tbody>
-<tr><th scope="row">Outbox</th><td>{{ domain_events.event_counts.pending|default:0 }}</td><td>{{ domain_events.event_counts.processing|default:0 }}</td><td>{{ domain_events.event_counts.processed|default:0 }}</td><td>Non applicable</td><td>{{ domain_events.event_counts.failed|default:0 }}</td></tr>
-<tr><th scope="row">Consommations</th><td>{{ domain_events.consumption_counts.pending|default:0 }}</td><td>{{ domain_events.consumption_counts.processing|default:0 }}</td><td>{{ domain_events.consumption_counts.processed|default:0 }}</td><td>{{ domain_events.consumption_counts.skipped|default:0 }}</td><td>{{ domain_events.consumption_counts.failed|default:0 }}</td></tr>
-</tbody></table></div>
-<h2>Échecs de consommation récents</h2>{% if domain_events.failures_truncated %}<p>Seuls les {{ domain_events.failure_limit }} échecs les plus récemment modifiés sont affichés. D’autres échecs existent.</p>{% endif %}
-<div class="tablebox" role="region" aria-label="Échecs observés" tabindex="0"><table><thead><tr><th scope="col">Type</th><th scope="col">Consumer</th><th scope="col">Essais</th><th scope="col">Dernier état</th></tr></thead><tbody>
-{% for failure in domain_events.failures %}<tr><td>{{ failure.event_type }}</td><td>{{ failure.consumer }}</td><td>{{ failure.attempts }} / {{ failure.max_attempts }}</td><td>{{ failure.status }} · {{ failure.last_changed|date:'d/m/Y H:i' }}</td></tr>{% empty %}<tr><td colspan="4">Aucun échec de consommation relevé. L'absence d'autres données ne signifie pas que tous les mécanismes sont sains.</td></tr>{% endfor %}
-</tbody></table></div>
-<p class="notice">Aucun requeue générique : l'événement, le consumer, l'idempotence et l'impact doivent être vérifiés dans le parcours technique owner avant toute relance. Aucun payload ou message d'erreur brut n'est exposé.</p>
-</section>
+{% include "platform/_system.html" %}
 {% elif platform_page == 'audit' %}
-<p class="subtle">Trace Operations uniquement. Les autres domaines conservent leurs propres audits ; aucune fédération globale n’est revendiquée.</p><div class="tablebox" role="region" aria-label="Journal Operations" tabindex="0"><table><thead><tr><th scope="col">Moment</th><th scope="col">Acteur</th><th scope="col">Action</th><th scope="col">Cible</th><th scope="col">Résumé</th></tr></thead><tbody>{% for row in audit_rows %}<tr><td>{{ row.created_at|date:'d/m/Y H:i:s' }}</td><td>{{ row.actor.get_full_name|default:row.actor.username|default:'Acteur non disponible' }}</td><td>{{ row.action }}</td><td>{{ row.target_type }}</td><td>{{ row.summary }}</td></tr>{% empty %}<tr><td colspan="5">Aucune action Operations enregistrée.</td></tr>{% endfor %}</tbody></table></div>
+{% include "platform/_audit.html" %}
 {% elif platform_page == 'investigate' %}
-<p class="notice">{{ coverage }}</p><form class="formline" method="get"><label for="query">Titre ou référence dans les owners autorisés</label><input id="query" type="search" name="q" maxlength="100" value="{{ query }}" required><button type="submit">Rechercher</button></form>
-{% if query %}{% if operations_search_allowed %}<section class="section"><h2>Spaces — nom ou identifiant</h2>{% for space in investigation_spaces %}<div class="module"><div><strong>{{ space.name }}</strong><p class="muted">{{ space.slug }} · {{ space.lifecycle }}</p></div><a class="link secondary" href="{% url 'platform_web:investigation-space' space.pk %}">Investiguer</a></div>{% empty %}<p>Aucune correspondance sur cette page.</p>{% endfor %}</section>
-<section class="section"><h2>Incidents — correspondances de titre</h2>{% for incident in investigation_incidents %}<div class="module"><div><strong>{{ incident.title }}</strong><p class="muted">{{ incident.severity }} · {{ incident.status }}</p></div><a class="link secondary" href="{% url 'operations:incident-detail' incident.pk %}">Ouvrir owner</a></div>{% empty %}<p>Aucune correspondance sur cette page.</p>{% endfor %}</section>{% endif %}
-{% if operations_search_allowed %}<section class="section"><h2>Events</h2>{% for item in investigation_events %}<div class="module"><div><strong>{{ item.title }}</strong><p class="muted">{{ item.status }} · {{ item.visibility }}</p></div><a class="link secondary" href="{% url 'platform_web:investigation-event' item.pk %}">Investiguer</a></div>{% empty %}<p>Aucune correspondance sur cette page.</p>{% endfor %}</section>{% endif %}
-{% if opportunity_search_allowed %}<section class="section"><h2>Opportunities</h2>{% for item in investigation_opportunities %}<div class="module"><div><strong>{{ item.current_revision.title }}</strong><p class="muted">{{ item.publication_status }}</p></div><a class="link secondary" href="{% url 'platform_web:curation-detail' item.pk %}">Ouvrir l'owner</a>{% if can_opportunity_merge %}<a class="link secondary" href="{% url 'platform_web:opportunity-merge' item.pk %}">Examiner fusion</a>{% endif %}</div>{% empty %}<p>Aucune correspondance sur cette page.</p>{% endfor %}</section>{% endif %}
-{% if recognition_search_allowed %}<section class="section"><h2>Policies Recognition</h2>{% for item in investigation_policies %}<div class="module"><div><strong>{{ item.name }}</strong><p class="muted">{{ item.status }} · {{ item.version_key }}</p></div><a class="link secondary" href="{% url 'platform_web:recognition' %}">Ouvrir Recognition</a></div>{% empty %}<p>Aucune correspondance sur cette page.</p>{% endfor %}</section>{% endif %}
-{% if investigation_has_sources %}
-<p class="muted">Page {{ investigation_page }} · au plus 20 éléments par source. Les sources restent limitées à vos droits ; les résultats peuvent évoluer entre deux pages.</p>
-<nav aria-label="Pages de recherche" class="formline">
-{% if investigation_previous %}<a class="link secondary" href="?q={{ query|urlencode }}&amp;page={{ investigation_previous }}">Page précédente</a>{% endif %}
-{% if investigation_next %}<a class="link secondary" href="?q={{ query|urlencode }}&amp;page={{ investigation_next }}">Page suivante</a>{% endif %}
-</nav>
-{% if investigation_limit_reached %}<p class="notice">La limite de consultation est atteinte. Affinez la recherche pour examiner d’autres correspondances.</p>{% endif %}
-{% else %}<p class="subtle">La recherche fédérée n'est pas disponible pour vos capacités actuelles.</p>{% endif %}
-{% endif %}
+{% include "platform/_investigate.html" %}
 {% elif platform_page == 'trust' %}
 <p class="subtle">Files de Trust vérifiées par le domaine propriétaire. Les pièces Evidence restent accessibles uniquement depuis leur parcours protégé.</p>
 <section class="section"><h2>Vérifications</h2>{% for item in claims %}<div class="module"><div><strong>{{ item.get_claim_type_display }}</strong><p class="muted">{{ item.get_status_display }} · {% if item.subject_space %}{{ item.subject_space.name }}{% else %}Profil (identité restreinte){% endif %}</p></div><a class="link secondary" href="{% url 'platform_web:trust-case' 'verification' item.pk %}">Examiner et décider</a></div>{% empty %}<p>Aucune vérification en attente.</p>{% endfor %}</section>
@@ -101,8 +66,7 @@
 {% for review in subscription_reviews %}<div class="module"><div><strong>{{ review.plan_requirement }}</strong><p class="muted">{{ review.get_state_display }} · Transition propriétaire</p></div>{% if support_allowed %}<a class="link secondary" href="{% url 'operations:subscription-detail' review.transition.subscription_id %}">Examiner le contexte</a>{% else %}<a class="link secondary" href="{% url 'operations:subscription-reviews' %}">Ouvrir la file de décision</a>{% endif %}</div>{% empty %}<p>Aucune review en attente dans la couverture owner actuelle.</p>{% endfor %}
 </section>{% endif %}
 {% elif platform_page == 'interoperability' %}
-<p class="subtle">Connexions du contexte Platform uniquement. Identifiants secrets, clés, tokens, endpoints et modèles ne sont jamais projetés ici.</p>
-<div class="tablebox" role="region" aria-label="Connexions Platform" tabindex="0"><table><thead><tr><th scope="col">Connexion</th><th scope="col">État</th><th scope="col">Capacités</th></tr></thead><tbody>{% for connection in connections %}<tr><td>{{ connection.display_name }}</td><td>{{ connection.status_label }}</td><td>{% if connection.capability_labels %}{{ connection.capability_labels|join:', ' }}{% else %}Aucune capacité active{% endif %}</td></tr>{% empty %}<tr><td colspan="3">Aucune connexion Platform configurée.</td></tr>{% endfor %}</tbody></table></div>
+{% include "platform/_connections.html" %}
 {% elif platform_page == 'recognition' %}
 <p class="subtle">Gouvernance Recognition. Les Policies, Rewards, Achievements et traces sont filtrées par Permission. Simulation ≠ publication, Recognition ≠ Payment.</p>
 {% if policy_allowed %}

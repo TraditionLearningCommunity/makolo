@@ -1,0 +1,38 @@
+<section class="platform-attention" aria-labelledby="services-heading">
+  <div class="section-heading"><div><h2 id="services-heading">Services observés</h2><p class="muted">Dernière observation : {{ overview.generated_at|date:'d/m/Y à H:i' }}</p></div><a class="link secondary" href="{% url 'platform_web:interoperability' %}">Connexions</a></div>
+  <p>{% if overview.health == 'healthy' %}Aucun signal critique ou élevé observé dans le périmètre opérationnel.{% elif overview.health == 'critical' %}<span class="status critical">Signal critique observé</span>{% elif overview.health == 'degraded' %}<span class="status degraded">Signal élevé observé</span>{% else %}État général non établi.{% endif %}</p>
+  <p class="muted">Cette observation ne confirme pas le fonctionnement de chaque service.</p>
+  <div class="tablebox" role="region" aria-label="Services observés" tabindex="0">
+    <table><thead><tr><th scope="col">Service</th><th scope="col">État observé</th><th scope="col">Dernier signal de présence</th></tr></thead><tbody>
+    {% for worker in overview.workers %}
+    <tr><th scope="row"><details><summary>{% if worker.worker_name == 'autopilot' %}Automatisations{% elif worker.worker_name == 'observer' %}Observation{% else %}Service observé {{ forloop.counter }}{% endif %}</summary><dl><dt>Nom technique</dt><dd>{{ worker.worker_name }}</dd><dt>Instance</dt><dd>{{ worker.instance_id }}</dd></dl></details></th>
+      <td>{% if worker.stale %}<span class="status degraded">Signal en retard</span>{% elif worker.state == 'healthy' %}Opérationnel{% elif worker.state == 'degraded' %}Dégradé{% elif worker.state == 'stopped' %}Arrêté{% else %}État non établi{% endif %}</td>
+      <td>{{ worker.last_seen_at|date:'d/m/Y H:i:s' }}</td></tr>
+    {% empty %}<tr><td colspan="3">Aucun signal de présence observé ; état des services inconnu.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</section>
+<section class="section" aria-labelledby="messages-heading">
+  <h2 id="messages-heading">Échanges entre les services</h2>
+  <p class="muted">Observation du {{ domain_events.observed_at|date:'d/m/Y à H:i' }} · messages et traitements enregistrés uniquement.</p>
+  {% if not domain_events.events_observed %}<p>Aucun message enregistré dans cette observation.</p>{% endif %}
+  {% if not domain_events.consumptions_observed %}<p>Aucun traitement enregistré ; activité des services destinataires non établie.</p>{% endif %}
+  <div class="tablebox" role="region" aria-label="États des enregistrements observés" tabindex="0"><table>
+    <caption>États des enregistrements observés</caption>
+    <thead><tr><th scope="col">Source</th><th scope="col">En attente</th><th scope="col">En cours</th><th scope="col">Traité</th><th scope="col">Ignoré</th><th scope="col">Échoué</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Messages</th><td>{{ domain_events.event_counts.pending|default:0 }}</td><td>{{ domain_events.event_counts.processing|default:0 }}</td><td>{{ domain_events.event_counts.processed|default:0 }}</td><td>Non applicable</td><td>{{ domain_events.event_counts.failed|default:0 }}</td></tr>
+      <tr><th scope="row">Traitements</th><td>{{ domain_events.consumption_counts.pending|default:0 }}</td><td>{{ domain_events.consumption_counts.processing|default:0 }}</td><td>{{ domain_events.consumption_counts.processed|default:0 }}</td><td>{{ domain_events.consumption_counts.skipped|default:0 }}</td><td>{{ domain_events.consumption_counts.failed|default:0 }}</td></tr>
+    </tbody></table>
+  </div>
+  <h2>Échecs de traitement récents</h2>
+  {% if domain_events.failures_truncated %}<p>Seuls les {{ domain_events.failure_limit }} échecs les plus récemment modifiés sont affichés. D’autres échecs existent.</p>{% endif %}
+  <div class="tablebox" role="region" aria-label="Échecs observés" tabindex="0">
+    <table><thead><tr><th scope="col">Situation</th><th scope="col">Essais</th><th scope="col">Dernière modification</th></tr></thead><tbody>
+    {% for failure in domain_events.failures %}
+      <tr><th scope="row"><strong>Traitement en échec</strong><details><summary>Détails techniques</summary><dl><dt>Type de message</dt><dd>{{ failure.event_type }}</dd><dt>Service destinataire</dt><dd>{{ failure.consumer }}</dd></dl></details></th><td>{{ failure.attempts }} / {{ failure.max_attempts }}</td><td>{{ failure.last_changed|date:'d/m/Y H:i' }}</td></tr>
+    {% empty %}<tr><td colspan="3">Aucun échec de traitement relevé. Les autres mécanismes peuvent nécessiter leur propre vérification.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  <p class="muted">Une relance nécessite une vérification technique et n’est pas disponible depuis cet écran.</p>
+</section>

@@ -207,7 +207,8 @@ class PlatformWebContractTests(TestCase):
         self.client.force_login(self.operator)
         response = self.client.get("/platform/investigate/?q=not-present")
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Recherche owner-fédérée partielle")
+        self.assertContains(response, "Où la recherche s’applique")
+        self.assertContains(response, "Les personnes, paiements et documents confidentiels ne figurent pas dans cette recherche.")
         self.assertNotContains(response, "Credentials complets")
 
     def test_recognition_simulation_is_readonly_and_requires_permission(self):

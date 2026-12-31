@@ -48,11 +48,11 @@ class PlatformSystemObservationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("no-store", response["Cache-Control"])
         self.assertFalse(WorkerHeartbeat.objects.exists())
-        self.assertContains(response, "état des workers inconnu")
+        self.assertContains(response, "état des services inconnu")
         self.assertFalse(response.context["domain_events"]["consumptions_observed"])
         self.assertFalse(response.context["domain_events"]["failures_truncated"])
-        self.assertContains(response, "activité des consommateurs non établie")
-        self.assertContains(response, "Aucun requeue générique")
+        self.assertContains(response, "activité des services destinataires non établie")
+        self.assertContains(response, "Une relance nécessite une vérification technique et n’est pas disponible depuis cet écran.")
         self.assertNotContains(response, 'class="status healthy"')
 
     def test_counts_and_bounded_failure_metadata_without_sensitive_columns(self):
@@ -101,9 +101,12 @@ class PlatformSystemObservationTests(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, "Seuls les 30 échecs")
         self.assertContains(response, '<caption>États des enregistrements observés</caption>', html=True)
-        self.assertContains(response, '<th scope="row">Consommations</th>', html=True)
+        self.assertContains(response, '<th scope="row">Traitements</th>', html=True)
         self.assertContains(response, "Non applicable")
         self.assertContains(response, "synthetic.observation")
+        self.assertContains(response, "<summary>Détails techniques</summary>", html=True)
+        self.assertContains(response, "Traitement en échec")
+        self.assertNotContains(response, "<td>synthetic.observation</td>", html=True)
         for forbidden in ("synthetic-payload-private", "synthetic-event-error-private",
                           "synthetic-consumption-error-private", "synthetic-idempotency-private",
                           "synthetic-source-private"):

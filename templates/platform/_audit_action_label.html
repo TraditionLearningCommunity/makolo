@@ -1,0 +1,11 @@
+{% if row.action == 'organization.lifecycle_changed' or row.action == 'platform.space_lifecycle_decision' %}
+  {% if row.after.lifecycle == 'suspended' %}Suspension d’une organisation{% elif row.after.lifecycle == 'archived' %}Archivage d’une organisation{% elif row.after.lifecycle == 'active' %}Rétablissement d’une organisation{% else %}Changement de situation d’une organisation{% endif %}
+{% elif row.action == 'organization.verification_changed' %}Modification de la vérification d’une organisation
+{% elif row.action == 'event.moderation.unlist' %}Retrait d’un événement de la découverte
+{% elif row.action == 'event.moderation.private' %}Passage d’un événement en accès privé
+{% elif row.action == 'event.moderation.cancel' %}Annulation d’un événement
+{% elif row.action == 'event.moderation.restore_public' %}Rétablissement de la visibilité publique d’un événement
+{% elif row.action == 'incident.created' %}Ouverture d’un incident
+{% elif row.action == 'incident.updated' %}Mise à jour d’un incident
+{% elif row.action == 'opportunity.merge_decision' %}Fusion d’opportunités
+{% else %}Intervention enregistrée{% endif %}
