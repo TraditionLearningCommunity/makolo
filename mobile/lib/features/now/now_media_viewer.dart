@@ -97,8 +97,9 @@ class NowMediaAccessScope extends ChangeNotifier {
     if (_profileId == profile &&
         _spaceId == space &&
         next.length == _bindings.length &&
-        next.containsAll(_bindings.keys))
+        next.containsAll(_bindings.keys)) {
       return;
+    }
     final changedActor = _profileId != profile || _spaceId != space;
     if (changedActor) _generation++;
     final previous = changedActor
@@ -355,8 +356,9 @@ class _NowMediaViewerState extends State<NowMediaViewer> {
         if (error.statusCode < 500 ||
             local == null ||
             !_authorized ||
-            _cancel.isCancelled)
+            _cancel.isCancelled) {
           rethrow;
+        }
         await file.writeAsBytes(local, flush: true);
       } on MakoloTransportError {
         if (local == null || !_authorized || _cancel.isCancelled) rethrow;
