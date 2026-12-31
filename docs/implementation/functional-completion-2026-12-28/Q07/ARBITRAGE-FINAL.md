@@ -82,3 +82,7 @@ La plateforme propose les moyens, choix et validations autorisés par les domain
 ### Convergence de préparation, après v12
 
 [CONVERGENCE-PREPARATION-READINESS.md](CONVERGENCE-PREPARATION-READINESS.md) regroupe toutes les familles owner, les opérations effectivement autorisées et réalisées, les traitements précis encore nécessaires et les portes de disponibilité. La prise de connaissance indépendante d'un checkpoint courant v12 existe maintenant pour chaque participant, sans divulgation du patrimoine des autres comptes. Même unanimement reconnue, elle ne constitue pas une confirmation finale. Aucune route d'exécution ou de fusion n'est exposée.
+
+### Complément I4–I5 — transmission personnelle de Groupe (v13)
+
+[GROUP-OWNER-TRANSMISSION-V13.md](GROUP-OWNER-TRANSMISSION-V13.md) : proposition par le propriétaire logique directement habilité, accord indépendant de la destination déjà autorisée à voir le Groupe, confirmation explicite source puis service propriétaire ordinaire de transmission, avec reçu vérifié. Aucune nomination automatique, réactivation ou substitution de la continuité du même titulaire. Le plan exhaustif et ses portes d'exécution demeurent fermés.

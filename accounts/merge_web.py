@@ -24,6 +24,10 @@ from .merge_plan import record_merge_review_checkpoint
 from .merge_preparation_ack import own_preparation_review, record_preparation_acknowledgement
 from .merge_identity_declarations import own_identity_declaration, record_identity_declaration
 from .merge_relation_review import own_relation_review, propose_relation_review, record_relation_audience
+from .merge_group_transfer import (
+    own_group_transfer_proposals, offered_group_transfers, record_group_transfer_proposal,
+    record_group_transfer_acceptance, confirm_group_transmission, own_group_transfer_receipts,
+)
 from .merge_bookmark_choices import (
     own_bookmark_choices, offered_bookmark_choices, record_bookmark_choice, decide_bookmark_choice,
 )
@@ -67,6 +71,10 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
             bookmark_choices = []
             bookmark_offers = []
             bookmark_error = None
+            group_proposals = []
+            group_offers = []
+            group_receipts = []
+            group_error = None
             if all_known and summary["all_consents_current"]:
                 try:
                     identity_declaration = own_identity_declaration(actor=request.user, request_id=row.pk)
@@ -87,6 +95,14 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                         bookmark_choices = own_bookmark_choices(actor=request.user, request_id=row.pk)
                 except ValidationError as exc:
                     bookmark_error = exc.messages[0]
+                try:
+                    if row.target_id == request.user.pk:
+                        group_offers = offered_group_transfers(actor=request.user, request_id=row.pk)
+                    else:
+                        group_proposals = own_group_transfer_proposals(actor=request.user, request_id=row.pk)
+                    group_receipts = own_group_transfer_receipts(actor=request.user, request_id=row.pk)
+                except ValidationError as exc:
+                    group_error = exc.messages[0]
             if all_known and summary["all_consents_current"] and row.target_id != request.user.pk:
                 try:
                     private_interests = own_private_interest_choices(actor=request.user, request_id=row.pk)
@@ -125,6 +141,10 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                 "bookmark_choices": bookmark_choices,
                 "bookmark_offers": bookmark_offers,
                 "bookmark_error": bookmark_error,
+                "group_proposals": group_proposals,
+                "group_offers": group_offers,
+                "group_receipts": group_receipts,
+                "group_error": group_error,
                 "known": all_known,
                 "reviewed": row.pk == review_id and review_receipt is not None,
                 "review_receipt": review_receipt,
@@ -150,7 +170,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
         if request.POST.get("profile") != str(request.user.pk):
             raise PermissionDenied("Le profil actif a changé.")
         action = request.POST.get("action")
-        if action not in {"create", "consent", "withdraw", "review", "interest-choice", "open-to-choice", "identity-declaration", "identity-evidence", "identity-individual-request", "relation-propose", "relation-audience", "bookmark-choice", "bookmark-decision", "review-ack-preview", "review-ack-choice"}:
+        if action not in {"create", "consent", "withdraw", "review", "interest-choice", "open-to-choice", "identity-declaration", "identity-evidence", "identity-individual-request", "relation-propose", "relation-audience", "bookmark-choice", "bookmark-decision", "group-transfer-proposal", "group-transfer-acceptance", "group-transfer-confirm", "review-ack-preview", "review-ack-choice"}:
             return self._render(request, error="Action indisponible.", status=400)
         # The password attempt budget must not prevent a participant from
         # stopping a preparation (including on a shared connection).
@@ -158,7 +178,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
         # Recording a bounded proposal does not check a password. Keep this
         # budget distinct from authentication attempts so a source can decide
         # individually for several interests without weakening password limits.
-        interest_choice = action in {"interest-choice", "open-to-choice", "identity-declaration", "identity-evidence", "identity-individual-request", "relation-propose", "relation-audience", "bookmark-choice", "bookmark-decision"}
+        interest_choice = action in {"interest-choice", "open-to-choice", "identity-declaration", "identity-evidence", "identity-individual-request", "relation-propose", "relation-audience", "bookmark-choice", "bookmark-decision", "group-transfer-proposal", "group-transfer-acceptance", "group-transfer-confirm"}
         ack_action = action in {"review-ack-preview", "review-ack-choice"}
         identities = [value_rate_identity("user", str(request.user.pk))]
         if not withdrawal:
@@ -266,6 +286,23 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                             messages.success(request, "La référence est enregistrée dans vos favoris. Le favori d’origine reste inchangé.")
                         else:
                             messages.success(request, "Vous avez choisi de ne pas enregistrer cette référence.")
+                elif action in {"group-transfer-proposal", "group-transfer-acceptance", "group-transfer-confirm"}:
+                    if not set(row.participants.values_list("user_id", flat=True)) <= set(known):
+                        raise PermissionDenied
+                    if action == "group-transfer-proposal":
+                        record_group_transfer_proposal(actor=request.user, request_id=request_id,
+                            group_id=request.POST.get("group_id"), revision=request.POST.get("revision"),
+                            disposition=request.POST.get("disposition"))
+                        messages.success(request, "Votre proposition de transmission est enregistrée. Aucun mandat n’a changé.")
+                    elif action == "group-transfer-acceptance":
+                        record_group_transfer_acceptance(actor=request.user, request_id=request_id,
+                            proposal_id=request.POST.get("proposal_id"), revision=request.POST.get("revision"),
+                            disposition=request.POST.get("disposition"))
+                        messages.success(request, "Votre décision sur cette proposition est enregistrée. Aucun mandat n’a changé.")
+                    else:
+                        confirm_group_transmission(actor=request.user, request_id=request_id,
+                            proposal_id=request.POST.get("proposal_id"), revision=request.POST.get("revision"))
+                        messages.success(request, "La transmission ordinaire du Groupe est enregistrée. Les comptes ne sont pas fusionnés.")
                 elif action in {"review-ack-preview", "review-ack-choice"}:
                     if not set(row.participants.values_list("user_id", flat=True)) <= set(known):
                         raise PermissionDenied

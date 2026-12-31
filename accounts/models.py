@@ -888,6 +888,72 @@ class AccountMergeBookmarkDecision(UUIDModel):
         raise ValidationError("Une décision enregistrée reste historique.")
 
 
+class AccountMergeGroupTransferProposal(UUIDModel):
+    """Source-owner proposal for a distinct ordinary Group transmission."""
+    participant = models.ForeignKey(AccountMergeParticipant, on_delete=models.PROTECT, related_name="group_transfer_proposals")
+    group_id = models.UUIDField()
+    sequence = models.PositiveIntegerField()
+    scope_fingerprint = models.CharField(max_length=64)
+    disposition = models.CharField(max_length=12, choices=[("offer", "Proposer la transmission"), ("withdraw", "Retirer la proposition")])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["participant", "group_id", "sequence"], name="acct_group_proposal_seq_unique"),
+            models.CheckConstraint(condition=Q(sequence__gt=0), name="acct_group_proposal_seq_positive"),
+            models.CheckConstraint(condition=Q(disposition__in=["offer", "withdraw"]), name="acct_group_proposal_valid"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Une proposition enregistrée reste historique.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Une proposition enregistrée reste historique.")
+
+
+class AccountMergeGroupTransferAcceptance(UUIDModel):
+    """Destination decision about this exact proposed ordinary transmission."""
+    proposal = models.ForeignKey(AccountMergeGroupTransferProposal, on_delete=models.PROTECT, related_name="acceptances")
+    sequence = models.PositiveIntegerField()
+    scope_fingerprint = models.CharField(max_length=64)
+    disposition = models.CharField(max_length=12, choices=[("accept", "Accepter la proposition"), ("decline", "Refuser ou retirer l'accord")])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["proposal", "sequence"], name="acct_group_accept_seq_unique"),
+            models.CheckConstraint(condition=Q(sequence__gt=0), name="acct_group_accept_seq_positive"),
+            models.CheckConstraint(condition=Q(disposition__in=["accept", "decline"]), name="acct_group_accept_valid"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Une décision enregistrée reste historique.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Une décision enregistrée reste historique.")
+
+
+class AccountMergeGroupTransferReceipt(UUIDModel):
+    """Historical fact of completed ordinary owner transmission, not merge closure."""
+    acceptance = models.OneToOneField(AccountMergeGroupTransferAcceptance, on_delete=models.PROTECT, related_name="receipt")
+    execution_revision = models.CharField(max_length=64)
+    original_owner_mandate_id = models.UUIDField()
+    destination_owner_mandate_id = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Un reçu enregistré reste historique.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Un reçu enregistré reste historique.")
+
+
 class AccountMergeReviewCheckpoint(UUIDModel):
     """Append-only observation of a preparation review, never final consent."""
 

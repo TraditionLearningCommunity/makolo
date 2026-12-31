@@ -130,6 +130,59 @@
           <p>Une responsabilité exige une vérification préalable de l’autorité. Aucun mandat n’est réactivé par cette préparation.</p>
         {% endif %}
       {% endif %}
+      {% if item.group_error %}<p role="alert">{{ item.group_error }}</p>{% endif %}
+      {% if item.group_proposals %}
+        <h3 class="font-bold">Transmissions facultatives de vos Groupes personnels</h3>
+        <p>Vous pouvez proposer une transmission ordinaire de propriété, distincte d'une fusion de comptes. Le compte conservé ne voit la proposition que s'il peut déjà consulter le Groupe. Il doit l'accepter avant votre confirmation finale de cette transmission. L'opération attribue la propriété au destinataire et retire votre ancien mandat propriétaire ; vos autres responsabilités restent distinctes.</p>
+        {% for group in item.group_proposals %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="group_id" value="{{ group.group_id }}">
+            <input type="hidden" name="revision" value="{{ group.revision }}">
+            <fieldset><legend>{{ group.label }}</legend>
+              <label class="block"><input type="radio" name="disposition" value="offer" required {% if group.disposition == "offer" %}checked{% endif %}> Proposer une transmission de propriété</label>
+              <label class="block"><input type="radio" name="disposition" value="withdraw" required {% if group.disposition == "withdraw" %}checked{% endif %}> Ne pas proposer ou retirer la proposition</label>
+            </fieldset>
+            <button type="submit" name="action" value="group-transfer-proposal" class="mk-action-button" data-variant="secondary">Enregistrer la proposition</button>
+          </form>
+          {% if group.target_decision == "decline" %}<p>Le compte conservé n'a pas accepté cette proposition.</p>{% endif %}
+          {% if group.execution_revision %}
+            <form method="post" class="space-y-2">
+              {% csrf_token %}
+              <input type="hidden" name="profile" value="{{ request.user.pk }}">
+              <input type="hidden" name="request_id" value="{{ item.request_id }}">
+              <input type="hidden" name="proposal_id" value="{{ group.proposal_id }}">
+              <input type="hidden" name="revision" value="{{ group.execution_revision }}">
+              <p>Le destinataire a accepté. En confirmant, vous transmettez réellement la propriété de {{ group.label }} ; la fusion de comptes reste indisponible.</p>
+              <button type="submit" name="action" value="group-transfer-confirm" class="mk-action-button" data-variant="secondary">Confirmer la transmission de ce Groupe</button>
+            </form>
+          {% endif %}
+        {% endfor %}
+      {% endif %}
+      {% if item.group_offers %}
+        <h3 class="font-bold">Propositions de transmission de Groupes</h3>
+        <p>Vous pouvez accepter ou refuser cette transmission ordinaire. Votre acceptation ne vous rend pas propriétaire : le propriétaire actuel doit encore confirmer. Aucun autre droit n'est transféré par cette préparation.</p>
+        {% for offer in item.group_offers %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="proposal_id" value="{{ offer.proposal_id }}">
+            <input type="hidden" name="revision" value="{{ offer.revision }}">
+            <fieldset><legend>{{ offer.label }}</legend>
+              <label class="block"><input type="radio" name="disposition" value="accept" required {% if offer.disposition == "accept" %}checked{% endif %}> Accepter cette proposition</label>
+              <label class="block"><input type="radio" name="disposition" value="decline" required {% if offer.disposition == "decline" %}checked{% endif %}> Refuser ou retirer mon accord</label>
+            </fieldset>
+            <button type="submit" name="action" value="group-transfer-acceptance" class="mk-action-button" data-variant="secondary">Enregistrer ma décision</button>
+          </form>
+        {% endfor %}
+      {% endif %}
+      {% if item.group_receipts %}
+        <h3 class="font-bold">Transmissions ordinaires enregistrées</h3>
+        {% for receipt in item.group_receipts %}<p>Une transmission de Groupe a été enregistrée le {{ receipt.created_at|date:"d/m/Y à H:i" }}. Ce reçu est historique, non une garantie des droits actuels.</p>{% endfor %}
+      {% endif %}
       {% if item.bookmark_error %}<p role="alert">{{ item.bookmark_error }}</p>{% endif %}
       {% if item.bookmark_choices %}
         <h3 class="font-bold">Vos favoris accessibles</h3>
