@@ -11,6 +11,7 @@ import '../../design/behavior_primitives.dart';
 import '../../design/behavior_states.dart';
 import '../../design/makolo_components.dart';
 import '../../design/makolo_theme.dart';
+import '../../design/expansion_storage_boundary.dart';
 import '../../design/surface_states.dart';
 import '../../presentation/humanization.dart';
 import '../../presentation/projection_surface_adapter.dart';
@@ -350,6 +351,10 @@ class _JourneyDetailScreenState extends State<JourneyDetailScreen> {
                       widget.journeyId,
                     ),
                     builder: (context, resourcesSnapshot) => _JourneyContent(
+                      scrollScope: (
+                        widget.repository.profileId,
+                        widget.journeyId,
+                      ),
                       presentation: presentation,
                       resourcesPreview: JourneyResourcePreview.fromProjection(
                         resourcesSnapshot.data,
@@ -508,6 +513,7 @@ String? _journeyDescription(JourneyDetailPresentation presentation) {
 
 class _JourneyContent extends StatelessWidget {
   const _JourneyContent({
+    required this.scrollScope,
     required this.presentation,
     required this.resourcesPreview,
     required this.resourcesKnown,
@@ -532,6 +538,7 @@ class _JourneyContent extends StatelessWidget {
   });
 
   final Widget? conversationEntry;
+  final Object scrollScope;
   final JourneyDetailPresentation presentation;
   final List<JourneyResourcePreview> resourcesPreview;
   final bool resourcesKnown;
@@ -566,7 +573,7 @@ class _JourneyContent extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: ListView(
-          key: const PageStorageKey<String>('journey-detail-content'),
+          key: PageStorageKey<Object>(('journey-detail-content', scrollScope)),
           padding: const EdgeInsets.only(bottom: MakoloSpacing.md),
           children: [
             _JourneyIdentity(
@@ -1073,13 +1080,17 @@ class _JourneyHistory extends StatelessWidget {
         children: [
           for (final entry in entries.take(3)) _JourneyHistoryRow(entry: entry),
           if (entries.length > 3)
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: Text('Voir les ${entries.length - 3} autres changements'),
-              children: [
-                for (final entry in entries.skip(3))
-                  _JourneyHistoryRow(entry: entry),
-              ],
+            MakoloExpansionStorageBoundary(
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text(
+                  'Voir les ${entries.length - 3} autres changements',
+                ),
+                children: [
+                  for (final entry in entries.skip(3))
+                    _JourneyHistoryRow(entry: entry),
+                ],
+              ),
             ),
         ],
       ),
@@ -1621,28 +1632,32 @@ class _JourneyPath extends StatelessWidget {
           for (final step in shownFuture)
             _JourneyStepRow(step: step, allSteps: steps),
           if (hiddenFuture.isNotEmpty)
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: Text('Voir les ${hiddenFuture.length} étapes suivantes'),
-              children: [
-                for (final step in hiddenFuture)
-                  _JourneyStepRow(step: step, allSteps: steps),
-              ],
+            MakoloExpansionStorageBoundary(
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text('Voir les ${hiddenFuture.length} étapes suivantes'),
+                children: [
+                  for (final step in hiddenFuture)
+                    _JourneyStepRow(step: step, allSteps: steps),
+                ],
+              ),
             ),
           if (past.length > 3)
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              leading: Icon(
-                Icons.check_circle_outline_rounded,
-                color: _journeyAccent(context),
+            MakoloExpansionStorageBoundary(
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                leading: Icon(
+                  Icons.check_circle_outline_rounded,
+                  color: _journeyAccent(context),
+                ),
+                title: Text(
+                  '${past.length} étape${past.length > 1 ? 's' : ''} passée${past.length > 1 ? 's' : ''}',
+                ),
+                children: [
+                  for (final step in past)
+                    _JourneyStepRow(step: step, allSteps: steps),
+                ],
               ),
-              title: Text(
-                '${past.length} étape${past.length > 1 ? 's' : ''} passée${past.length > 1 ? 's' : ''}',
-              ),
-              children: [
-                for (final step in past)
-                  _JourneyStepRow(step: step, allSteps: steps),
-              ],
             ),
         ],
       ),
@@ -1868,27 +1883,29 @@ class _ReadinessGroups extends StatelessWidget {
           const Divider(height: 12),
         ],
         if (readableReady.isNotEmpty)
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            childrenPadding: EdgeInsets.zero,
-            leading: Icon(
-              Icons.check_circle_outline_rounded,
-              color: _journeyAccent(context),
+          MakoloExpansionStorageBoundary(
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: EdgeInsets.zero,
+              leading: Icon(
+                Icons.check_circle_outline_rounded,
+                color: _journeyAccent(context),
+              ),
+              title: Text(
+                readableReady.length == 1
+                    ? '1 point vérifié'
+                    : '${readableReady.length} points vérifiés',
+              ),
+              children: [
+                for (final item in readableReady)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.check_rounded, size: 18),
+                    title: Text(item.summary),
+                  ),
+              ],
             ),
-            title: Text(
-              readableReady.length == 1
-                  ? '1 point vérifié'
-                  : '${readableReady.length} points vérifiés',
-            ),
-            children: [
-              for (final item in readableReady)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.check_rounded, size: 18),
-                  title: Text(item.summary),
-                ),
-            ],
           ),
       ],
     );

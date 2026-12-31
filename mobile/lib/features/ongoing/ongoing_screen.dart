@@ -29,6 +29,7 @@ import '../discovery/discovery_share_sheet.dart';
 import '../../presentation/possibilities/discovery_save_icon.dart';
 import '../../presentation/possibilities/discovery_reader.dart';
 import 'ongoing_presentation.dart';
+import '../../presentation/fields/contextual_loaded_search.dart';
 
 class OngoingScreen extends StatefulWidget {
   const OngoingScreen({
@@ -52,6 +53,7 @@ class OngoingScreen extends StatefulWidget {
 
 class _OngoingScreenState extends State<OngoingScreen> {
   String? _selectedOwnerKey;
+  final LoadedContextSearch _search = LoadedContextSearch();
   StoredProjection? _lastProjection;
   bool _loadingMore = false;
   String? _moreError;
@@ -62,6 +64,7 @@ class _OngoingScreenState extends State<OngoingScreen> {
   void initState() {
     super.initState();
     _selectedOwnerKey = widget.initialContinuityId;
+    _search.addListener(_searchChanged);
     _bindStreams();
   }
 
@@ -74,10 +77,23 @@ class _OngoingScreenState extends State<OngoingScreen> {
     if (oldWidget.repository != widget.repository ||
         oldWidget.projectionStream != widget.projectionStream) {
       _lastProjection = null;
+      _search.clear();
+      _selectedOwnerKey = widget.initialContinuityId;
       _loadingMore = false;
       _moreError = null;
       _bindStreams();
     }
+  }
+
+  void _searchChanged() {
+    if (mounted) setState(() => _selectedOwnerKey = null);
+  }
+
+  @override
+  void dispose() {
+    _search.removeListener(_searchChanged);
+    _search.dispose();
+    super.dispose();
   }
 
   void _bindStreams() {
@@ -222,7 +238,10 @@ class _OngoingScreenState extends State<OngoingScreen> {
               content: const SizedBox.shrink(),
             );
           }
-          final matches = items.where(
+          final filtered = items
+              .where((item) => _search.matches(item.title, [item.synthesis]))
+              .toList(growable: false);
+          final matches = filtered.where(
             (item) => _ownerKey(item) == _selectedOwnerKey,
           );
           final selected = matches.isEmpty ? null : matches.first;
@@ -249,7 +268,9 @@ class _OngoingScreenState extends State<OngoingScreen> {
             onRetry: () => SyncRefreshScope.maybeOf(context)?.refresh(),
             content: _OngoingAdaptiveView(
               profileId: _profileId(),
-              items: items,
+              items: filtered,
+              search: _search,
+              searchActive: _search.active,
               selected: selected,
               stale: stale,
               onSelect: _select,
@@ -280,6 +301,8 @@ class _OngoingAdaptiveView extends StatelessWidget {
   const _OngoingAdaptiveView({
     required this.profileId,
     required this.items,
+    required this.search,
+    required this.searchActive,
     required this.selected,
     required this.stale,
     required this.onSelect,
@@ -294,6 +317,8 @@ class _OngoingAdaptiveView extends StatelessWidget {
   });
   final String? profileId;
   final List<OngoingContinuityPresentation> items;
+  final LoadedContextSearch search;
+  final bool searchActive;
   final OngoingContinuityPresentation? selected;
   final bool stale;
   final ValueChanged<OngoingContinuityPresentation> onSelect;
@@ -314,6 +339,8 @@ class _OngoingAdaptiveView extends StatelessWidget {
         ? _OngoingField(
             profileId: profileId,
             items: items,
+            search: search,
+            searchActive: searchActive,
             selected: selected,
             stale: stale,
             onSelect: onSelect,
@@ -330,6 +357,8 @@ class _OngoingAdaptiveView extends StatelessWidget {
             field: _OngoingField(
               profileId: profileId,
               items: items,
+              search: search,
+              searchActive: searchActive,
               selected: selected,
               stale: stale,
               onSelect: onSelect,
@@ -355,6 +384,8 @@ class _OngoingAdaptiveView extends StatelessWidget {
                 ? _OngoingField(
                     profileId: profileId,
                     items: items,
+                    search: search,
+                    searchActive: searchActive,
                     selected: selected,
                     stale: stale,
                     onSelect: onSelect,
@@ -382,6 +413,8 @@ class _OngoingField extends StatefulWidget {
   const _OngoingField({
     required this.profileId,
     required this.items,
+    required this.search,
+    required this.searchActive,
     required this.selected,
     required this.stale,
     required this.onSelect,
@@ -396,6 +429,8 @@ class _OngoingField extends StatefulWidget {
 
   final String? profileId;
   final List<OngoingContinuityPresentation> items;
+  final LoadedContextSearch search;
+  final bool searchActive;
   final OngoingContinuityPresentation? selected;
   final bool stale;
   final ValueChanged<OngoingContinuityPresentation> onSelect;
@@ -415,6 +450,7 @@ class _OngoingFieldState extends State<_OngoingField> {
   final ScrollController _scroll = ScrollController();
   final Set<String> _expanded = <String>{};
   bool _newContinuitiesAvailable = false;
+  double? _beforeSearchOffset;
 
   @override
   void initState() {
@@ -427,6 +463,31 @@ class _OngoingFieldState extends State<_OngoingField> {
   void didUpdateWidget(covariant _OngoingField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.profileId != widget.profileId) {
+      _beforeSearchOffset = null;
+    } else if (!oldWidget.searchActive &&
+        widget.searchActive &&
+        _scroll.hasClients) {
+      _beforeSearchOffset = _scroll.offset;
+    } else if (oldWidget.searchActive && !widget.searchActive) {
+      final previous = _beforeSearchOffset;
+      _beforeSearchOffset = null;
+      if (previous != null) {
+        final scope = widget.profileId;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              widget.profileId == scope &&
+              !widget.searchActive &&
+              _scroll.hasClients) {
+            _scroll.jumpTo(
+              previous.clamp(0.0, _scroll.position.maxScrollExtent).toDouble(),
+            );
+          }
+        });
+      }
+    }
+    if (oldWidget.profileId != widget.profileId ||
+        widget.searchActive ||
+        oldWidget.searchActive) {
       _newContinuitiesAvailable = false;
     } else {
       final before = oldWidget.items.map((item) => item.id).toSet();
@@ -450,6 +511,7 @@ class _OngoingFieldState extends State<_OngoingField> {
     }
     if (oldWidget.items.length != widget.items.length ||
         oldWidget.moreBusy != widget.moreBusy ||
+        oldWidget.searchActive != widget.searchActive ||
         oldWidget.moreError != widget.moreError) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _maybeMore());
     }
@@ -458,6 +520,7 @@ class _OngoingFieldState extends State<_OngoingField> {
   void _maybeMore() {
     if (!mounted ||
         !_scroll.hasClients ||
+        widget.searchActive ||
         widget.moreBusy ||
         widget.moreError != null ||
         widget.onMore == null) {
@@ -488,13 +551,14 @@ class _OngoingFieldState extends State<_OngoingField> {
     children: [
       ListView.separated(
         controller: _scroll,
-        key: const PageStorageKey<String>('ongoing-field'),
+        key: PageStorageKey<Object>(('ongoing-field', widget.profileId)),
         padding: const EdgeInsets.symmetric(vertical: MakoloSpacing.sm),
-        itemCount: widget.items.length + 1,
+        itemCount: widget.items.length + 2,
         // Like Discover, the breathing space must be visibly distinct from
         // the unit canvas, not just an invisible gap of the same background.
         // Only separate actual continuities, never the pagination sentinel.
-        separatorBuilder: (context, index) => index < widget.items.length - 1
+        separatorBuilder: (context, index) =>
+            index > 0 && index < widget.items.length
             ? ColoredBox(
                 key: const Key('ongoing-unit-gutter'),
                 color: context.makoloSurfaces.surface,
@@ -502,7 +566,28 @@ class _OngoingFieldState extends State<_OngoingField> {
               )
             : const SizedBox.shrink(),
         itemBuilder: (context, index) {
-          if (index == widget.items.length) {
+          if (index == 0) {
+            return Padding(
+              padding: const EdgeInsets.all(MakoloSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LoadedContextSearchBar(
+                    criteria: widget.search,
+                    surfaceKey: 'ongoing',
+                  ),
+                  if (widget.searchActive)
+                    Text(
+                      loadedContextSearchSummary(
+                        widget.items.length,
+                        complete: widget.endReached && !widget.stale,
+                      ),
+                    ),
+                ],
+              ),
+            );
+          }
+          if (index == widget.items.length + 1) {
             if (widget.moreError != null) {
               return Center(
                 child: MakoloActionButton(
@@ -521,12 +606,21 @@ class _OngoingFieldState extends State<_OngoingField> {
                 ),
               );
             }
+            if (widget.searchActive && widget.onMore != null) {
+              return Center(
+                child: MakoloActionButton(
+                  label: 'Afficher davantage',
+                  onPressed: widget.onMore,
+                  appearance: MakoloActionAppearance.quiet,
+                ),
+              );
+            }
             if (widget.endReached && !widget.stale && widget.items.isNotEmpty) {
               return const SizedBox.shrink();
             }
             return const SizedBox(height: MakoloSpacing.xl);
           }
-          final item = widget.items[index];
+          final item = widget.items[index - 1];
           final expanded = _expanded.contains(item.id);
           final hasDetail = _ongoingVisibleDetailGroups(item).isNotEmpty;
           // Keep one continuity, its recognition media, details and commands
@@ -596,7 +690,7 @@ class _OngoingFieldState extends State<_OngoingField> {
           );
         },
       ),
-      if (_newContinuitiesAvailable)
+      if (_newContinuitiesAvailable && !widget.searchActive)
         Align(
           alignment: Alignment.topCenter,
           child: TextButton.icon(

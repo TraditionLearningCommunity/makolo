@@ -65,6 +65,64 @@ NowSelection contentSelection({
 }
 
 void main() {
+  testWidgets(
+    'contextual Now search keeps owner order and no-result distinct from calm',
+    (tester) async {
+      var profile = 'profile-a';
+      var loads = 0;
+      late StateSetter switchProfile;
+      final selection = NowSelection(
+        situations: contentSelection().situations,
+        state: contentSelection().state,
+        selectionState: 'partial',
+        continuation: const NowContinuationPresentation(
+          state: NowContinuationState.more,
+          token: 'owner-next',
+        ),
+      );
+      await PresentationHarness.pump(
+        tester,
+        child: StatefulBuilder(
+          builder: (context, setState) {
+            switchProfile = setState;
+            return NowView(
+              profileId: profile,
+              selection: selection,
+              onLoadMore: () => loads++,
+            );
+          },
+        ),
+      );
+      final search = find.byKey(const ValueKey('now-search-input'));
+      await tester.enterText(search, 'depart kolwezi');
+      await tester.pump();
+      expect(find.text('Visa Canada'), findsNothing);
+      expect(find.text('Départ vers Kolwezi'), findsOneWidget);
+      expect(find.text('Aussi maintenant'), findsNothing);
+      expect(
+        find.textContaining('La sélection peut être incomplète.'),
+        findsOneWidget,
+      );
+      await tester.enterText(search, 'introuvable');
+      await tester.pump();
+      expect(
+        find.textContaining('Aucun résultat dans les éléments chargés.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Tout est en ordre'), findsNothing);
+      final before = loads;
+      await tester.ensureVisible(find.text('Afficher davantage'));
+      await tester.tap(find.text('Afficher davantage'));
+      await tester.pump();
+      expect(loads, before + 1);
+      switchProfile(() => profile = 'profile-b');
+      await tester.pump();
+      expect(tester.widget<TextField>(search).controller?.text, isEmpty);
+      expect(find.text('Visa Canada'), findsOneWidget);
+      expect(find.text('Aussi maintenant'), findsOneWidget);
+    },
+  );
+
   test(
     'identical Now owner cursor can recover known pages after re-receipt',
     () {

@@ -10,6 +10,7 @@ import '../../design/action_controls.dart';
 import '../../network/api_error.dart';
 import '../../sync/owner_source_state.dart';
 import 'journey_artifact_repository.dart';
+import '../../presentation/fields/contextual_loaded_search.dart';
 
 /// Readable continuation of applicant Space Journeys, never provider cases.
 class SpaceBeneficiaryJourneysScreen extends StatefulWidget {
@@ -36,6 +37,10 @@ class _SpaceBeneficiaryJourneysScreenState
   bool _unverified = true;
   String? _message;
   int _epoch = 0;
+  final LoadedContextSearch _search = LoadedContextSearch();
+  final ScrollController _scroll = ScrollController();
+  bool _wasSearchActive = false;
+  double? _beforeSearchOffset;
 
   bool get _actorValid {
     final active = widget.runtime.actorContext?.value;
@@ -52,12 +57,42 @@ class _SpaceBeneficiaryJourneysScreenState
       sync: widget.runtime.sync,
     );
     widget.runtime.actorContext?.addListener(_changed);
+    _search.addListener(_searchChanged);
     unawaited(_refresh());
+  }
+
+  void _searchChanged() {
+    if (!mounted) return;
+    if (!_wasSearchActive && _search.active && _scroll.hasClients) {
+      _beforeSearchOffset = _scroll.offset;
+    } else if (_wasSearchActive && !_search.active) {
+      final previous = _beforeSearchOffset;
+      _beforeSearchOffset = null;
+      if (previous != null) {
+        final epoch = _epoch;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              epoch == _epoch &&
+              _actorValid &&
+              !_search.active &&
+              _scroll.hasClients) {
+            _scroll.jumpTo(
+              previous.clamp(0.0, _scroll.position.maxScrollExtent).toDouble(),
+            );
+          }
+        });
+      }
+    }
+    _wasSearchActive = _search.active;
+    setState(() {});
   }
 
   void _changed() {
     if (!mounted) return;
     _epoch++;
+    _wasSearchActive = false;
+    _beforeSearchOffset = null;
+    _search.clear();
     setState(() {
       _denied = !_actorValid;
       _unverified = true;
@@ -71,6 +106,9 @@ class _SpaceBeneficiaryJourneysScreenState
   @override
   void dispose() {
     _epoch++;
+    _search.removeListener(_searchChanged);
+    _search.dispose();
+    _scroll.dispose();
     widget.runtime.actorContext?.removeListener(_changed);
     super.dispose();
   }
@@ -228,7 +266,25 @@ class _SpaceBeneficiaryJourneysScreenState
               final journeys = raw is List
                   ? raw.whereType<Map>().toList(growable: false)
                   : <Map>[];
+              final filtered = journeys
+                  .where(
+                    (item) => _search.matches(
+                      item['title'] is String ? item['title'] as String : '',
+                      [
+                        item['objective'] is String
+                            ? item['objective'] as String
+                            : null,
+                      ],
+                    ),
+                  )
+                  .toList(growable: false);
               return ListView(
+                key: PageStorageKey<Object>((
+                  "space-beneficiary",
+                  widget.runtime.session?.profileId,
+                  widget.space.id,
+                )),
+                controller: _scroll,
                 padding: const EdgeInsets.all(20),
                 children: [
                   if (_refreshing) const LinearProgressIndicator(),
@@ -241,7 +297,21 @@ class _SpaceBeneficiaryJourneysScreenState
                           ? 'Les demandes restent à vérifier.'
                           : 'Cet Espace n’a pas encore de demande Services.',
                     ),
-                  for (final journey in journeys)
+                  if (journeys.isNotEmpty)
+                    LoadedContextSearchBar(
+                      criteria: _search,
+                      surfaceKey: 'space-beneficiary',
+                    ),
+                  if (journeys.isNotEmpty && _search.active)
+                    Text(
+                      loadedContextSearchSummary(
+                        filtered.length,
+                        complete:
+                            snapshot.data?.payload['has_more'] == false &&
+                            !_unverified,
+                      ),
+                    ),
+                  for (final journey in filtered)
                     Card(
                       child: ListTile(
                         title: Text(journey['title']?.toString() ?? 'Demande'),

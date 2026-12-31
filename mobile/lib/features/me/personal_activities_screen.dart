@@ -24,9 +24,9 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
   bool _busy = false, _more = false, _failed = false, _invalidated = false;
   String _state = '', _appliedQuery = '';
   int _offset = 0;
-  bool _hasScannerDates = false;
+  bool _hasScannerDates = false, _hasReceivedRequests = false;
   bool _foreground = true, _refreshWhenIdle = false;
-  int _scannerGeneration = 0;
+  int _handoffGeneration = 0;
   @override
   void initState() {
     super.initState();
@@ -41,6 +41,7 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
         _invalidated = true;
         _items = null;
         _hasScannerDates = false;
+        _hasReceivedRequests = false;
       });
     }
   }
@@ -49,8 +50,11 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _foreground = true;
-      _scannerGeneration++;
-      setState(() => _hasScannerDates = false);
+      _handoffGeneration++;
+      setState(() {
+        _hasScannerDates = false;
+        _hasReceivedRequests = false;
+      });
       if (_busy) {
         _refreshWhenIdle = true;
       } else {
@@ -59,8 +63,11 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _foreground = false;
-      _scannerGeneration++;
-      setState(() => _hasScannerDates = false);
+      _handoffGeneration++;
+      setState(() {
+        _hasScannerDates = false;
+        _hasReceivedRequests = false;
+      });
     }
   }
 
@@ -78,11 +85,12 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
       _busy = true;
       _failed = false;
       _hasScannerDates = false;
+      _hasReceivedRequests = false;
       if (!append && _appliedQuery != _query.text.trim()) _items = null;
     });
     if (!append) _appliedQuery = _query.text.trim();
     final offset = append ? _offset : 0;
-    final scannerGeneration = _scannerGeneration;
+    final handoffGeneration = _handoffGeneration;
     try {
       final page = await _owner.list(
         query: _appliedQuery,
@@ -96,8 +104,12 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
         _more = page.hasMore;
         _hasScannerDates =
             _foreground &&
-            scannerGeneration == _scannerGeneration &&
+            handoffGeneration == _handoffGeneration &&
             page.hasScannerDates;
+        _hasReceivedRequests =
+            _foreground &&
+            handoffGeneration == _handoffGeneration &&
+            page.hasReceivedRequests;
       });
     } on Object catch (error) {
       if (!mounted || _invalidated) return;
@@ -160,6 +172,12 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
                     label: 'Dates à contrôler',
                     icon: Icons.qr_code_scanner,
                     onPressed: () => _open('/me/activities/scanner-dates'),
+                  ),
+                if (_hasReceivedRequests)
+                  MakoloActionButton(
+                    label: 'Demandes reçues',
+                    icon: Icons.inbox_outlined,
+                    onPressed: () => _open('/me/activities/received-requests'),
                   ),
                 TextField(
                   controller: _query,

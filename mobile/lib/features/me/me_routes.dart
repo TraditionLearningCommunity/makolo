@@ -18,6 +18,7 @@ import '../continuity/objective_repository.dart';
 import 'me_screen.dart';
 import 'personal_activities_screen.dart';
 import 'personal_scanner_dates_screen.dart';
+import 'personal_received_requests_screen.dart';
 import 'me_passport_screen.dart';
 import 'me_profile_screen.dart';
 import 'me_saved_screen.dart';
@@ -193,6 +194,23 @@ StatefulShellBranch meBranch(AppRuntime runtime) => StatefulShellBranch(
             runtime: runtime,
           ),
           routes: [
+            GoRoute(
+              path: 'received-requests',
+              builder: (context, state) => PersonalReceivedRequestsScreen(
+                key: ObjectKey(runtime),
+                runtime: runtime,
+              ),
+              routes: [
+                GoRoute(
+                  path: ':id',
+                  builder: (context, state) => PersonalReceivedRequestScreen(
+                    key: ValueKey((runtime, state.pathParameters['id'])),
+                    runtime: runtime,
+                    id: state.pathParameters['id']!,
+                  ),
+                ),
+              ],
+            ),
             GoRoute(
               path: 'scanner-dates',
               builder: (context, state) => PersonalScannerDatesScreen(

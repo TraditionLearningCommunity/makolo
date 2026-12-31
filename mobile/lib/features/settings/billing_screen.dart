@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../design/makolo_theme.dart';
+import '../../design/expansion_storage_boundary.dart';
 import '../../network/api_error.dart';
 import 'subscription_actions_panel.dart';
 import 'subscription_billing_format.dart';
@@ -217,22 +218,24 @@ class _BillingScreenState extends State<BillingScreen> {
             ),
           ),
         if (compact && rows.length > 2)
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text('Autres avantages (${rows.length - 2})'),
-            children: [
-              for (final item in rows.skip(2))
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    _text(item['title'], fallback: 'Avantage inclus'),
+          MakoloExpansionStorageBoundary(
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text('Autres avantages (${rows.length - 2})'),
+              children: [
+                for (final item in rows.skip(2))
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      _text(item['title'], fallback: 'Avantage inclus'),
+                    ),
+                    subtitle: item['description'] == null
+                        ? null
+                        : Text(item['description'].toString()),
                   ),
-                  subtitle: item['description'] == null
-                      ? null
-                      : Text(item['description'].toString()),
-                ),
-            ],
+              ],
+            ),
           ),
       ],
     );
@@ -492,12 +495,35 @@ class _BillingScreenState extends State<BillingScreen> {
             ),
           if (transition['conditions'] is List &&
               (transition['conditions'] as List).isNotEmpty)
-            ExpansionTile(
+            MakoloExpansionStorageBoundary(
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Conditions du changement'),
+                children: [
+                  for (final condition in transition['conditions'] as List)
+                    if (_object(condition) case final item?)
+                      ListTile(
+                        dense: true,
+                        title: Text(_text(item['label'])),
+                        subtitle: Text(
+                          subscriptionConditionStatusLabel(item['state']) +
+                              (item['detail'] == null
+                                  ? ''
+                                  : ' · ${item['detail']}'),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+        ],
+        if (conditions.isNotEmpty)
+          MakoloExpansionStorageBoundary(
+            child: ExpansionTile(
               tilePadding: EdgeInsets.zero,
-              title: const Text('Conditions du changement'),
+              title: const Text('Conditions à suivre'),
               children: [
-                for (final condition in transition['conditions'] as List)
-                  if (_object(condition) case final item?)
+                for (final row in conditions)
+                  if (_object(row) case final item?)
                     ListTile(
                       dense: true,
                       title: Text(_text(item['label'])),
@@ -510,36 +536,19 @@ class _BillingScreenState extends State<BillingScreen> {
                     ),
               ],
             ),
-        ],
-        if (conditions.isNotEmpty)
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: const Text('Conditions à suivre'),
-            children: [
-              for (final row in conditions)
-                if (_object(row) case final item?)
-                  ListTile(
-                    dense: true,
-                    title: Text(_text(item['label'])),
-                    subtitle: Text(
-                      subscriptionConditionStatusLabel(item['state']) +
-                          (item['detail'] == null
-                              ? ''
-                              : ' · ${item['detail']}'),
-                    ),
-                  ),
-            ],
           ),
         if (capacities.isNotEmpty)
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text(
-              _spaceMode ? 'Capacités de cet Espace' : 'Capacités et limites',
+          MakoloExpansionStorageBoundary(
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text(
+                _spaceMode ? 'Capacités de cet Espace' : 'Capacités et limites',
+              ),
+              children: [
+                for (final row in capacities)
+                  if (_object(row) case final item?) _capabilityTile(item),
+              ],
             ),
-            children: [
-              for (final row in capacities)
-                if (_object(row) case final item?) _capabilityTile(item),
-            ],
           ),
         if (transition != null && transition['open'] == true)
           SubscriptionActionsPanel(
@@ -609,7 +618,13 @@ class _BillingScreenState extends State<BillingScreen> {
             : RefreshIndicator(
                 onRefresh: _load,
                 child: ListView(
-                  key: PageStorageKey<String>('billing-$_section'),
+                  key: PageStorageKey<Object>((
+                    'billing',
+                    widget.runtime.session?.profileId,
+                    widget.expectedSpaceId,
+                    _currentSpace?.perspective.id,
+                    _section,
+                  )),
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(
                     MakoloSpacing.inner,
