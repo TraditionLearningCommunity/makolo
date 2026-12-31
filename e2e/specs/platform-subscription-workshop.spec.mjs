@@ -19,7 +19,22 @@ for (const width of [390, 820, 1280]) {
     await tabs.getByRole('link', { name: 'Catalogue' }).click();
     await expect(tabs.getByRole('link', { name: 'Catalogue' })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('heading', { name: 'Abonnements', level: 1 })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+    const layout = await page.evaluate(expectedWidth => {
+      const scrollWidth = document.documentElement.scrollWidth;
+      if (scrollWidth <= expectedWidth + 1) return { scrollWidth, overflows: [] };
+      return {
+        scrollWidth,
+        overflows: Array.from(document.querySelectorAll('.platform-workshop *'))
+          .map(element => ({ element, rect: element.getBoundingClientRect() }))
+          .filter(({ rect }) => rect.right > expectedWidth + 1)
+          .slice(0, 12)
+          .map(({ element, rect }) => ({
+            tag: element.tagName, className: element.getAttribute('class'),
+            right: Math.round(rect.right), width: Math.round(rect.width),
+          })),
+      };
+    }, width);
+    expect(layout.scrollWidth, JSON.stringify(layout.overflows)).toBeLessThanOrEqual(width + 1);
     await expectNoSeriousAxeViolations(page);
     await tabs.getByRole('link', { name: 'Support' }).click();
     await expect(tabs.getByRole('link', { name: 'Support' })).toHaveAttribute('aria-current', 'page');
