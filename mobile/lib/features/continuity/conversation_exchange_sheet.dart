@@ -82,6 +82,9 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
   String? _searchCursor;
   bool _searchBusy = false;
   String? _searchFreshness;
+  bool _searchOwnerComplete = false;
+  double? _searchReturnOffset;
+  bool get _searchActive => _search.text.trim().isNotEmpty;
   final Map<String, Map<String, dynamic>> _searchRows = {};
   List<Map<String, dynamic>>? _focusedContext;
   final Map<String, GlobalKey> _messageKeys = {};
@@ -549,10 +552,25 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     _searchCursor = null;
     _searchRows.clear();
     _searchFreshness = null;
+    _searchOwnerComplete = false;
     if (query.isEmpty) {
+      final offset = _searchReturnOffset;
+      _searchReturnOffset = null;
       setState(() {});
+      if (offset != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_searchActive && _scroll.hasClients) {
+            _programmaticScroll = true;
+            _scroll.jumpTo(
+              offset.clamp(0.0, _scroll.position.maxScrollExtent).toDouble(),
+            );
+            _programmaticScroll = false;
+          }
+        });
+      }
       return;
     }
+    if (_scroll.hasClients) _searchReturnOffset ??= _scroll.offset;
     () async {
       final rows = await widget.repository.exchangeStore.search(
         widget.pointId,
@@ -563,7 +581,9 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
         for (final row in rows) {
           _searchRows[row['id'].toString()] = row;
         }
-        _searchFreshness = 'Messages reçus sur cet appareil';
+        if (query.length < 2) {
+          _searchFreshness = 'Recherche dans les messages disponibles ici.';
+        }
       });
     }().catchError((Object error) {
       if (mounted && generation == _searchGeneration) {
@@ -599,7 +619,8 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
           _searchRows[row['id'].toString()] = row;
         }
         _searchCursor = page['next_cursor']?.toString();
-        _searchFreshness = 'Résultats actualisés';
+        _searchOwnerComplete = _searchCursor == null;
+        _searchFreshness = null;
       });
     } on MakoloApiError catch (error) {
       if (mounted && generation == _searchGeneration) {
@@ -617,7 +638,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
         } else {
           setState(
             () => _searchFreshness =
-                'Réseau indisponible · Résultats locaux conservés',
+                'Recherche limitée aux messages disponibles ici.',
           );
         }
       }
@@ -625,7 +646,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
       if (mounted && generation == _searchGeneration) {
         setState(
           () => _searchFreshness =
-              'Réseau indisponible · Résultats locaux conservés',
+              'Recherche limitée aux messages disponibles ici.',
         );
       }
     } finally {
@@ -651,6 +672,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
       );
       if (!mounted || generation != _searchGeneration) return;
       _programmaticScroll = true;
+      _searchReturnOffset = null;
       _search.removeListener(_searchChanged);
       _search.clear();
       _search.addListener(_searchChanged);
@@ -1073,45 +1095,6 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
                   ),
                 ),
               ),
-              if (!_revoked && _search.text.trim().isNotEmpty) ...[
-                if (_searchFreshness != null)
-                  Text(
-                    _searchFreshness!,
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                if (_searchBusy) const LinearProgressIndicator(),
-                SizedBox(
-                  height: 180,
-                  child: ListView(
-                    children: [
-                      for (final row
-                          in (_searchRows.values.toList()..sort(
-                            (a, b) => (b['sequence'] as int).compareTo(
-                              a['sequence'] as int,
-                            ),
-                          )))
-                        ListTile(
-                          title: Text(
-                            row['body'].toString(),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          onTap: () => _jumpEntry(row['id'].toString()),
-                        ),
-                      if (_searchCursor != null)
-                        TextButton(
-                          onPressed: _searchBusy
-                              ? null
-                              : () => _remoteSearch(
-                                  _searchGeneration,
-                                  append: true,
-                                ),
-                          child: const Text('Résultats suivants'),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
               if (_ephemeral != null)
                 Text(
                   _ephemeral!,
@@ -1121,6 +1104,65 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
                 const Expanded(
                   child: Center(
                     child: Text('Cette Discussion n’est plus accessible.'),
+                  ),
+                )
+              else if (_searchActive)
+                Expanded(
+                  child: Column(
+                    children: [
+                      if (_searchFreshness != null)
+                        Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(
+                            _searchFreshness!,
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
+                      if (_searchBusy) const LinearProgressIndicator(),
+                      if (_searchOwnerComplete && _searchRows.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Text('Aucun message trouvé.'),
+                        ),
+                      Expanded(
+                        child: ListView(
+                          children: [
+                            for (final row
+                                in (_searchRows.values.toList()..sort(
+                                  (a, b) => (b['sequence'] as int).compareTo(
+                                    a['sequence'] as int,
+                                  ),
+                                )))
+                              ListTile(
+                                title: Text(
+                                  row['body']?.toString() ?? '',
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: Text(
+                                  (row['author'] as Map?)?['label']
+                                          ?.toString() ??
+                                      '',
+                                ),
+                                trailing: const Icon(
+                                  Icons.chevron_right_rounded,
+                                ),
+                                onTap: () => _jumpEntry(row['id'].toString()),
+                              ),
+                            if (_searchCursor != null)
+                              TextButton(
+                                onPressed: _searchBusy
+                                    ? null
+                                    : () => _remoteSearch(
+                                        _searchGeneration,
+                                        append: true,
+                                      ),
+                                child: const Text('Résultats suivants'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 )
               else if (!_loaded && _rows.isEmpty)
@@ -1282,7 +1324,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
                     ),
                   ),
                 ),
-              if (_newMessages)
+              if (_newMessages && !_searchActive)
                 TextButton(
                   onPressed: () {
                     _programmaticScroll = true;
@@ -1298,7 +1340,10 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
                   },
                   child: const Text('Nouveaux messages ↓'),
                 ),
-              if (!_revoked && _rows.isEmpty && _readError != null)
+              if (!_revoked &&
+                  !_searchActive &&
+                  _rows.isEmpty &&
+                  _readError != null)
                 Padding(
                   padding: const EdgeInsets.all(8),
                   child: Text(_readError!),
@@ -1313,7 +1358,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
                     ),
                   ),
                 ),
-              if (!_revoked && widget.canRespond) ...[
+              if (!_revoked && !_searchActive && widget.canRespond) ...[
                 if (_mentions.isNotEmpty || _references.isNotEmpty)
                   Wrap(
                     children: [

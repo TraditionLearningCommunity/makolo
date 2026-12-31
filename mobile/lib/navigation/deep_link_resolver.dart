@@ -42,7 +42,28 @@ class DeepLinkResolver {
         }
         return link;
       case 'conversation':
-        return '/conversations/${target.id}';
+        final route = '/conversations/${target.id}';
+        final link = target.link;
+        final uri = link == null ? null : Uri.tryParse(link);
+        // Focus is an owner-admitted destination, not a new permission or a
+        // mutation URL. Old retained projections still open the Conversation.
+        if (uri == null ||
+            uri.hasScheme ||
+            uri.hasAuthority ||
+            uri.hasFragment ||
+            uri.path != '/api/v1/conversations/${target.id}/' ||
+            uri.queryParametersAll.length != 1) {
+          return route;
+        }
+        final values = uri.queryParametersAll['focus_point'];
+        final point = values?.length == 1 ? values!.single : null;
+        if (point == null ||
+            !RegExp(
+              r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+            ).hasMatch(point)) {
+          return route;
+        }
+        return '$route?focus=${Uri.encodeQueryComponent(point)}';
       case 'journey':
         return '/journeys/${target.id}';
       case 'passport_verify':

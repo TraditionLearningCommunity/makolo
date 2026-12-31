@@ -13,6 +13,7 @@ from funding.models import FundingContribution
 from groups.models import GroupSnapshot, GroupSnapshotMember
 from payments.models import FinancialAllocationLine
 from personal_assets.models import PersonalAssetVersion
+from recognition.models import RecognitionLedgerEntry
 from sharing.models import PassportSnapshot
 from trust.credential_models import Credential
 
@@ -29,7 +30,7 @@ from .merge_mandate_review import mandate_plan_observation
 from .merge_interest_choices import private_interest_plan_observation
 from .merge_open_to_choices import private_open_to_plan_observation
 
-PLAN_VERSION = 13
+PLAN_VERSION = 14
 MAX_ROWS_PER_OWNER_RELATION = 256
 
 # These owner save contracts explicitly forbid rewriting their
@@ -51,6 +52,9 @@ HISTORICAL_ORIGINALS = (
     # A library version is immutable. Keep its original author without
     # asserting continuity of the controller, subject, or associated uses.
     ("personal_assets.personalassetversion.created_by", PersonalAssetVersion, "created_by_id"),
+    # Recognition records the actor of an append-only ledger entry. That
+    # provenance is not its wallet's beneficiary/controller or a credit right.
+    ("recognition.recognitionledgerentry.actor_profile", RecognitionLedgerEntry, "actor_profile_id"),
 )
 
 
@@ -215,7 +219,7 @@ def _build_current_observation(*, actor, request_id, destination_only=False):
         "mutations": [],
     }
     plan["observation_fingerprint"] = salted_hmac(
-        "makolo.merge.plan-observation.v13",
+        "makolo.merge.plan-observation.v14",
         json.dumps(plan, sort_keys=True, separators=(",", ":")),
         algorithm="sha256",
     ).hexdigest()

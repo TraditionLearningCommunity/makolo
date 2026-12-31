@@ -296,6 +296,104 @@ void main() {
   );
 
   testWidgets(
+    'CONV-34/35: search is a dedicated result mode, no technical success banner',
+    (tester) async {
+      await entries.apply('point-a', [
+        message('one', 1, 1, body: 'Message pour le projet'),
+        message('two', 2, 2, body: 'Autre message indépendant'),
+      ], nextVersion: 2);
+      final located = <String>[];
+      final repo = repository((request) async {
+        if (request.url.path.endsWith('/entries/one/')) {
+          located.add(request.url.path);
+          return MockResponse(
+            jsonEncode({
+              'viewer_profile_id': 'profile-a',
+              'point_id': 'point-a',
+              'scope': 'scope-a',
+              'target_id': 'one',
+              'results': [
+                message('one', 1, 1, body: 'Message pour le projet'),
+                message('two', 2, 2, body: 'Autre message indépendant'),
+              ],
+              'before_sequence': 1,
+              'has_more': false,
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/search/')) {
+          return MockResponse(
+            jsonEncode({
+              'viewer_profile_id': 'profile-a',
+              'point_id': 'point-a',
+              'scope': 'scope-a',
+              'results': [message('one', 1, 1, body: 'Message pour le projet')],
+              'next_cursor': null,
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/receipts/')) {
+          return const MockResponse('{"entries":[]}', 200);
+        }
+        return MockResponse(
+          jsonEncode({
+            'viewer_profile_id': 'profile-a',
+            'point_id': 'point-a',
+            'scope': 'scope-a',
+            'stream_version': 2,
+            'results': [
+              message('one', 1, 1, body: 'Message pour le projet'),
+              message('two', 2, 2, body: 'Autre message indépendant'),
+            ],
+            'next_version': 2,
+            'has_more': false,
+          }),
+          200,
+        );
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConversationExchangeSheet(
+            repository: repo,
+            conversationId: 'conversation-a',
+            pointId: 'point-a',
+            title: 'Discussion',
+            canRespond: false,
+            capabilities: const {},
+            onPublished: (_) {},
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Autre message indépendant'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'pour');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Message pour le projet'), findsOneWidget);
+      expect(find.text('Autre message indépendant'), findsNothing);
+      expect(find.text('Résultats actualisés'), findsNothing);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pump();
+      expect(find.text('Autre message indépendant'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'pour');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Message pour le projet'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(located, ['/api/v1/conversations/entries/one/']);
+      expect(find.text('Autre message indépendant'), findsOneWidget);
+      expect(find.text('Message pour le projet'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await repo.realtime?.dispose();
+      await tester.pump(const Duration(milliseconds: 1));
+    },
+  );
+
+  testWidgets(
     'offline screen renders useful Drift messages with no refresh skeleton',
     (tester) async {
       await entries.apply('point-a', [message('one', 1, 1)], nextVersion: 1);

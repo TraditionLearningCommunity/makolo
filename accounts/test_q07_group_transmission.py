@@ -186,7 +186,7 @@ class GroupTransmissionTests(TestCase):
         old = AccountMergeReviewCheckpoint.objects.create(request=self.req, sequence=1, schema_version=12,
                                                            observation_fingerprint="a"*64)
         checkpoint = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
-        self.assertEqual((checkpoint.schema_version, checkpoint.sequence), (13, 2))
+        self.assertEqual((checkpoint.schema_version, checkpoint.sequence), (14, 2))
         before = self.plan()["group_transfer_observation"]
         proposal = self.propose()
         self.accept(proposal)

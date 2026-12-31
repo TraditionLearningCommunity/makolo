@@ -93,7 +93,7 @@ class OpenToChoiceTests(TestCase):
         with self.assertRaises(ValidationError):
             self.record("invalid", "exclude")
         changed = self.plan()
-        self.assertEqual(changed["schema_version"], 13)
+        self.assertEqual(changed["schema_version"], 14)
         self.assertNotEqual(previous["observation_fingerprint"], changed["observation_fingerprint"])
         self.assertEqual(set(changed["private_open_to_proposals"]), {"scope_complete", "opaque_revision"})
         self.assertNotIn("request_review", str(changed))
@@ -106,7 +106,7 @@ class OpenToChoiceTests(TestCase):
         with self.assertRaises(ValidationError):
             AccountMergeOpenToChoice.objects.first().save()
         latest = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
-        self.assertEqual((latest.schema_version, latest.sequence), (13, 2))
+        self.assertEqual((latest.schema_version, latest.sequence), (14, 2))
         old.refresh_from_db()
         self.assertEqual((old.schema_version, old.sequence, old.observation_fingerprint), (5, 1, "a" * 64))
         self.assertEqual(original, list(ProfileOpenTo.objects.order_by("pk").values()))

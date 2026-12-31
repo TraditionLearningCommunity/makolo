@@ -168,7 +168,7 @@ class IdentityEvidenceTests(TestCase):
         old = AccountMergeReviewCheckpoint.objects.create(request=self.req, sequence=1,
              schema_version=9, observation_fingerprint="a"*64)
         first = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
-        self.assertEqual((first.schema_version, first.sequence), (13, 2))
+        self.assertEqual((first.schema_version, first.sequence), (14, 2))
         self.offer(claim)
         new = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
         self.assertEqual(new.sequence, 3)

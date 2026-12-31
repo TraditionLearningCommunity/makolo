@@ -57,7 +57,7 @@ class PreparationAcknowledgementTests(TestCase):
         with self.assertRaises(ValidationError):
             self.option(self.source)
         checkpoint = self.checkpoint()
-        self.assertEqual(checkpoint.schema_version, 13)
+        self.assertEqual(checkpoint.schema_version, 14)
         initial = self.plan()
         with self.assertRaises(PermissionDenied):
             build_merge_dry_run_plan(actor=self.source, request_id=self.req.pk)

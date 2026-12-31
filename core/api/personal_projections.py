@@ -187,6 +187,11 @@ def _action_links(action: ContextualAction):
         )
         if identity.source_key.startswith("point:"):
             point_id = identity.source_key.split(":", 1)[1]
+            # The owner already admitted this exact Point into Now. Preserve
+            # its focus on both clients without changing the action capability.
+            links["detail"] += f"?focus_point={point_id}"
+            web = reverse("conversations:detail", kwargs={"pk": identity.context_id})
+            links["web"] = f"{web}?focus={point_id}#point-{point_id}"
             reasons = set(action.reason_codes)
             if "conversation.acknowledge" in reasons:
                 links["acknowledge"] = reverse(
@@ -481,7 +486,8 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
                 item["owner_label"] = meta.source_label
                 web_url = action.url or meta.fallback_url
                 if web_url:
-                    item["links"]["web"] = web_url
+                    # Preserve a precise owner handoff over its legacy fallback.
+                    item["links"].setdefault("web", web_url)
             items.append((action, item))
     journey_ids = {
         item["source"]["id"]
