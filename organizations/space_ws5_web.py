@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from urllib.parse import urlencode
+
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError
 from django.utils.decorators import method_decorator
@@ -343,6 +345,16 @@ class SpaceMarkWS5View(SpaceWebMixin):
                 "organizations:space-occurrence-scanner",
                 kwargs={"slug": self.space.slug, "occurrence_id": occurrence_id},
             )
+        if result.get("state") == "resolved" and handoff.get("owner") == "activities":
+            if payload.get("space_slug") != self.space.slug:
+                return ""
+            if handoff.get("surface") == "space_create":
+                return reverse("activities:create") + "?" + urlencode({"space": self.space.slug})
+            if handoff.get("surface") == "space_create_g2":
+                return reverse(
+                    "organizations:space-work-create-g2",
+                    kwargs={"slug": self.space.slug},
+                )
         if handoff.get("owner") == "organizations" and handoff.get("surface") == "team":
             return reverse("organizations:console-team", kwargs={"slug": self.space.slug})
         return ""

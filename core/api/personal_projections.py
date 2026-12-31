@@ -414,22 +414,22 @@ def _decorate_now_semantics(
     )
 
 
-def now_continuation_offset(token, *, profile):
+def now_continuation_offset(token, *, profile, title_query=""):
     """Compatibility name for the opaque owner-scoped traversal state.
 
     A previous offset-only token can no longer describe an owner frontier.
     Reject it so the client can safely refresh rather than skip situations.
     """
-    return decode_now_cursor(token, personal_scope(profile))
+    return decode_now_cursor(token, personal_scope(profile, title_query))
 
 
-def build_personal_now_projection(profile, *, observed_at=None, continuation_offset=0):
+def build_personal_now_projection(profile, *, observed_at=None, continuation_offset=0, title_query=""):
     observed_at = observed_at or timezone.now()
     if continuation_offset != 0 and not isinstance(continuation_offset, dict):
         raise ValueError("Invalid Now continuation.")
     acquisition = SourceAcquisition(
         continuation_offset if isinstance(continuation_offset, dict) else None,
-        observed_at=observed_at,
+        observed_at=observed_at, title_query=title_query, search_context="profile",
     )
 
     @cache
@@ -712,7 +712,7 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
     # Page only after owner admission, permissions and composition.
     profile_id = str(profile.pk)
     page, continuation, had_items = acquisition.page(
-        serialized_items, limit=NOW_LIMIT, scope=personal_scope(profile),
+        serialized_items, limit=NOW_LIMIT, scope=personal_scope(profile, title_query),
         lanes={
             "journey": "journey", "dossier": "dossier",
             "conversation": "conversation", "action_proposal": "action_proposal",
@@ -722,7 +722,7 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
         },
     )
     has_more = continuation["state"] == "more"
-    owner_coverage_incomplete = bool(incomplete_sources)
+    owner_coverage_incomplete = bool(incomplete_sources) or bool(title_query)
     is_calm = not had_items and not has_more and not owner_coverage_incomplete
     is_empty = not page
     if is_calm and not continuation_offset:
@@ -747,7 +747,8 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
         # Complete means this traversal exhausted its owner sources, not that
         # every already-consumed source is frozen against subsequent changes.
         "coverage_scope": {
-            "kind": "owner_traversal", "started_at": acquisition.started_at,
+            "kind": "owner_title_search" if title_query else "owner_traversal", "started_at": acquisition.started_at,
+            **({"query": title_query} if title_query else {}),
         },
         "continuation": continuation,
         "terminal": {"state": "empty" if is_calm else "ok", "message": None},

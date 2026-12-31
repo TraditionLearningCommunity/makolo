@@ -180,11 +180,13 @@ void main() {
     expect(offer, findsOneWidget);
     await tester.ensureVisible(offer);
     expect(find.text('Tavily'), findsOneWidget);
+    expect(find.text('Nos connexions'), findsOneWidget);
+    expect(find.text('Mes connexions'), findsNothing);
     expect(
       find.textContaining(
         'Toute connexion nécessite une vérification du serveur',
       ),
-      findsOneWidget,
+      findsNothing,
     );
     final tile = tester.widget<ListTile>(
       find.ancestor(of: find.text('Tavily'), matching: find.byType(ListTile)),

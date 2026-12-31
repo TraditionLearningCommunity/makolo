@@ -6,7 +6,7 @@ reference to the canonical collective; its members are never copied.
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Case, Q, Value, When
 from django.utils import timezone
 
 from accounts.profile_visibility import ProfileVisibilityResolver
@@ -171,11 +171,10 @@ def _eligible_space(space):
     return space.lifecycle == SpaceLifecycle.ACTIVE
 
 
-def search_invitation_candidates(*, actor, conversation, query, limit=18):
-    if not can_manage_conversation(actor, conversation):
-        raise PermissionDenied("Recherche réservée aux responsables.")
+def search_profile_contact_candidates(*, actor, query, limit=18, conversation=None):
+    """Shared identity lookup; a suggestion is never a contact authorization."""
     text = (query or "").strip().lstrip("@")[:80]
-    if len(text) < 2:
+    if not getattr(actor, "is_authenticated", False) or not actor.is_active or len(text) < 2:
         return []
     limit = max(1, min(int(limit), 30))
     found = []
@@ -189,7 +188,9 @@ def search_invitation_candidates(*, actor, conversation, query, limit=18):
         Q(username__icontains=text)
         | Q(first_name__icontains=text)
         | Q(last_name__icontains=text)
-    ).distinct().order_by("username")[:limit * 3]
+    ).distinct().annotate(
+        exact_match=Case(When(username__iexact=text, then=Value(0)), default=Value(1)),
+    ).order_by("exact_match", "username")[:limit * 3]
     for user in users:
         if user.pk == actor.pk or _blocked_by_profile(actor, user, conversation):
             continue
@@ -214,6 +215,23 @@ def search_invitation_candidates(*, actor, conversation, query, limit=18):
             "label": public_name or "Profil Makolo",
             "description": "@" + user.username,
         })
+    key = text.casefold()
+    found.sort(key=lambda row: (
+        0 if row["identifier"].casefold() == key else
+        1 if row["identifier"].casefold().startswith(key) else 2,
+        row["identifier"].casefold(),
+    ))
+    return found[:limit]
+
+
+def search_invitation_candidates(*, actor, conversation, query, limit=18):
+    if not can_manage_conversation(actor, conversation):
+        raise PermissionDenied("Recherche réservée aux responsables.")
+    text = (query or "").strip().lstrip("@")[:80]
+    if len(text) < 2:
+        return []
+    limit = max(1, min(int(limit), 30))
+    found = search_profile_contact_candidates(actor=actor, query=text, limit=limit, conversation=conversation)
     spaces = Organization.objects.filter(
         lifecycle=SpaceLifecycle.ACTIVE, public_profile=True, searchable=True,
     ).filter(Q(slug__icontains=text) | Q(name__icontains=text)).order_by("slug")[:limit]

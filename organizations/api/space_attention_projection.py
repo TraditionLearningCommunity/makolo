@@ -73,7 +73,7 @@ def _links(space):
     }
 
 
-def build_space_now_projection(*, profile, space, responsibility_key=None, continuation_state=None):
+def build_space_now_projection(*, profile, space, responsibility_key=None, continuation_state=None, title_query=""):
     context = _space_context(
         profile=profile,
         space=space,
@@ -85,7 +85,7 @@ def build_space_now_projection(*, profile, space, responsibility_key=None, conti
 
     selection = select_space_now(
         profile=profile, space=space, responsibility_key=responsibility_key,
-        continuation_state=continuation_state,
+        continuation_state=continuation_state, title_query=title_query,
     )
     if selection is None:
         return None

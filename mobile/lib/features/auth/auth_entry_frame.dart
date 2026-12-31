@@ -110,7 +110,9 @@ class AuthEntryFrame extends StatelessWidget {
                             ),
                           SizedBox(
                             height: compactIdentity
-                                ? (compact ? MakoloSpacing.strong : 88.0)
+                                ? (onClose == null
+                                      ? MakoloSpacing.sm
+                                      : MakoloSpacing.structure)
                                 : compact
                                 ? MakoloSpacing.xs
                                 : MakoloSpacing.md,

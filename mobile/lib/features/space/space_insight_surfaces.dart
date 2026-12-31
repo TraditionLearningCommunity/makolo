@@ -31,7 +31,11 @@ class SpacePilotSurface extends StatelessWidget {
         ? analytics['activity_metrics'] as List
         : const [];
     final coverage = spaceMap(analytics['coverage']);
-    final generated = spaceText(analytics['generated_at']);
+    final generated = DateTime.tryParse(
+      spaceText(analytics['generated_at']) ?? '',
+    )?.toLocal();
+    final localization = MaterialLocalizations.of(context);
+    final activityCoverage = spaceMap(analytics['activity_coverage']);
     final period = spaceText(analytics['period']);
     final money =
         spaceMap(payload['capabilities'])?['view_financials'] == true &&
@@ -42,23 +46,19 @@ class SpacePilotSurface extends StatelessWidget {
       key: PageStorageKey<Object>(('space-pilot-secondary', scrollScope)),
       padding: const EdgeInsets.all(MakoloSpacing.lg),
       children: [
-        const MakoloDetailHeader(
-          title: 'Piloter',
-          subtitle: 'Que faut-il examiner ?',
-        ),
+        const MakoloDetailHeader(title: 'Que faut-il examiner ?'),
         Text(
           'Mesures de cet Espace',
           style: Theme.of(context).textTheme.labelLarge,
         ),
-        if (coverage?['kind'] == 'latest_visible_events' &&
-            coverage?['limit'] is num)
+        if (generated != null)
           Text(
-            'Jusqu’à ${coverage!['limit']} derniers événements accessibles pris en compte.',
+            'Observation du ${localization.formatMediumDate(generated)} à '
+            '${localization.formatTimeOfDay(TimeOfDay.fromDateTime(generated), alwaysUse24HourFormat: true)}',
           ),
-        if (generated != null) Text('Observation : $generated'),
         Text(
           period == null
-              ? 'Période de comparaison non établie.'
+              ? 'Ces mesures ne comparent pas différentes périodes.'
               : 'Période : $period',
         ),
         const SizedBox(height: MakoloSpacing.md),
@@ -69,7 +69,7 @@ class SpacePilotSurface extends StatelessWidget {
           ),
         if (signals.isEmpty && analytics['state'] != 'insufficient_data')
           const Text(
-            'Aucun signal interprétable dans les observations disponibles.',
+            'Consultez les mesures ci-dessous. Elles ne suffisent pas à conclure sur une évolution.',
           ),
         for (final value in signals)
           if (spaceMap(value) case final Map<String, dynamic> signal)
@@ -93,8 +93,13 @@ class SpacePilotSurface extends StatelessWidget {
                         Text(
                           '${spaceMetricLabels[evidence['metric_key']] ?? 'Mesure observée'} : ${evidence['value'] ?? 'Inconnu'}',
                         ),
-                      if (spaceText(signal['owner']) case final String owner)
-                        Text('Source : $owner'),
+                      if (spaceMap(signal['coverage'])
+                          case final Map<String, dynamic> signalCoverage)
+                        if (signalCoverage['kind'] == 'latest_visible_events' &&
+                            signalCoverage['limit'] is num)
+                          Text(
+                            'Constat limité aux ${signalCoverage['limit']} derniers événements accessibles.',
+                          ),
                       if (spaceText(signal['uncertainty'])
                           case final String uncertainty)
                         Padding(
@@ -114,26 +119,30 @@ class SpacePilotSurface extends StatelessWidget {
           MakoloExpansionStorageBoundary(
             child: ExpansionTile(
               title: const Text('Activités et démarches de cet Espace'),
+              subtitle: activityCoverage?['kind'] == 'all_space_activities'
+                  ? const Text('Ensemble des activités de cet Espace')
+                  : null,
               children: [
                 for (final value in activityMetrics)
                   if (spaceMap(value) case final Map<String, dynamic> metric)
-                    ListTile(
-                      title: Text(spaceMetricLabels[metric['key']] ?? 'Mesure'),
-                      subtitle: Text(spaceMetricValue(metric)),
-                    ),
+                    _PilotMetricRow(metric: metric),
               ],
             ),
           ),
         MakoloExpansionStorageBoundary(
           child: ExpansionTile(
             title: const Text('Mesures des événements'),
+            subtitle:
+                coverage?['kind'] == 'latest_visible_events' &&
+                    coverage?['limit'] is num
+                ? Text(
+                    'Jusqu’à ${coverage!['limit']} derniers événements accessibles',
+                  )
+                : null,
             children: [
               for (final value in metrics)
                 if (spaceMap(value) case final Map<String, dynamic> metric)
-                  ListTile(
-                    title: Text(spaceMetricLabels[metric['key']] ?? 'Mesure'),
-                    subtitle: Text(spaceMetricValue(metric)),
-                  ),
+                  _PilotMetricRow(metric: metric),
             ],
           ),
         ),
@@ -156,6 +165,42 @@ class SpacePilotSurface extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Presents a supplied metric without converting an unknown fact to zero.
+class _PilotMetricRow extends StatelessWidget {
+  const _PilotMetricRow({required this.metric});
+
+  final Map<String, dynamic> metric;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: MakoloSpacing.md,
+        vertical: MakoloSpacing.sm,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 3,
+            child: Text(spaceMetricLabels[metric['key']] ?? 'Mesure'),
+          ),
+          const SizedBox(width: MakoloSpacing.sm),
+          Expanded(
+            flex: 2,
+            child: Text(
+              spaceMetricValue(metric),
+              textAlign: TextAlign.end,
+              style: theme.textTheme.titleSmall,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

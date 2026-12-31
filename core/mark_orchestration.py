@@ -47,6 +47,20 @@ def _fold(value: str) -> str:
     )
 
 
+def activity_creation_requested(value: str) -> bool:
+    """Recognize a small, explicit creation request; never infer a mutation."""
+    folded = _fold(value).strip(" .!?")
+    return folded in {
+        "ajouter une activite",
+        "ajoute une activite",
+        "creer une activite",
+        "cree une activite",
+        "nouvelle activite",
+        "je veux ajouter une activite",
+        "je veux creer une activite",
+    }
+
+
 def _contains(value: str, phrases) -> bool:
     return any(phrase in value for phrase in phrases)
 
@@ -954,6 +968,66 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
         )
 
     selected = _selected(context)
+
+    if not selected["kind"] and activity_creation_requested(text):
+        return _response(
+            state="resolved",
+            situation=situation,
+            intent="prepare_activity_creation",
+            message="Vous pouvez préparer une nouvelle activité personnelle.",
+            result={"kind": "handoff"},
+            handoff=_handoff("activities", "personal_create"),
+            links={"detail": reverse("activities_api:personal")},
+            web={"route": "activities:create", "query": {"personal": "1"}},
+        )
+
+    # An explicit plural collection is not a request to choose one object.
+    # Keep specific references and singular continuations on their existing
+    # owner resolution paths. No list, count or facts are inferred in Mark.
+    collection = folded.strip(" .!?")
+    if not selected["kind"] and not any(
+        context.get(key) for key in ("journey_id", "dossier_id", "project_id")
+    ):
+        if collection in {
+            "mes demarches", "retrouve mes demarches", "ouvre mes demarches",
+            "montre mes demarches", "mes demarches en cours",
+            "mes demarches encours",
+        }:
+            return _simple_handoff(
+                situation=situation,
+                intent="retrieve_journey_collection",
+                message="Consultez vos démarches.",
+                owner="journey",
+                surface="ongoing",
+                api_link=reverse("personal-projections:ongoing"),
+                web_route="core:participant-ongoing",
+            )
+        if collection in {
+            "mes projets", "retrouve mes projets", "ouvre mes projets",
+            "montre mes projets", "mes projets en cours", "mes projets encours",
+        }:
+            return _simple_handoff(
+                situation=situation,
+                intent="retrieve_project_collection",
+                message="Consultez vos projets.",
+                owner="objectives",
+                surface="projects",
+                api_link="/api/v1/objectives/projects/",
+                web_route="objectives:project-list",
+            )
+        if collection in {
+            "mes dossiers", "retrouve mes dossiers", "ouvre mes dossiers",
+            "montre mes dossiers", "mes dossiers en cours", "mes dossiers encours",
+        }:
+            return _simple_handoff(
+                situation=situation,
+                intent="retrieve_dossier_collection",
+                message="Consultez vos dossiers.",
+                owner="objectives",
+                surface="dossiers",
+                api_link="/api/v1/objectives/dossiers/",
+                web_route="objectives:dossier-list",
+            )
 
     if _contains(
         folded,

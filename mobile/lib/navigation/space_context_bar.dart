@@ -121,7 +121,7 @@ class MakoloSpaceContextBar extends StatelessWidget {
     for (final item
         in bootstrap?.responsibilities ??
             const <SpaceResponsibilitySummary>[]) {
-      if (item.key == key) return item.label;
+      if (item.key == key) return item.displayLabel;
     }
     return actor.perspective.isAll
         ? 'Toutes mes responsabilités'
@@ -174,11 +174,7 @@ class MakoloSpaceContextBar extends StatelessWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   minVerticalPadding: MakoloSpacing.sm,
-                  title: Text(
-                    responsibility.label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  title: Text(responsibility.displayLabel),
                   selected:
                       responsibility.key ==
                       SpaceSyncKeys.perspectiveKey(current.perspective),

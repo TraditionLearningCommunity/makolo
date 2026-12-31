@@ -62,11 +62,23 @@ class NowTraversalChanged(ValueError):
     """An active compacted batch changed; request a fresh traversal."""
 
 
-def personal_scope(profile):
-    return ["profile", str(profile.pk)]
+def now_title_query(raw):
+    """A bounded owner-context title search, distinct from the field cursor."""
+    raw = (raw or "").strip()
+    if len(raw) > 120:
+        raise ValueError("Invalid Now title query.")
+    return " ".join(raw.split())
 
 
-def space_scope(profile, space, responsibility):
+def _search_scope(scope, query):
+    return [*scope, "title_search", query] if query else scope
+
+
+def personal_scope(profile, query=""):
+    return _search_scope(["profile", str(profile.pk)], query)
+
+
+def space_scope(profile, space, responsibility, query=""):
     # A still-reachable workspace can lose one Activity mandate or permission
     # while retaining another. An old token must then restart, rather than
     # silently combining already displayed rows with the reduced scope.
@@ -84,13 +96,13 @@ def space_scope(profile, space, responsibility):
     fingerprint = hashlib.sha256(
         json.dumps(list(authority), default=str, separators=(",", ":")).encode()
     ).hexdigest()
-    return ["space", str(profile.pk), str(space.pk), responsibility or "all", fingerprint]
+    return _search_scope(["space", str(profile.pk), str(space.pk), responsibility or "all", fingerprint], query)
 
 
 class SourceAcquisition:
     """One bounded slice per source; continuation advances source keysets."""
 
-    def __init__(self, state=None, *, observed_at=None):
+    def __init__(self, state=None, *, observed_at=None, title_query="", search_context=None):
         state = state or {}
         self.starts = dict(state.get("starts", {}))
         self.seen = set(state.get("seen", []))
@@ -100,6 +112,49 @@ class SourceAcquisition:
         self.drained = dict(state.get("drained", {}))
         self.frontiers = dict(self.drained)
         self.scanned = {}
+        self.title_query = title_query
+        self.search_context = search_context
+
+    def _targeted_queryset(self, source, queryset):
+        if not self.title_query:
+            return queryset
+        # Only fields already projected as the human context by the owner.
+        # Unmapped sources are not crawled; this remains a partial complement.
+        fields = {
+            "profile": {
+                "journey": "activity__title",
+                "dossier": "title",
+                "action_proposal": "need__title",
+                "recognition": "reward__name",
+                "waitlist": "ticket_type__event__title",
+                "ticket_transfer": "ticket__event__title",
+                "personal_payment": "label",
+            },
+            "space": {
+                "journey_request": "journey__activity__title",
+                "service_case": "activity__title",
+                "operations_incident": "activity__title",
+                "access_use": "access__activity__title",
+                "capacity_pool": "activity__title",
+                "payment_obligation": "journey__activity__title",
+                "automation_execution": "rule__activity__title",
+                "space_recognition": "reward__name",
+                "space_dossier": "title",
+            },
+        }.get(self.search_context, {})
+        field = fields.get(source)
+        if source == ("personal_occurrence" if self.search_context == "profile" else "occurrence"):
+            for term in self.title_query.split():
+                queryset = queryset.filter(
+                    Q(label__icontains=term)
+                    | Q(label="", activity__title__icontains=term)
+                )
+            return queryset
+        if field is None:
+            return queryset.none()
+        for term in self.title_query.split():
+            queryset = queryset.filter(**{f"{field}__icontains": term})
+        return queryset
 
     def window(self, source, queryset, *, limit, created_field=None):
         """Immutable PK, optionally preceded by creation time descending.
@@ -115,6 +170,7 @@ class SourceAcquisition:
             self.frontiers[source] = _DONE
             self.scanned[source] = 0
             return []
+        queryset = self._targeted_queryset(source, queryset)
         if created_field:
             queryset = queryset.order_by(f"-{created_field}", "pk")
             if start is not None:

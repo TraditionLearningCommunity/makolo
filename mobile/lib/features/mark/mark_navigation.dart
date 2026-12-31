@@ -21,7 +21,32 @@ String? markHandoffRoute(MarkResult result, ActorContext actor) {
     String? occurrence(String suffix) => id == null || id.trim().isEmpty
         ? null
         : '/space/occurrences/${Uri.encodeComponent(id)}$suffix';
+    String? creation(String suffix, Set<String> archetypes) {
+      final archetype = data['archetype'];
+      if (!actor.perspective.isAll ||
+          data['space_slug'] != actor.space.slug ||
+          archetype is! String ||
+          !archetypes.contains(archetype)) {
+        return null;
+      }
+      return Uri(
+        path: '/space/${actor.space.slug}/work/$suffix',
+        queryParameters: {'archetype': archetype},
+      ).toString();
+    }
+
     return switch ('$owner/$surface') {
+      'activities/space_create' => creation('activities/new', {
+        'generic',
+        'community',
+        'creative',
+        'media',
+        'commerce',
+      }),
+      'activities/space_create_g2' => creation('g2/new', {
+        'education',
+        'service_provider',
+      }),
       'organizations/team' => '/space/us',
       'operations/day_of' => occurrence('/day-of'),
       'scanner/occurrence_context' => occurrence('/scanner'),
@@ -37,6 +62,9 @@ String? markHandoffRoute(MarkResult result, ActorContext actor) {
       : '$prefix/${Uri.encodeComponent(id)}';
 
   return switch ('$owner/$surface') {
+    'activities/personal_create' => '/me/activities/new',
+    'objectives/projects' => '/me/projects',
+    'objectives/dossiers' => '/me/dossiers',
     'access/personal_accesses' => '/accesses',
     'access/access_detail' => detail('/accesses'),
     'journey/ongoing' || 'objectives/ongoing' => '/ongoing',

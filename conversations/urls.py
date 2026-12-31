@@ -20,6 +20,8 @@ from .views import (
     ConversationInvitationRespondView,
     ConversationPointPersonalStateWebView,
     ConversationListView,
+    ConversationStartWebView,
+    ConversationContactRespondWebView,
     PointAcknowledgeView,
     PointExchangeView,
     PointRespondView,
@@ -32,6 +34,8 @@ app_name = "conversations"
 
 urlpatterns = [
     path("", ConversationListView.as_view(), name="list"),
+    path("start/", ConversationStartWebView.as_view(), name="start"),
+    path("contacts/<uuid:contact_pk>/respond/", ConversationContactRespondWebView.as_view(), name="contact-respond"),
     path("by-context/<str:kind>/<str:context_pk>/", ConversationContextOpenView.as_view(), name="by-context"),
     path("<uuid:pk>/", ConversationDetailView.as_view(), name="detail"),
     path("<uuid:pk>/older/", ConversationOlderTimelineView.as_view(), name="timeline-older"),

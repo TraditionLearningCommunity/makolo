@@ -9,6 +9,8 @@
 
   {% if projection.sections.analytics %}
     {% with analytics=projection.sections.analytics %}
+      {% if analytics.generated_at %}<p>Observation du {{ analytics.generated_at|date:"SHORT_DATETIME_FORMAT" }}.</p>{% endif %}
+      {% if not analytics.period %}<p>Ces mesures ne comparent pas différentes périodes.</p>{% else %}<p>Période : {{ analytics.period }}</p>{% endif %}
       {% if analytics.state == 'insufficient_data' %}
       <div class="mk-ws4-state mk-ws4-state--wide" role="status"><i data-lucide="chart-no-axes-combined" aria-hidden="true"></i><div><strong>Pas encore assez d’activité pour dégager une tendance utile.</strong></div></div>
       {% endif %}
@@ -23,18 +25,18 @@
             {% if signal.why %}<p>{{ signal.why }}</p>{% endif %}
             {% if signal.evidence %}<p>Base observée : {{ signal.evidence.value }} · {{ signal.evidence.unit }}</p>{% endif %}
             {% if signal.uncertainty %}<p>Limite : {{ signal.uncertainty }}</p>{% endif %}
-            <small>Source : {{ signal.owner }} · Analyse limitée aux {{ analytics.coverage.limit }} derniers événements accessibles.</small>
+            {% if signal.coverage.kind == 'latest_visible_events' and signal.coverage.limit %}<small>Constat limité aux {{ signal.coverage.limit }} derniers événements accessibles.</small>{% endif %}
             {% if pilot_owner_links.analytics %}<p><a href="{{ pilot_owner_links.analytics }}">Voir les analyses détaillées</a></p>{% endif %}
           </article>{% endfor %}</div>
       </section>
       {% endif %}
 
       {% if not analytics.signals and analytics.state != 'insufficient_data' %}
-      <p>Aucun signal interprétable dans les observations disponibles.</p>
+      <p>Consultez les mesures ci-dessous. Elles ne suffisent pas à conclure sur une évolution.</p>
       {% endif %}
       {% if analytics.activity_metrics %}
       <details class="mk-ws4-card" aria-labelledby="pilot-activities">
-        <summary class="mk-ws4-card-head"><div><h3 id="pilot-activities">Activités et démarches de cet Espace</h3></div></summary>
+        <summary class="mk-ws4-card-head"><div><h3 id="pilot-activities">Activités et démarches de cet Espace</h3>{% if analytics.activity_coverage.kind == "all_space_activities" %}<small>Ensemble des activités de cet Espace</small>{% endif %}</div></summary>
         <dl class="mk-ws4-metric-grid">
           {% for metric in analytics.activity_metrics %}
           <div class="mk-ws4-metric">
@@ -47,7 +49,7 @@
       {% endif %}
 
       <details class="mk-ws4-card" aria-labelledby="pilot-operation">
-        <summary class="mk-ws4-card-head"><div><span class="mk-ws4-eyebrow">Faits de soutien</span><h3 id="pilot-operation">Mesures des événements</h3></div><span class="mk-ws4-coverage">Jusqu’à {{ analytics.coverage.limit }} événements consultables.</span></summary>
+        <summary class="mk-ws4-card-head"><div><span class="mk-ws4-eyebrow">Faits de soutien</span><h3 id="pilot-operation">Mesures des événements</h3></div>{% if analytics.coverage.kind == "latest_visible_events" and analytics.coverage.limit %}<span class="mk-ws4-coverage">Jusqu’à {{ analytics.coverage.limit }} événements consultables.</span>{% endif %}</summary>
         <dl class="mk-ws4-metric-grid">
           {% for metric in analytics.metrics %}
           <div class="mk-ws4-metric">

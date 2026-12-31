@@ -171,6 +171,183 @@ Widget _field({
 
 void main() {
   for (final space in <String?>[null, 'space-a']) {
+    testWidgets('targeted title complement even with local match $space', (
+      tester,
+    ) async {
+      final api = _PageApi();
+      addTearDown(api.close);
+      final root = StoredProjection(
+        kind: space == null ? 'personal.now' : 'space.now',
+        schemaVersion: 1,
+        payload: _payload(
+          space: space,
+          rows: [_row('local', 'Concert déjà acquis')],
+          coverage: 'partial',
+          next: 'ordinary',
+        ),
+        receivedAt: DateTime.utc(2026, 12, 31),
+      );
+      await PresentationHarness.pump(
+        tester,
+        child: NowView(
+          selection: const NowSelector().select(
+            projection: root,
+            now: DateTime.utc(2026, 12, 31),
+          ),
+          profileId: _profile,
+          actorSpaceId: space,
+          api: api,
+          searchRoot: root,
+          searchPath: space == null
+              ? 'api/v1/me/now/'
+              : 'api/v1/organizations/workspaces/test/now/?responsibility=all',
+          onLoadMore: () =>
+              fail('Targeted search must not crawl the ordinary field'),
+        ),
+      );
+      final input = find.byKey(const ValueKey('now-search-input'));
+      await tester.enterText(input, 'Concert');
+      await tester.pump(const Duration(milliseconds: 351));
+      expect(api.paths.single.queryParameters['q'], 'Concert');
+      expect(api.paths.single.queryParameters['continuation'], isNull);
+      expect(find.byKey(const ValueKey('now-unit-local')), findsOneWidget);
+      final found =
+          _payload(
+              space: space,
+              rows: [
+                _row('local', 'Concert déjà acquis'),
+                _row('remote', 'Concert à retrouver'),
+              ],
+              coverage: 'partial',
+            )
+            ..['coverage_scope'] = {
+              'kind': 'owner_title_search',
+              'query': 'Concert',
+              'started_at': '2026-12-31T00:00:00Z',
+            };
+      api.pages.single.complete(_response(space, found));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('now-unit-local')), findsOneWidget);
+      expect(find.byKey(const ValueKey('now-unit-remote')), findsOneWidget);
+      await tester.enterText(input, 'Rendez-vous');
+      await tester.pump(const Duration(milliseconds: 351));
+      expect(api.paths.length, 2);
+      await tester.enterText(input, 'Réunion');
+      await tester.pump(const Duration(milliseconds: 351));
+      expect(api.paths.length, 3);
+      final obsolete =
+          _payload(
+              space: space,
+              rows: [_row('obsolete', 'Réunion tardive')],
+              coverage: 'partial',
+            )
+            ..['coverage_scope'] = {
+              'kind': 'owner_title_search',
+              'query': 'Rendez-vous',
+              'started_at': '2026-12-31T00:00:00Z',
+            };
+      api.pages[1].complete(_response(space, obsolete));
+      final current =
+          _payload(
+              space: space,
+              rows: [_row('fresh', 'Réunion actuelle')],
+              coverage: 'partial',
+            )
+            ..['coverage_scope'] = {
+              'kind': 'owner_title_search',
+              'query': 'Réunion',
+              'started_at': '2026-12-31T00:00:00Z',
+            };
+      api.pages[2].complete(_response(space, current));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('now-unit-obsolete')), findsNothing);
+      expect(find.byKey(const ValueKey('now-unit-fresh')), findsOneWidget);
+      await tester.enterText(input, '');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('now-unit-local')), findsOneWidget);
+      expect(find.byKey(const ValueKey('now-unit-fresh')), findsNothing);
+    });
+  }
+
+  for (final space in <String?>[null, 'space-a']) {
+    testWidgets('targeted continuation rejection withdraws old field $space', (
+      tester,
+    ) async {
+      final api = _PageApi();
+      addTearDown(api.close);
+      final root = StoredProjection(
+        kind: space == null ? 'personal.now' : 'space.now',
+        schemaVersion: 1,
+        payload: _payload(
+          space: space,
+          rows: [_row('local', 'Concert précédemment acquis')],
+          coverage: 'partial',
+          next: 'ordinary',
+        ),
+        receivedAt: DateTime.utc(2026, 12, 31),
+      );
+      var invalidations = 0;
+      await PresentationHarness.pump(
+        tester,
+        child: NowView(
+          selection: const NowSelector().select(
+            projection: root,
+            now: DateTime.utc(2026, 12, 31),
+          ),
+          profileId: _profile,
+          actorSpaceId: space,
+          api: api,
+          searchRoot: root,
+          searchPath: space == null
+              ? 'api/v1/me/now/'
+              : 'api/v1/organizations/workspaces/test/now/?responsibility=all',
+          onSearchInvalidated: () async {
+            invalidations++;
+          },
+        ),
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('now-search-input')),
+        'Concert',
+      );
+      await tester.pump(const Duration(milliseconds: 351));
+      final result =
+          _payload(
+              space: space,
+              rows: [_row('remote', 'Concert annoncé')],
+              coverage: 'partial',
+              next: 'search-next',
+            )
+            ..['coverage_scope'] = {
+              'kind': 'owner_title_search',
+              'query': 'Concert',
+              'started_at': '2026-12-31T00:00:00Z',
+            };
+      api.pages.single.complete(_response(space, result));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Afficher davantage'));
+      await tester.tap(find.text('Afficher davantage'));
+      await tester.pump();
+      expect(api.paths.last.queryParameters['continuation'], 'search-next');
+      api.pages.last.completeError(
+        const MakoloApiError(
+          statusCode: 400,
+          code: 'invalid_cursor',
+          message: 'Suite indisponible',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(invalidations, 1);
+      expect(find.byKey(const ValueKey('now-unit-local')), findsNothing);
+      expect(find.byKey(const ValueKey('now-unit-remote')), findsNothing);
+      expect(
+        find.text('Actualisez pour retrouver vos situations.'),
+        findsOneWidget,
+      );
+    });
+  }
+
+  for (final space in <String?>[null, 'space-a']) {
     testWidgets(
       'empty partial page, interruption, dedup and final coverage $space',
       (tester) async {

@@ -2,8 +2,86 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/app/runtime/actor_context.dart';
 import 'package:makolo_mobile/features/mark/mark_navigation.dart';
 import 'package:makolo_mobile/features/mark/mark_repository.dart';
+import 'package:makolo_mobile/features/space/space_repository.dart';
 
 void main() {
+  test(
+    'activity responsibilities retain distinct keys and human scope labels',
+    () {
+      SpaceResponsibilitySummary read(String key, String title) =>
+          SpaceResponsibilitySummary.fromJson({
+            'key': key,
+            'label': 'Responsable de l’activité',
+            'scope': 'activity',
+            'combined': false,
+            'activity': {'title': title},
+          });
+      final first = read('mandate:1', 'Atelier');
+      final second = read('mandate:2', 'Concert');
+      expect(first.key, isNot(second.key));
+      expect(first.displayLabel, 'Responsable de l’activité — Atelier');
+      expect(second.displayLabel, 'Responsable de l’activité — Concert');
+    },
+  );
+
+  test('creation opens only the matching owner context without mutation', () {
+    final actor = SpaceActorContext(
+      space: SpaceActorIdentity(id: 'space-id', slug: 'space-slug'),
+    );
+    const result = MarkResult(
+      state: 'resolved',
+      handoff: {'owner': 'activities', 'surface': 'space_create'},
+      raw: {
+        'result': {'space_slug': 'space-slug', 'archetype': 'generic'},
+      },
+    );
+    expect(
+      markHandoffRoute(result, actor),
+      '/space/space-slug/work/activities/new?archetype=generic',
+    );
+    expect(markHandoffRoute(result, const PersonalActorContext()), isNull);
+    expect(
+      markHandoffRoute(
+        result,
+        actor.copyWith(perspective: ActorPerspective.opaque('selected')),
+      ),
+      isNull,
+    );
+    expect(
+      markHandoffRoute(
+        result,
+        SpaceActorContext(
+          space: SpaceActorIdentity(id: 'other', slug: 'other'),
+        ),
+      ),
+      isNull,
+    );
+  });
+
+  test('personal creation and collection handoffs stay personal', () {
+    const paths = {
+      'activities/personal_create': '/me/activities/new',
+      'journey/ongoing': '/ongoing',
+      'objectives/projects': '/me/projects',
+      'objectives/dossiers': '/me/dossiers',
+    };
+    final space = SpaceActorContext(
+      space: SpaceActorIdentity(id: 'space-id', slug: 'space-slug'),
+    );
+    for (final entry in paths.entries) {
+      final parts = entry.key.split('/');
+      final result = MarkResult(
+        state: 'resolved',
+        handoff: {'owner': parts[0], 'surface': parts[1]},
+      );
+      expect(
+        markHandoffRoute(result, const PersonalActorContext()),
+        entry.value,
+      );
+      expect(markHandoffRoute(result, space), isNull);
+    }
+  });
+
   test('known owner handoffs use Flutter routes, never owner API links', () {
     const result = MarkResult(
       state: 'resolved',

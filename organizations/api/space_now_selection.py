@@ -103,7 +103,7 @@ def _situation(
     }
 
 
-def select_space_now(*, profile, space, responsibility_key=None, observed_at=None, continuation_state=None):
+def select_space_now(*, profile, space, responsibility_key=None, observed_at=None, continuation_state=None, title_query=""):
     """Select actual, server-visible attention with no client-side permissions.
 
     This is intentionally a partial owner coverage, not a broad Work inventory.
@@ -117,7 +117,7 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
     if lens is not None:
         visible &= lens
     items = []
-    acquisition = SourceAcquisition(continuation_state, observed_at=observed_at)
+    acquisition = SourceAcquisition(continuation_state, observed_at=observed_at, title_query=title_query, search_context="space")
 
     operation_ids = visible & set(activity_ids_with_direct_permission(
         profile, PermissionCode.ACTIVITY_OPERATIONS_VIEW
@@ -340,7 +340,7 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
     # for Space; the existing unknown/partial guarantee remains intact.
     page, continuation, _ = acquisition.page(
         items, limit=SPACE_NOW_LIMIT,
-        scope=lambda: space_scope(profile, space, responsibility_key),
+        scope=lambda: space_scope(profile, space, responsibility_key, title_query),
         lanes={
             "operations_incident": "operations_incident", "occurrence": "occurrence",
             "access_use": "access_use", "capacity_pool": "capacity_pool",
@@ -361,7 +361,8 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
         },
         "coverage_state": "partial",
         "coverage_scope": {
-            "kind": "owner_traversal", "started_at": acquisition.started_at,
+            "kind": "owner_title_search" if title_query else "owner_traversal", "started_at": acquisition.started_at,
+            **({"query": title_query} if title_query else {}),
         },
         "actor_attention_state": "active" if page else "unknown",
         "freshness": {

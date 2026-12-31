@@ -62,10 +62,10 @@ Future<void> _saveDiscoveryPossibility(
 ) async {
   final willSave = item.savedState != 'saved';
   if (willSave && !item.canSave) {
-    throw StateError('Enregistrement indisponible pour cette possibilité.');
+    throw StateError('Enregistrement indisponible pour cette opportunité.');
   }
   if (!willSave && !item.canUnsave) {
-    throw StateError('Suppression indisponible pour cette possibilité.');
+    throw StateError('Suppression indisponible pour cette opportunité.');
   }
   await repository.setSaved(family: item.family, id: item.id, saved: willSave);
   try {
@@ -797,7 +797,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                       key: const Key('discovery-new-possibilities'),
                       onPressed: _showNewPossibilities,
                       icon: const Icon(Icons.arrow_upward_rounded),
-                      label: const Text('De nouvelles possibilités'),
+                      label: const Text('De nouvelles opportunités'),
                     ),
                   ),
               ],
@@ -1481,7 +1481,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
               _submit(value);
             },
             decoration: InputDecoration(
-              hintText: 'Rechercher une possibilité',
+              hintText: 'Rechercher une opportunité',
               prefixIcon: const Icon(Icons.search_rounded),
               border: const OutlineInputBorder(),
               suffixIcon: _search.text.isEmpty
@@ -2177,7 +2177,7 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
                       ),
                       IconButton(
                         key: const Key('discover-map-open-search'),
-                        tooltip: 'Rechercher des possibilités',
+                        tooltip: 'Rechercher des opportunités',
                         onPressed: () => context.push(
                           _query.routeLocation(
                             '/discover/search',
@@ -2495,11 +2495,11 @@ class _DiscoveryItemDetailScreenState extends State<DiscoveryItemDetailScreen> {
                         ? const MakoloLoadingState(label: 'Mise à jour…')
                         : MakoloErrorState(
                             message: owner.ownerUnavailable
-                                ? 'Cette possibilité n’est plus accessible.'
+                                ? 'Cette opportunité n’est plus accessible.'
                                 : incompatible
-                                ? 'La réponse de cette possibilité est incompatible.'
+                                ? 'Cette opportunité ne peut pas être affichée.'
                                 : owner.lastErrorCode != null
-                                ? 'Impossible de charger cette possibilité. Réessayez.'
+                                ? 'Impossible de charger cette opportunité. Réessayez.'
                                 : 'Ce contenu n’est pas disponible.',
                             onRetry: _refresh,
                           )

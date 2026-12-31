@@ -1,11 +1,18 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/app/runtime/app_runtime.dart';
+import 'package:makolo_mobile/app/runtime/actor_context.dart';
+import 'package:makolo_mobile/app/runtime/actor_context_controller.dart';
+import 'package:makolo_mobile/auth/token_store.dart';
+import 'package:makolo_mobile/network/makolo_api_client.dart';
 import 'package:makolo_mobile/app/session_recovery.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/continuity/transverse_retrieval_screen.dart';
 
+import 'dio_testing.dart';
 import 'fakes.dart';
 
 AppRuntime _runtime(ProfileStore store) => AppRuntime(
@@ -15,7 +22,80 @@ AppRuntime _runtime(ProfileStore store) => AppRuntime(
   store: store,
 );
 
+class _SpaceActorStore implements ActorContextStore {
+  _SpaceActorStore(this.actor);
+  ActorContext actor;
+
+  @override
+  Future<ActorContext> readActorContext(String profileId) async => actor;
+
+  @override
+  Future<void> writeActorContext(String profileId, ActorContext value) async {
+    actor = value;
+  }
+
+  @override
+  Future<void> removeActorContext(String profileId) async {}
+}
+
 void main() {
+  testWidgets('Space History names its scope once from the owner response', (
+    tester,
+  ) async {
+    final actor = SpaceActorContext(
+      space: SpaceActorIdentity(id: 'space-a', slug: 'technical-space-slug'),
+    );
+    final actorContext = await ActorContextController.restore(
+      profileId: 'p1',
+      store: _SpaceActorStore(actor),
+    );
+    addTearDown(actorContext.dispose);
+    const session = AuthSession(
+      accessToken: 'token',
+      refreshToken: 'refresh',
+      profileId: 'p1',
+    );
+    final tokens = MemoryTokenStore(session: session);
+    final api = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      dio: MockClient(
+        (request) async => MockResponse(
+          jsonEncode({
+            'actor_context': {
+              'kind': 'space',
+              'id': 'space-a',
+              'name': 'Atelier Rivière',
+            },
+            'items': [],
+            'page': {'has_more': false},
+          }),
+          200,
+        ),
+      ).dio,
+      tokenStore: tokens,
+    );
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TransverseRetrievalScreen(
+          runtime: AppRuntime(
+            tokens: tokens,
+            session: session,
+            recovery: SessionRecoveryController(),
+            api: api,
+            actorContext: actorContext,
+          ),
+          spaceActor: actor,
+          history: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Historique · Atelier Rivière'), findsOneWidget);
+    expect(find.textContaining('technical-space-slug'), findsNothing);
+    expect(find.text('0/120'), findsNothing);
+  });
+
   testWidgets('offline Search only returns synced personal owner results', (
     tester,
   ) async {

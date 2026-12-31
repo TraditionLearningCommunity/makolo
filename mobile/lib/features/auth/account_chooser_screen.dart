@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../app/runtime/actor_context_controller.dart';
 import '../../auth/token_store.dart';
+import '../../design/identity_surface.dart';
 import '../../design/makolo_theme.dart';
 import '../access/access_credential_vault.dart';
 import 'auth_entry_frame.dart';
@@ -112,11 +113,21 @@ class _DeviceAccountsScreenState extends ConsumerState<DeviceAccountsScreen> {
     _reload();
   }
 
+  String _initials(DeviceAccount account) {
+    final name = account.displayName.trim();
+    if (name.isEmpty || name.startsWith('@') || name == account.email) {
+      return account.avatarLetter;
+    }
+    return MakoloPeopleAvatarStack.initials(name);
+  }
+
+  bool _isCurrent(DeviceAccount account) =>
+      widget.runtime.session?.profileId == account.profileId;
+
   @override
   Widget build(BuildContext context) {
     return AuthEntryFrame(
       title: 'Choisir un compte',
-      subtitle: 'Sélectionnez un compte pour continuer.',
       compactIdentity: true,
       footer: '',
       onClose: widget.onClose,
@@ -127,6 +138,33 @@ class _DeviceAccountsScreenState extends ConsumerState<DeviceAccountsScreen> {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
               child: CircularProgressIndicator(color: Colors.white),
+            );
+          }
+          if (snapshot.hasError) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Impossible de retrouver les comptes mémorisés.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.90)),
+                ),
+                const SizedBox(height: MakoloSpacing.lg),
+                FilledButton(
+                  onPressed: _reload,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: MakoloColors.indigo,
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  child: const Text('Réessayer'),
+                ),
+                TextButton(
+                  onPressed: widget.onAddAccount,
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  child: const Text('Ajouter un compte'),
+                ),
+              ],
             );
           }
           if (accounts.isEmpty) {
@@ -157,32 +195,37 @@ class _DeviceAccountsScreenState extends ConsumerState<DeviceAccountsScreen> {
             children: [
               ...accounts.map(
                 (account) => Padding(
-                  padding: const EdgeInsets.only(bottom: MakoloSpacing.compact),
+                  padding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
                   child: Material(
                     color: Colors.white,
-                    elevation: 2,
-                    shadowColor: MakoloColors.deep.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(MakoloRadii.large),
+                    borderRadius: BorderRadius.circular(MakoloRadii.card),
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(MakoloRadii.large),
+                      borderRadius: BorderRadius.circular(MakoloRadii.card),
                       onTap: _busyProfileId == null
                           ? () => _activate(account)
                           : null,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: MakoloSpacing.md,
-                          vertical: MakoloSpacing.md,
+                          vertical: MakoloSpacing.sm,
                         ),
                         child: Row(
                           children: [
                             CircleAvatar(
-                              radius: 24,
+                              radius: 20,
                               backgroundColor: const Color(0xFFEEE9FF),
                               foregroundColor: MakoloColors.indigo,
-                              child: Text(
-                                account.avatarLetter,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
+                              // The full name is already adjacent; the fallback
+                              // remains decorative and fits under large text.
+                              child: ExcludeSemantics(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    _initials(account),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -193,34 +236,47 @@ class _DeviceAccountsScreenState extends ConsumerState<DeviceAccountsScreen> {
                                 children: [
                                   Text(
                                     account.displayName,
-                                    maxLines: 1,
+                                    maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       color: MakoloColors.ink,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                  Text(
-                                    account.publicIdentifier,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: MakoloColors.ink.withValues(
-                                        alpha: 0.72,
+                                  if (account.displayName.trim() !=
+                                      account.publicIdentifier)
+                                    Text(
+                                      account.publicIdentifier,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: MakoloColors.ink.withValues(
+                                          alpha: 0.72,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(height: MakoloSpacing.xs),
-                                  Text(
-                                    account.hasQuickAccess
-                                        ? 'Accès rapide disponible'
-                                        : 'Mot de passe requis',
-                                    style: const TextStyle(
-                                      color: MakoloColors.indigo,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
+                                  if (_isCurrent(account)) ...[
+                                    const SizedBox(height: MakoloSpacing.xs),
+                                    const Text(
+                                      'Compte actuel',
+                                      style: TextStyle(
+                                        color: MakoloColors.indigo,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
-                                  ),
+                                  ],
+                                  if (!account.hasQuickAccess) ...[
+                                    const SizedBox(height: MakoloSpacing.xs),
+                                    const Text(
+                                      'Mot de passe requis',
+                                      style: TextStyle(
+                                        color: MakoloColors.indigo,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../design/makolo_components.dart';
 import '../../design/makolo_theme.dart';
+import 'occurrence_fact_presentation.dart';
 
 /// A single renderer for Jour J / Makolo Live, independent of Profile/Space
 /// navigation. The server owns which sections and actions can be displayed.
@@ -88,8 +89,69 @@ class OccurrenceExperienceContent extends StatelessWidget {
     'revoked' => 'Révoqué',
     'expired' => 'Expiré',
     'cancelled' => 'Annulé',
+    'transferred' => 'Transféré',
     _ => 'À vérifier',
   };
+
+  static String _liveFactValue(Map<String, dynamic> fact) {
+    final kind = fact['kind'];
+    final value = fact['value'];
+    final data = _map(value);
+    switch (kind) {
+      case 'queue_status':
+        final state = data['status'];
+        return [
+          OccurrenceFactPresentation.queueEntry(state),
+          if (state == 'waiting' && data['position'] is num)
+            'Position : ${data['position']}',
+        ].join(' · ');
+      case 'access_status':
+        return _accessStateLabel(_text(value));
+      case 'placement':
+        return OccurrenceFactPresentation.text(value) ?? 'Place à vérifier';
+      case 'checkpoint_completed':
+        return value == true ? 'Accomplie' : 'Situation à vérifier';
+      case 'queue_snapshot':
+        final counts = _map(data['counts']);
+        return [
+          OccurrenceFactPresentation.checkpoint(data['status']),
+          if (counts['waiting'] is num) "${counts['waiting']} en attente",
+          if (counts['called'] is num) "${counts['called']} appelées",
+          if (counts['served'] is num) "${counts['served']} servies",
+          if (counts['expired'] is num) "${counts['expired']} expirées",
+          if (counts['cancelled'] is num) "${counts['cancelled']} annulées",
+          if (counts['served_last_hour'] is num)
+            "${counts['served_last_hour']} servies cette dernière heure",
+          if (counts['average_wait_seconds'] is num)
+            "Attente moyenne : ${counts['average_wait_seconds']} s",
+        ].join(' · ');
+      case 'capacity_snapshot':
+        return [
+          _capacityValue(data),
+          if (data['total'] is num) "Total : ${data['total']}",
+          if (data['committed'] is num) "${data['committed']} confirmées",
+        ].join(' · ');
+      case 'readiness':
+        return OccurrenceFactPresentation.readiness(value);
+      case 'journey_status':
+        return switch (data['status']) {
+          'draft' => 'En préparation',
+          'submitted' => 'Demande soumise',
+          'confirmed' => 'Confirmée',
+          'rejected' => 'Refusée',
+          'cancelled' => 'Annulée',
+          'expired' => 'Expirée',
+          'pending_approval' => 'En attente d’approbation',
+          'approved' => 'Approuvée',
+          'pending_payment' => 'En attente de paiement',
+          'in_progress' => 'En cours',
+          'fulfilled' => 'Réalisée',
+          _ => 'Situation à vérifier',
+        };
+      default:
+        return 'Situation à vérifier';
+    }
+  }
 
   static bool _hasCredentialOwnerLink(Map<String, dynamic> access) {
     final id = _text(_map(access['identity'])['id']);
@@ -209,7 +271,6 @@ class OccurrenceExperienceContent extends StatelessWidget {
     final institutional = _rows(sections['institutional']);
     final actions = _rows(payload['actions']);
     final knowledge = _map(payload['knowledge']);
-    final coverage = _map(knowledge['coverage']);
     final observedFacts = _rows(knowledge['facts']);
     final links = _map(payload['links']);
     final liveStatus = _map(payload['live']);
@@ -372,18 +433,15 @@ class OccurrenceExperienceContent extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  coverage['state'] == 'PARTIAL'
-                      ? 'Des faits sont disponibles, mais leur couverture reste partielle.'
-                      : 'Consulter les observations disponibles.',
-                ),
+                if (observedFacts.isEmpty)
+                  const Text('Aucune observation disponible pour le moment.'),
                 if (observedFacts.isNotEmpty) ...[
                   const SizedBox(height: MakoloSpacing.sm),
                   Text(
                     _text(observedFacts.first['label']) ?? 'Fait disponible',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  Text(_value(observedFacts.first['value'])),
+                  Text(_liveFactValue(observedFacts.first)),
                 ],
                 const SizedBox(height: MakoloSpacing.md),
                 FilledButton.icon(
@@ -407,7 +465,7 @@ class OccurrenceExperienceContent extends StatelessWidget {
         .where((item) => item['kind'] != 'scanner')
         .toList();
     return MakoloSection(
-      title: live ? 'Profondeurs autorisées' : 'Approfondir et agir',
+      title: 'Approfondir et agir',
       child: MakoloCard(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -536,7 +594,7 @@ class OccurrenceExperienceContent extends StatelessWidget {
           const SizedBox(height: MakoloSpacing.sm),
           MakoloCard(
             child: Text(
-              'Ma file : ${_text(item['label']) ?? 'File'} · ${_text(item['state']) ?? 'à vérifier'}'
+              'Ma file : ${_text(item['label']) ?? 'File'} · ${OccurrenceFactPresentation.queueEntry(item['status'] ?? item['state'])}'
               '${item['position'] == null ? '' : ' · Position ${item['position']}'}',
             ),
           ),
@@ -563,7 +621,7 @@ class OccurrenceExperienceContent extends StatelessWidget {
       children: [
         MakoloCard(
           child: Text(
-            'Préparation : ${_text(readiness['state']) ?? 'non renseignée'}',
+            'Préparation : ${OccurrenceFactPresentation.readiness(readiness['state'])}',
           ),
         ),
         for (final item in queue) ...[
@@ -597,39 +655,11 @@ class OccurrenceExperienceContent extends StatelessWidget {
 
   List<Widget> _liveSections(BuildContext context) {
     final knowledge = _map(payload['knowledge']);
-    final coverage = _map(knowledge['coverage']);
     final planned = _map(knowledge['planned_timing']);
     final temporal = _map(knowledge['temporal_observation']);
     final spatial = _map(knowledge['spatial']);
     final facts = _rows(knowledge['facts']);
-    final transitions = _map(knowledge['transitions']);
     return [
-      MakoloSection(
-        title: 'Ce qui est réellement connu',
-        child: MakoloCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(switch (_text(coverage['state'])) {
-                'ESTABLISHED' => 'Couverture établie',
-                'PARTIAL' => 'Couverture partielle',
-                _ => 'Informations indisponibles',
-              }, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: MakoloSpacing.sm),
-              Text(
-                coverage['state'] == 'PARTIAL'
-                    ? 'Certaines observations sont disponibles. Elles ne couvrent pas forcément toute la situation.'
-                    : 'Aucun fait actuellement consultable n’est établi. Cela ne signifie pas que rien ne se passe.',
-              ),
-              const SizedBox(height: MakoloSpacing.sm),
-              const Text(
-                'L’heure de lecture ne prouve pas l’heure d’un événement.',
-              ),
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(height: MakoloSpacing.lg),
       MakoloSection(
         title: 'Temps et lieux',
         child: MakoloCard(
@@ -637,10 +667,10 @@ class OccurrenceExperienceContent extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Début prévu : ${_text(planned['start_at'] ?? planned['start_date']) ?? 'à préciser'}',
+                'Début prévu : ${OccurrenceFactPresentation.time(context, planned['start_at'] ?? planned['start_date']) ?? 'à préciser'}',
               ),
               Text(
-                'Fin prévue : ${_text(planned['end_at'] ?? planned['end_date']) ?? 'à préciser'}',
+                'Fin prévue : ${OccurrenceFactPresentation.time(context, planned['end_at'] ?? planned['end_date']) ?? 'à préciser'}',
               ),
               Text(
                 'Début réellement observé : ${_truth(_text(temporal['truth']))}',
@@ -652,10 +682,11 @@ class OccurrenceExperienceContent extends StatelessWidget {
                       ? 'Mon orientation'
                       : 'Orientation opérationnelle',
                 ),
-                Text(
-                  'Destination prévue : ${_text(_map(_map(entry.value)['destination'])['name']) ?? 'non renseignée'}',
-                ),
-                const Text('Position actuelle : inconnue si non observée.'),
+                if (_text(_map(_map(entry.value)['destination'])['name']) !=
+                    null)
+                  Text(
+                    'Destination prévue : ${_text(_map(_map(entry.value)['destination'])['name'])}',
+                  ),
               ],
             ],
           ),
@@ -663,14 +694,14 @@ class OccurrenceExperienceContent extends StatelessWidget {
       ),
       const SizedBox(height: MakoloSpacing.lg),
       MakoloSection(
-        title: 'Faits accessibles',
+        title: 'Observations disponibles',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: facts.isEmpty
               ? [
                   const MakoloCard(
                     child: Text(
-                      'Aucune observation consultable pour le moment. La couverture peut être partielle ou indisponible.',
+                      'Aucune observation disponible pour le moment.',
                     ),
                   ),
                 ]
@@ -691,11 +722,11 @@ class OccurrenceExperienceContent extends StatelessWidget {
                             _text(fact['label']) ?? 'Observation',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
-                          Text(_value(fact['value'])),
+                          Text(_liveFactValue(fact)),
                           const SizedBox(height: MakoloSpacing.sm),
                           Text(
-                            '${readOnlyReason != null && _text(fact['truth']) == 'live' ? 'Dernière observation connue' : _truth(_text(fact['truth']))} · Source : ${_text(fact['source']) ?? 'non renseignée'}'
-                            '${fact['occurred_at'] == null ? ' · Heure inconnue' : ' · ${fact['occurred_at']}'}',
+                            '${readOnlyReason != null && _text(fact['truth']) == 'live' ? 'Dernière observation connue' : _truth(_text(fact['truth']))}'
+                            '${OccurrenceFactPresentation.time(context, fact['occurred_at']) == null ? '' : ' · ${OccurrenceFactPresentation.time(context, fact['occurred_at'])}'}',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -710,17 +741,6 @@ class OccurrenceExperienceContent extends StatelessWidget {
           onOpenDepth != null) ...[
         const SizedBox(height: MakoloSpacing.lg),
         _depthSection(context),
-      ],
-      if (transitions['state'] == 'unavailable') ...[
-        const SizedBox(height: MakoloSpacing.lg),
-        const MakoloSection(
-          title: 'Changements',
-          child: MakoloCard(
-            child: Text(
-              'Aucun historique de changements vérifiable n’est disponible. Aucun fil Live n’est simulé.',
-            ),
-          ),
-        ),
       ],
     ];
   }

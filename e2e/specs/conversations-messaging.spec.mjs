@@ -253,3 +253,31 @@ test('Web delivery requires durable cache and reads require real message interac
   await window.locator('.mk-exchange-log').click();
   await expect.poll(()=>owner.receipts.some(r=>r.read_sequence===1)).toBe(true);
 });
+
+test('dedicated conversations has a separate person picker and no duplicate panel @mobile', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await login(page,'owner@e2e.makolo.test');
+  await expect(page.locator('.mk-messaging-launch')).toBeVisible();
+  const listRequests=[];
+  page.on('request', request => {
+    if(request.method()==='GET' && new URL(request.url()).pathname==='/api/v1/conversations/')
+      listRequests.push(request.url());
+  });
+  await page.goto('/conversations/');
+  const launch=page.locator('.mk-messaging-launch');
+  await expect(launch).toBeHidden();
+  await expect(page.locator('#mk-messaging-panel')).toBeHidden();
+  await expect.poll(()=>listRequests.length).toBe(1);
+  await page.waitForTimeout(500);
+  expect(listRequests).toHaveLength(1);
+  await page.getByRole('link',{name:'Nouvelle conversation'}).click();
+  await expect(page.getByRole('heading',{name:'Nouvelle conversation'})).toBeVisible();
+  await expect(launch).toBeHidden();
+  await page.getByLabel('Nom ou identifiant Makolo').fill('e2e-participant');
+  await page.getByRole('button',{name:'Rechercher',exact:true}).click();
+  await page.getByRole('link',{name:/@e2e-participant/}).click();
+  await expect(page.getByRole('heading',{name:/@e2e-participant/})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Envoyer la demande'})).toBeVisible();
+  await expectNoSeriousAxeViolations(page);
+  expect(await page.locator('body').evaluate(node=>node.scrollWidth)).toBeLessThanOrEqual(390);
+});

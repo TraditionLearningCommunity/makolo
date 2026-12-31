@@ -1,5 +1,5 @@
 .mk-messaging-launch{position:fixed;right:1.25rem;bottom:1rem;z-index:65;display:flex;align-items:center;gap:.5rem;background:#5232DB;color:white;border:0;border-radius:2rem;padding:.8rem 1rem;box-shadow:0 3px 20px #0f172a33}
-.mk-messaging-panel[hidden],.mk-exchange-window [hidden]{display:none!important}
+.mk-messaging-launch[hidden],.mk-messaging-panel[hidden],.mk-exchange-window [hidden]{display:none!important}
 .mk-messaging-panel{position:fixed;right:1rem;bottom:4.7rem;width:22rem;max-height:70vh;overflow:auto;z-index:68;background:var(--mk-surface,#FAF7F5);color:var(--mk-text,#0F172A);border:1px solid var(--mk-border,#ddd);border-radius:1rem;box-shadow:0 8px 32px #0f172a33;padding:.75rem}
 .mk-messaging-panel header,.mk-exchange-window>header,.mk-exchange-controls{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .mk-messaging-panel header strong,.mk-exchange-window header strong{flex:1}

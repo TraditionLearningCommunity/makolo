@@ -8,7 +8,6 @@ import '../../design/behavior_primitives.dart';
 import '../../network/makolo_api_client.dart';
 import '../../presentation/possibilities/discovery_save_icon.dart';
 import '../../repositories/personal_repository.dart';
-import '../../sync/sync_status.dart';
 import '../../sync/projection_contract.dart';
 import '../../sync/sync_engine.dart';
 import 'me_local_preview.dart';
@@ -434,19 +433,6 @@ class _MeSavedScreenState extends State<MeSavedScreen> {
                   unawaited(_next());
                 },
                 appearance: MakoloActionAppearance.quiet,
-              ),
-            ),
-          if (!_loading &&
-              !_failed &&
-              !_hasMore &&
-              _rows.isNotEmpty &&
-              _hasKnownCollection &&
-              SyncStatusScope.maybeOf(context)?.state !=
-                  SyncVisualState.offline)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
-                child: Text('Vous avez tout vu'),
               ),
             ),
           if (!_loading &&

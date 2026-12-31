@@ -21,30 +21,32 @@ class MakoloSkeleton extends StatelessWidget {
       label: 'Chargement du contenu',
       liveRegion: true,
       child: ExcludeSemantics(
-        child: Padding(
-          padding: const EdgeInsets.all(MakoloSpacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: List.generate(lines, (index) {
-              final widthFactor = index == lines - 1 ? 0.58 : 1.0;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
-                child: AnimatedContainer(
-                  duration: reduceMotion ? Duration.zero : MakoloMotion.short,
-                  height: lineHeight,
-                  width: double.infinity,
-                  constraints: const BoxConstraints(minWidth: 48),
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(MakoloRadii.small),
+        child: _BoundedSkeleton(
+          child: Padding(
+            padding: const EdgeInsets.all(MakoloSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: List.generate(lines, (index) {
+                final widthFactor = index == lines - 1 ? 0.58 : 1.0;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
+                  child: AnimatedContainer(
+                    duration: reduceMotion ? Duration.zero : MakoloMotion.short,
+                    height: lineHeight,
+                    width: double.infinity,
+                    constraints: const BoxConstraints(minWidth: 48),
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(MakoloRadii.small),
+                    ),
+                    child: FractionallySizedBox(
+                      widthFactor: widthFactor,
+                      alignment: Alignment.centerLeft,
+                    ),
                   ),
-                  child: FractionallySizedBox(
-                    widthFactor: widthFactor,
-                    alignment: Alignment.centerLeft,
-                  ),
-                ),
-              );
-            }),
+                );
+              }),
+            ),
           ),
         ),
       ),
@@ -116,74 +118,97 @@ class MakoloCardSkeleton extends StatelessWidget {
           ? 'Chargement des possibilités'
           : 'Chargement des éléments en cours',
       child: ExcludeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var index = 0; index < count; index++) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        if (kind == MakoloCardSkeletonKind.discover)
-                          slab(38, 38, pill: true)
-                        else
-                          slab(20, 20, pill: true),
-                        const SizedBox(width: MakoloSpacing.sm),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              slab(110, 13),
-                              const SizedBox(height: MakoloSpacing.xs),
-                              slab(68, 9),
-                            ],
+        child: _BoundedSkeleton(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < count; index++) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          if (kind == MakoloCardSkeletonKind.discover)
+                            slab(38, 38, pill: true)
+                          else
+                            slab(20, 20, pill: true),
+                          const SizedBox(width: MakoloSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                slab(110, 13),
+                                const SizedBox(height: MakoloSpacing.xs),
+                                slab(68, 9),
+                              ],
+                            ),
                           ),
-                        ),
-                        slab(55, 10),
-                      ],
-                    ),
-                    const SizedBox(height: MakoloSpacing.md),
-                    slab(250, 20),
-                    const SizedBox(height: MakoloSpacing.sm),
-                    slab(double.infinity, 12),
-                    const SizedBox(height: MakoloSpacing.xs),
-                    slab(190, 12),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: MakoloSpacing.xs,
-                  vertical: MakoloSpacing.sm,
-                ),
-                child: Row(
-                  children: [
-                    for (var action = 0; action < 3; action++) ...[
-                      if (action > 0) const SizedBox(width: MakoloSpacing.sm),
-                      Expanded(
-                        child: Container(
-                          height: 48,
-                          decoration: BoxDecoration(
-                            border: Border.all(color: outline),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
+                          slab(55, 10),
+                        ],
                       ),
+                      const SizedBox(height: MakoloSpacing.md),
+                      slab(250, 20),
+                      const SizedBox(height: MakoloSpacing.sm),
+                      slab(double.infinity, 12),
+                      const SizedBox(height: MakoloSpacing.xs),
+                      slab(190, 12),
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              if (index < count - 1)
-                Divider(height: MakoloSpacing.md, color: outline),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: MakoloSpacing.xs,
+                    vertical: MakoloSpacing.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      for (var action = 0; action < 3; action++) ...[
+                        if (action > 0) const SizedBox(width: MakoloSpacing.sm),
+                        Expanded(
+                          child: Container(
+                            height: 48,
+                            decoration: BoxDecoration(
+                              border: Border.all(color: outline),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (index < count - 1)
+                  Divider(height: MakoloSpacing.md, color: outline),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// Initial loading can be given only the height above a keyboard. The
+/// silhouette is decorative and may be partially visible; it must not force
+/// the parent to overflow or acquire a second scroll gesture. When inserted
+/// at the end of a scrolling list, its own height remains part of that list.
+class _BoundedSkeleton extends StatelessWidget {
+  const _BoundedSkeleton({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => constraints.hasBoundedHeight
+        ? SingleChildScrollView(
+            primary: false,
+            physics: const NeverScrollableScrollPhysics(),
+            child: child,
+          )
+        : child,
+  );
 }
 
 enum SuccessFeedbackKind { savedOnDevice, pendingSync, synced, confirmed }

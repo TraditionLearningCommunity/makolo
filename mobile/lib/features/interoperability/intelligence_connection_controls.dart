@@ -17,6 +17,7 @@ class IntelligenceConnectionControls extends StatefulWidget {
     required this.connections,
     required this.onChanged,
     this.mutationsEnabled = true,
+    this.collective = false,
   });
 
   final AppRuntime runtime;
@@ -24,6 +25,7 @@ class IntelligenceConnectionControls extends StatefulWidget {
   final List<InteroperabilityConnectionProjection> connections;
   final Future<void> Function() onChanged;
   final bool mutationsEnabled;
+  final bool collective;
 
   @override
   State<IntelligenceConnectionControls> createState() =>
@@ -367,7 +369,9 @@ class _IntelligenceConnectionControlsState
               onSelected: (_) => setState(() => _view = 'discover'),
             ),
             ChoiceChip(
-              label: const Text('Mes connexions'),
+              label: Text(
+                widget.collective ? 'Nos connexions' : 'Mes connexions',
+              ),
               selected: _view == 'manage',
               showCheckmark: false,
               onSelected: (_) => setState(() => _view = 'manage'),
@@ -449,18 +453,11 @@ class _IntelligenceConnectionControlsState
             _offerRow(context, visibleOffers[index]),
             if (index < visibleOffers.length - 1) const Divider(height: 1),
           ],
-          if (_offers.isNotEmpty && !widget.mutationsEnabled)
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Text(
-                'Vous pouvez explorer les services. '
-                'Toute connexion nécessite une vérification du serveur.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
         ] else ...[
           Text(
-            'Mes services connectés',
+            widget.collective
+                ? 'Nos services connectés'
+                : 'Mes services connectés',
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 8),

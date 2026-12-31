@@ -212,6 +212,7 @@ class _SpaceConnectionsScreenState extends State<SpaceConnectionsScreen> {
                     path: '${root}intelligence/connections/',
                     connections: connections,
                     mutationsEnabled: canMutate,
+                    collective: true,
                     onChanged: _refreshAndConfirm,
                   ),
                 ],

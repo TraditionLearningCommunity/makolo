@@ -4,9 +4,11 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404, JsonResponse
+from django.db import transaction
 from django.db.models import Q
 from rest_framework.exceptions import NotFound
 from django.shortcuts import get_object_or_404, redirect, render
@@ -14,6 +16,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 
 from .core_models import Conversation, ConversationInvitation, ConversationInvitationStatus
 from .composing import can_ensure_context_conversation, composer_capabilities, contribute_text, publish_composed_point
@@ -31,9 +35,14 @@ from .timeline import recent_timeline_for_profile, group_timeline_points
 from .attention_projection import conversation_attention_sections
 from .participant_services import (
     collective_invitation_inbox, invitation_accept_allowed,
-    collective_invitation_accept_allowed,
+    collective_invitation_accept_allowed, search_profile_contact_candidates,
 )
 from .participation_inbox import participation_inbox_for_profile
+from .contact_models import ContactIntent, ContactRequest, ContactRequestStatus
+from .contact_services import (
+    can_start_direct_conversation, contact_policy_for, create_contact_request,
+    ensure_direct_conversation, respond_to_contact_request,
+)
 from .presentation import (
     catch_up_summary,
     conversation_context_label,
@@ -75,6 +84,7 @@ class ConversationInlineMediaPolicyMixin:
         return response
 
 
+@method_decorator(never_cache, name="dispatch")
 class ConversationListView(LoginRequiredMixin, TemplateView):
     template_name = "conversations/list.html"
     login_url = "core:login"
@@ -114,6 +124,12 @@ class ConversationListView(LoginRequiredMixin, TemplateView):
                 "tab": tab,
                 "q": q,
                 "pending_invitations": invitations,
+                "pending_contact_requests": list(ContactRequest.objects.filter(
+                    recipient=self.request.user, status=ContactRequestStatus.PENDING,
+                    sender__is_active=True,
+                ).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
+                    .select_related("sender").order_by("-created_at", "id")[:50])
+                    if not q and tab != "archived" else [],
                 "pending_collective_invitations": collective_invitations,
                 "participation_overview": (
                     participation_inbox_for_profile(self.request.user)
@@ -150,6 +166,115 @@ class ConversationListView(LoginRequiredMixin, TemplateView):
             seen.add(result.conversation.pk)
             results.append(result)
         return results
+
+
+@method_decorator(never_cache, name="dispatch")
+class ConversationStartWebView(LoginRequiredMixin, TemplateView):
+    """Select a real Profile, then use the existing contact owner."""
+    login_url = "core:login"
+    template_name = "conversations/start.html"
+
+    def _target(self, identifier):
+        identifier = (identifier or "").strip().lstrip("@")
+        if not 2 <= len(identifier) <= 80:
+            return None, None
+        match = next((candidate for candidate in search_profile_contact_candidates(
+            actor=self.request.user, query=identifier,
+        ) if candidate["identifier"].casefold() == identifier.casefold()), None)
+        if match is None:
+            return None, None
+        target = get_user_model().objects.filter(
+            username__iexact=match["identifier"], is_active=True,
+        ).first()
+        return target, match
+
+    @staticmethod
+    def _contact_intents(target):
+        if not target:
+            return []
+        policy = contact_policy_for(target, persist=False)
+        return [
+            (value, label) for value, label in ContactIntent.choices
+            if value != ContactIntent.OTHER or policy.allow_other_requests
+        ]
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        query = (self.request.GET.get("q") or "").strip()[:80]
+        target, selected = self._target(self.request.GET.get("recipient"))
+        context.update({
+            "q": query,
+            "candidates": search_profile_contact_candidates(actor=self.request.user, query=query),
+            "selected": selected if target else None,
+            "can_open": bool(target and can_start_direct_conversation(self.request.user, target)),
+            "contact_intents": self._contact_intents(target),
+            "message": "",
+            "intent": "",
+            "client_reference": str(uuid4()),
+        })
+        return context
+
+    def post(self, request):
+        target, selected = self._target(request.POST.get("recipient"))
+        if target is None:
+            messages.error(request, "Cette personne n’est pas disponible. Choisissez un destinataire.")
+            return redirect("conversations:start")
+        action = request.POST.get("action")
+        message = (request.POST.get("message") or "").strip()
+        intent = request.POST.get("intent")
+        reference = request.POST.get("client_reference") or ""
+        try:
+            if action == "open":
+                conversation = ensure_direct_conversation(actor=request.user, target=target)
+                return redirect("conversations:detail", pk=conversation.pk)
+            if action != "request" or intent not in ContactIntent.values or len(message) > 500 or not message or not 1 <= len(reference) <= 80:
+                raise ValidationError("Choisissez une intention et écrivez votre demande de contact.")
+            contact = create_contact_request(
+                actor=request.user, recipient=target, intent=intent, message=message,
+                client_reference=reference,
+            )
+        except (ValidationError, PermissionDenied):
+            context = self.get_context_data()
+            context.update({
+                "selected": selected,
+                "can_open": can_start_direct_conversation(request.user, target),
+                "contact_intents": self._contact_intents(target),
+                "message": message[:500], "intent": intent,
+                "client_reference": reference if 1 <= len(reference) <= 80 else str(uuid4()),
+                "start_error": "Le contact n’a pas été confirmé. Vérifiez le destinataire et réessayez.",
+            })
+            return self.render_to_response(context, status=400)
+        messages.success(request, "Demande de contact envoyée." if
+                         contact.status == ContactRequestStatus.PENDING else
+                         "Cette demande a déjà été traitée.")
+        return redirect("conversations:list")
+
+
+@method_decorator(never_cache, name="dispatch")
+class ConversationContactRespondWebView(LoginRequiredMixin, View):
+    login_url = "core:login"
+
+    def post(self, request, contact_pk):
+        contact = get_object_or_404(ContactRequest, pk=contact_pk, recipient=request.user)
+        decision = request.POST.get("decision")
+        if decision not in {"accept", "decline"}:
+            return redirect("conversations:list")
+        try:
+            with transaction.atomic():
+                result = respond_to_contact_request(
+                    actor=request.user, contact_request=contact, accept=decision == "accept",
+                )
+                if decision == "accept" and result.status == ContactRequestStatus.ACCEPTED:
+                    conversation = ensure_direct_conversation(actor=request.user, target=result.sender)
+                    return redirect("conversations:detail", pk=conversation.pk)
+        except (ValidationError, PermissionDenied):
+            messages.error(request, "Ce contact n’est plus disponible.")
+        else:
+            if decision == "decline" and result.status == ContactRequestStatus.DECLINED:
+                messages.success(request, "Demande refusée.")
+            else:
+                messages.info(request, "Cette demande n’est plus en attente.")
+        return redirect("conversations:list")
 
 
 class ConversationInlineFormRespondView(LoginRequiredMixin, View):

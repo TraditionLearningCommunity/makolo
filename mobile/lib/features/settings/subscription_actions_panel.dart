@@ -236,7 +236,7 @@ class _SubscriptionActionsPanelState extends State<SubscriptionActionsPanel> {
                   if (_value(preview['current_name']).isNotEmpty)
                     Text('Depuis : ${_value(preview['current_name'])}'),
                   if (_value(preview['eligibility']).isNotEmpty)
-                    Text('Disponibilité : ${_value(preview['eligibility'])}'),
+                    Text(subscriptionEligibilityLabel(preview['eligibility'])),
                   _list('Capacités obtenues', preview['features_gained']),
                   _list('Capacités retirées', preview['features_lost']),
                   if (_objects(preview['features_gained']).isEmpty &&

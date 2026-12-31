@@ -8,6 +8,7 @@ import '../../app/runtime/app_runtime.dart';
 import '../../network/api_error.dart';
 import '../../network/makolo_api_client.dart';
 import 'occurrence_continuity.dart';
+import 'occurrence_fact_presentation.dart';
 
 /// Owner-backed L5 depth. The day-of catalog is revalidated on every open,
 /// refresh and before mutations. It is never a separate offline permission.
@@ -359,6 +360,31 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
         throw const FormatException('File hors de ce Profil');
       }
       if (!_current(stamp) || _profileId != profile) return;
+      if (widget.kind == 'my_queue') {
+        // The canonical scoped catalog already contains authorized labels.
+        // Match the exact entry and queue; neither title nor position grants authority.
+        final participant = _map(
+          _map(_map(canonical['data'])['sections'])['participant'],
+        );
+        final facts = _rows(participant['queue']);
+        decoded = [
+          for (final row in _rows(decoded))
+            {
+              ...row,
+              'display_label': facts
+                  .where(
+                    (fact) =>
+                        fact['id'] != null &&
+                        fact['id'] == row['id'] &&
+                        fact['queue_id'] != null &&
+                        fact['queue_id'] == row['queue_id'],
+                  )
+                  .map((fact) => OccurrenceFactPresentation.text(fact['label']))
+                  .whereType<String>()
+                  .firstOrNull,
+            },
+        ];
+      }
       setState(() {
         _depth = depth;
         _payload = decoded;
@@ -634,7 +660,116 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
     _ => key.replaceAll('_', ' '),
   };
 
+  Widget _factCard(
+    BuildContext context,
+    String title,
+    List<String> lines, {
+    Widget? action,
+  }) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            for (final line in lines)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(line),
+              ),
+            ?action,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _participantQueue(BuildContext context, Map<String, dynamic> data) {
+    final state = data['status'];
+    final calledAt = OccurrenceFactPresentation.time(
+      context,
+      data['called_at'],
+    );
+    return _factCard(
+      context,
+      OccurrenceFactPresentation.text(data['display_label']) ?? 'File',
+      [
+        OccurrenceFactPresentation.queueEntry(state),
+        if (state == 'waiting' && data['position'] is num)
+          'Position : ${data['position']}',
+        if (calledAt != null) 'Appel : $calledAt',
+      ],
+      action: data['id'] != null && const {'waiting', 'called'}.contains(state)
+          ? OutlinedButton(
+              onPressed: _busy
+                  ? null
+                  : () => _operate(
+                      path:
+                          'api/v1/operations/queue-entries/${data['id']}/me/cancel/',
+                      method: 'POST',
+                      label: 'Quitter cette file',
+                    ),
+              child: const Text('Quitter la file'),
+            )
+          : null,
+    );
+  }
+
+  Widget _participantCheckpoint(
+    BuildContext context,
+    Map<String, dynamic> data,
+  ) {
+    final checkpoint = _map(data['checkpoint']);
+    final description = OccurrenceFactPresentation.text(
+      checkpoint['description'],
+    );
+    final observed = OccurrenceFactPresentation.time(
+      context,
+      data['observed_at'],
+    );
+    final blocked = OccurrenceFactPresentation.text(data['blocked_reason']);
+    return _factCard(
+      context,
+      OccurrenceFactPresentation.text(checkpoint['label']) ?? 'Étape',
+      [
+        if (data['completed'] == true)
+          'Accomplie'
+        else if (data['next'] == true)
+          blocked == null
+              ? 'Prochaine étape'
+              : 'Prochaine étape · ${OccurrenceFactPresentation.checkpoint(blocked)}'
+        else if (data['completed'] == false)
+          'À accomplir',
+        if (checkpoint['required'] == true) 'Obligatoire',
+        ?description,
+        if (observed != null && data['completed'] == true)
+          'Accomplie le $observed',
+      ],
+    );
+  }
+
+  Widget _readinessFact(BuildContext context, Map<String, dynamic> data) {
+    final label = OccurrenceFactPresentation.text(data['label']);
+    final message = OccurrenceFactPresentation.text(data['message']);
+    final nextAction = OccurrenceFactPresentation.text(
+      _map(data['next_action'])['label'],
+    );
+    return _factCard(context, label ?? message ?? 'Condition', [
+      OccurrenceFactPresentation.readiness(data['state']),
+      if (message != null && message != label && label != null) message,
+      if (nextAction != null && nextAction != label && nextAction != message)
+        nextAction,
+    ]);
+  }
+
   Widget _row(BuildContext context, Map<String, dynamic> data) {
+    // These three depth contracts are not arbitrary inspector payloads.
+    if (widget.kind == 'my_queue') return _participantQueue(context, data);
+    if (widget.kind == 'my_checkpoints') {
+      return _participantCheckpoint(context, data);
+    }
+    if (widget.kind == 'readiness') return _readinessFact(context, data);
     final label = _text(
       data['label'] ?? data['name'] ?? data['key'] ?? data['id'],
     );
@@ -774,20 +909,6 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
                       child: Text(action),
                     ),
                 ],
-              ),
-            if (widget.kind == 'my_queue' &&
-                data['id'] != null &&
-                const {'waiting', 'called'}.contains(data['status']))
-              OutlinedButton(
-                onPressed: _busy
-                    ? null
-                    : () => _operate(
-                        path:
-                            'api/v1/operations/queue-entries/${data['id']}/me/cancel/',
-                        method: 'POST',
-                        label: 'Quitter cette file',
-                      ),
-                child: const Text('Quitter la file'),
               ),
             if (widget.kind == 'operator_placement' &&
                 _depth?['can_manage'] == true)
@@ -954,14 +1075,9 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text(
-                  depth['source']?.toString() ?? 'Propriétaire métier',
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-                const SizedBox(height: 12),
                 if (_busy) const LinearProgressIndicator(),
                 if (widget.kind == 'readiness' && payload['state'] != null)
-                  Text('État : ${_summary(payload['state'])}'),
+                  Text(OccurrenceFactPresentation.readiness(payload['state'])),
                 if (lists.isEmpty && payload.isEmpty)
                   const Card(
                     child: Padding(
@@ -971,7 +1087,10 @@ class _OccurrenceOwnerDepthScreenState extends State<OccurrenceOwnerDepthScreen>
                       ),
                     ),
                   ),
-                if (lists.isEmpty && payload.isNotEmpty) _row(context, payload),
+                if (lists.isEmpty &&
+                    payload.isNotEmpty &&
+                    widget.kind != 'readiness')
+                  _row(context, payload),
                 for (final item in lists) ...[
                   _row(context, item),
                   const SizedBox(height: 8),

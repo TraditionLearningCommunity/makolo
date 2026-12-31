@@ -31,6 +31,7 @@ import '../../sync/owner_source_state.dart';
 import '../../sync/sync_status.dart';
 import 'now_selector.dart';
 import '../../presentation/fields/contextual_loaded_search.dart';
+import '../../presentation/search/progressive_search_coordinator.dart';
 import 'now_media_viewer.dart';
 import 'now_inline_media_preview.dart';
 import 'now_action_controller.dart';
@@ -718,6 +719,26 @@ class _NowScreenState extends State<NowScreen> {
       projectionKind: nowRoot.key,
       freshnessPolicy: const FreshnessPolicy(id: 'swr'),
     );
+    Future<void> revoke(String code) async {
+      await store.deleteProjection('personal.now.continuation');
+      if (sync != null) {
+        await sync.revoke(nowSource, code: code);
+      } else {
+        await store.deleteProjection(
+          nowSource.projectionKind,
+          resourceKey: nowSource.resourceKey,
+        );
+      }
+    }
+
+    Future<void> invalidate() => store.database.transaction(() async {
+      if (sync != null) await sync.invalidate(nowSource);
+      await store.deleteProjection('personal.now.continuation');
+      await store.deleteProjection(
+        nowSource.projectionKind,
+        resourceKey: nowSource.resourceKey,
+      );
+    });
     return NowPagedProjection(
       key: ValueKey(('personal-now', widget.profileId)),
       root: projection,
@@ -726,19 +747,8 @@ class _NowScreenState extends State<NowScreen> {
       api: widget.api,
       actorContext: widget.actorContext,
       onRootRefresh: () => SyncRefreshScope.maybeOf(context)?.refresh(),
-      onOwnerDenied: sync == null
-          ? null
-          : (code) => sync.revoke(nowSource, code: code),
-      onCursorInvalidated: sync == null
-          ? null
-          : () => store.database.transaction(() async {
-              await sync.invalidate(nowSource);
-              await store.deleteProjection('personal.now.continuation');
-              await store.deleteProjection(
-                nowSource.projectionKind,
-                resourceKey: nowSource.resourceKey,
-              );
-            }),
+      onOwnerDenied: revoke,
+      onCursorInvalidated: invalidate,
       builder: (context, acquired, loading, failed, loadMore, retryMore) {
         return _buildAcquired(
           context,
@@ -749,6 +759,8 @@ class _NowScreenState extends State<NowScreen> {
           failed,
           loadMore,
           retryMore,
+          revoke,
+          invalidate,
         );
       },
     );
@@ -763,6 +775,8 @@ class _NowScreenState extends State<NowScreen> {
     bool failed,
     VoidCallback? loadMore,
     VoidCallback? retryMore,
+    Future<void> Function(String) revoke,
+    Future<void> Function() invalidate,
   ) {
     final selection = const NowSelector().select(
       projection: projection,
@@ -780,6 +794,10 @@ class _NowScreenState extends State<NowScreen> {
 
     final view = NowView(
       selection: selection,
+      searchRoot: projection,
+      searchPath: 'api/v1/me/now/',
+      onSearchDenied: revoke,
+      onSearchInvalidated: invalidate,
       api: widget.api,
       profileId: widget.profileId,
       actorContext: widget.actorContext,
@@ -828,6 +846,10 @@ class NowView extends StatefulWidget {
   const NowView({
     super.key,
     required this.selection,
+    this.searchRoot,
+    this.searchPath,
+    this.onSearchDenied,
+    this.onSearchInvalidated,
     this.onOpenOwner,
     this.api,
     this.initialSelectedKey,
@@ -843,6 +865,10 @@ class NowView extends StatefulWidget {
   });
 
   final NowSelection selection;
+  final StoredProjection? searchRoot;
+  final String? searchPath;
+  final Future<void> Function(String code)? onSearchDenied;
+  final Future<void> Function()? onSearchInvalidated;
   final VoidCallback? onLoadMore;
   final VoidCallback? onRetryMore;
   final bool loadingMore;
@@ -870,6 +896,206 @@ class _NowViewState extends State<NowView> {
   double? _beforeSearchOffset;
   String? _selectedKey;
   bool _newSituationsAvailable = false;
+  final _targeted = <String, NowSituationPresentation>{};
+  late final ProgressiveSearchCoordinator _targetCoordinator =
+      ProgressiveSearchCoordinator(onSearch: (_) => _loadTargetSearch());
+  MakoloCancelHandle? _targetCancel;
+  String _targetQuery = '';
+  String? _targetNext;
+  String? _targetStartedAt;
+  bool _targetInvalidated = false;
+  bool _targetLoading = false;
+  bool _targetFailed = false;
+  bool _targetDenied = false;
+
+  List<NowSituationPresentation> get _availableSituations => {
+    for (final item in widget.selection.situations) item.identity: item,
+    ..._targeted,
+  }.values.toList(growable: false);
+
+  String get _normalizedQuery =>
+      _search.input.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  bool get _canTargetSearch {
+    final data = widget.searchRoot?.payload;
+    final actor = data?['actor'];
+    final viewer = data?['viewer'];
+    return widget.api != null &&
+        widget.searchPath != null &&
+        widget.profileId != null &&
+        !_targetDenied &&
+        !_targetInvalidated &&
+        _contextMatches &&
+        !widget.selection.coverageComplete &&
+        actor is Map &&
+        actor['type'] == (widget.actorSpaceId == null ? 'profile' : 'space') &&
+        actor['id'] == (widget.actorSpaceId ?? widget.profileId) &&
+        viewer is Map &&
+        viewer['type'] == 'profile' &&
+        viewer['id'] == widget.profileId;
+  }
+
+  void _clearTargetSearch() {
+    _targetCoordinator.invalidate();
+    _targetCancel?.cancel();
+    _targetCancel = null;
+    _targetQuery = '';
+    _targetNext = null;
+    _targetStartedAt = null;
+    _targetLoading = false;
+    _targetFailed = false;
+    _targeted.clear();
+  }
+
+  void _scheduleTargetSearch() {
+    final query = _normalizedQuery;
+    if (_targetQuery == query) return;
+    _clearTargetSearch();
+    _targetQuery = query;
+    _mediaScope.replace(
+      _availableSituations,
+      widget.profileId,
+      widget.actorSpaceId,
+    );
+    if (!_canTargetSearch || query.isEmpty || query.length > 120) return;
+    _targetCoordinator.changed();
+  }
+
+  Future<void> _loadTargetSearch({bool more = false}) async {
+    if (!_canTargetSearch ||
+        _targetLoading ||
+        _targetQuery.isEmpty ||
+        (more && _targetNext == null)) {
+      return;
+    }
+    final generation = _targetCoordinator.revision;
+    final query = _targetQuery;
+    final root = widget.searchRoot!;
+    final token = more ? _targetNext : null;
+    final path = Uri.parse(widget.searchPath!);
+    final uri = path.replace(
+      queryParameters: {
+        ...path.queryParameters,
+        'q': query,
+        'continuation': ?token,
+      },
+    );
+    bool current() =>
+        mounted &&
+        _targetCoordinator.isCurrent(generation) &&
+        _contextMatches &&
+        query == _normalizedQuery &&
+        root.receivedAt == widget.searchRoot?.receivedAt;
+    final cancel = MakoloCancelHandle();
+    _targetCancel = cancel;
+    setState(() {
+      _targetLoading = true;
+      _targetFailed = false;
+    });
+    try {
+      final response = await widget.api!.get(
+        uri.toString(),
+        expectedProfileId: widget.profileId,
+        cancel: cancel,
+      );
+      if (!current()) return;
+      final raw = response.jsonObject();
+      final data = widget.actorSpaceId == null
+          ? ProjectionEnvelope.parse(
+              raw,
+              expectedProjection: 'personal.now',
+              expectedScope: 'personal',
+            ).data
+          : raw;
+      final actor = data['actor'];
+      final viewer = data['viewer'];
+      final coverage = data['coverage_scope'];
+      final continuation = data['continuation'];
+      if (actor is! Map ||
+          actor['id'] != (widget.actorSpaceId ?? widget.profileId) ||
+          actor['type'] !=
+              (widget.actorSpaceId == null ? 'profile' : 'space') ||
+          viewer is! Map ||
+          viewer['type'] != 'profile' ||
+          viewer['id'] != widget.profileId ||
+          data['responsibility'] != root.payload['responsibility'] ||
+          coverage is! Map ||
+          coverage['kind'] != 'owner_title_search' ||
+          coverage['query'] != query ||
+          coverage['started_at'] is! String ||
+          (coverage['started_at'] as String).isEmpty ||
+          (more && coverage['started_at'] != _targetStartedAt) ||
+          continuation is! Map ||
+          data['items'] is! List) {
+        throw const FormatException('Invalid Now search response');
+      }
+      final next = continuation['token'];
+      if (continuation['state'] != 'end' &&
+          (continuation['state'] != 'more' ||
+              next is! String ||
+              next.isEmpty ||
+              next == token)) {
+        throw const FormatException('Invalid Now search continuation');
+      }
+      final result = const NowSelector().select(
+        projection: StoredProjection(
+          kind: root.kind,
+          schemaVersion: root.schemaVersion,
+          payload: data,
+          receivedAt: DateTime.now(),
+          lastVerifiedOnlineAt: DateTime.now(),
+        ),
+        now: DateTime.now(),
+      );
+      setState(() {
+        if (!more) _targeted.clear();
+        for (final item in result.situations) {
+          _targeted[item.identity] = item;
+        }
+        _targetNext = continuation['state'] == 'more' ? next as String : null;
+        _targetStartedAt = coverage['started_at'] as String;
+        _mediaScope.replace(
+          _availableSituations,
+          widget.profileId,
+          widget.actorSpaceId,
+        );
+      });
+    } on Object catch (error) {
+      if (!current()) return;
+      final status = error is MakoloApiError ? error.statusCode : null;
+      if (const {401, 403, 404}.contains(status) ||
+          (more && const {400, 409, 410}.contains(status))) {
+        // A rejected owner search continuation can reflect changed authority.
+        // Withdraw the retained field as the ordinary continuation does.
+        setState(() {
+          _targetDenied = const {403, 404}.contains(status);
+          _targetInvalidated = !_targetDenied;
+          _clearTargetSearch();
+          _mediaScope.invalidate();
+        });
+        try {
+          if (_targetDenied) {
+            await widget.onSearchDenied?.call(
+              status == 404 ? 'not_found' : 'permission_denied',
+            );
+          } else {
+            await widget.onSearchInvalidated?.call();
+          }
+        } on Object {
+          // The visible field remains withdrawn even if persistence fails.
+        }
+      } else {
+        setState(() {
+          _targetFailed = true;
+        });
+      }
+    } finally {
+      if (current()) {
+        _targetCancel = null;
+        setState(() => _targetLoading = false);
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -909,9 +1135,27 @@ class _NowViewState extends State<NowView> {
       oldWidget.actorContext?.removeListener(_actorChanged);
       widget.actorContext?.addListener(_actorChanged);
     }
+    if (oldWidget.searchRoot?.receivedAt != widget.searchRoot?.receivedAt ||
+        oldWidget.searchRoot?.resourceKey != widget.searchRoot?.resourceKey ||
+        oldWidget.searchPath != widget.searchPath ||
+        oldWidget.api != widget.api ||
+        oldWidget.searchRoot?.payload['responsibility'] !=
+            widget.searchRoot?.payload['responsibility'] ||
+        oldWidget.profileId != widget.profileId ||
+        oldWidget.actorSpaceId != widget.actorSpaceId ||
+        oldWidget.actorContext != widget.actorContext) {
+      _clearTargetSearch();
+      _targetDenied = false;
+      _targetInvalidated = false;
+      if (_search.active) _scheduleTargetSearch();
+    } else if (widget.selection.coverageComplete &&
+        !_targetDenied &&
+        !_targetInvalidated) {
+      _clearTargetSearch();
+    }
     if (_contextMatches) {
       _mediaScope.replace(
-        widget.selection.situations,
+        _availableSituations,
         widget.profileId,
         widget.actorSpaceId,
       );
@@ -977,11 +1221,14 @@ class _NowViewState extends State<NowView> {
   void _actorChanged() {
     if (_contextMatches) {
       _mediaScope.replace(
-        widget.selection.situations,
+        _availableSituations,
         widget.profileId,
         widget.actorSpaceId,
       );
     } else {
+      _clearTargetSearch();
+      _targetDenied = false;
+      _targetInvalidated = false;
       _mediaScope.invalidate();
       _selectedKey = null;
       _responseFilter = null;
@@ -996,6 +1243,8 @@ class _NowViewState extends State<NowView> {
   @override
   void dispose() {
     widget.actorContext?.removeListener(_actorChanged);
+    _clearTargetSearch();
+    _targetCoordinator.dispose();
     _mediaScope.invalidate();
     _search.removeListener(_searchChanged);
     _search.dispose();
@@ -1027,6 +1276,7 @@ class _NowViewState extends State<NowView> {
       }
     }
     _wasSearchActive = _filtering;
+    _scheduleTargetSearch();
     if (!_filtering) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _maybeLoadMore());
     }
@@ -1036,7 +1286,7 @@ class _NowViewState extends State<NowView> {
     });
   }
 
-  List<NowSituationPresentation> get _situations => widget.selection.situations
+  List<NowSituationPresentation> get _situations => _availableSituations
       .where((item) {
         final title =
             _distinctPresentationText(item.humanContext, [item.meaning]) ??
@@ -1071,7 +1321,17 @@ class _NowViewState extends State<NowView> {
   @override
   Widget build(BuildContext context) {
     if (!_contextMatches) return const SizedBox.shrink();
+    if (_targetDenied || _targetInvalidated) {
+      return MakoloErrorState(
+        message: _targetDenied
+            ? 'Ces situations ne sont plus accessibles.'
+            : 'Actualisez pour retrouver vos situations.',
+        preservedMessage: '',
+        onRetry: widget.onRetry,
+      );
+    }
     final selected = _selected;
+    final targeting = _search.active && _canTargetSearch;
     const responseLabels = {
       'act': 'Agir',
       'decide': 'Décider',
@@ -1082,7 +1342,7 @@ class _NowViewState extends State<NowView> {
       'waiting': 'En attente',
     };
     final choices = {
-      for (final item in widget.selection.situations)
+      for (final item in _availableSituations)
         if (responseLabels.containsKey(item.responseType))
           item.responseType!: responseLabels[item.responseType]!,
     };
@@ -1094,6 +1354,7 @@ class _NowViewState extends State<NowView> {
       situations: _situations,
       search: _search,
       filtering: _filtering,
+      targetedSearch: _search.active && widget.searchPath != null,
       responseChoices: choices,
       responseFilter: _responseFilter,
       onResponseFilter: (value) {
@@ -1105,8 +1366,11 @@ class _NowViewState extends State<NowView> {
       scrollScope: (widget.profileId, widget.actorSpaceId, widget.key),
       complete: widget.selection.coverageComplete,
       incomplete: widget.selection.coverageState == 'partial',
-      onLoadMore:
-          widget.selection.continuation.state == NowContinuationState.more
+      onLoadMore: targeting
+          ? (_targetNext == null
+                ? null
+                : () => unawaited(_loadTargetSearch(more: true)))
+          : widget.selection.continuation.state == NowContinuationState.more
           ? widget.onLoadMore
           : null,
       controller: _fieldController,
@@ -1115,9 +1379,11 @@ class _NowViewState extends State<NowView> {
       onOpenOwner: widget.onOpenOwner,
       api: widget.api,
       profileId: widget.profileId,
-      loadingMore: widget.loadingMore,
-      loadMoreFailed: widget.loadMoreFailed,
-      onRetryMore: widget.onRetryMore,
+      loadingMore: targeting ? _targetLoading : widget.loadingMore,
+      loadMoreFailed: targeting ? _targetFailed : widget.loadMoreFailed,
+      onRetryMore: targeting
+          ? () => unawaited(_loadTargetSearch())
+          : widget.onRetryMore,
     );
 
     final content = selected == null
@@ -1255,6 +1521,7 @@ class _NowField extends StatelessWidget {
     required this.situations,
     required this.search,
     required this.filtering,
+    required this.targetedSearch,
     required this.responseChoices,
     required this.responseFilter,
     required this.onResponseFilter,
@@ -1281,6 +1548,7 @@ class _NowField extends StatelessWidget {
   final List<NowSituationPresentation> situations;
   final LoadedContextSearch search;
   final bool filtering;
+  final bool targetedSearch;
   final Map<String, String> responseChoices;
   final String? responseFilter;
   final ValueChanged<String?> onResponseFilter;
@@ -1326,10 +1594,12 @@ class _NowField extends StatelessWidget {
             padding: const EdgeInsets.all(MakoloSpacing.md),
             child: Text(
               situations.isEmpty
-                  ? complete
+                  ? loadingMore
+                        ? 'Recherche en cours…'
+                        : complete
                         ? 'Aucun résultat.'
                         : 'Aucun résultat pour le moment. La sélection peut être incomplète.'
-                  : complete
+                  : complete || targetedSearch
                   ? '${situations.length} résultat${situations.length == 1 ? '' : 's'}'
                   : '${situations.length} résultat${situations.length == 1 ? '' : 's'}. La sélection peut être incomplète.',
             ),

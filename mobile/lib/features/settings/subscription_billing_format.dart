@@ -67,3 +67,12 @@ String subscriptionConditionStatusLabel(Object? raw) {
       return 'À vérifier';
   }
 }
+
+/// Render the server's eligibility state; never infer eligibility.
+String subscriptionEligibilityLabel(Object? raw) => switch (raw?.toString()) {
+  'available' => 'Disponible',
+  'conditionally_available' => 'Disponible sous conditions',
+  'not_eligible' => 'Conditions non remplies',
+  'hidden' => 'Non proposée',
+  _ => 'Disponibilité à vérifier',
+};

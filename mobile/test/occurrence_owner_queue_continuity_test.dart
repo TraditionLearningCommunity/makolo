@@ -94,6 +94,71 @@ Future<void> confirm(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets(
+    'Mes étapes displays owner-established steps instead of raw rows',
+    (tester) async {
+      final runtime = runtimeFor(
+        MemoryTokenStore(session: session),
+        MockClient((request) async {
+          if (request.url.path.endsWith('/experience/day-of/')) {
+            final data =
+                jsonDecode(envelope('old').body) as Map<String, dynamic>;
+            data['data']['depths'] = [
+              {
+                'kind': 'my_checkpoints',
+                'label': 'Mes étapes',
+                'read_path':
+                    '/api/v1/operations/occurrences/old/checkpoints/me/',
+                'can_manage': false,
+              },
+            ];
+            return response(data);
+          }
+          if (request.url.path.endsWith('/checkpoints/me/')) {
+            return response([
+              {
+                'checkpoint': {
+                  'id': 'checkpoint-internal',
+                  'key': 'internal-key',
+                  'label': 'Accueil',
+                  'description': 'Présentez votre accès',
+                  'position': 1,
+                  'required': true,
+                  'status': 'open',
+                  'active': true,
+                },
+                'completed': false,
+                'next': true,
+                'blocked_reason': '',
+                'observed_at': null,
+              },
+            ]);
+          }
+          throw StateError('Unexpected path');
+        }),
+        tester,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OccurrenceOwnerDepthScreen(
+            runtime: runtime,
+            occurrenceId: 'old',
+            kind: 'my_checkpoints',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Accueil'), findsOneWidget);
+      expect(find.text('Prochaine étape'), findsOneWidget);
+      expect(find.text('Obligatoire'), findsOneWidget);
+      expect(find.text('Présentez votre accès'), findsOneWidget);
+      expect(find.textContaining('internal-key'), findsNothing);
+      expect(find.textContaining('checkpoint-internal'), findsNothing);
+      expect(find.textContaining('completed'), findsNothing);
+      expect(find.textContaining('blocked reason'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('reçu 200 mal corrélé ne vaut pas confirmation', (tester) async {
     final tokens = MemoryTokenStore(session: session);
     final runtime = runtimeFor(
@@ -133,6 +198,22 @@ void main() {
           if (request.url.path.endsWith('/experience/day-of/')) {
             final data =
                 jsonDecode(envelope('old').body) as Map<String, dynamic>;
+            data['data']['sections'] = {
+              'participant': {
+                'queue': [
+                  {
+                    'id': 'entry-1',
+                    'queue_id': 'queue-old',
+                    'label': 'Orientation',
+                  },
+                  {
+                    'id': 'another-entry',
+                    'queue_id': 'queue-old',
+                    'label': 'Autre entrée',
+                  },
+                ],
+              },
+            };
             data['data']['depths'] = [
               {
                 'kind': 'my_queue',
@@ -173,6 +254,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('Orientation'), findsOneWidget);
+      expect(find.text('En attente'), findsOneWidget);
+      expect(find.textContaining('entry-1'), findsNothing);
+      expect(find.textContaining('queue-old'), findsNothing);
+      expect(find.textContaining('beneficiary'), findsNothing);
+      expect(find.text('Autre entrée'), findsNothing);
       await confirm(tester, 'Quitter la file');
       expect(writes, 1);
       expect(find.text('Vous avez quitté la file.'), findsOneWidget);

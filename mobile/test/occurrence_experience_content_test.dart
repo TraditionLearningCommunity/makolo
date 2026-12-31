@@ -136,7 +136,7 @@ void main() {
   });
 
   testWidgets(
-    'Makolo Live shows coverage and owner facts without fake streaming',
+    'Makolo Live renders established owner facts without technical keys',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -161,10 +161,11 @@ void main() {
                     {
                       'domain': 'participant',
                       'label': 'Mon appel',
+                      'kind': 'queue_status',
                       'truth': 'observed',
                       'source': 'operations.queue',
-                      'value': 'called',
-                      'occurred_at': null,
+                      'value': {'status': 'called', 'position': null},
+                      'occurred_at': '2026-11-09T10:00:00.123456Z',
                     },
                   ],
                   'transitions': {'state': 'unavailable'},
@@ -175,10 +176,14 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Couverture partielle'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Mon appel'), 160);
       expect(find.text('Mon appel'), findsOneWidget);
-      expect(find.textContaining('Source : operations.queue'), findsOneWidget);
+      expect(find.text('Votre tour'), findsOneWidget);
+      expect(find.textContaining('heure locale'), findsWidgets);
+      expect(find.textContaining('operations.queue'), findsNothing);
+      expect(find.textContaining('status : called'), findsNothing);
+      expect(find.textContaining('2026-11-09T10:00:00.123456Z'), findsNothing);
+      expect(find.textContaining('Aucun fil Live'), findsNothing);
     },
   );
   testWidgets('L5 independent owner depths keep direct actions visible', (

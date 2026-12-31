@@ -361,6 +361,8 @@ void main() {
         ),
       ),
     );
+    expect(find.text('Ensemble des activités de cet Espace'), findsOneWidget);
+    expect(find.textContaining('40 derniers événements'), findsOneWidget);
     await tester.tap(find.text('Activités et démarches de cet Espace'));
     await tester.pumpAndSettle();
     expect(find.text('Prestations'), findsOneWidget);
@@ -390,8 +392,12 @@ void main() {
           ),
         ),
       );
-      expect(find.textContaining('40 derniers événements'), findsOneWidget);
-      expect(find.text('Période de comparaison non établie.'), findsOneWidget);
+      expect(
+        find.text('Ces mesures ne comparent pas différentes périodes.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Observation du '), findsOneWidget);
+      expect(find.textContaining('2026-10-12T08:00:00Z'), findsNothing);
       await tester.tap(
         find.text('Des personnes attendent une place disponible.'),
       );
@@ -401,6 +407,11 @@ void main() {
         find.text('Ce constat ne prouve pas une saturation globale.'),
         findsOneWidget,
       );
+      await tester.scrollUntilVisible(
+        find.textContaining('40 derniers événements'),
+        150,
+      );
+      expect(find.textContaining('40 derniers événements'), findsOneWidget);
       expect(find.text('Montants par devise'), findsNothing);
       expect(tester.takeException(), isNull);
     });

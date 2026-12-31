@@ -6,14 +6,20 @@ from uuid import UUID
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.urls import reverse
 
 from activities.models import Occurrence
 from activities.selectors import occurrence_with_places
 from authorization.constants import PermissionCode
 from authorization.services import can
+from authorization.selectors import has_direct_space_permission
+from core.mark_orchestration import activity_creation_requested
 from operations.space_day_of import build_space_operator_day_of
+from organizations.models import SpaceArchetype
 from organizations.services import add_or_update_member, find_user_for_team
+from organizations.space_work_g2_creation import g2_creation_available
 from scanner.space_context import build_scanner_context
+from subscriptions.entitlements import resolve_entitlement
 
 
 def _fold(value):
@@ -80,6 +86,67 @@ def orchestrate_space_mark(*, profile, space, input_kind, value, context, observ
         )
 
     folded = _fold(value)
+
+    if activity_creation_requested(value):
+        intent = "prepare_activity_creation"
+        if not has_direct_space_permission(
+            profile, space, PermissionCode.SPACE_ACTIVITIES_MANAGE
+        ):
+            return _response(
+                state="forbidden",
+                intent=intent,
+                message="Vous n’avez pas l’autorisation de créer une activité dans cet Espace.",
+            )
+        if responsibility not in (None, "all"):
+            return _response(
+                state="needs_clarification",
+                intent=intent,
+                message="Choisissez la responsabilité globale de cet Espace pour préparer une nouvelle activité.",
+                question={"code": "choose_space_context", "options": []},
+            )
+        if not resolve_entitlement(space, "activities.create").allowed:
+            return _response(
+                state="forbidden",
+                intent=intent,
+                message="La création d’activité n’est pas disponible pour cet Espace.",
+            )
+        labels = {
+            SpaceArchetype.GENERIC: "une nouvelle activité",
+            SpaceArchetype.COMMUNITY: "une nouvelle initiative",
+            SpaceArchetype.CREATIVE: "une nouvelle création",
+            SpaceArchetype.MEDIA: "une nouvelle production",
+            SpaceArchetype.COMMERCE: "une activité commerciale",
+            SpaceArchetype.EDUCATION: "un nouveau programme",
+            SpaceArchetype.SERVICE_PROVIDER: "une nouvelle prestation",
+        }
+        if space.archetype in {
+            SpaceArchetype.EDUCATION, SpaceArchetype.SERVICE_PROVIDER,
+        }:
+            if not g2_creation_available(profile, space):
+                return _response(
+                    state="forbidden", intent=intent,
+                    message="La création n’est pas disponible dans cet Espace.",
+                )
+            surface = "space_create_g2"
+            owner_route = "organizations_api:workspace-work-g2-create"
+        elif space.archetype in labels:
+            surface = "space_create"
+            owner_route = "organizations_api:workspace-work-activity-create"
+        else:
+            # Transport has its own planning/offer pathways. A generic
+            # request must not select a different métier or manufacture one.
+            return _response(
+                state="needs_clarification", intent=intent,
+                message="Précisez si vous souhaitez préparer un trajet, un départ ou une offre de transport.",
+                question={"code": "which_transport_action", "options": []},
+            )
+        return _response(
+            state="resolved", intent=intent,
+            message=f"Vous pouvez préparer {labels[space.archetype]} dans cet Espace.",
+            result={"space_slug": space.slug, "archetype": space.archetype},
+            handoff={"owner": "activities", "surface": surface},
+            links={"owner": reverse(owner_route, kwargs={"slug": space.slug})},
+        )
 
     if any(term in folded for term in ("jour j", "live", "maintenant sur place", "ce qui se passe")):
         raw_occurrence = _occurrence_reference(context)

@@ -47,6 +47,33 @@ class Z7MakoloMarkAPIContractTests(TestCase):
             format="json",
         )
 
+    def test_explicit_creation_and_plural_collections_open_owner_without_mutation(self):
+        self.client.force_authenticate(self.user)
+        cases = (
+            ("Ajouter une activité", "activities", "personal_create"),
+            ("Retrouve mes démarches", "journey", "ongoing"),
+            ("Mes projets encours", "objectives", "projects"),
+            ("Mes dossiers", "objectives", "dossiers"),
+        )
+        before = Activity.objects.count()
+        for text, owner, surface in cases:
+            with self.subTest(text=text):
+                response = self._post(text)
+                self.assertEqual(response.status_code, 200)
+                data = response.json()["data"]
+                self.assertEqual(data["state"], "resolved")
+                self.assertEqual(data["handoff"], {"owner": owner, "surface": surface})
+                self.assertIsNone(data["question"])
+                self.assertIsNone(data["action"])
+        self.assertEqual(Activity.objects.count(), before)
+
+    def test_negated_activity_creation_is_not_a_creation_handoff(self):
+        self.client.force_authenticate(self.user)
+        data = self._post("Je ne veux pas ajouter une activité").json()["data"]
+        self.assertNotEqual(data.get("handoff"), {
+            "owner": "activities", "surface": "personal_create",
+        })
+
     def test_mark_requires_authentication_and_uses_z_envelope(self):
         response = self._post("Trouve une bourse")
         self.assertEqual(response.status_code, 401)

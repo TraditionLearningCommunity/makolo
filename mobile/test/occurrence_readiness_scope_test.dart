@@ -43,6 +43,9 @@ MockResponse _response(Object data, [int status = 200]) =>
 Map<String, dynamic> _fact(String label) => {
   'label': label,
   'state': 'satisfied',
+  'reason': 'technical_reason',
+  'source': 'operations.checkpoint',
+  'key': 'internal_key',
 };
 
 MockResponse _catalog({
@@ -166,6 +169,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(_personal), findsOneWidget);
       expect(find.text('Mon droit personnel'), findsOneWidget);
+      expect(find.text('Condition remplie'), findsOneWidget);
+      expect(find.textContaining('technical_reason'), findsNothing);
+      expect(find.textContaining('operations.checkpoint'), findsNothing);
       expect(find.text('Autorité opérationnelle'), findsNothing);
       expect(reads, scoped ? 1 : 0);
     });

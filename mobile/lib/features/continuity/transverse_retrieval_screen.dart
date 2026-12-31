@@ -39,6 +39,7 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
   late final TextEditingController _query;
   List<Map<String, dynamic>> _local = [];
   List<Map<String, dynamic>> _remote = [];
+  String? _spaceName;
   List<String> _unavailableSources = [];
   List<String> _limitedSources = [];
   bool _loading = false;
@@ -98,6 +99,7 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
       _loading = false;
       _local = [];
       _remote = [];
+      _spaceName = null;
       _unavailableSources = [];
       _limitedSources = [];
       _more = false;
@@ -119,6 +121,7 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     if (!mounted) return;
     final valid = _actorValid;
     setState(() {
+      _spaceName = null;
       _local = [];
       _remote = [];
       _editingSearch = false;
@@ -465,6 +468,22 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     }).toList();
   }
 
+  Future<String?> _cachedSpaceName() async {
+    final actor = widget.spaceActor;
+    final repository = widget.runtime.space;
+    if (actor == null || repository == null || !_actorValid) return null;
+    try {
+      for (final item in await repository.readInventory()) {
+        if (item.identity == actor.space && item.name.trim().isNotEmpty) {
+          return item.name.trim();
+        }
+      }
+    } on Object {
+      // The optional presentation label must not delay or prevent retrieval.
+    }
+    return null;
+  }
+
   Future<void> _submit({bool more = false}) async {
     _searchCoordinator.invalidate();
     if (!_actorValid) return;
@@ -494,8 +513,10 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     final version = ++_version;
     if (!more) {
       final local = await _cachedRows(query);
+      final name = _spaceName ?? await _cachedSpaceName();
       if (!mounted || version != _version || !_actorValid) return;
       setState(() {
+        _spaceName = name;
         _local = local;
         _remote = [];
         _ownerResultsKnown = false;
@@ -531,12 +552,17 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
       final json = response.jsonObject();
       final payload = _isSpace ? json : json['data'];
       if (payload is! Map) throw const FormatException('Invalid retrieval');
+      String? ownerSpaceName;
       if (_isSpace) {
         final actor = payload['actor_context'];
         if (actor is! Map ||
             actor['kind'] != 'space' ||
             actor['id'] != widget.spaceActor!.space.id) {
           throw const FormatException('Unexpected Space actor context');
+        }
+        final name = actor['name'];
+        if (name is String && name.trim().isNotEmpty) {
+          ownerSpaceName = name.trim();
         }
       }
       final list = payload['items'];
@@ -584,6 +610,7 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
       }
       if (!mounted || !_actorValid || version != _version) return;
       setState(() {
+        if (ownerSpaceName != null) _spaceName = ownerSpaceName;
         _remote = _deduplicate(more ? [..._remote, ...items] : items);
         // Partial owner coverage with no rows cannot erase a useful known
         // local result. A complete empty response can show a true empty state.
@@ -725,7 +752,9 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _isSpace ? '$_title · ${widget.spaceActor!.space.slug}' : _title,
+          _isSpace && _actorValid && !_revoked && _spaceName != null
+              ? '$_title · $_spaceName'
+              : _title,
         ),
       ),
       body: !_actorValid || _revoked
@@ -764,6 +793,7 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                           _searchCoordinator.changed();
                         },
                         decoration: InputDecoration(
+                          counterText: '',
                           labelText: widget.history
                               ? 'Rechercher dans le passé'
                               : 'Retrouver une réalité connue',
@@ -814,8 +844,6 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                         const Text(
                           'D’autres résultats peuvent être disponibles dans les recherches détaillées.',
                         ),
-                      if (_isSpace)
-                        Text('Espace : ${widget.spaceActor!.space.slug}'),
                       if (widget.history && _isSpace) ...[
                         const SizedBox(height: 12),
                         DropdownButtonFormField<String>(

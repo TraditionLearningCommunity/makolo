@@ -28,8 +28,13 @@ def profiles_blocked(profile_a, profile_b) -> bool:
     ).exists()
 
 
-def contact_policy_for(profile):
-    policy, _ = ProfileContactPolicy.objects.get_or_create(profile=profile)
+def contact_policy_for(profile, *, persist=True):
+    if persist:
+        policy, _ = ProfileContactPolicy.objects.get_or_create(profile=profile)
+    else:
+        policy = ProfileContactPolicy.objects.filter(profile=profile).first()
+        if policy is None:
+            policy = ProfileContactPolicy(profile=profile)
     if policy.valid_until and timezone.now() >= policy.valid_until:
         policy.mode = ContactPolicyMode.REQUEST
     return policy
@@ -53,13 +58,14 @@ def _accepted_proposal_between(profile_a, profile_b):
 
 
 def can_start_direct_conversation(actor, target) -> bool:
-    if not getattr(actor, "is_authenticated", False) or not target or actor.pk == target.pk:
+    if (not getattr(actor, "is_authenticated", False) or not actor.is_active
+            or not target or not target.is_active or actor.pk == target.pk):
         return False
     if profiles_blocked(actor, target):
         return False
     if _accepted_contact_request(actor, target) or _accepted_proposal_between(actor, target):
         return True
-    policy = contact_policy_for(target)
+    policy = contact_policy_for(target, persist=False)
     return policy.mode == ContactPolicyMode.DIRECT
 
 

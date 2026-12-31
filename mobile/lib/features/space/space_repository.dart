@@ -59,19 +59,31 @@ final class SpaceResponsibilitySummary {
     required this.label,
     required this.scope,
     required this.combined,
+    this.activityTitle,
   });
 
   final String key;
   final String label;
   final String scope;
   final bool combined;
+  final String? activityTitle;
+
+  // The owner projection already supplies the activity title for an
+  // activity-scoped Mandate. This is presentation, never authority.
+  String get displayLabel {
+    final title = activityTitle?.trim();
+    return title != null && title.isNotEmpty ? '$label — $title' : label;
+  }
 
   factory SpaceResponsibilitySummary.fromJson(Map<String, dynamic> json) {
+    final activity = json['activity'];
+    final title = activity is Map ? activity['title'] : null;
     return SpaceResponsibilitySummary(
       key: _requiredString(json, 'key'),
       label: _requiredString(json, 'label'),
       scope: _requiredString(json, 'scope'),
       combined: _requiredBool(json, 'combined'),
+      activityTitle: title is String ? title : null,
     );
   }
 }

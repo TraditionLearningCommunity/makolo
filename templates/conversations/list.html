@@ -5,7 +5,10 @@
 <div class="mk-conversations-columns">
 <main class="mx-auto max-w-3xl pb-12">
   <header class="mb-6">
-    <h1 class="mk-page-title">Conversations</h1>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="mk-page-title">Conversations</h1>
+      <a class="mk-action-button" data-variant="primary" href="{% url 'conversations:start' %}">Nouvelle conversation</a>
+    </div>
     <form method="get" class="mt-5 flex gap-2" role="search" aria-label="Rechercher une conversation">
       <input type="hidden" name="tab" value="{{ tab }}">
       <label class="sr-only" for="conversation-search">Rechercher</label>
@@ -18,6 +21,23 @@
     <a href="?tab=for-me" {% if tab == 'for-me' %}aria-current="page"{% endif %}>À traiter</a>
     <a href="?tab=archived" {% if tab == 'archived' %}aria-current="page"{% endif %}>Archives</a>
   </nav>
+  {% if pending_contact_requests %}
+    <section aria-labelledby="contact-requests-heading" class="mb-7 space-y-3">
+      <h2 id="contact-requests-heading" class="text-base font-extrabold">Demandes de contact</h2>
+      {% for contact in pending_contact_requests %}
+      <article class="mk-panel space-y-2 px-5 py-4">
+        <p class="font-semibold">@{{ contact.sender.username }}</p>
+        <p>{{ contact.get_intent_display }}</p>
+        <p>{{ contact.message }}</p>
+        <form method="post" action="{% url 'conversations:contact-respond' contact.pk %}" class="flex flex-wrap gap-2">
+          {% csrf_token %}
+          <button class="mk-action-button" data-variant="secondary" name="decision" value="decline" type="submit">Refuser</button>
+          <button class="mk-action-button" data-variant="primary" name="decision" value="accept" type="submit">Accepter et ouvrir</button>
+        </form>
+      </article>
+      {% endfor %}
+    </section>
+  {% endif %}
   {% if not q and pending_invitations %}
     <section aria-labelledby="pending-invitations-heading" class="mb-7">
       <h2 id="pending-invitations-heading" class="mb-3 text-base font-extrabold">Invitations</h2>

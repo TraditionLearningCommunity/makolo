@@ -1,6 +1,6 @@
 from django.core import signing
 from django.core.exceptions import ValidationError as DjangoValidationError
-from core.api.now_acquisition import NowTraversalChanged, decode_now_cursor, space_scope
+from core.api.now_acquisition import NowTraversalChanged, decode_now_cursor, space_scope, now_title_query
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -34,9 +34,10 @@ class SpaceNowAPIView(_SpaceAttentionAPIView):
         space = self.get_space(request, slug)
         responsibility = (request.query_params.get("responsibility") or "").strip() or None
         try:
+            title_query = now_title_query(request.query_params.get("q"))
             token = request.query_params.get("continuation")
             state = (
-                decode_now_cursor(token, space_scope(request.user, space, responsibility))
+                decode_now_cursor(token, space_scope(request.user, space, responsibility, title_query))
                 if token else {}
             )
         except (signing.BadSignature, ValueError, TypeError) as exc:
@@ -46,7 +47,7 @@ class SpaceNowAPIView(_SpaceAttentionAPIView):
         try:
             payload = build_space_now_projection(
                 profile=request.user, space=space, responsibility_key=responsibility,
-                continuation_state=state,
+                continuation_state=state, title_query=title_query,
             )
         except NowTraversalChanged as exc:
             raise ValidationError(

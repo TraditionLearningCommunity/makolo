@@ -2,6 +2,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/features/settings/subscription_billing_format.dart';
 
 void main() {
+  test('Eligibility uses owner states without raw technical vocabulary', () {
+    expect(subscriptionEligibilityLabel('available'), 'Disponible');
+    expect(
+      subscriptionEligibilityLabel('conditionally_available'),
+      'Disponible sous conditions',
+    );
+    expect(
+      subscriptionEligibilityLabel('not_eligible'),
+      'Conditions non remplies',
+    );
+    expect(subscriptionEligibilityLabel('hidden'), 'Non proposée');
+    expect(subscriptionEligibilityLabel(null), 'Disponibilité à vérifier');
+    expect(
+      subscriptionEligibilityLabel('future_state'),
+      'Disponibilité à vérifier',
+    );
+  });
+
   test('Unknown billing terms are not confused with free', () {
     expect(subscriptionPriceLabel(null), 'Tarif non communiqué');
     expect(subscriptionPriceLabel({}), 'Tarif non communiqué');

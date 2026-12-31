@@ -21,6 +21,7 @@ import '../../design/action_controls.dart';
 import '../../design/makolo_mark.dart';
 import '../../design/makolo_theme.dart';
 import '../../navigation/avatar_sheet.dart';
+import '../../navigation/active_context_avatar.dart';
 import '../../navigation/destination.dart';
 import '../../navigation/shell_header.dart';
 import '../../navigation/space_context_bar.dart';
@@ -1688,6 +1689,9 @@ class _MarkScreenState extends State<MarkScreen> {
     final revision = _draftRevision;
     final actor = _actor;
     final repository = _repository;
+    // A submitted expression has finished editing. Retain the draft, but do
+    // not leave the keyboard covering the owner's response or clarification.
+    _inputFocus.unfocus();
     final selected = _selectedContext == null
         ? null
         : Map<String, String>.of(_selectedContext!);
@@ -1887,8 +1891,19 @@ class _MarkScreenState extends State<MarkScreen> {
               avatarLetter: name is String && name.trim().isNotEmpty
                   ? name.trim().substring(0, 1).toUpperCase()
                   : null,
-              avatarProfileId: widget.runtime.personal?.store.profileId,
-              avatarUrl: safeAvatar ? resolved.toString() : null,
+              avatarVisual: actor is SpaceActorContext
+                  ? ActiveContextAvatar(
+                      runtime: widget.runtime,
+                      actor: actor,
+                      size: 36,
+                    )
+                  : null,
+              avatarProfileId: actor is PersonalActorContext
+                  ? widget.runtime.personal?.store.profileId
+                  : null,
+              avatarUrl: actor is PersonalActorContext && safeAvatar
+                  ? resolved.toString()
+                  : null,
               avatarApi: widget.runtime.api,
               avatarRevision: snapshot.data?.receivedAt,
               onAvatar: _openAvatar,
@@ -2836,9 +2851,11 @@ class _MarkResultView extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(result.message!),
               ],
-              if (question?['summary'] != null) ...[
+              if (question?['summary'] != null &&
+                  question!['summary'].toString().trim() !=
+                      result.message?.trim()) ...[
                 const SizedBox(height: 12),
-                Text(question!['summary'].toString()),
+                Text(question['summary'].toString()),
               ],
               if (question?['options'] is List)
                 for (final option in question!['options'] as List)
@@ -2896,7 +2913,18 @@ class _MarkResultView extends StatelessWidget {
               if (onOpenHandoff != null) ...[
                 const SizedBox(height: 12),
                 MakoloActionButton(
-                  label: 'Ouvrir la suite',
+                  label: switch (handoff?['surface']) {
+                    'personal_create' ||
+                    'space_create' ||
+                    'space_create_g2' => 'Préparer la création',
+                    'ongoing' =>
+                      handoff?['owner'] == 'journey'
+                          ? 'Voir mes démarches'
+                          : 'Voir En cours',
+                    'projects' => 'Voir mes projets',
+                    'dossiers' => 'Voir mes dossiers',
+                    _ => 'Ouvrir la suite',
+                  },
                   onPressed: onOpenHandoff,
                   appearance: MakoloActionAppearance.primary,
                   icon: Icons.arrow_forward_rounded,

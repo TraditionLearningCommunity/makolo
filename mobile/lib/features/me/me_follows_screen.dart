@@ -323,15 +323,6 @@ class _MeFollowsScreenState extends State<MeFollowsScreen> {
                         appearance: MakoloActionAppearance.quiet,
                       ),
                     ),
-                  if (!pending &&
-                      !_loading &&
-                      !_failed &&
-                      !_offline &&
-                      (spaces.isNotEmpty || people.isNotEmpty))
-                    const Padding(
-                      padding: EdgeInsets.only(top: 20),
-                      child: Center(child: Text('Vous avez tout vu')),
-                    ),
                 ],
               );
             },

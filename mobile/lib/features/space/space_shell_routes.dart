@@ -429,6 +429,36 @@ class _SpaceProjectionBody extends StatelessWidget {
         'space-now:$spaceId:${_text(acquired.payload['responsibility'])}',
       ),
       selection: selection,
+      searchRoot: acquired,
+      searchPath: nowPath,
+      onSearchDenied: (code) async {
+        await nowStore?.deleteProjection(
+          'space.now.continuation',
+          resourceKey: acquired.resourceKey,
+        );
+        if (nowRevoke != null) {
+          await nowRevoke!(code);
+        } else {
+          await nowStore?.deleteProjection(
+            acquired.kind,
+            resourceKey: acquired.resourceKey,
+          );
+        }
+      },
+      onSearchInvalidated: () async {
+        if (nowInvalidate != null) {
+          await nowInvalidate!();
+        } else {
+          await nowStore?.deleteProjection(
+            'space.now.continuation',
+            resourceKey: acquired.resourceKey,
+          );
+          await nowStore?.deleteProjection(
+            acquired.kind,
+            resourceKey: acquired.resourceKey,
+          );
+        }
+      },
       profileId: profileId,
       actorSpaceId: spaceId,
       actorContext: actorContext,
