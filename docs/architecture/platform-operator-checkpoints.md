@@ -89,3 +89,7 @@ test du candidat exact `c3a6a8ac88feabef10dbb6da147489e5b4382465` : **16/16 SQLi
 ## L5 — Handoffs Subscription
 
 Candidat exact `7e4371f9a0c0759528a6e965dc73d8bdae8e06fb` : **20/20 SQLite et 20/20 PostgreSQL 16.2**. La file de revue et les liens de détail respectent la capacité de l’opérateur ; les décisions utilisent le résultat Transition retourné par le service owner, sans confondre ce dernier avec Assessment. Redirection conditionnée à la capacité, retour à la file pour un opérateur de revue uniquement. Tests synthétiques en archive exacte, même qualification du schéma courant et mêmes limites de migrations que L1. Aucun changement de facturation client, droits, modèle ou Flutter. Recognition et qualification complète restent à instruire ; aucun déploiement.
+
+## L6 — Observation système, sans signal inventé
+
+Candidat exact `e8c445b57ec81b18e6ebdfd262a7408a296029c8` : **8/8 SQLite et 8/8 PostgreSQL 16.2**. Deux nouveaux tests d'observation et tests existants Interoperability/permission/product overview. Compteurs complets des états consommés, liste bornée 30 avec témoin de troncature, ordre déterministe, sélection des seuls champs autorisés, sans charge brute, secret ou action de relance. Zéro écriture observée ; absence de faits et absence d'alerte distinguées. Banc synthétique schéma courant et seeds propriétaires, limites L1 inchangées ; aucune recette navigateur ni qualification globale. Aucun déploiement.
