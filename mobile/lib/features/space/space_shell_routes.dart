@@ -115,9 +115,13 @@ class _SpaceShellRootScreenState extends State<SpaceShellRootScreen> {
     if (widget.surface == SpaceShellSurface.discover) return;
     final repository = widget.runtime.space;
     final actor = widget.runtime.actorContext?.value;
+    final sessionProfileId = widget.runtime.session?.profileId;
     if (repository == null ||
         repository.sync == null ||
-        actor is! SpaceActorContext) {
+        actor is! SpaceActorContext ||
+        widget.runtime.actorContext?.profileId != repository.profileId ||
+        (sessionProfileId != null &&
+            sessionProfileId != repository.profileId)) {
       return;
     }
     try {
@@ -164,7 +168,12 @@ class _SpaceShellRootScreenState extends State<SpaceShellRootScreen> {
   Widget build(BuildContext context) {
     final repository = widget.runtime.space;
     final actor = widget.runtime.actorContext?.value;
-    if (repository == null || actor is! SpaceActorContext) {
+    final sessionProfileId = widget.runtime.session?.profileId;
+    if (repository == null ||
+        actor is! SpaceActorContext ||
+        widget.runtime.actorContext?.profileId != repository.profileId ||
+        (sessionProfileId != null &&
+            sessionProfileId != repository.profileId)) {
       return const SizedBox.shrink();
     }
 
@@ -267,8 +276,15 @@ class _SpaceShellRootScreenState extends State<SpaceShellRootScreen> {
                         spaceId: actor.space.id,
                         onRefresh: _refresh,
                         mediaBaseUri: widget.runtime.api?.baseUri,
-                        api: widget.runtime.api,
-                        profileId: widget.runtime.session?.profileId,
+                        // The scoped local repository owns the retained
+                        // Profile snapshot, even during session recovery.
+                        // Network media is enabled only for the same session.
+                        api:
+                            widget.runtime.session?.profileId ==
+                                repository.profileId
+                            ? widget.runtime.api
+                            : null,
+                        profileId: repository.profileId,
                         actorContext: widget.runtime.actorContext,
                       );
                     },

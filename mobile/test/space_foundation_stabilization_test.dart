@@ -375,4 +375,70 @@ void main() {
     await tester.pumpAndSettle();
     await runtime.close();
   });
+  testWidgets(
+    'Now never renders or refreshes a retained Space for a foreign active session',
+    (tester) async {
+      var networkRequests = 0;
+      final harness = await _harness((_) async {
+        networkRequests++;
+        return const MockResponse('{}', 200);
+      });
+      final space = SpaceActorIdentity(id: 'space-a', slug: 'space-a');
+      await harness.store.putProjection(
+        kind: SpaceProjectionKind.now.wireValue,
+        resourceKey: SpaceSyncKeys.resourceKey(
+          space.id,
+          perspective: const ActorPerspective.all(),
+        ),
+        schemaVersion: 1,
+        payload: {
+          ..._now(
+            id: space.id,
+            slug: space.slug,
+            responsibility: 'all',
+            marker: 'A',
+          ),
+          'selection': {'state': 'partial'},
+          'items': [
+            {
+              'id': 'a-1',
+              'human_context': 'Départ privé A',
+              'state_meaning': 'Départ en cours',
+            },
+          ],
+        },
+      );
+      await harness.actorContext.selectSpace(space);
+      const foreign = AuthSession(
+        accessToken: 'b',
+        refreshToken: 'b',
+        profileId: 'profile-b',
+      );
+      final runtime = AppRuntime(
+        tokens: MemoryTokenStore(session: foreign),
+        session: foreign,
+        recovery: SessionRecoveryController(),
+        database: harness.database,
+        store: harness.store,
+        actorContext: harness.actorContext,
+        space: harness.repository,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SpaceShellRootScreen(
+              runtime: runtime,
+              surface: SpaceShellSurface.now,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Départ privé A'), findsNothing);
+      expect(networkRequests, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await runtime.close();
+    },
+  );
 }

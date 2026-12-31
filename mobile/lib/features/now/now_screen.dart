@@ -729,9 +729,11 @@ class _NowViewState extends State<NowView> {
       for (final item in widget.selection.situations)
         if (responseLabels.containsKey(item.responseType))
           item.responseType!: responseLabels[item.responseType]!,
-      if (_responseFilter != null)
-        _responseFilter!: responseLabels[_responseFilter]!,
     };
+    final activeFilter = _responseFilter;
+    if (activeFilter != null) {
+      choices[activeFilter] = responseLabels[activeFilter]!;
+    }
     final field = _NowField(
       situations: _situations,
       search: _search,
@@ -1461,8 +1463,9 @@ class _NowMediaComposition {
   void _open(BuildContext context, NowMediaBindingPresentation item) {
     final client = api;
     if (client == null ||
-        !scope.allows(situation.identity, item, profileId, actorSpaceId))
+        !scope.allows(situation.identity, item, profileId, actorSpaceId)) {
       return;
+    }
     final navigator = Navigator.of(context);
     final generation = scope.generation;
     final gallery = item.kind == NowMediaKind.image
