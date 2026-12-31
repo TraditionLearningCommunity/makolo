@@ -16,3 +16,7 @@ Référence : 4447aa634e6e955f8099adeaa51ce99383c1ee5b (commit de documentation 
 3/3 SQLite supplémentaires (0,763 s), nouveaux tests `commerce/test_personal_activity_checkout.py`, exécutés via module temporaire de contenu identique : Activity propriétaire Profile, offre gratuite confirmée sans paiement ni obligation et replay sans nouveau Journey/Order ; commande payante pending avec obligation payee Profile, montant et devise exacts et zéro Payment ; refus propriétaire non searchable, zéro Journey. Aucune connexion au provider ou production. Aucun test PostgreSQL de cette tranche ni résultat Flutter revendiqué.
 
 Respect de l'arbitrage utilisateur du 30/12 à 21:11 : les surfaces Now, Découvrir, Démarches/Projets/Dossiers et Conversations restent mutualisées ; la différence personnelle/collective est portée par contexte, droits et vocabulaire, et non par des écrans parallèles. Les domaines propriétaires gardent la responsabilité des prix, paiements, capacité, prestation, obtention et transport. PP11–15 restent partiels, pas de clôture artificielle.
+
+## Qualification PostgreSQL du candidat exact
+
+31 décembre : **39/39 tests PostgreSQL 16.2**, archive exacte `1871b43e4df596d1a237e6627349899ccc477d44`, sept modules/classes listés ci-dessus, durée tests 14,478 s, cluster de recette synthétique neuf, schéma courant et seeds canoniques. Aucun échec, aucune omission, aucune transaction provider ou donnée réelle. Le candidat contient exclusivement nouveaux tests et cette documentation ; les limites de qualification métier/mobile demeurent.
