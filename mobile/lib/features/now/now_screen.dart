@@ -148,6 +148,7 @@ class NowPagedProjection extends StatefulWidget {
     this.spacePath,
     this.onRootRefresh,
     this.onOwnerDenied,
+    this.onCursorInvalidated,
   });
 
   final StoredProjection root;
@@ -160,6 +161,7 @@ class NowPagedProjection extends StatefulWidget {
   final String? spacePath;
   final VoidCallback? onRootRefresh;
   final Future<void> Function(String code)? onOwnerDenied;
+  final Future<void> Function()? onCursorInvalidated;
   final Widget Function(BuildContext, StoredProjection, bool, bool,
       VoidCallback?, VoidCallback?) builder;
 
@@ -445,28 +447,59 @@ class _NowPagedProjectionState extends State<NowPagedProjection> {
     } on Object catch (error) {
       if (mounted && generation == _generation && _scopeMatches) {
         final status = error is MakoloApiError ? error.statusCode : null;
+        final rejectedCursor = const [400, 409, 410].contains(status);
+        final rejectedAccess = const [401, 403, 404].contains(status);
+        final store = widget.store;
+        final root = widget.root;
+        final overlayKind = _kind;
+        final resourceKey = _resourceKey;
+        final invalidate = widget.onCursorInvalidated;
+        final revoke = widget.onOwnerDenied;
         setState(() {
           _failed = true;
-          _accessRejected = const [401, 403, 404].contains(status);
-          _cursorRejected = const [400, 409, 410].contains(status);
+          _accessRejected = rejectedAccess;
+          _cursorRejected = rejectedCursor;
+          if (rejectedCursor || rejectedAccess) {
+            _items.clear();
+            _next = null;
+            _pageFacts = null;
+          }
         });
-        if (_accessRejected || _cursorRejected) {
+        if (rejectedCursor) {
+          // A changed Space authorization can reject a cursor with HTTP 400
+          // even while the workspace still exists. Neither the previous
+          // pages nor the old root can be shown under that changed scope.
           try {
-            await widget.store.deleteProjection(_kind, resourceKey: _resourceKey);
-            // Explicit owner denial must survive a process restart, and the
-            // existing SyncEngine revocation invalidates in-flight roots.
-            if (const [403, 404].contains(status) &&
-                mounted && generation == _generation) {
-              final revoke = widget.onOwnerDenied;
+            if (invalidate != null) {
+              await invalidate();
+            } else {
+              await store.deleteProjection(overlayKind, resourceKey: resourceKey);
+              await store.deleteProjection(root.kind, resourceKey: resourceKey);
+            }
+          } on Object {
+            // Best effort withdrawal if the source-state update failed.
+            try {
+              await store.deleteProjection(overlayKind, resourceKey: resourceKey);
+              await store.deleteProjection(root.kind, resourceKey: resourceKey);
+            } on Object {
+              // The visible field still requires explicit revalidation.
+            }
+          }
+          // Wait for a fresh explicit root acquisition, never loop on an
+          // invalid continuation or classify this as an owner denial.
+        } else if (rejectedAccess) {
+          try {
+            await store.deleteProjection(overlayKind, resourceKey: resourceKey);
+            // Explicit owner denial must survive a process restart.
+            if (const [403, 404].contains(status)) {
               if (revoke != null) {
                 await revoke(status == 404 ? 'not_found' : 'permission_denied');
               } else {
-                await widget.store.deleteProjection(widget.root.kind,
-                    resourceKey: _resourceKey);
+                await store.deleteProjection(root.kind, resourceKey: resourceKey);
               }
             }
           } on Object {
-            // A rejected cursor is never retried as if still valid.
+            // A rejected owner scope cannot restore the visible field.
           }
           if (mounted && generation == _generation) widget.onRootRefresh?.call();
         }
@@ -485,6 +518,13 @@ class _NowPagedProjectionState extends State<NowPagedProjection> {
       return const MakoloEmptyState(
         title: 'Impossible de consulter cette situation actuellement.',
         icon: Icons.lock_outline,
+      );
+    }
+    if (_cursorRejected) {
+      return MakoloErrorState(
+        message: 'Actualisez pour retrouver les situations disponibles.',
+        preservedMessage: '',
+        onRetry: widget.onRootRefresh,
       );
     }
     return widget.builder(
@@ -584,12 +624,29 @@ class _NowScreenState extends State<NowScreen> {
         );
       }
 
+      if (source.invalidated) {
+        return MakoloErrorState(
+          message: 'Actualisez pour retrouver les situations disponibles.',
+          preservedMessage: '',
+          onRetry: () => SyncRefreshScope.maybeOf(context)?.refresh(),
+        );
+      }
       return const MakoloEmptyState(
         title: 'Rien à afficher pour le moment.',
         icon: Icons.adjust,
       );
     }
 
+    final sync = widget.sync;
+    final store = widget.repository.store;
+    final nowRoot = SyncEngine.roots.first;
+    final nowSource = SyncSourceDefinition.projectionEnvelope(
+      sourceKey: nowRoot.key,
+      owner: 'Profile',
+      path: nowRoot.path,
+      projectionKind: nowRoot.key,
+      freshnessPolicy: const FreshnessPolicy(id: 'swr'),
+    );
     return NowPagedProjection(
       key: ValueKey(('personal-now', widget.profileId)),
       root: projection,
@@ -598,19 +655,15 @@ class _NowScreenState extends State<NowScreen> {
       api: widget.api,
       actorContext: widget.actorContext,
       onRootRefresh: () => SyncRefreshScope.maybeOf(context)?.refresh(),
-      onOwnerDenied: widget.sync == null ? null : (code) {
-        final root = SyncEngine.roots.first;
-        return widget.sync!.revoke(
-          SyncSourceDefinition.projectionEnvelope(
-            sourceKey: root.key,
-            owner: 'Profile',
-            path: root.path,
-            projectionKind: root.key,
-            freshnessPolicy: const FreshnessPolicy(id: 'swr'),
-          ),
-          code: code,
-        );
-      },
+      onOwnerDenied: sync == null ? null :
+          (code) => sync.revoke(nowSource, code: code),
+      onCursorInvalidated: sync == null ? null : () =>
+          store.database.transaction(() async {
+            await sync.invalidate(nowSource);
+            await store.deleteProjection('personal.now.continuation');
+            await store.deleteProjection(nowSource.projectionKind,
+                resourceKey: nowSource.resourceKey);
+          }),
       builder: (context, acquired, loading, failed, loadMore, retryMore) {
         return _buildAcquired(context, acquired, source, syncStatus,
             loading, failed, loadMore, retryMore);

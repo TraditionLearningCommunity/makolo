@@ -26,3 +26,7 @@ Le curseur chiffré est non déterministe et la traversée relit les faits vivan
 ### Raccordement du nouveau producteur Recognition collectif (Lot A)
 
 Le handoff space_recognition vers la route existante /appuis n'est résolu que si l'identifiant collectif correspond à l'Espace courant. Le callback du shell recontrôle le contexte et le Profile juste avant la navigation. MeSupportScreen reste propriétaire de sa lecture et de ses actions; aucun raccourci mutationnel n'est introduit. Test de résolution positive/négative préparé.
+
+### Refus du curseur après changement d'autorité (Lot B successor)
+
+Un HTTP 400/409/410 sur la continuation ne signifie pas automatiquement la perte complète de l'Espace. Le curseur peut expirer ou être rejeté après modification des permissions. Le client retire toutefois immédiatement toutes les lignes de l'ancien parcours et la racine retenue, invalide atomiquement la source exacte via le SyncEngine existant, et impose une actualisation volontaire de la racine. Aucun envoi automatique du même curseur, aucune annonce de calme. Les 403/404 restent des refus explicites gérés par revoke, les pannes réseau ordinaires conservent les faits retenus. Test préparé : ancienne racine + ancienne page visibles, 400 suivant, plus aucun ancien contenu, aucun retry automatique, action d'actualisation explicite. Non exécuté au moment du commit.

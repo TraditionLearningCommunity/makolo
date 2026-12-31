@@ -126,12 +126,14 @@ Widget _field({
   required ProfileStore store,
   required _PageApi? api,
   String? space,
+  VoidCallback? onRootRefresh,
 }) => NowPagedProjection(
   root: root,
   store: store,
   profileId: _profile,
   api: api,
   spaceId: space,
+  onRootRefresh: onRootRefresh,
   spacePath: space == null ? null :
     'api/v1/organizations/workspaces/test/now/?responsibility=all',
   builder: (context, acquired, loading, failed, load, retry) => NowView(
@@ -214,6 +216,52 @@ void main() {
       findsOneWidget);
     expect(find.text('Vous avez tout vu.'), findsNothing);
     expect(store.entries.containsKey('space.now:space-a'), isFalse);
+  });
+
+  testWidgets('changed authority invalidates prior rows, without cursor retry',
+      (tester) async {
+    final api = _PageApi();
+    addTearDown(api.close);
+    final store = _MemoryOverlay();
+    const space = 'space-a';
+    final root = StoredProjection(
+      kind: 'space.now',
+      resourceKey: space,
+      schemaVersion: 1,
+      payload: _payload(space: space, rows: [_row('old-root', 'Ancienne racine')],
+          coverage: 'partial', next: 'first'),
+      receivedAt: DateTime.utc(2026, 12, 31),
+    );
+    store.entries['space.now:$space'] = root;
+    var rootRefreshes = 0;
+    await PresentationHarness.pump(tester, child: _field(
+      root: root, store: store, api: api, space: space,
+      onRootRefresh: () => rootRefreshes++));
+    await tester.pumpAndSettle();
+    expect(find.text('Ancienne racine'), findsOneWidget);
+    await tester.tap(find.text('Afficher davantage'));
+    await tester.pump();
+    api.pages[0].complete(_response(space, _payload(
+      space: space, rows: [_row('old-page', 'Ancienne page')],
+      coverage: 'partial', next: 'second')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ancienne page'), findsOneWidget);
+    await tester.ensureVisible(find.text('Afficher davantage'));
+    await tester.tap(find.text('Afficher davantage'));
+    await tester.pump();
+    api.pages[1].completeError(const MakoloApiError(
+      statusCode: 400, code: 'invalid', message: 'Autorité modifiée'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ancienne racine'), findsNothing);
+    expect(find.text('Ancienne page'), findsNothing);
+    expect(find.text('Vous avez tout vu.'), findsNothing);
+    expect(store.entries, isEmpty);
+    expect(rootRefreshes, 0);
+    expect(api.paths.length, 2);
+    await tester.tap(find.text('Réessayer'));
+    await tester.pumpAndSettle();
+    expect(rootRefreshes, 1);
+    expect(api.paths.length, 2);
   });
 
   testWidgets('response for previous Space cannot enter current scope',

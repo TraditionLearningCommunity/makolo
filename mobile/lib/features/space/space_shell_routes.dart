@@ -226,6 +226,15 @@ class _SpaceShellRootScreenState extends State<SpaceShellRootScreen> {
       stream: repository.watchSource(source),
       builder: (context, status) {
         if (status.data?.invalidated == true) {
+          if (widget.surface == SpaceShellSurface.now &&
+              !const ['permission_denied', 'not_found']
+                  .contains(status.data?.lastErrorCode)) {
+            return MakoloErrorState(
+              message: 'Actualisez pour retrouver les situations disponibles.',
+              preservedMessage: '',
+              onRetry: () => unawaited(_refresh()),
+            );
+          }
           return const MakoloEmptyState(
             title: 'Impossible d’accéder à cet Espace actuellement.',
             icon: Icons.lock_outline,
@@ -290,6 +299,18 @@ class _SpaceShellRootScreenState extends State<SpaceShellRootScreen> {
                         nowPath: source.path,
                         nowRevoke: repository.sync == null ? null : (code) =>
                             repository.sync!.revoke(source, code: code),
+                        nowInvalidate: repository.sync == null ? null : () =>
+                            repository.store.database.transaction(() async {
+                              await repository.sync!.invalidate(source);
+                              await repository.store.deleteProjection(
+                                'space.now.continuation',
+                                resourceKey: source.resourceKey,
+                              );
+                              await repository.store.deleteProjection(
+                                source.projectionKind,
+                                resourceKey: source.resourceKey,
+                              );
+                            }),
                       );
                     },
                   ),
@@ -317,6 +338,7 @@ class _SpaceProjectionBody extends StatelessWidget {
     this.nowStore,
     this.nowPath,
     this.nowRevoke,
+    this.nowInvalidate,
   });
 
   final SpaceShellSurface surface;
@@ -331,6 +353,7 @@ class _SpaceProjectionBody extends StatelessWidget {
   final ProfileStore? nowStore;
   final String? nowPath;
   final Future<void> Function(String code)? nowRevoke;
+  final Future<void> Function()? nowInvalidate;
 
   @override
   Widget build(BuildContext context) {
@@ -368,6 +391,7 @@ class _SpaceProjectionBody extends StatelessWidget {
       spacePath: nowPath,
       onRootRefresh: () => unawaited(onRefresh()),
       onOwnerDenied: nowRevoke,
+      onCursorInvalidated: nowInvalidate,
       builder: _spaceNowAcquired,
     );
   }
