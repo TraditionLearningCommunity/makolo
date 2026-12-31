@@ -17,7 +17,7 @@ from .contracts import (
     SubscriptionTransitionKind,
     SubscriptionTransitionStatus,
 )
-from .eligibility import resolve_plan_eligibility
+from .eligibility import _acquisition_requirements, requirement_public_description, resolve_plan_eligibility
 from .entitlements import resolve_effective_entitlements
 from .models import FeatureDefinition, PlanVersion
 from .ongoing_models import SubscriptionOngoingRequirementState
@@ -216,6 +216,31 @@ def _eligibility_requirements(result):
     return tuple(rows)
 
 
+def build_offer_catalog_presentation(version):
+    """Shared stable offer content, without subject eligibility or entitlement facts."""
+    return {
+        "plan_version_id": str(version.pk),
+        "name": version.name,
+        "description": version.short_description,
+        "benefits": _benefits(version),
+        "billing": billing_terms_display(version),
+        "plan_type": version.plan.plan_type,
+    }
+
+
+def build_offer_preparation_preview(version):
+    """The catalogue content as prepared; do not evaluate any synthetic subscriber."""
+    requirements = []
+    for requirement in _acquisition_requirements(version):
+        title, detail = requirement_public_description(requirement)
+        if title:
+            requirements.append({"label": title, "detail": detail})
+    return {
+        **build_offer_catalog_presentation(version),
+        "requirements": tuple(requirements),
+    }
+
+
 def _catalog_rows(subscription, active_items):
     active_version_ids = {item.plan_version_id for item in active_items}
     active_addon_plan_ids = {
@@ -250,12 +275,7 @@ def _catalog_rows(subscription, active_items):
             explanation = "Cette formule peut être demandée. Sa disponibilité finale sera confirmée après la demande."
         rows.append(
             {
-                "plan_version_id": str(version.pk),
-                "name": version.name,
-                "description": version.short_description,
-                "benefits": _benefits(version),
-                "billing": billing_terms_display(version),
-                "plan_type": version.plan.plan_type,
+                **build_offer_catalog_presentation(version),
                 "current": current,
                 "eligibility": result.status,
                 "eligibility_label": label,

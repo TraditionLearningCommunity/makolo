@@ -75,7 +75,17 @@ def _evaluate_requirement(requirement, subject):
         raise EligibilityConfigurationError(f"Requirement catalogue invalide: {requirement.key}: {exc}") from exc
 
 
+def requirement_public_description(requirement):
+    """The catalogue-facing description, independent of any subject evaluation."""
+    if requirement.disclosure == RequirementDisclosure.INTERNAL:
+        return None, None
+    if requirement.disclosure == RequirementDisclosure.GENERIC:
+        return "Condition requise", None
+    return requirement.title, requirement.description or None
+
+
 def _projection(requirement, result):
+    title, detail = requirement_public_description(requirement)
     if requirement.disclosure == RequirementDisclosure.INTERNAL:
         return RequirementProjection(key=requirement.key, state=result.state, reason_code="requirement.internal")
     if requirement.disclosure == RequirementDisclosure.GENERIC:
@@ -83,14 +93,14 @@ def _projection(requirement, result):
             key=requirement.key,
             state=result.state,
             reason_code="requirement.condition",
-            title="Condition requise",
+            title=title,
         )
     return RequirementProjection(
         key=requirement.key,
         state=result.state,
         reason_code=result.reason_code,
-        title=requirement.title,
-        detail=requirement.description or None,
+        title=title,
+        detail=detail,
         actual_value=result.actual_value,
         expected_value=result.expected_value,
     )

@@ -20,7 +20,7 @@ from subscriptions.contracts import PlanVersionStatus, SubscriptionPlanType, Sub
 from subscriptions.eligibility_models import EntitlementRequirement, PlanRequirement
 from subscriptions.billing_models import SubscriptionBillingObligation
 from subscriptions.models import PlanBenefit, PlanEntitlement, PlanVersion, SubscriptionPlan
-from subscriptions.product_read import billing_terms_display, build_subscription_product_view
+from subscriptions.product_read import billing_terms_display, build_offer_preparation_preview, build_subscription_product_view
 from subscriptions.review_services import review_subscription_requirement
 from subscriptions.runtime_models import EntitlementGrant
 from subscriptions.security_services import (
@@ -250,6 +250,7 @@ class OperationsPlanVersionView(SubscriptionCatalogViewMixin, TemplateView):
                 "version_form": PlanVersionForm(instance=version),
                 "billing_terms": billing_terms,
                 "billing_display": billing_terms_display(version),
+                "offer_preview": build_offer_preparation_preview(version),
                 "billing_form": PlanBillingTermsForm(terms=billing_terms),
                 "publication_revision": catalog_revision(version) if editable else None,
                 "retirement_revision": catalog_revision(version) if (
