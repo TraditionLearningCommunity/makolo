@@ -26,3 +26,20 @@ Le contrôle du dernier propriétaire après retrait conjoint bénéficiera d'un
 SQLite isolé, régression Q07 complète + handoff propriété + garde-fous owner : **85/85 tests exécutés réussis**, 91 nominaux, 6 scénarios de verrouillage réservés PostgreSQL explicitement ignorés, 57.871 s, aucun échec ni erreur. Le passage ciblé final (15 nominaux, **13/13 exécutés réussis**, 2 PG-only ignorés, 6.993 s) vérifie la véritable transmission synthétique, la réception indépendante, les refus (source/destination inapproprié, consentement, accord absent/retiré, version, mandat expiré/révoqué, admission retirée), la confidentialité d'un Groupe caché, conservation de responsabilités indépendantes, rollback du service canonique, reçu idempotent et Web/API. Le premier lancement ciblé avait 6 erreurs de fixture dues à un nom de helper masqué par l'objet User de test ; seule la fixture a été corrigée. Les scénarios PostgreSQL incluent deux confirmations concurrentes aboutissant au même reçu et une seule transmission, connexions de worker fermées ; non exécutés dans SQLite.
 
 Migration réelle Accounts 0025 sur copie SQLite synthétique : 285 migrations enregistrées, intégrité ok, aucune violation de FK. Registre strict 385 modèles, 318 relations directes/97 indirectes, aucune classification inconnue/obsolète, absence de dérive. Les 11 fichiers backend applicatifs évolués entre la convergence précédente et bce0ade ont été contrôlés par SHA de blob, sans modification de leurs contenus. Aucun PostgreSQL exécuté par l'auteur de ce lot, ni CI distante, ni intervention physique ou production. Les seules transmissions sont des fixtures synthétiques isolées.
+
+### Qualification PostgreSQL complémentaire — code exact 2fb9e8109b6725a0356abe2d478c9074bae93173
+
+Exécutée après l'arrêt de la phase SQLite ci-dessus, sur PostgreSQL embarqué 16.2, clusters neufs synthétiques sur loopback, sans variables/secrets de production, connexions persistantes désactivées pour les tests, graines canoniques et **schéma courant** du runner de qualification local. Les migrations historiques PostgreSQL ne sont pas attestées ici (extension pg_trgm indisponible dans cette distribution) ; les migrations 0025 ont été réellement appliquées en SQLite comme indiqué ci-dessus. Deux tentatives initiales n'ont exécuté aucun test (socket Unix interdit, puis processus du serveur non persistant entre commandes). L'exécution ensuite a réuni le démarrage, les tests et l'arrêt des serveurs isolés dans la même session, sans modifier les assertions et sans toucher aux bases existantes.
+
+| Classe de tests Django | Résultat PostgreSQL | Durée tests |
+|---|---:|---:|
+| accounts.test_q07_group_transmission.GroupTransmissionConcurrencyTests | 1/1, fermeture DB réussie | 1.349 s |
+| groups.test_q07_owner_transfer_guards.ConcurrentOwnerTransferGuardTests | 1/1, fermeture DB réussie | 0.572 s |
+| accounts.test_q07_identity_declarations.DeclarationConcurrencyTests | 1/1, fermeture DB réussie | 0.590 s |
+| accounts.test_q07_relation_review.RelationReviewConcurrencyTests | 1/1, fermeture DB réussie | 1.412 s |
+| accounts.test_q07_bookmark_dispositions.BookmarkDecisionConcurrencyTests | 1/1, fermeture DB réussie | 1.517 s |
+| accounts.test_q07_preparation_ack.PreparationAckConcurrencyTests | 1/1, fermeture DB réussie | 2.182 s |
+
+**6/6 scénarios PostgreSQL de concurrence réussis indépendamment**, zéro ignoré, erreur, fuite de session ou échec de teardown. Chaque invocation a créé puis détruit une base de tests synthétique. En complément, **13/13 tests PostgreSQL ordinaires ciblés réussis en 12.485 s** : `accounts.test_q07_group_transmission.GroupTransmissionTests`, `accounts.test_account_merge_ownership_handoff.OwnershipHandoffTests`, `groups.test_q07_owner_transfer_guards.OwnerTransferGuardTests`. Les clusters ont été arrêtés. Ces résultats attestent les actuelles opérations et conditions de concurrence ciblées sur code exact, pas la qualification PostgreSQL intégrale du dépôt ni une CI distante.
+
+Total PostgreSQL de ce complément : 19 tests exécutés et réussis. Aucune modification de code applicatif ou de test entre le candidat identifié et cette preuve.
