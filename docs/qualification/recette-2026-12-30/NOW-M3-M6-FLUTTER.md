@@ -38,3 +38,38 @@ MAKOLO_NOW_CAPTURE_DIR=/path/to/isolated/evidence flutter test test/now_moderniz
 flutter analyze
 ```
 Les captures optionnelles sont des rendus de vrais widgets, non des maquettes; les anciens PNG restent historiques, pas des preuves de ce candidat. Le SDK Dart 3.13.3 disponible a formaté les fichiers modifiés ; la résolution de flutter_lints et des autres packages est absente. Aucun test Flutter, analyse de types, golden, capture ou build effectivement exécuté au moment de l'enregistrement; vérifier par CI autorisée de convergence. Aucune affirmation de qualification visuelle. Le cache publié fait encore une revalidation du propriétaire à nouvelle ouverture pour sécurité; pas de mesure de trafic ni de nouvelle stratégie ETag ni de promesse de suppression de tous les retéléchargements. Les gestes vidéo/audio/PDF, l'accès aux ressources sur un Samsung et le cycle écran de verrouillage restent à qualifier. Pas de swiper horizontal de galerie (précédent/suivant accessibles, zoom existant). Le calcul d'attention et les éventuelles anomalies métier des situations expirées/confirmées relèvent de NOW-M2 backend et de la convergence, jamais d'une suppression cliente.
+
+## Complément de qualification du 31 décembre — replay réel
+
+L'étape initiale ci-dessus demeure historique : les dépendances manquaient alors. Depuis, la CI Mobile du stage exact 5ac078107d7cba5e2449fddb5c24265d25936978 ([run 52963248985](https://github.com/TraditionLearningCommunity/makolo/actions/runs/52963248985), job 163981135794) a exécuté 1683 tests réussis et deux en échec. Analyse : quatre infos lint de Now. Le rapport précédent ne doit donc pas servir d'affirmation d'une CI verte.
+
+- Correctif lint b8820d13a14dd354078cf05cbccf1c9d6f6256d5 : quatre infos résolues, sans changement d'assertions ou de comportement.
+- Correctif a1d4bb8375b10c08697c0532382bc9cf1bc12749 : l'ancien scénario Space local-first avec session absente ne rendait plus le snapshot car le NowView recevait un Profile nul. La source correcte est le repository local exact, avec ActorContextController du même Profile. Une session étrangère active entraîne refus de rendu et de refresh; le transport média ne dispose d'API qu'avec une session du même Profile. Pas d'autorité ajoutée. Le test historique de changement de Space est conservé à l'identique et un test négatif session B / repository A ajouté.
+- Le test document échouait uniquement par attente IO réelle avec horloge fake. L'attente est maintenant bornée, exécutée en IO réelle; l'assertion couvre effectivement le texte lu et l'unique requête owner, puis révocation, disparition de l'action d'export et séparation avec la profondeur. Aucune assertion affaiblie.
+
+### Exécution locale
+
+Flutter 3.47.3, Dart 3.13.3, dépendances résolues. Source stage 5ac078 et 16 blobs historiques de baseline rétablis à leurs SHA distants exacts; générés copiés à l'identique après build_runner (SHA256 DB 30d4773a30b7064d06045be456b96033034b0f967398ff48b39a6291c340a800 ; projection dcc5972313364761e18c88d4c4078b0c20381ad6cdf78d7173abfc721f1b2d8e). Deux blobs lint et quatre fichiers de correction a1d4bb8 appliqués; format 4/4, analyse ciblée finale « No issues found! ». L'analyse complète du stage + lint avait déjà donné « No issues found! » après restauration de baseline. Aucun build Android ne résulte de cette exécution.
+
+Commande réellement exécutée, depuis mobile, avec capture optionnelle du vrai widget :
+
+```bash
+MAKOLO_NOW_CAPTURE_DIR=/path/to/isolated/evidence \
+MAKOLO_NOW_FONT_DIR=/path/to/flutter/bin/cache/artifacts/material_fonts \
+flutter test --no-pub --concurrency=2 --reporter expanded \
+  test/now_modernization_test.dart test/now_screen_test.dart \
+  test/now_selector_test.dart test/now_media_viewer_test.dart \
+  test/now_media_in_app_test.dart test/now_owner_action_test.dart \
+  test/now_n2_focus_test.dart test/space_now_composition_test.dart \
+  test/now_gallery_scenarios_test.dart test/now_cross_surface_contract_test.dart \
+  test/space_foundation_stabilization_test.dart
+```
+
+**116/116**, zéro échec/ignoré, durée rapportée 13 s hors initialisation du runner. Rejoué après suppression du dernier import inutile. Inclut les 19 scénarios nouveaux, le nouveau test de mismatch actif et tous les tests historiques des onze suites (y compris les deux échecs de CI reproduits auparavant). Les tests de widgets/sources synthétiques ne certifient ni Samsung réel, ni performance réseau/mémoire, ni effets métier sur production. Le prochain état de CI intégré doit être mesuré sur le SHA d'intégration, pas déduit des tests ciblés.
+
+### Preuves visuelles effectivement rendues
+
+- [Profile 390 × 844](preuves/now-flutter-20261231/now-profile.png)
+- [Space 390 × 844](preuves/now-flutter-20261231/now-space.png)
+
+Rendu WidgetTester / RenderRepaintBoundary, thèmes Makolo et police de substitution Roboto + MaterialIcons du SDK chargées pour l'examen (Flutter test Ahem initial impropre à la lecture). Données entièrement synthétiques; pas de vraie photo, de donnée de production ni de capture Samsung. Les deux PNG ont été ouverts et comparés : focus par icône, barre de recherche proportionnée, S5 deux membres figurés en cartes distinctes, état d'attente associé au tour, autre situation plate. Ce sont des captures du code Flutter exécuté, non des maquettes ou des nouveaux goldens officiels. La démonstration de lecture document vient du widget test précis, pas de ces deux images. L'absence de preuve visuelle d'un média réel dans ce couple de captures n'est pas une validation des variantes multimédia. Qualification physique vidéo/audio/PDF, galerie sur appareil, scénarios de performance et APK de convergence restent distincts.
