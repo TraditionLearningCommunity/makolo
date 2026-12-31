@@ -35,3 +35,51 @@ Les autres lanes personnelles explicitement observées : proposition d'action en
 
 Tests nouveaux dans les modules propriétaires. La preuve définitive doit séparer exécution de tests, intégration et recette physique. Aucune base de données de Gilbert, paiement réel, réinitialisation, migration de production, déploiement ni fusion main. Le nombre et le coût global des pages à 10/50/100, les scans supérieurs à la fenêtre, les changements de rôle entre pages et le Web/Flutter sont la responsabilité de la convergence B/C/D/E/F.
 
+
+### Exécution locale réellement effectuée
+
+SHA code testé : `ed1cceefcb6d786d26a7be4fbd5def335aff901b`. 31 décembre 2026, Python 3.12 / Django 5.2.20, SQLite de test en mémoire, code extrait de la base exacte b821f1a et fichiers nouveaux de ce SHA. Les huit tests ont été exécutés avec schéma des modèles courants et toutes les fonctions de données canoniques `RunPython` des migrations d'autorisation (aucune permission reconstruite à la main). Première exécution au schéma courant sans seed : un test Paiement passe, sept erreurs de préparation faute de rôles système ; la reprise a ajouté les fonctions de données propriétaires sans retirer d'assertion. Résultat de reprise : **8/8 réussis en 9,739 secondes, zéro erreur, zéro ignoré, vérification Django sans anomalie**. Les 404 attendus proviennent de l'accès à la profondeur propriétaire par un autre Profile.
+
+Scénarios effectivement exécutés : (1) vraie entrée en file via owner service, attente, appel, identité stable, accès Jour J autorisé et refus étranger, service + observation du passage sortent de Now ; (2) checklist actuelle n'est pas responsabilité de toute personne ni de l'opérateur non bénéficiaire ; (3) date lointaine/draft/occurrence calme non admises ; (4) priorité Access pending du propriétaire suppressive, aucune fausse instruction checkpoint ; (5) obligation réellement due, détail owner autorisé, étranger refusé, traitement et satisfaction via services dans fixture synthétique ; (6) exclusions autre débiteur, Space, futur, sans échéance, paiement externe et Journey lié ; (7) consentement Space proposé par le service Recognition, tableau/API propriétaire et décision, sortie ; (8) contexte étranger et lens restreint exclus, révocation directe constatée après maintien d'un second propriétaire légitime.
+
+Commande locale équivalente (schéma courant, isolée, migrations historiques **non qualifiées par cette exécution**) :
+
+```python
+# Dans le dépôt exact, DJANGO_ENV=test, DJANGO_DATABASE_ENGINE=sqlite,
+# DJANGO_SETTINGS_MODULE=config.settings, DATABASE_URL absent.
+import django, importlib
+from pathlib import Path
+from django.conf import settings
+from django.apps import apps
+from django.db.migrations import RunPython
+from django.test.runner import DiscoverRunner
+django.setup()
+settings.MIGRATION_MODULES = {app.label: None for app in apps.get_app_configs()}
+class CurrentSchemaSeededRunner(DiscoverRunner):
+    def setup_databases(self, **kwargs):
+        res = super().setup_databases(**kwargs)
+        for path in sorted(Path("authorization/migrations").glob("[0-9]*.py")):
+            module = importlib.import_module(f"authorization.migrations.{path.stem}")
+            for operation in module.Migration.operations:
+                if isinstance(operation, RunPython):
+                    operation.code(apps, None)
+        return res
+runner = CurrentSchemaSeededRunner(interactive=False, verbosity=1)
+raise SystemExit(bool(runner.run_tests([
+    "operations.test_personal_now_attention",
+    "payments.test_personal_now_attention",
+    "recognition.test_space_now_attention",
+])))
+```
+
+Extrait exact de la synthèse de sortie :
+
+```text
+Ran 8 tests in 9.739s
+OK
+Destroying test database for alias 'default'...
+Found 8 test(s).
+System check identified no issues (0 silenced).
+```
+
+Le run SQLite normal migré distinct (six premiers tests) a été lancé mais n'a pas encore livré de résultat final au moment de consigner cette preuve. PostgreSQL, convergence des lanes de Now, qualification des 50+ situations et Samsung non attestés par Lot A.
