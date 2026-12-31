@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from activities.models import Activity, Occurrence
+from activities.models import Activity, Occurrence, OccurrenceStatus
 from authorization.constants import SystemRoleCode
 from authorization.services import grant_activity_role
 from journeys.models import Journey, JourneyStatus, WorkflowKind
@@ -27,7 +27,7 @@ class CanonicalOccurrenceWebTests(TestCase):
         )
         now = timezone.now()
         self.occurrence = Occurrence.objects.create(
-            activity=self.activity, label="Atelier",
+            activity=self.activity, label="Atelier", status=OccurrenceStatus.SCHEDULED,
             start_at=now - timedelta(minutes=5),
             end_at=now + timedelta(hours=2),
         )

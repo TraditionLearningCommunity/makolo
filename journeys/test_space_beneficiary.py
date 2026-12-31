@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from activities.models import Activity, Occurrence
+from activities.models import Activity, Occurrence, OccurrenceStatus
 from authorization.constants import SystemRoleCode
 from authorization.services import grant_space_role, revoke_mandate
 from organizations.models import Organization
@@ -95,7 +95,7 @@ class SpaceBeneficiaryJourneyTests(TestCase):
 
     def test_canonical_day_of_shared_between_members_without_dossier(self):
         occurrence = Occurrence.objects.create(
-            activity=self.activity,
+            activity=self.activity, status=OccurrenceStatus.SCHEDULED,
             start_at=timezone.now() + timedelta(minutes=20),
             end_at=timezone.now() + timedelta(hours=2),
         )
@@ -121,7 +121,7 @@ class SpaceBeneficiaryJourneyTests(TestCase):
 
     def test_space_beneficiary_can_use_web_day_of_for_external_provider(self):
         occurrence = Occurrence.objects.create(
-            activity=self.activity,
+            activity=self.activity, status=OccurrenceStatus.SCHEDULED,
             start_at=timezone.now() - timedelta(minutes=5),
             end_at=timezone.now() + timedelta(hours=2),
         )
@@ -139,7 +139,7 @@ class SpaceBeneficiaryJourneyTests(TestCase):
 
     def test_selected_space_cannot_read_another_spaces_institutional_journey(self):
         occurrence = Occurrence.objects.create(
-            activity=self.activity,
+            activity=self.activity, status=OccurrenceStatus.SCHEDULED,
             start_at=timezone.now() - timedelta(minutes=5),
             end_at=timezone.now() + timedelta(hours=2),
         )

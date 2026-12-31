@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from activities.models import Activity, Occurrence, OccurrenceTimingKind
+from activities.models import Activity, Occurrence, OccurrenceStatus, OccurrenceTimingKind
 from journeys.models import Journey, JourneyStatus, WorkflowKind
 
 
@@ -23,7 +23,7 @@ class LivePlannedTimingWebTests(TestCase):
 
     def read_live(self, **fields):
         occurrence = Occurrence.objects.create(
-            activity=self.activity, live_enabled=True,
+            activity=self.activity, status=OccurrenceStatus.SCHEDULED, live_enabled=True,
             timezone="Africa/Lubumbashi", **fields,
         )
         Journey.objects.create(
