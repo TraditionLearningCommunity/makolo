@@ -35,6 +35,36 @@
             <button type="submit" name="action" value="identity-declaration" class="mk-action-button" data-variant="secondary">Enregistrer mon choix</button>
           </form>
         {% endif %}
+        {% if item.identity_evidence_error %}<p role="alert">{{ item.identity_evidence_error }}</p>{% endif %}
+        {% if item.identity_evidence %}
+          <h3 class="font-bold">Vos vérifications individuelles</h3>
+          <p>Une vérification de votre Profil ne démontre pas que plusieurs comptes ont un titulaire commun. Vous pouvez proposer un résultat existant pour un examen ultérieur, sans partager de document, de donnée ni de droit avec les autres comptes.</p>
+          {% if item.identity_evidence.individual_pending %}<p>Votre demande de vérification individuelle est en cours chez Trust.</p>{% endif %}
+          {% if item.identity_evidence.can_request_individual %}
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="profile" value="{{ request.user.pk }}">
+              <input type="hidden" name="request_id" value="{{ item.request_id }}">
+              <input type="hidden" name="revision" value="{{ item.identity_evidence.request_revision }}">
+              <button type="submit" name="action" value="identity-individual-request" class="mk-action-button" data-variant="secondary">Demander une vérification individuelle privée (facultatif)</button>
+            </form>
+          {% endif %}
+          {% for claim in item.identity_evidence.claims %}
+            <form method="post" class="space-y-2">
+              {% csrf_token %}
+              <input type="hidden" name="profile" value="{{ request.user.pk }}">
+              <input type="hidden" name="request_id" value="{{ item.request_id }}">
+              <input type="hidden" name="claim_id" value="{{ claim.claim_id }}">
+              <input type="hidden" name="revision" value="{{ claim.revision }}">
+              <fieldset>
+                <legend>Résultat de vérification individuelle{% if claim.reviewed_at %} du {{ claim.reviewed_at|date:"d/m/Y" }}{% endif %}{% if claim.valid_until %}, valable jusqu’au {{ claim.valid_until|date:"d/m/Y" }}{% endif %}</legend>
+                <label class="block"><input type="radio" name="disposition" value="offer" required {% if claim.disposition == "offer" %}checked{% endif %}> Proposer ce résultat (aucun partage à ce stade)</label>
+                <label class="block"><input type="radio" name="disposition" value="withdraw" required {% if claim.disposition == "withdraw" %}checked{% endif %}> Ne pas proposer ou retirer la proposition</label>
+              </fieldset>
+              <button type="submit" name="action" value="identity-evidence" class="mk-action-button" data-variant="secondary">Enregistrer mon choix</button>
+            </form>
+          {% endfor %}
+        {% endif %}
         {% if item.known and item.is_destination %}
           {% if item.reviewed %}
             <p role="status">Préparation examinée. L’examen de préparation est enregistré, sans confirmation finale. Les originaux historiques restent intacts. Les décisions des domaines doivent encore être qualifiées avant toute fusion. Aucun compte ni patrimoine n’a été modifié.</p>

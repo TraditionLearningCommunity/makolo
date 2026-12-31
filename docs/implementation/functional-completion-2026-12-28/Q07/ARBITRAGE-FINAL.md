@@ -66,3 +66,7 @@ L'examen du 30/12/2026 distingue désormais explicitement la preuve de contrôle
 ### Complément de direction du 31/12/2026
 
 La plateforme propose les moyens, choix et validations autorisés par les domaines sans inférer les intentions ni prétendre établir seule une identité humaine. [Déclaration relationnelle volontaire v9](IDENTITY-DECLARATION-V9.md) : chaque compte participant déclare, souhaite un examen ou s'abstient indépendamment ; la déclaration ne constitue ni preuve Trust, ni décision propriétaire, ni transfert. Les dispositions légalement/contractuellement déductibles ne nécessitent pas d'approbation superflue ; une validation indépendante requise ne peut être remplacée par une notification ou une déclaration. Les choix par objet, la fermeture des règles, l'exécution et la réconciliation demeurent à compléter.
+
+### Complément I2–I4 — résultats individuels et autorité
+
+[Résultat individuel proposé v10](IDENTITY-EVIDENCE-V10.md) rend accessibles une demande facultative de vérification privée auprès du propriétaire Trust existant, et la sélection/retrait privés d'un résultat individuel valide. Les propositions ne divulguent aucun document ni n'attribuent une autorité. Le contrat relationnel minimal (portée, compétence, affectation indépendante, consentements d'audience, décision versionnée et invalidation) est documenté comme proposition non activée : aucun pouvoir actuel ne l'établit implicitement.

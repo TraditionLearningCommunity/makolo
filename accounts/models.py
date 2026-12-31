@@ -726,6 +726,40 @@ class AccountMergeIdentityDeclaration(UUIDModel):
         raise ValidationError("Une déclaration enregistrée reste historique.")
 
 
+class AccountMergeIdentityEvidenceChoice(UUIDModel):
+    """Private proposal to use an individual Trust result; not evidence disclosure."""
+
+    participant = models.ForeignKey(
+        AccountMergeParticipant, on_delete=models.PROTECT, related_name="identity_evidence_choices",
+    )
+    claim_id = models.UUIDField()
+    sequence = models.PositiveIntegerField()
+    scope_fingerprint = models.CharField(max_length=64)
+    disposition = models.CharField(max_length=16, choices=[
+        ("offer", "Proposer le résultat de vérification"),
+        ("withdraw", "Retirer la proposition"),
+    ])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["participant", "claim_id", "sequence"],
+                                    name="acct_merge_evidence_seq_unique"),
+            models.CheckConstraint(condition=Q(sequence__gt=0),
+                                   name="acct_merge_evidence_seq_positive"),
+            models.CheckConstraint(condition=Q(disposition__in=["offer", "withdraw"]),
+                                   name="acct_merge_evidence_choice_valid"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Une proposition enregistrée reste historique.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Une proposition enregistrée reste historique.")
+
+
 class AccountMergeReviewCheckpoint(UUIDModel):
     """Append-only observation of a preparation review, never final consent."""
 

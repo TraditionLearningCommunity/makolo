@@ -21,11 +21,12 @@ from .merge_consents import _actor_id, _uuid
 from .models import AccountMergeRequest, AccountMergeReviewCheckpoint
 from .merge_identity_review import identity_plan_observation
 from .merge_identity_declarations import identity_declaration_plan_observation
+from .merge_identity_evidence import identity_evidence_plan_observation
 from .merge_mandate_review import mandate_plan_observation
 from .merge_interest_choices import private_interest_plan_observation
 from .merge_open_to_choices import private_open_to_plan_observation
 
-PLAN_VERSION = 9
+PLAN_VERSION = 10
 MAX_ROWS_PER_OWNER_RELATION = 256
 
 # These owner save contracts explicitly forbid rewriting their
@@ -147,6 +148,7 @@ def build_merge_dry_run_plan(*, actor, request_id):
     ).hexdigest()
     identity = identity_plan_observation(participants=participants)
     declaration_revision = identity_declaration_plan_observation(request=row, participants=participants)
+    evidence_revision = identity_evidence_plan_observation(request=row, participants=participants)
     interest_revision = private_interest_plan_observation(request=row, participants=participants)
     open_to_revision = private_open_to_plan_observation(request=row, participants=participants)
     mandate_revision = mandate_plan_observation(source_ids=source_ids, target_id=row.target_id)
@@ -162,6 +164,8 @@ def build_merge_dry_run_plan(*, actor, request_id):
         blockers.add("private_open_to_choice_scope_incomplete")
     if not mandate_revision["scope_complete"]:
         blockers.add("mandate_owner_scope_incomplete")
+    if not evidence_revision["scope_complete"]:
+        blockers.add("identity_evidence_scope_incomplete")
     plan = {
         "schema_version": PLAN_VERSION,
         "request_id": str(row.pk),
@@ -171,6 +175,7 @@ def build_merge_dry_run_plan(*, actor, request_id):
         "private_open_to_proposals": open_to_revision,
         "mandate_owner_observation": mandate_revision,
         "identity_declaration_observation": declaration_revision,
+        "identity_evidence_observation": evidence_revision,
         "status": "partial_owner_review",
         "identity": {
             "retain_target_user_id": str(row.target_id),
@@ -186,7 +191,7 @@ def build_merge_dry_run_plan(*, actor, request_id):
         "mutations": [],
     }
     plan["observation_fingerprint"] = salted_hmac(
-        "makolo.merge.plan-observation.v9",
+        "makolo.merge.plan-observation.v10",
         json.dumps(plan, sort_keys=True, separators=(",", ":")),
         algorithm="sha256",
     ).hexdigest()

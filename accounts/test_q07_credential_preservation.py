@@ -88,7 +88,7 @@ class CredentialPreservationTests(TestCase):
         old = AccountMergeReviewCheckpoint.objects.create(request=self.req, sequence=1,
                 schema_version=2, observation_fingerprint="a" * 64)
         new = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
-        self.assertEqual((old.schema_version, new.schema_version, new.sequence), (2, 9, 2))
+        self.assertEqual((old.schema_version, new.schema_version, new.sequence), (2, 10, 2))
         self.assertEqual(record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk).pk, new.pk)
         with patch("accounts.merge_plan.MAX_ROWS_PER_OWNER_RELATION", 0):
             plan = self.plan()
