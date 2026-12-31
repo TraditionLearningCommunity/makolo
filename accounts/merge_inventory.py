@@ -19,7 +19,7 @@ _CANDIDATES = {
         notifications.pushendpoint.user
     """,
     "merge_workflow_history": """
-        accounts.accountmergerequest.target accounts.accountmergeparticipant.user
+        accounts.accountmergerequest.target accounts.accountmergeparticipant.user accounts.accountmergerelationreview.reviewer
     """,
     "arbitrate": """
         accounts.userprofile.user accounts.notificationpreference.user

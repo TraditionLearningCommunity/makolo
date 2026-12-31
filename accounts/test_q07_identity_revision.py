@@ -123,7 +123,7 @@ class IdentityRevisionProbe(TestCase):
             decide_verification(claim=claim, actor=self.reviewer, verified=True,
                                 private_note="SECRET matching text not evidence")
         plan = self.plan()
-        self.assertEqual(plan["schema_version"], 10)
+        self.assertEqual(plan["schema_version"], 11)
         self.assertTrue(plan["identity"]["account_control_preparation_consents_current"])
         self.assertFalse(plan["identity"]["common_person_established"])
         self.assertFalse(plan["identity"]["identity_continuity_authorized"])
@@ -155,7 +155,7 @@ class IdentityRevisionProbe(TestCase):
         repeated = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
         self.assertEqual(first.pk, repeated.pk)
         self.assertEqual(first.sequence, 1)
-        self.assertEqual(first.schema_version, 10)
+        self.assertEqual(first.schema_version, 11)
         self.assertEqual(AccountMergeReviewCheckpoint.objects.count(), 1)
         with self.assertRaises(PermissionDenied):
             record_merge_review_checkpoint(actor=self.source, request_id=self.req.pk)
