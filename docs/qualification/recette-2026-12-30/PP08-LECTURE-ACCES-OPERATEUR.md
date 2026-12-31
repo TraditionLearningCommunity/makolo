@@ -10,3 +10,6 @@ Référence de composition : 2ba7b525ca0ae8153beacaaf5807a4b4266360f7. Les cinq 
 
 ## Preuves
 Logs conservés `personal-access-sqlite.log` et `personal-access-pg.log` issus de la qualification précédente : 8/8 SQLite en 14,531 s, 8/8 PostgreSQL en 18,628 s ; 3 tests Access personnels, 3 demandes reçues, 2 scanner. Schéma de test synthétique et semences propriétaires ; ni chaîne historique complète de migrations ni production. Code de ces neuf chemins repris à l'identique. La fusion avec les autres candidats devra faire l'objet d'une qualification de convergence. Aucun déploiement.
+
+## Reprise des tests PP10 le 31 décembre
+Sur le même archive source synthétique, 4/4 SQLite : capacité non applicable sans usage et surengagement bloquant, placement requis sans invention, participant limité à son propre placement, refus de dépassement de capacité. Modules existants `operations.test_o4_operational_readiness`, `operations.test_o1_placement`, `capacity.tests`. Ces tests ne démontrent pas les parcours de configuration personnalisée, les mutations Flutter ou la concurrence PostgreSQL et ne clôturent pas PP10.
