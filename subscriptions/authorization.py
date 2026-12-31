@@ -81,12 +81,17 @@ def get_subscription_assessment_for_actor(actor, assessment_id, *, manage=False)
     return _get_or_404(queryset, pk=assessment_id)
 
 
-def get_entitlement_grant_for_actor(actor, grant_id):
-    """Grant details are an internal platform concern, not self-service authority."""
+def entitlement_grants_visible_to_actor(actor):
+    """The existing grant operator authority, without Subscription support access."""
     _require_authenticated(actor)
     if not can(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_GRANTS_MANAGE):
         raise PermissionDenied("Permission Entitlement Grant requise.")
-    return _get_or_404(EntitlementGrant.objects.select_related("feature", "profile", "space"), pk=grant_id)
+    return EntitlementGrant.objects.select_related("feature", "profile", "space")
+
+
+def get_entitlement_grant_for_actor(actor, grant_id):
+    """Grant details are an internal platform concern, not self-service authority."""
+    return _get_or_404(entitlement_grants_visible_to_actor(actor), pk=grant_id)
 
 
 def require_subscription_review_permission(actor):
