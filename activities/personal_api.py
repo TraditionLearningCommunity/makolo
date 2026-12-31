@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from core.api.projections import projection_envelope
 from commerce.personal_offer_authoring import personal_offer_activity_ids
+from services.personal_provider import has_personal_service_operator_scope
 from .models import ActivityStatus, ActivityVisibility
 from .personal_projection import personal_activity_item, personal_activity_manage_ids
 from .personal_occurrence import can_prepare_personal_occurrences
@@ -58,6 +59,8 @@ class PersonalActivitiesAPIView(APIView):
             "page": {"count": total, "offset": offset, "limit": limit, "has_more": offset+len(rows)<total},
             "links": {"self": reverse("activities_api:personal")},
         }
+        if has_personal_service_operator_scope(request.user):
+            data["links"]["web_service_cases"] = reverse("services:operator-dashboard") + "?context=personal"
         if personal_scanner_occurrences(request.user).exists():
             data["links"]["scanner_occurrences"] = reverse("personal-scanner-occurrences")
         if personal_received_requests(request.user).exists():

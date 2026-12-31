@@ -6,6 +6,7 @@
     <h1 class="mk-page-title">Mes activités</h1>
     <a class="mk-btn mk-btn-primary" href="{% url 'activities:create' %}?personal=1">Créer une activité</a>
   </header>
+  {% if has_personal_service_cases %}<a class="mk-btn mk-btn-secondary" href="{% url 'services:operator-dashboard' %}?context=personal">Démarches de prestation</a>{% endif %}
   {% if has_managed_accesses %}<a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal-managed-accesses' %}">Accès des activités</a>{% endif %}
   {% if has_received_requests %}<a class="mk-btn mk-btn-secondary" href="{% url 'journeys:personal-requests' %}">Demandes reçues</a>{% endif %}
   {% if has_scanner_dates %}<a class="mk-btn mk-btn-secondary" href="{% url 'scanner:personal-occurrences' %}">Dates à contrôler</a>{% endif %}
