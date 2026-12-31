@@ -206,6 +206,36 @@
           </form>
         {% endfor %}
       {% endif %}
+      {% if item.review_ack_available %}
+        <h3 class="font-bold">Prise de connaissance de l'examen</h3>
+        <p>Le compte conservé a enregistré un examen de préparation. Vous pouvez prendre connaissance de cette version, sans autoriser une fusion. Une modification des conséquences nécessite son actualisation.</p>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="profile" value="{{ request.user.pk }}">
+          <input type="hidden" name="request_id" value="{{ item.request_id }}">
+          <button type="submit" name="action" value="review-ack-preview" class="mk-action-button" data-variant="secondary">Examiner la version actuelle</button>
+        </form>
+        {% if item.acknowledgement %}
+          <p>Examen n° {{ item.acknowledgement.sequence }}, version {{ item.acknowledgement.schema_version }}, enregistré le {{ item.acknowledgement.created_at|date:"d/m/Y à H:i" }}.</p>
+          <p>Les propositions et références accessibles à votre compte figurent sur cette page. Cet examen reste partiel : les conséquences finales ne sont pas encore déterminées. Vous ne voyez pas le patrimoine ni les choix privés des autres comptes.</p>
+          <h4 class="font-bold">Ce qui doit encore être déterminé pour pouvoir confirmer une fusion</h4>
+          <ul class="space-y-1">
+            {% for family in item.acknowledgement.families %}<li><strong>{{ family.label }}</strong> : {{ family.message }}</li>{% endfor %}
+          </ul>
+          {% if item.acknowledgement.all_acknowledged %}<p>Tous les comptes ont pris connaissance de cette version. La confirmation finale et l'exécution restent indisponibles.</p>{% endif %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="revision" value="{{ item.acknowledgement.revision }}">
+            <fieldset><legend>Ma prise de connaissance</legend>
+              <label class="block"><input type="radio" name="disposition" value="acknowledge" required {% if item.acknowledgement.disposition == "acknowledge" %}checked{% endif %}> J'ai pris connaissance de cet examen partiel et de ses limites.</label>
+              <label class="block"><input type="radio" name="disposition" value="withdraw" required {% if item.acknowledgement.disposition == "withdraw" %}checked{% endif %}> Je retire ma prise de connaissance.</label>
+            </fieldset>
+            <button type="submit" name="action" value="review-ack-choice" class="mk-action-button" data-variant="secondary">Enregistrer mon choix</button>
+          </form>
+        {% endif %}
+      {% endif %}
       {% if item.known and not item.all_consents_current %}
         <form method="post" class="space-y-3">
           {% csrf_token %}

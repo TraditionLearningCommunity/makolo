@@ -21,6 +21,7 @@ from .merge_consents import (
 )
 from .merge_preparation import open_merge_requests, participant_preparation_status
 from .merge_plan import record_merge_review_checkpoint
+from .merge_preparation_ack import own_preparation_review, record_preparation_acknowledgement
 from .merge_identity_declarations import own_identity_declaration, record_identity_declaration
 from .merge_relation_review import own_relation_review, propose_relation_review, record_relation_audience
 from .merge_bookmark_choices import (
@@ -43,7 +44,8 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
     def _known_accounts(self, request):
         return {row.user_id: row.user for row in remembered_accounts_for_request(request)}
 
-    def _render(self, request, *, error=None, status=200, review_id=None):
+    def _render(self, request, *, error=None, status=200, review_id=None,
+                acknowledgement_request_id=None, acknowledgement=None):
         known = self._known_accounts(request)
         preparations = []
         for row in open_merge_requests(request.user):
@@ -102,10 +104,13 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
             # Historical receipt: same destination and consent/device scope as
             # review POST, never a fresh observation or owner detail.
             review_receipt = None
+            review_ack_available = False
             if all_known and summary["all_consents_current"] and row.target_id == request.user.pk:
                 review_receipt = row.review_checkpoints.order_by("-sequence").values(
                     "sequence", "created_at",
                 ).first()
+            if all_known and summary["all_consents_current"]:
+                review_ack_available = bool(review_receipt) if row.target_id == request.user.pk else row.review_checkpoints.exists()
             preparations.append({
                 **summary,
                 "private_interests": private_interests,
@@ -123,6 +128,8 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                 "known": all_known,
                 "reviewed": row.pk == review_id and review_receipt is not None,
                 "review_receipt": review_receipt,
+                "review_ack_available": review_ack_available,
+                "acknowledgement": acknowledgement if row.pk == acknowledgement_request_id and review_ack_available else None,
                 "destination": known[row.target_id].username if all_known else None,
                 "source_names": [
                     known[value].username for value in participants if value != row.target_id
@@ -143,7 +150,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
         if request.POST.get("profile") != str(request.user.pk):
             raise PermissionDenied("Le profil actif a changé.")
         action = request.POST.get("action")
-        if action not in {"create", "consent", "withdraw", "review", "interest-choice", "open-to-choice", "identity-declaration", "identity-evidence", "identity-individual-request", "relation-propose", "relation-audience", "bookmark-choice", "bookmark-decision"}:
+        if action not in {"create", "consent", "withdraw", "review", "interest-choice", "open-to-choice", "identity-declaration", "identity-evidence", "identity-individual-request", "relation-propose", "relation-audience", "bookmark-choice", "bookmark-decision", "review-ack-preview", "review-ack-choice"}:
             return self._render(request, error="Action indisponible.", status=400)
         # The password attempt budget must not prevent a participant from
         # stopping a preparation (including on a shared connection).
@@ -152,13 +159,15 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
         # budget distinct from authentication attempts so a source can decide
         # individually for several interests without weakening password limits.
         interest_choice = action in {"interest-choice", "open-to-choice", "identity-declaration", "identity-evidence", "identity-individual-request", "relation-propose", "relation-audience", "bookmark-choice", "bookmark-decision"}
+        ack_action = action in {"review-ack-preview", "review-ack-choice"}
         identities = [value_rate_identity("user", str(request.user.pk))]
         if not withdrawal:
             identities.append(client_rate_identity(request))
         if not allow_web_request(
             request,
             scope=("account-merge-withdraw-web" if withdrawal else
-                   "account-merge-interest-choice" if interest_choice else "account-merge-preparation"),
+                   "account-merge-interest-choice" if interest_choice else
+                   "account-merge-preparation-ack" if ack_action else "account-merge-preparation"),
             limit=20 if withdrawal else 60 if interest_choice else 10,
             window_seconds=60 if interest_choice else 3600, identities=identities,
         ):
@@ -257,6 +266,15 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                             messages.success(request, "La référence est enregistrée dans vos favoris. Le favori d’origine reste inchangé.")
                         else:
                             messages.success(request, "Vous avez choisi de ne pas enregistrer cette référence.")
+                elif action in {"review-ack-preview", "review-ack-choice"}:
+                    if not set(row.participants.values_list("user_id", flat=True)) <= set(known):
+                        raise PermissionDenied
+                    if action == "review-ack-preview":
+                        acknowledgement = own_preparation_review(actor=request.user, request_id=request_id)
+                        return self._render(request, acknowledgement_request_id=row.pk, acknowledgement=acknowledgement)
+                    record_preparation_acknowledgement(actor=request.user, request_id=request_id,
+                        revision=request.POST.get("revision"), disposition=request.POST.get("disposition"))
+                    messages.success(request, "Votre prise de connaissance de la préparation est enregistrée. Ce n’est pas une confirmation de fusion.")
                 elif action == "review":
                     # Do not expose private cross-owner diagnostics, even to a
                     # participant. The destination may request a fresh,

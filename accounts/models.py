@@ -912,6 +912,33 @@ class AccountMergeReviewCheckpoint(UUIDModel):
         return super().save(*args, **kwargs)
 
 
+class AccountMergePreparationAcknowledgement(UUIDModel):
+    """Participant acknowledgment of a partial review, never consent to execute."""
+    checkpoint = models.ForeignKey(AccountMergeReviewCheckpoint, on_delete=models.PROTECT, related_name="participant_acknowledgements")
+    participant = models.ForeignKey(AccountMergeParticipant, on_delete=models.PROTECT, related_name="preparation_acknowledgements")
+    sequence = models.PositiveIntegerField()
+    disposition = models.CharField(max_length=16, choices=[
+        ("acknowledge", "Prendre connaissance de cet examen"),
+        ("withdraw", "Retirer ma prise de connaissance"),
+    ])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["checkpoint", "participant", "sequence"], name="acct_merge_ack_seq_unique"),
+            models.CheckConstraint(condition=Q(sequence__gt=0), name="acct_merge_ack_seq_positive"),
+            models.CheckConstraint(condition=Q(disposition__in=["acknowledge", "withdraw"]), name="acct_merge_ack_choice_valid"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Une prise de connaissance enregistrée reste historique.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Une prise de connaissance enregistrée reste historique.")
+
+
 class AccountMergeSecurityEpoch(models.Model):
     """Technical monotone binding/recovery generation owned by one account."""
 

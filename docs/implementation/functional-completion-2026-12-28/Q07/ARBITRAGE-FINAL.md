@@ -78,3 +78,7 @@ La plateforme propose les moyens, choix et validations autorisés par les domain
 ### Complément I3–I5 — premier traitement propriétaire effectif, v12
 
 [Dispositions effectives des favoris](BOOKMARK-OWNER-DISPOSITIONS-V12.md) : proposition explicite de la source et choix de la destination, après sa propre admission Discovery, d'enregistrer/conserver/refuser une référence. L'action ordinaire cible est réellement exécutée par le propriétaire canonique sans mutation source ni droit nouveau. Ce traitement ne constitue pas une fusion ni une confirmation globale. Les services propriétaires encore nécessaires et les portes d'exécution sont explicitement délimités.
+
+### Convergence de préparation, après v12
+
+[CONVERGENCE-PREPARATION-READINESS.md](CONVERGENCE-PREPARATION-READINESS.md) regroupe toutes les familles owner, les opérations effectivement autorisées et réalisées, les traitements précis encore nécessaires et les portes de disponibilité. La prise de connaissance indépendante d'un checkpoint courant v12 existe maintenant pour chaque participant, sans divulgation du patrimoine des autres comptes. Même unanimement reconnue, elle ne constitue pas une confirmation finale. Aucune route d'exécution ou de fusion n'est exposée.
