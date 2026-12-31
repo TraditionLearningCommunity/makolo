@@ -21,6 +21,7 @@ from .personal_projection import personal_activity_item, personal_activity_manag
 from .personal_occurrence import can_prepare_personal_occurrences
 from scanner.personal_contexts import personal_scanner_occurrences
 from journeys.personal_requests import personal_received_requests
+from access.personal_access import personal_managed_accesses
 
 
 class ActivityCreateView(LoginRequiredMixin, FormView):
@@ -187,6 +188,7 @@ class PersonalActivityListView(LoginRequiredMixin, TemplateView):
             q=query, state=state, states=ActivityStatus.choices,
             has_scanner_dates=personal_scanner_occurrences(self.request.user).exists(),
             has_received_requests=personal_received_requests(self.request.user).exists(),
+            has_managed_accesses=personal_managed_accesses(self.request.user).exists(),
         )
         return context
 

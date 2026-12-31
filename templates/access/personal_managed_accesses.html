@@ -1,0 +1,36 @@
+{% extends 'base/app.html' %}
+{% block title %}Accès des activités | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-4xl space-y-5 pb-10">
+  <header>
+    <a href="{% url 'activities:personal' %}" class="mk-btn mk-btn-secondary">Mes activités</a>
+    <h1 class="mk-page-title mt-3">Accès des activités</h1>
+  </header>
+  <form method="get" class="mk-panel flex flex-wrap items-end gap-3 p-4">
+    <div><label for="access-state">État enregistré</label>
+      <select id="access-state" name="state" class="mk-interaction-field"><option value="">Tous les états</option>{% for value,label in states %}<option value="{{ value }}" {% if state == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    </div>
+    <button class="mk-btn mk-btn-secondary" type="submit">Filtrer</button>
+  </form>
+  <section class="mk-panel overflow-hidden">
+  {% for item in items %}
+    <article class="border-b p-4 last:border-b-0" style="border-color:var(--mk-border)">
+      <h2 class="font-bold">{{ item.activity.title }}</h2>
+      <p>{{ item.holder_name }} · {{ item.status_label }}</p>
+      {% if item.display_start_at %}<p>Date : {{ item.display_start_at }}</p>{% endif %}
+      {% if item.display_valid_from %}<p>À partir du {{ item.display_valid_from }}</p>{% endif %}
+      {% if item.display_valid_until %}<p>Jusqu'au {{ item.display_valid_until }}</p>{% endif %}
+    </article>
+  {% empty %}
+    <p class="p-5">Aucun accès dans cette sélection.</p>
+  {% endfor %}
+  </section>
+  {% if page_obj.paginator.num_pages > 1 %}
+  <nav class="flex items-center justify-between" aria-label="Pagination">
+    {% if page_obj.has_previous %}<a href="?state={{ state|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Précédent</a>{% else %}<span></span>{% endif %}
+    <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a href="?state={{ state|urlencode }}&amp;page={{ page_obj.next_page_number }}">Suivant</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

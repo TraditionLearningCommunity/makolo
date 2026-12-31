@@ -8,7 +8,10 @@ app_name = "activities_api"
 
 from journeys.personal_requests_api import PersonalReceivedRequestListAPIView, PersonalReceivedRequestAPIView
 
+from access.personal_access_views import PersonalManagedAccessAPIView
+
 urlpatterns = [
+    path("personal/accesses/", PersonalManagedAccessAPIView.as_view(), name="personal-managed-accesses"),
     path("personal/requests/", PersonalReceivedRequestListAPIView.as_view(), name="personal-received-requests"),
     path("personal/requests/<uuid:pk>/", PersonalReceivedRequestAPIView.as_view(), name="personal-received-request"),
     path("personal/<uuid:activity_id>/occurrences/", PersonalOccurrenceCollectionAPIView.as_view(), name="personal-occurrences"),
