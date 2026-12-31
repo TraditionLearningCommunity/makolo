@@ -583,6 +583,13 @@ def build_access_detail(*, access, profile):
             "link": f"/api/v1/occurrences/{access.occurrence_id}/",
         }
 
+    from tickets.selectors import ticket_transfer_web_path_for_access
+
+    ticket_transfer_web = ticket_transfer_web_path_for_access(access=access, profile=profile)
+    capabilities = ["open_day_of"] if beneficiary and access.occurrence_id else []
+    if ticket_transfer_web:
+        capabilities.append("open_ticket_transfer_web")
+
     return {
         "identity": {"kind": "access", "id": str(access.pk)},
         "right": {
@@ -600,13 +607,10 @@ def build_access_detail(*, access, profile):
         },
         "occurrence": occurrence,
         "journey": journey_ref,
-        "capabilities": (
-            ["open_day_of"]
-            if beneficiary and access.occurrence_id
-            else []
-        ),
+        "capabilities": capabilities,
         "links": {
             "self": f"/api/v1/me/accesses/{access.pk}/",
+            **({"ticket_transfer_web": ticket_transfer_web} if ticket_transfer_web else {}),
             **(
                 {
                     "day_of": (

@@ -1,11 +1,13 @@
 from django.db.models import Q
+from django.urls import reverse
+from django.utils import timezone
 
 from authorization.constants import PermissionCode
 from authorization.services import activity_ids_with_permission, space_ids_with_permission
 from commerce.models import OfferStatus
 from events.models import EventStatus, EventVisibility
 
-from .models import Ticket, TicketOrder, TicketTransfer, TicketType, TicketWaitlistEntry
+from .models import Ticket, TicketOrder, TicketTransfer, TicketType, TicketWaitlistEntry, TransferStatus
 
 
 def _space_filter(prefix: str, space_ids) -> Q:
@@ -130,3 +132,28 @@ def get_ticket_transfers_visible_to(user):
         return queryset
     contextual = _space_filter("ticket__event__", space_ids)
     return queryset.filter(Q(sender=user) | Q(recipient=user) | contextual).distinct()
+
+
+def ticket_transfer_web_path_for_access(*, access, profile):
+    """Read-only owner handoff to the existing Ticket Web workshop.
+
+    This never authorizes a transfer: the Ticket service still decides the
+    command and recipient. Ordinary Access without a Ticket has no handoff.
+    """
+    if access.beneficiary_id != getattr(profile, "pk", None):
+        return None
+    ticket = (
+        Ticket.objects.filter(access=access, owner=profile)
+        .select_related("access", "event", "ticket_type__offer__occurrence")
+        .first()
+    )
+    if ticket is None or not ticket.is_valid:
+        return None
+    # An existing pending proposal can be managed in its own Web workshop;
+    # otherwise require the same confirmed future deadline as Ticket create.
+    pending = ticket.transfers.filter(status=TransferStatus.PENDING, sender=profile).exists()
+    occurrence = ticket.ticket_type.offer.occurrence
+    deadline = occurrence.end_at if occurrence and occurrence.end_at else ticket.event.end_at
+    if not pending and (deadline is None or deadline <= timezone.now()):
+        return None
+    return reverse("tickets:detail", kwargs={"pk": ticket.pk})
