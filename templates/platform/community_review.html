@@ -1,0 +1,21 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<a class="link secondary" href="{% url 'platform_web:community-queue' %}">Retour aux contributions</a>
+<section class="section" aria-labelledby="submission-heading">
+    <h2 id="submission-heading">{{ submission.version.template.name }} · Version {{ submission.version.version_number }}</h2>
+    {% if submission.version.template.description %}<p>{{ submission.version.template.description }}</p>{% endif %}
+    <p>Soumise le {{ submission.submitted_at|date:'d/m/Y H:i' }}. L'aperçu emploie uniquement des données de démonstration.</p>
+    <a class="link secondary" href="{% url 'platform_web:community-preview' submission.pk %}">Ouvrir l'aperçu de la version</a>
+</section>
+<section class="section" aria-labelledby="decision-heading">
+    <h2 id="decision-heading">Décision de publication</h2>
+    <p>La version soumise deviendra un modèle publié dans Communauté si elle satisfait les contrôles propriétaires. Son origine et sa propriété seront conservées.</p>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="expected_revision" value="{{ review_revision }}">
+        <p><label for="community-reason">Raison de la publication</label><br><textarea id="community-reason" name="reason" required maxlength="500" rows="3"></textarea></p>
+        <p><label><input type="checkbox" name="confirmed" value="yes" required> Je confirme la publication de cette contribution.</label></p>
+        <button type="submit">Publier dans Communauté</button>
+    </form>
+</section>
+{% endblock %}

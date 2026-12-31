@@ -1,5 +1,6 @@
 from django.urls import path
 from .platform_trust_views import PlatformTrustCaseView
+from .platform_community_views import PlatformCommunityQueueView, PlatformCommunityReviewView, PlatformCommunityPreviewView
 from .platform_authority_views import PlatformOwnAuthorityView
 from .platform_curation_views import PlatformCurationDecisionView, PlatformCurationDetailView, PlatformSubmissionReviewView
 
@@ -18,6 +19,9 @@ urlpatterns = [
     path("investigate/spaces/<uuid:pk>/", PlatformSpaceInvestigationView.as_view(), name="investigation-space"),
     path("investigate/events/<uuid:pk>/", PlatformEventInvestigationView.as_view(), name="investigation-event"),
     path("operations/", PlatformOperationsView.as_view(), name="operations"),
+    path("operations/contributions/", PlatformCommunityQueueView.as_view(), name="community-queue"),
+    path("operations/contributions/<uuid:pk>/", PlatformCommunityReviewView.as_view(), name="community-review"),
+    path("operations/contributions/<uuid:pk>/preview/", PlatformCommunityPreviewView.as_view(), name="community-preview"),
     path("operations/spaces/<uuid:pk>/decide/", PlatformSpaceDecisionView.as_view(), name="space-decision"),
     path("operations/events/<uuid:pk>/decide/", PlatformEventDecisionView.as_view(), name="event-decision"),
     path("system/", PlatformSystemView.as_view(), name="system"),

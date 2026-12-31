@@ -146,6 +146,10 @@ def upgrade_presentation(*, actor, presentation, template_version=None, theme_ve
 
 @transaction.atomic
 def submit_template_version(*, actor, version):
+    version = PresentationTemplateVersion.objects.select_for_update().get(pk=version.pk)
+    version.template = PresentationTemplate.objects.select_for_update().get(pk=version.template_id)
+    if version.status not in {VersionStatus.DRAFT, VersionStatus.SUBMITTED}:
+        raise ValidationError("Seul un brouillon ou une version déjà soumise peut être présenté à la revue.")
     if version.template.owner_profile_id != actor.pk and version.template.owner_space_id is None:
         raise PermissionDenied("Vous ne pouvez pas soumettre ce modèle.")
     if version.template.owner_space_id is not None:
@@ -160,6 +164,8 @@ def submit_template_version(*, actor, version):
 @transaction.atomic
 def publish_template_version(*, actor, version, note=""):
     _require_platform_moderator(actor)
+    version = PresentationTemplateVersion.objects.select_for_update().get(pk=version.pk)
+    version.template = PresentationTemplate.objects.select_for_update().get(pk=version.template_id)
     if version.status != VersionStatus.SUBMITTED:
         raise ValidationError("Seule une contribution soumise peut être publiée globalement.")
     validate_manifest(version.manifest)
