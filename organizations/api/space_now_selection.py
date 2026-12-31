@@ -302,6 +302,19 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
         make_situation=_situation,
     ))
 
+    from objectives.space_now_attention import (
+        space_dossier_attention_queryset, space_dossier_attention_situations,
+    )
+    dossier_rows = acquisition.window(
+        "space_dossier",
+        space_dossier_attention_queryset(profile, space, responsibility_key),
+        limit=SOURCE_SCAN_LIMIT,
+    )
+    items.extend(space_dossier_attention_situations(
+        dossier_rows, profile, space, observed_at, responsibility_key,
+        make_situation=_situation,
+    ))
+
     # Stable owner priority is not a popularity/relevance score.
     order = {
         "operations_incident": 0,
@@ -313,6 +326,7 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
         "payment": 6,
         "commerce_order": 7,
         "journey": 8,
+        "dossier": 8,
         "recognition_redemption": 8,
         "automation_execution": 9,
     }
@@ -333,6 +347,7 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
             "journey_request": "journey_request", "payment": "payment",
             "commerce_order": "commerce_order", "payment_obligation": "payment_obligation",
             "journey": "service_case", "recognition_redemption": "space_recognition",
+            "dossier": "space_dossier",
             "automation_execution": "automation_execution",
         },
     )
