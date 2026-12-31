@@ -252,6 +252,10 @@ class OperationsPlanVersionView(SubscriptionCatalogViewMixin, TemplateView):
                 "billing_display": billing_terms_display(version),
                 "billing_form": PlanBillingTermsForm(terms=billing_terms),
                 "publication_revision": catalog_revision(version) if editable else None,
+                "retirement_revision": catalog_revision(version) if (
+                    can_manage and version.status == PlanVersionStatus.PUBLISHED
+                    and version.plan.current_version_id != version.pk
+                ) else None,
                 "benefit_form": PlanBenefitForm(),
                 "entitlement_form": PlanEntitlementForm(plan_version=version),
                 "requirement_form": PlanRequirementForm(),
@@ -466,14 +470,35 @@ class OperationsPlanVersionPublishView(SubscriptionCatalogManageMixin, View):
 
 
 class OperationsPlanVersionRetireView(SubscriptionCatalogManageMixin, View):
+    @transaction.atomic
     def post(self, request, version_id):
-        version = get_object_or_404(PlanVersion, pk=version_id)
+        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id)
+        revision = (request.POST.get("expected_revision") or "").strip()
+        reason = (request.POST.get("reason") or "").strip()
+        if request.POST.get("confirmed") != "yes" or not revision or not reason or len(reason) > 500:
+            messages.error(request, "Confirmez le retrait de cette version et indiquez sa raison.")
+            return redirect("operations:subscription-version", version_id=version.pk)
+        plan = SubscriptionPlan.objects.select_for_update().get(pk=version.plan_id)
+        if catalog_revision(version, plan=plan) != revision:
+            messages.error(request, "L’offre a changé. Relisez la version et son état avant le retrait.")
+            return redirect("operations:subscription-version", version_id=version.pk)
+        current = str(plan.current_version_id) if plan.current_version_id else None
         try:
-            retire_plan_version(version)
+            retired = retire_plan_version(version)
         except ValidationError as exc:
             messages.error(request, "; ".join(exc.messages))
         else:
-            messages.success(request, f"{version.name} est retirée du catalogue.")
+            audit_action(
+                actor=request.user,
+                action="subscription.plan_version.retire",
+                target_type="plan_version",
+                target_id=retired.pk,
+                summary="Retrait d’une version d’offre",
+                before={"status": PlanVersionStatus.PUBLISHED, "current_version_id": current},
+                after={"status": retired.status, "current_version_id": current},
+                metadata={"reason": reason},
+            )
+            messages.success(request, f"{retired.name} est retirée du catalogue.")
         return redirect("operations:subscription-version", version_id=version.pk)
 
 
