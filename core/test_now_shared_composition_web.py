@@ -32,6 +32,8 @@ class SharedNowCompositionTests(SimpleTestCase):
             'data-now-response="wait"',
         ):
             self.assertIn(text, html)
+        self.assertEqual(html.count('class="mk-now-n2-trigger mk-action-button mk-disclosure-trigger"'), 1)
+        self.assertIn('aria-controls="now-n2-focus" aria-expanded="false"', html)
         self.assertEqual(html.count('data-now-image aria-label'), 1)
         self.assertNotIn("Lire dans Makolo", html)
 
@@ -43,6 +45,7 @@ class SharedNowCompositionTests(SimpleTestCase):
         self.assertIn("Démarche ouverte", html)
         self.assertNotIn("data-now-image", html)
         self.assertNotIn("data-now-focus-trigger", html)
+        self.assertNotIn("mk-disclosure-trigger", html)
         self.assertNotIn("mk-now-business-actions", html)
         self.assertNotIn("mk-now-unit__monitor", html)
 
