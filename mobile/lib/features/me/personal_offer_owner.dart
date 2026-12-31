@@ -93,8 +93,9 @@ class PersonalOfferOwner {
     final modes = _options(data['options']);
     if (offerId != null) {
       final row = _offer(data['offer'], expectedId: offerId);
-      if (!modes.contains(row['payment_mode']))
+      if (!modes.contains(row['payment_mode'])) {
         throw const FormatException('Mode propriétaire inconnu');
+      }
     } else {
       final page = _map(data['page']);
       if (page['offset'] != offset ||
@@ -155,8 +156,9 @@ class PersonalOfferOwner {
     }
     final modes = _options(result['options']);
     final row = _offer(result['offer'], expectedId: offerId);
-    if (!modes.contains(row['payment_mode']))
+    if (!modes.contains(row['payment_mode'])) {
       throw const FormatException('Confirmation incohérente');
+    }
     return row['id'] as String;
   }
 }

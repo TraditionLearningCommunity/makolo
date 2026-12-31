@@ -52,8 +52,9 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
   int _attempt = 0;
 
   bool get _actorValid {
-    if (widget.runtime.isClosed || widget.runtime.session?.profileId == null)
+    if (widget.runtime.isClosed || widget.runtime.session?.profileId == null) {
       return false;
+    }
     final actor = widget.runtime.actorContext?.value;
     final space = widget.actorSpaceId;
     return space == null
@@ -298,8 +299,9 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
       if (!mounted ||
           _epoch != currentEpoch ||
           !_actorValid ||
-          !session.sameLineage(await widget.runtime.tokens.readSession()))
+          !session.sameLineage(await widget.runtime.tokens.readSession())) {
         return;
+      }
       if (!mounted || _epoch != currentEpoch || !_actorValid) return;
       if (verified is! Map ||
           (verified['identity'] is! Map ||
@@ -399,8 +401,9 @@ class _OccurrenceScannerScreenState extends State<OccurrenceScannerScreen>
         ],
       ),
     );
-    if (confirmed != true || !mounted || epoch != _epoch || !_actorValid)
+    if (confirmed != true || !mounted || epoch != _epoch || !_actorValid) {
       return;
+    }
     await _load(resumeAfterReview: true);
   }
 
