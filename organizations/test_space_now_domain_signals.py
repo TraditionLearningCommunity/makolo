@@ -204,6 +204,18 @@ class SpaceNowDomainSignalTests(TestCase):
         # because it is authorized to enter the same Space.
         response = self._now(self.owner, continuation=token)
         self.assertEqual(response.status_code, 400)
+        # Losing one responsibility must invalidate the traversal even if
+        # another mandate still allows this user to reach the workspace.
+        mandate = Mandate.objects.get(
+            profile=self.limited, activity=self.activity,
+            role__code=SystemRoleCode.ACTIVITY_OPERATIONS_MANAGER,
+        )
+        revoke_mandate(mandate=mandate, actor=self.owner)
+        response = self._now(self.limited, continuation=token)
+        self.assertEqual(response.status_code, 400)
+        refreshed = self._now(self.limited)
+        self.assertEqual(refreshed.status_code, 200)
+        self.assertFalse(any(row["source"]["kind"] == "operations_incident" for row in refreshed.data["items"]))
         for mandate in Mandate.objects.filter(profile=self.limited, activity=self.activity):
             revoke_mandate(mandate=mandate, actor=self.owner)
         response = self._now(self.limited, continuation=token)

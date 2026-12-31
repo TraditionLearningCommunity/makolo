@@ -429,6 +429,7 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
         raise ValueError("Invalid Now continuation.")
     acquisition = SourceAcquisition(
         continuation_offset if isinstance(continuation_offset, dict) else None,
+        observed_at=observed_at,
     )
 
     @cache
@@ -712,6 +713,13 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
     profile_id = str(profile.pk)
     page, continuation, had_items = acquisition.page(
         serialized_items, limit=NOW_LIMIT, scope=personal_scope(profile),
+        lanes={
+            "journey": "journey", "dossier": "dossier",
+            "conversation": "conversation", "action_proposal": "action_proposal",
+            "recognition_redemption": "recognition", "waitlist": "waitlist",
+            "ticket_transfer": "ticket_transfer", "occurrence": "personal_occurrence",
+            "payment_obligation": "personal_payment",
+        },
     )
     has_more = continuation["state"] == "more"
     owner_coverage_incomplete = bool(incomplete_sources)
@@ -736,6 +744,11 @@ def build_personal_now_projection(profile, *, observed_at=None, continuation_off
         "handoffs": [],
         "items": page,
         "coverage_state": "partial" if has_more or owner_coverage_incomplete else "complete",
+        # Complete means this traversal exhausted its owner sources, not that
+        # every already-consumed source is frozen against subsequent changes.
+        "coverage_scope": {
+            "kind": "owner_traversal", "started_at": acquisition.started_at,
+        },
         "continuation": continuation,
         "terminal": {"state": "empty" if is_calm else "ok", "message": None},
     }

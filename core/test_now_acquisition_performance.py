@@ -61,11 +61,11 @@ class NowAcquisitionPerformanceTests(TestCase):
             previous = total
             data, queries, size, elapsed, scans = measure({})
             counts.append(queries)
-            print(f"NOW_ACQUISITION total={total} page=first sql={queries} bytes={size} ms={elapsed * 1000:.2f} candidates={scans}")
+            print(f"NOW_ACQUISITION total={total} page=first sql={queries} bytes={size} ms={elapsed * 1000:.2f} token_bytes={len((data['continuation'] or {}).get('token') or '')} candidates={scans}")
             if data["continuation"] and data["continuation"]["state"] == "more":
                 state = now_continuation_offset(data["continuation"]["token"], profile=profile)
                 next_page, following_queries, size, elapsed, scans = measure(state)
-                print(f"NOW_ACQUISITION total={total} page=next sql={following_queries} bytes={size} ms={elapsed * 1000:.2f} candidates={scans}")
+                print(f"NOW_ACQUISITION total={total} page=next sql={following_queries} bytes={size} ms={elapsed * 1000:.2f} token_bytes={len((next_page['continuation'] or {}).get('token') or '')} candidates={scans}")
                 self.assertFalse(
                     {item["id"] for item in data["items"]}
                     & {item["id"] for item in next_page["items"]}
@@ -111,6 +111,7 @@ class NowAcquisitionPerformanceTests(TestCase):
                 self.assertEqual(page["coverage_state"], "complete")
                 break
             self.assertEqual(page["coverage_state"], "partial")
+            self.assertEqual(page["coverage_scope"]["kind"], "owner_traversal")
             if not page["items"]:
                 self.assertEqual(page["actor_attention_state"], "unknown")
             state = now_continuation_offset(page["continuation"]["token"], profile=profile)

@@ -34,9 +34,10 @@ class SpaceNowAPIView(_SpaceAttentionAPIView):
         space = self.get_space(request, slug)
         responsibility = (request.query_params.get("responsibility") or "").strip() or None
         try:
-            state = decode_now_cursor(
-                request.query_params.get("continuation"),
-                space_scope(request.user, space, responsibility),
+            token = request.query_params.get("continuation")
+            state = (
+                decode_now_cursor(token, space_scope(request.user, space, responsibility))
+                if token else {}
             )
         except (signing.BadSignature, ValueError, TypeError) as exc:
             raise ValidationError(

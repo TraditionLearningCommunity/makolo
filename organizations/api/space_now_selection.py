@@ -117,7 +117,7 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
     if lens is not None:
         visible &= lens
     items = []
-    acquisition = SourceAcquisition(continuation_state)
+    acquisition = SourceAcquisition(continuation_state, observed_at=observed_at)
 
     operation_ids = visible & set(activity_ids_with_direct_permission(
         profile, PermissionCode.ACTIVITY_OPERATIONS_VIEW
@@ -326,7 +326,15 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
     # for Space; the existing unknown/partial guarantee remains intact.
     page, continuation, _ = acquisition.page(
         items, limit=SPACE_NOW_LIMIT,
-        scope=space_scope(profile, space, responsibility_key),
+        scope=lambda: space_scope(profile, space, responsibility_key),
+        lanes={
+            "operations_incident": "operations_incident", "occurrence": "occurrence",
+            "access_use": "access_use", "capacity_pool": "capacity_pool",
+            "journey_request": "journey_request", "payment": "payment",
+            "commerce_order": "commerce_order", "payment_obligation": "payment_obligation",
+            "journey": "service_case", "recognition_redemption": "space_recognition",
+            "automation_execution": "automation_execution",
+        },
     )
     return {
         "items": page,
@@ -337,6 +345,9 @@ def select_space_now(*, profile, space, responsibility_key=None, observed_at=Non
             "reason": "owner_coverage_incomplete",
         },
         "coverage_state": "partial",
+        "coverage_scope": {
+            "kind": "owner_traversal", "started_at": acquisition.started_at,
+        },
         "actor_attention_state": "active" if page else "unknown",
         "freshness": {
             # Time of reading is not the age of the underlying owner facts.

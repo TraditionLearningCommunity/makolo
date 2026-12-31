@@ -7,14 +7,16 @@ read again by a continuation. A refresh opens a fresh traversal.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import zlib
+from base64 import urlsafe_b64encode
 
 from cryptography.fernet import Fernet, InvalidToken
-from base64 import urlsafe_b64encode
 from django.core import signing
 from django.db.models import Q
 from django.utils.crypto import salted_hmac
+from django.utils import timezone
 
 CURSOR_VERSION = 2
 CURSOR_LIFETIME = 3600
@@ -57,18 +59,37 @@ def personal_scope(profile):
 
 
 def space_scope(profile, space, responsibility):
-    return ["space", str(profile.pk), str(space.pk), responsibility or "all"]
+    # A still-reachable workspace can lose one Activity mandate or permission
+    # while retaining another. An old token must then restart, rather than
+    # silently combining already displayed rows with the reduced scope.
+    from authorization.models import AuthorityScope
+    from authorization.selectors import current_mandates
+
+    authority = current_mandates().filter(profile=profile).filter(
+        Q(scope_type=AuthorityScope.SPACE, space=space)
+        | Q(scope_type=AuthorityScope.ACTIVITY, activity__space=space)
+    ).order_by("pk", "role__role_permissions__permission_id").values_list(
+        "pk", "role_id", "space_id", "activity_id",
+        "role__role_permissions__permission__code",
+        "role__role_permissions__permission__is_active",
+    )
+    fingerprint = hashlib.sha256(
+        json.dumps(list(authority), default=str, separators=(",", ":")).encode()
+    ).hexdigest()
+    return ["space", str(profile.pk), str(space.pk), responsibility or "all", fingerprint]
 
 
 class SourceAcquisition:
     """One bounded slice per source; continuation advances source keysets."""
 
-    def __init__(self, state=None):
+    def __init__(self, state=None, *, observed_at=None):
         state = state or {}
         self.starts = dict(state.get("starts", {}))
         self.seen = set(state.get("seen", []))
         self.had_items = bool(state.get("had_items"))
-        self.frontiers = {}
+        self.started_at = state.get("started_at") or (observed_at or timezone.now()).isoformat()
+        self.drained = dict(state.get("drained", {}))
+        self.frontiers = dict(self.drained)
         self.scanned = {}
 
     def window(self, source, queryset, *, limit, created_field=None):
@@ -77,6 +98,9 @@ class SourceAcquisition:
         Creation-time cursor is only used for domains with immutable created_at.
         Both branches use a strict PK tie-breaker; no unbounded OFFSET scan.
         """
+        if source in self.drained:
+            self.scanned[source] = 0
+            return []
         start = self.starts.get(source)
         if start == _DONE:
             self.frontiers[source] = _DONE
@@ -111,7 +135,7 @@ class SourceAcquisition:
     def sources_pending(self):
         return any(value != _DONE for value in self.frontiers.values())
 
-    def page(self, items, *, limit, scope):
+    def page(self, items, *, limit, scope, lanes=None):
         # Re-read only the active bounded round while draining its admitted
         # items. Remember identities rather than an offset: a resolved item
         # disappearing between two reads cannot shift/drop another item.
@@ -122,20 +146,38 @@ class SourceAcquisition:
         rows = pending[:limit]
         had_items = self.had_items or bool(rows)
         if len(pending) > limit:
+            # Avoid re-reading fully drained lanes while another lane still
+            # owns visible, undelivered situations in the active round. An
+            # unknown source kind conservatively disables this optimization.
+            lanes = lanes or {}
+            remaining_lanes = {
+                lanes.get(item.get("source", {}).get("kind"))
+                for item in pending[limit:]
+            }
+            drained = dict(self.drained)
+            if None not in remaining_lanes:
+                drained.update({
+                    source: frontier
+                    for source, frontier in self.frontiers.items()
+                    if source not in remaining_lanes
+                })
             state = {
                 "starts": self.starts,
                 "seen": sorted(self.seen | {item["id"] for item in rows}),
                 "had_items": had_items,
+                "drained": drained,
+                "started_at": self.started_at,
             }
         elif self.sources_pending:
             state = {
                 "starts": self.frontiers,
                 "seen": [],
                 "had_items": had_items,
+                "started_at": self.started_at,
             }
         else:
             state = None
         return rows, (
-            {"state": "more", "token": encode_now_cursor(scope, state)}
+            {"state": "more", "token": encode_now_cursor(scope() if callable(scope) else scope, state)}
             if state is not None else {"state": "end", "token": None}
         ), had_items
