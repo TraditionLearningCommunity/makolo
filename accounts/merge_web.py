@@ -23,6 +23,7 @@ from .merge_preparation import open_merge_requests, participant_preparation_stat
 from .merge_plan import record_merge_review_checkpoint
 from .merge_interest_choices import own_private_interest_choices, record_private_interest_choice
 from .merge_ownership_handoff import own_ownership_handoff
+from .merge_open_to_choices import own_private_open_to_choices, record_private_open_to_choice
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -46,12 +47,18 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
             summary = participant_preparation_status(request.user, row)
             private_interests = []
             private_interests_error = None
+            private_open_to = []
+            private_open_to_error = None
             ownership_handoff = None
             if all_known and summary["all_consents_current"] and row.target_id != request.user.pk:
                 try:
                     private_interests = own_private_interest_choices(actor=request.user, request_id=row.pk)
                 except ValidationError as exc:
                     private_interests_error = exc.messages[0]
+                try:
+                    private_open_to = own_private_open_to_choices(actor=request.user, request_id=row.pk)
+                except ValidationError as exc:
+                    private_open_to_error = exc.messages[0]
                 # Separate from the Topics cap and from any owner mutation.
                 try:
                     ownership_handoff = own_ownership_handoff(actor=request.user, request_id=row.pk)
@@ -68,6 +75,8 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                 **summary,
                 "private_interests": private_interests,
                 "private_interests_error": private_interests_error,
+                "private_open_to": private_open_to,
+                "private_open_to_error": private_open_to_error,
                 "ownership_handoff": ownership_handoff,
                 "known": all_known,
                 "reviewed": row.pk == review_id and review_receipt is not None,
@@ -92,7 +101,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
         if request.POST.get("profile") != str(request.user.pk):
             raise PermissionDenied("Le profil actif a changé.")
         action = request.POST.get("action")
-        if action not in {"create", "consent", "withdraw", "review", "interest-choice"}:
+        if action not in {"create", "consent", "withdraw", "review", "interest-choice", "open-to-choice"}:
             return self._render(request, error="Action indisponible.", status=400)
         # The password attempt budget must not prevent a participant from
         # stopping a preparation (including on a shared connection).
@@ -100,7 +109,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
         # Recording a bounded proposal does not check a password. Keep this
         # budget distinct from authentication attempts so a source can decide
         # individually for several interests without weakening password limits.
-        interest_choice = action == "interest-choice"
+        interest_choice = action in {"interest-choice", "open-to-choice"}
         identities = [value_rate_identity("user", str(request.user.pk))]
         if not withdrawal:
             identities.append(client_rate_identity(request))
@@ -148,6 +157,16 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                         disposition=request.POST.get("disposition"),
                     )
                     messages.success(request, "Votre proposition est enregistrée. Aucun intérêt n'a été transféré.")
+                elif action == "open-to-choice":
+                    if row.target_id == request.user.pk or not set(row.participants.values_list("user_id", flat=True)) <= set(known):
+                        raise PermissionDenied
+                    record_private_open_to_choice(
+                        actor=request.user, request_id=request_id,
+                        open_to_id=request.POST.get("open_to_id"),
+                        revision=request.POST.get("revision"),
+                        disposition=request.POST.get("disposition"),
+                    )
+                    messages.success(request, "Votre proposition est enregistrée. Aucune disponibilité n’a été transférée.")
                 elif action == "review":
                     # Do not expose private cross-owner diagnostics, even to a
                     # participant. The destination may request a fresh,
