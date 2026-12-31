@@ -32,7 +32,7 @@
 <section class="section"><h2>Subscription du Space</h2><p>{{ space_subscription.get_status_display }} — une Subscription ne prouve pas qu'un Payment soit réussi.</p><a class="link secondary" href="{% url 'operations:subscription-detail' space_subscription.pk %}">Ouvrir Subscription owner</a></section>
 {% endif %}
 <section class="section"><h2>Journal opérateur Operations</h2>
-<div class="tablebox"><table><thead><tr><th scope="col">Quand</th><th scope="col">Qui</th><th scope="col">Action</th><th scope="col">Cible</th></tr></thead><tbody>
+<div class="tablebox" role="region" aria-label="Journal opérateur Operations" tabindex="0"><table><thead><tr><th scope="col">Quand</th><th scope="col">Qui</th><th scope="col">Action</th><th scope="col">Cible</th></tr></thead><tbody>
 {% for log in audit_rows %}<tr><td>{{ log.created_at|date:'d/m/Y H:i:s' }}</td><td>{{ log.actor.get_full_name|default:log.actor.username|default:'Non disponible' }}</td><td>{{ log.action }}</td><td>{{ log.target_type }}</td></tr>{% empty %}<tr><td colspan="4">Aucune intervention Operations auditée pour cette cible.</td></tr>{% endfor %}
 </tbody></table></div><p class="muted">Cet historique ne prétend pas fédérer tous les Domain Events, le paiement ou le CRM.</p>
 </section>

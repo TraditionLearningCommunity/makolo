@@ -31,3 +31,21 @@ test('Platform is distinct, responsive, and exposes only authenticated operator 
     expect(response.status()).toBe(403);
   }
 });
+
+test('Compact operator navigation and system tables retain visible keyboard destinations', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, 'staff@e2e.makolo.test');
+  await page.goto('/platform/');
+  const nav = page.getByRole('navigation', { name: 'Navigation Platform' });
+  expect(await nav.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
+    await nav.evaluate((node) => node.clientWidth) + 1,
+  );
+  await expect(page.getByRole('link', { name: 'Ouvrir Confiance' })).toBeVisible();
+  await nav.getByRole('link', { name: 'Système' }).click();
+  const tableRegion = page.getByRole('region', { name: 'Workers observés' });
+  await expect(tableRegion.getByRole('table')).toBeVisible();
+  await tableRegion.focus();
+  await expect(tableRegion).toBeFocused();
+  await expectNoSeriousAxeViolations(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+});
