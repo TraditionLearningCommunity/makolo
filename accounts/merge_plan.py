@@ -24,11 +24,12 @@ from .merge_identity_declarations import identity_declaration_plan_observation
 from .merge_identity_evidence import identity_evidence_plan_observation
 from .merge_relation_review import relation_plan_observation
 from .merge_bookmark_choices import bookmark_disposition_plan_observation
+from .merge_group_transfer import group_transfer_plan_observation
 from .merge_mandate_review import mandate_plan_observation
 from .merge_interest_choices import private_interest_plan_observation
 from .merge_open_to_choices import private_open_to_plan_observation
 
-PLAN_VERSION = 12
+PLAN_VERSION = 13
 MAX_ROWS_PER_OWNER_RELATION = 256
 
 # These owner save contracts explicitly forbid rewriting their
@@ -164,6 +165,7 @@ def _build_current_observation(*, actor, request_id, destination_only=False):
     evidence_revision = identity_evidence_plan_observation(request=row, participants=participants)
     relation_revision = relation_plan_observation(request=row, participants=participants)
     bookmark_revision = bookmark_disposition_plan_observation(request=row, participants=participants)
+    group_transfer_revision = group_transfer_plan_observation(request=row, participants=participants)
     interest_revision = private_interest_plan_observation(request=row, participants=participants)
     open_to_revision = private_open_to_plan_observation(request=row, participants=participants)
     mandate_revision = mandate_plan_observation(source_ids=source_ids, target_id=row.target_id)
@@ -183,6 +185,8 @@ def _build_current_observation(*, actor, request_id, destination_only=False):
         blockers.add("identity_evidence_scope_incomplete")
     if not bookmark_revision["scope_complete"]:
         blockers.add("bookmark_disposition_scope_incomplete")
+    if not group_transfer_revision["scope_complete"]:
+        blockers.add("group_transfer_scope_incomplete")
     plan = {
         "schema_version": PLAN_VERSION,
         "request_id": str(row.pk),
@@ -195,6 +199,7 @@ def _build_current_observation(*, actor, request_id, destination_only=False):
         "identity_evidence_observation": evidence_revision,
         "relation_review_observation": relation_revision,
         "bookmark_disposition_observation": bookmark_revision,
+        "group_transfer_observation": group_transfer_revision,
         "status": "partial_owner_review",
         "identity": {
             "retain_target_user_id": str(row.target_id),
@@ -210,7 +215,7 @@ def _build_current_observation(*, actor, request_id, destination_only=False):
         "mutations": [],
     }
     plan["observation_fingerprint"] = salted_hmac(
-        "makolo.merge.plan-observation.v12",
+        "makolo.merge.plan-observation.v13",
         json.dumps(plan, sort_keys=True, separators=(",", ":")),
         algorithm="sha256",
     ).hexdigest()

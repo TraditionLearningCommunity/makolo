@@ -7,10 +7,16 @@ import '../../design/makolo_theme.dart';
 import '../../navigation/shell_header.dart';
 import '../../network/api_error.dart';
 import 'personal_activity_owner.dart';
+import '../../platform/links/external_url_opener.dart';
 
 class PersonalActivitiesScreen extends StatefulWidget {
-  const PersonalActivitiesScreen({super.key, required this.runtime});
+  const PersonalActivitiesScreen({
+    super.key,
+    required this.runtime,
+    this.webOpener = openExternalUrl,
+  });
   final AppRuntime runtime;
+  final Future<bool> Function(Uri) webOpener;
   @override
   State<PersonalActivitiesScreen> createState() =>
       _PersonalActivitiesScreenState();
@@ -25,6 +31,7 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
   String _state = '', _appliedQuery = '';
   int _offset = 0;
   bool _hasScannerDates = false, _hasReceivedRequests = false;
+  bool _hasServiceCasesWeb = false, _serviceOpening = false;
   bool _foreground = true, _refreshWhenIdle = false;
   int _handoffGeneration = 0;
   @override
@@ -42,6 +49,7 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
         _items = null;
         _hasScannerDates = false;
         _hasReceivedRequests = false;
+        _hasServiceCasesWeb = false;
       });
     }
   }
@@ -54,6 +62,7 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
       setState(() {
         _hasScannerDates = false;
         _hasReceivedRequests = false;
+        _hasServiceCasesWeb = false;
       });
       if (_busy) {
         _refreshWhenIdle = true;
@@ -67,6 +76,7 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
       setState(() {
         _hasScannerDates = false;
         _hasReceivedRequests = false;
+        _hasServiceCasesWeb = false;
       });
     }
   }
@@ -86,6 +96,7 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
       _failed = false;
       _hasScannerDates = false;
       _hasReceivedRequests = false;
+      _hasServiceCasesWeb = false;
       if (!append && _appliedQuery != _query.text.trim()) _items = null;
     });
     if (!append) _appliedQuery = _query.text.trim();
@@ -110,6 +121,10 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
             _foreground &&
             handoffGeneration == _handoffGeneration &&
             page.hasReceivedRequests;
+        _hasServiceCasesWeb =
+            _foreground &&
+            handoffGeneration == _handoffGeneration &&
+            page.hasServiceCasesWeb;
       });
     } on Object catch (error) {
       if (!mounted || _invalidated) return;
@@ -151,6 +166,56 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
     if (mounted) await _load();
   }
 
+  Future<void> _openServiceCases() async {
+    if (_serviceOpening ||
+        !_hasServiceCasesWeb ||
+        !_foreground ||
+        !_owner.available)
+      return;
+    final generation = _handoffGeneration;
+    setState(() => _serviceOpening = true);
+    try {
+      // Re-observe the exact owner handoff before the explicit user action.
+      final page = await _owner.list(query: '', state: '', offset: 0);
+      if (!mounted ||
+          !_foreground ||
+          !_owner.available ||
+          generation != _handoffGeneration)
+        return;
+      if (!page.hasServiceCasesWeb) {
+        setState(() => _hasServiceCasesWeb = false);
+        return;
+      }
+      await _owner.check();
+      if (!mounted ||
+          !_foreground ||
+          !_owner.available ||
+          generation != _handoffGeneration)
+        return;
+      final base = widget.runtime.api!.baseUri;
+      final opened = await widget.webOpener(
+        Uri(
+          scheme: base.scheme,
+          host: base.host,
+          port: base.hasPort ? base.port : null,
+          path: '/services/operator/',
+          queryParameters: const {'context': 'personal'},
+        ),
+      );
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Impossible d’ouvrir Makolo sur le Web.'),
+          ),
+        );
+      }
+    } on Object {
+      if (mounted) setState(() => _hasServiceCasesWeb = false);
+    } finally {
+      if (mounted) setState(() => _serviceOpening = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: const MakoloSecondaryHeader(title: 'Mes activités'),
@@ -178,6 +243,13 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
                     label: 'Demandes reçues',
                     icon: Icons.inbox_outlined,
                     onPressed: () => _open('/me/activities/received-requests'),
+                  ),
+                if (_hasServiceCasesWeb)
+                  MakoloActionButton(
+                    label: 'Dossiers de prestation (Web)',
+                    icon: Icons.open_in_new_rounded,
+                    busy: _serviceOpening,
+                    onPressed: _serviceOpening ? null : _openServiceCases,
                   ),
                 TextField(
                   controller: _query,
@@ -244,13 +316,29 @@ class _PersonalActivitiesScreenState extends State<PersonalActivitiesScreen>
                       '${item.stateLabel} · ${item.relationship == 'owner' ? 'Activité portée' : 'Mandat sur l’activité'}',
                     ),
                     onTap: () => _open('/activities/${item.id}'),
-                    trailing: item.draft == null
+                    trailing: item.draft == null && item.offers == null
                         ? null
-                        : IconButton(
-                            tooltip: 'Modifier le brouillon',
-                            icon: const Icon(Icons.edit_outlined),
-                            onPressed: () =>
-                                _open('/me/activities/${item.id}/draft'),
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (item.offers != null &&
+                                  !_failed &&
+                                  _foreground &&
+                                  !_busy)
+                                IconButton(
+                                  tooltip: 'Préparer les offres',
+                                  icon: const Icon(Icons.price_change_outlined),
+                                  onPressed: () =>
+                                      _open('/me/activities/${item.id}/offers'),
+                                ),
+                              if (item.draft != null)
+                                IconButton(
+                                  tooltip: 'Modifier le brouillon',
+                                  icon: const Icon(Icons.edit_outlined),
+                                  onPressed: () =>
+                                      _open('/me/activities/${item.id}/draft'),
+                                ),
+                            ],
                           ),
                   ),
                 if (_more)
@@ -398,6 +486,21 @@ class _PersonalActivityEditorScreenState
     }
   }
 
+  Future<void> _openOffersFromDraft() async {
+    final item = _existing;
+    if (item?.offers == null || _invalidated || !_owner.available) return;
+    try {
+      await _owner.check();
+    } on Object {
+      if (mounted)
+        setState(() => _message = 'Les droits ne peuvent plus être vérifiés.');
+      return;
+    }
+    if (!mounted || !_owner.available || _invalidated || _existing != item)
+      return;
+    await context.push('/me/activities/${item!.id}/offers');
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: MakoloSecondaryHeader(
@@ -473,6 +576,13 @@ class _PersonalActivityEditorScreenState
                           ? null
                           : (value) => setState(() => _visibility = value!),
                     ),
+                    if (_existing?.offers != null)
+                      MakoloActionButton(
+                        label: 'Préparer les offres',
+                        onPressed: _busy || _attempted
+                            ? null
+                            : _openOffersFromDraft,
+                      ),
                     MakoloActionButton(
                       label: 'Enregistrer le brouillon',
                       appearance: MakoloActionAppearance.primary,

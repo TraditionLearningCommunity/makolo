@@ -211,7 +211,7 @@ class BookmarkDispositionTests(TestCase):
         old = AccountMergeReviewCheckpoint.objects.create(request=self.req, sequence=1, schema_version=11,
                                                            observation_fingerprint="a"*64)
         first = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
-        self.assertEqual((first.schema_version, first.sequence), (12, 2))
+        self.assertEqual((first.schema_version, first.sequence), (13, 2))
         proposal = self.offer(row)
         next_revision = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
         self.assertNotEqual(first.observation_fingerprint, next_revision.observation_fingerprint)

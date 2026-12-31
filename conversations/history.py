@@ -16,7 +16,7 @@ from django.utils import timezone
 from .core_models import ConversationHistoryPolicy, ConversationParticipation, ConversationParticipationStatus
 from .media_services import can_download_attachment
 from .point_models import (
-    ConversationPoint, ConversationPointLifecycle, ConversationResponseVisibility,
+    ConversationPoint, ConversationPointKind, ConversationPointLifecycle, ConversationResponseVisibility,
     ConversationPointResponseStatus, ConversationExchangeModerationState,
 )
 from .point_services import point_visible_to, point_resolution_visible_to
@@ -25,6 +25,7 @@ from .services import can_manage_conversation, can_view_conversation
 _CURSOR_SALT = "conversation-point-depth-c5-v1"
 _MAX_CURSOR_LENGTH = 4096
 _MAX_PAGE = 60
+POINT_DEPTH_SECTIONS = frozenset({"history", "all", "active", "exchanges"})
 
 
 def _cursor_scope(profile, conversation, *, query, section, limit):
@@ -106,7 +107,7 @@ def page_points_for_profile(profile, conversation, *, query="", section="history
     if not can_view_conversation(profile, conversation):
         return {"results": [], "next_cursor": None}
     query = (query or "").strip()[:120]
-    if section not in {"history", "all", "active"}:
+    if section not in POINT_DEPTH_SECTIONS:
         raise ValidationError({"section": "Filtre inconnu."})
     try:
         limit = int(limit)
@@ -135,6 +136,8 @@ def page_points_for_profile(profile, conversation, *, query="", section="history
         points = points.filter(lifecycle__in=(
             ConversationPointLifecycle.OPEN, ConversationPointLifecycle.RESPONSE_CLOSED,
         ))
+    elif section == "exchanges":
+        points = points.filter(kind=ConversationPointKind.EXCHANGE)
     if last_date is not None:
         points = points.filter(
             Q(published_at__lt=last_date) |

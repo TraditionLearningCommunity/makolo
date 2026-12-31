@@ -9,6 +9,9 @@ import 'package:go_router/go_router.dart';
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../presentation/contracts/space_presentation.dart';
+import '../../network/api_error.dart';
+import '../me/personal_activity_owner.dart';
+import '../me/personal_offer_owner.dart';
 
 /// MT5 Commerce authoring. The backend validates current Space, Activity
 /// Commerce permission and the actual Offer owner before every operation.
@@ -16,13 +19,23 @@ class SpaceWorkOfferEditorScreen extends StatefulWidget {
   const SpaceWorkOfferEditorScreen({
     super.key,
     required this.runtime,
-    required this.actor,
+    required SpaceActorContext actor,
     this.activityId,
     this.offerId,
-  }) : assert((activityId == null) != (offerId == null));
+  }) : actor = actor,
+       assert((activityId == null) != (offerId == null));
+
+  /// Same owner form and state machine, with the personal DRAFT adapter.
+  const SpaceWorkOfferEditorScreen.personal({
+    super.key,
+    required this.runtime,
+    required String activityId,
+    this.offerId,
+  }) : actor = null,
+       activityId = activityId;
 
   final AppRuntime runtime;
-  final SpaceActorContext actor;
+  final SpaceActorContext? actor;
   final String? activityId;
   final String? offerId;
 
@@ -50,18 +63,28 @@ class _SpaceWorkOfferEditorScreenState
   String? _error;
   int _epoch = 0;
 
-  bool get _actorValid => widget.runtime.actorContext?.value == widget.actor;
+  bool _personalInvalidated = false;
+  Map<String, dynamic>? _observedOffer;
+  bool get _personal => widget.actor == null;
+  PersonalOfferOwner get _personalOwner => PersonalOfferOwner(
+    PersonalActivityOwner(widget.runtime),
+    widget.activityId!,
+  );
+  bool get _actorValid => _personal
+      ? !_personalInvalidated && _personalOwner.owner.available
+      : widget.runtime.actorContext?.value == widget.actor;
   bool get _editing => widget.offerId != null;
 
   String get _ownerPath {
-    final slug = Uri.encodeComponent(widget.actor.space.slug);
+    if (_personal) return _personalOwner.path(widget.offerId);
+    final slug = Uri.encodeComponent(widget.actor!.space.slug);
     final id = Uri.encodeComponent(widget.offerId ?? widget.activityId!);
     final tail = _editing ? 'offers/$id/' : 'activities/$id/offers/';
     return Uri(
       path: 'api/v1/organizations/workspaces/$slug/work/g3/$tail',
-      queryParameters: widget.actor.perspective.isAll
+      queryParameters: widget.actor!.perspective.isAll
           ? null
-          : {'responsibility': widget.actor.perspective.id!},
+          : {'responsibility': widget.actor!.perspective.id!},
     ).toString();
   }
 
@@ -107,6 +130,16 @@ class _SpaceWorkOfferEditorScreenState
   void _onActorChanged() {
     ++_epoch;
     if (!mounted) return;
+    if (_personal && !_personalOwner.owner.available) {
+      _personalInvalidated = true;
+      _observedOffer = null;
+      _name.clear();
+      _description.clear();
+      _price.clear();
+      _currency.clear();
+      _minimum.clear();
+      _maximum.clear();
+    }
     setState(() {
       _loading = _actorValid;
       _attempted = false;
@@ -139,19 +172,28 @@ class _SpaceWorkOfferEditorScreenState
     try {
       final api = widget.runtime.api;
       if (api == null) throw StateError('Connexion indisponible');
-      final result = await api.get(_ownerPath);
-      if (result.statusCode != 200) throw StateError('Offre inaccessible');
-      final data = result.jsonObject();
+      final Map<String, dynamic> data;
+      if (_personal) {
+        data = await _personalOwner.read(offerId: widget.offerId);
+      } else {
+        final result = await api.get(_ownerPath);
+        if (result.statusCode != 200) throw StateError('Offre inaccessible');
+        data = result.jsonObject();
+      }
       final space = spaceMap(data['space']);
       final activity = spaceMap(data['activity']);
       final offer = spaceMap(data['offer']);
-      if (space?['id'] != widget.actor.space.id ||
-          space?['slug'] != widget.actor.space.slug ||
-          data['responsibility'] != (widget.actor.perspective.id ?? 'all') ||
-          activity?['kind'] != 'activity' ||
-          (widget.activityId != null && activity?['id'] != widget.activityId) ||
-          (widget.offerId != null &&
-              (offer?['kind'] != 'offer' || offer?['id'] != widget.offerId))) {
+      if (!_personal &&
+          (space?['id'] != widget.actor!.space.id ||
+              space?['slug'] != widget.actor!.space.slug ||
+              data['responsibility'] !=
+                  (widget.actor!.perspective.id ?? 'all') ||
+              activity?['kind'] != 'activity' ||
+              (widget.activityId != null &&
+                  activity?['id'] != widget.activityId) ||
+              (widget.offerId != null &&
+                  (offer?['kind'] != 'offer' ||
+                      offer?['id'] != widget.offerId)))) {
         throw const FormatException('Offer owner mismatch');
       }
       final options = spaceMap(data['options']);
@@ -159,6 +201,7 @@ class _SpaceWorkOfferEditorScreenState
       final statuses = _choices(options?['statuses']);
       if (paymentModes.isEmpty) throw const FormatException('Modes absents');
       if (!mounted || epoch != _epoch || !_actorValid) return;
+      _observedOffer = _personal ? offer : null;
       _name.text = spaceText(offer?['name']) ?? '';
       _description.text = spaceText(offer?['description']) ?? '';
       _price.text = spaceText(offer?['unit_price']) ?? '0.00';
@@ -202,19 +245,28 @@ class _SpaceWorkOfferEditorScreenState
     try {
       final api = widget.runtime.api;
       if (api == null) throw StateError('Connexion indisponible');
-      final response = await api.post(
-        _ownerPath,
-        body: {
-          'name': _name.text.trim(),
-          'description': _description.text.trim(),
-          'unit_price': _price.text.trim(),
-          'currency': _currency.text.trim().toUpperCase(),
-          'payment_mode': _mode,
-          'min_quantity': _minimum.text.trim(),
-          'max_quantity': _maximum.text.trim(),
-          if (_editing) 'status': _status,
-        },
-      );
+      final body = <String, dynamic>{
+        'name': _name.text.trim(),
+        'description': _description.text.trim(),
+        'unit_price': _price.text.trim(),
+        'currency': _currency.text.trim().toUpperCase(),
+        'payment_mode': _mode,
+        'min_quantity': _minimum.text.trim(),
+        'max_quantity': _maximum.text.trim(),
+        if (_editing) 'status': _status,
+      };
+      if (_personal) {
+        final id = await _personalOwner.save(
+          offerId: widget.offerId,
+          body: body,
+          previouslyObserved: _observedOffer,
+          stillCurrent: () => mounted && _actorValid && epoch == _epoch,
+        );
+        if (!mounted || !_actorValid || epoch != _epoch) return;
+        context.pop(id);
+        return;
+      }
+      final response = await api.post(_ownerPath, body: body);
       if (response.statusCode == 400) {
         // The owner rejected the command before committing. Allow the user
         // to repair the form; this is not an ambiguous network outcome.
@@ -234,8 +286,8 @@ class _SpaceWorkOfferEditorScreenState
       final result = response.jsonObject();
       final space = spaceMap(result['space']);
       final offer = spaceMap(result['offer']);
-      if (space?['id'] != widget.actor.space.id ||
-          result['responsibility'] != (widget.actor.perspective.id ?? 'all') ||
+      if (space?['id'] != widget.actor!.space.id ||
+          result['responsibility'] != (widget.actor!.perspective.id ?? 'all') ||
           offer?['kind'] != 'offer' ||
           offer?['id'] is! String ||
           (_editing && offer?['id'] != widget.offerId)) {
@@ -243,15 +295,30 @@ class _SpaceWorkOfferEditorScreenState
       }
       if (!mounted || !_actorValid || epoch != _epoch) return;
       context.go(
-        '/space/${Uri.encodeComponent(widget.actor.space.slug)}'
+        '/space/${Uri.encodeComponent(widget.actor!.space.slug)}'
         '/retrieval/offer/${Uri.encodeComponent(offer!['id'] as String)}',
       );
-    } on Object {
+    } on Object catch (error) {
       if (mounted && _actorValid && epoch == _epoch) {
         setState(() {
-          _error =
-              'Résultat non confirmé. Vérifiez l’offre dans Métier '
-              'avant de renouveler une action pour éviter un doublon.';
+          if (_personal && error is MakoloApiError && error.statusCode == 400) {
+            _attempted = false;
+            _error = 'Impossible d’enregistrer l’offre. Vérifiez les champs.';
+          } else if (_personal &&
+              error is MakoloApiError &&
+              const {401, 403, 404}.contains(error.statusCode)) {
+            _modes = const [];
+            _observedOffer = null;
+            _error = 'Cette opération n’est plus autorisée.';
+          } else if (_personal && error is PersonalOfferChanged) {
+            _error = 'Les informations ont changé. Revenez aux offres et actualisez.';
+          } else if (_personal) {
+            _error = 'Résultat non confirmé. Vérifiez les offres avant toute nouvelle tentative.';
+          } else {
+            _error =
+                'Résultat non confirmé. Vérifiez l’offre dans Métier '
+                'avant de renouveler une action pour éviter un doublon.';
+          }
         });
       }
     } finally {
@@ -265,7 +332,13 @@ class _SpaceWorkOfferEditorScreenState
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: !_actorValid
-          ? const Center(child: Text('Choisissez votre Espace autorisé.'))
+          ? Center(
+              child: Text(
+                _personal
+                    ? 'Revenez à votre profil personnel.'
+                    : 'Choisissez votre Espace autorisé.',
+              ),
+            )
           : ListView(
               padding: const EdgeInsets.all(20),
               children: [
@@ -424,9 +497,17 @@ class _SpaceWorkOfferEditorScreenState
                     onPressed: _attempted ? null : _load,
                   ),
                 MakoloActionButton(
-                  label: 'Retour à Métier',
+                  label: _personal ? 'Retour aux offres' : 'Retour à Métier',
                   appearance: MakoloActionAppearance.secondary,
-                  onPressed: _posting ? null : () => context.go('/space/work'),
+                  onPressed: _posting
+                      ? null
+                      : () {
+                          if (_personal) {
+                            context.pop();
+                          } else {
+                            context.go('/space/work');
+                          }
+                        },
                 ),
               ],
             ),

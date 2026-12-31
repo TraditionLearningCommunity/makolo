@@ -431,3 +431,71 @@ class JourneyReuseP3Tests(TestCase):
         self.assertContains(response, "à revalider")
         self.assertNotContains(response, "SECRET_FORM_ANSWER")
         self.assertNotContains(response, "SECRET_ID_DOCUMENT")
+
+    def test_account_consolidation_consent_is_not_journey_sharing_or_acceptance(self):
+        """Existing owner flow remains independent of a Q07 preparation."""
+        from accounts.merge_consents import (
+            accept_merge_request, create_merge_request, withdraw_merge_request,
+        )
+        from accounts.merge_plan import build_merge_dry_run_plan
+        from django.core.cache import cache
+        from django.urls import reverse
+        from sharing.models import ShareDelivery, ShareSubjectType
+
+        cache.clear()
+        request = create_merge_request(
+            actor=self.recipient, source_user_ids=[self.sender.pk], password=self.password,
+        )
+        accept_merge_request(actor=self.sender, request_id=request.pk, password=self.password)
+        self.assertFalse(build_merge_dry_run_plan(
+            actor=self.recipient, request_id=request.pk,
+        )["execution_available"])
+        deliveries = ShareDelivery.objects.filter(
+            envelope__subject_type=ShareSubjectType.JOURNEY,
+            envelope__journey_subject__source_journey=self.source,
+        )
+        self.assertFalse(deliveries.exists())
+        destination = Journey.objects.filter(beneficiary=self.recipient, activity=self.activity)
+        self.assertFalse(destination.exists())
+
+        share_url = reverse("sharing:journey-reuse", kwargs={"journey_id": self.source.pk})
+        self.client.force_login(self.recipient)
+        self.assertEqual(self.client.get(share_url).status_code, 403)
+        self.client.force_login(self.sender)
+        self.assertEqual(self.client.get(share_url).status_code, 200)
+        self.assertFalse(deliveries.exists())
+        self.assertEqual(self.client.post(
+            share_url, {"recipient_id": self.recipient_profile.pk},
+        ).status_code, 200)
+        delivery = deliveries.get()
+        self.assertFalse(destination.exists())
+        withdraw_merge_request(actor=self.sender, request_id=request.pk)
+
+        landing = reverse("sharing:delivery", kwargs={"delivery_id": delivery.pk})
+        accept_url = reverse("sharing:delivery-accept", kwargs={"delivery_id": delivery.pk})
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(accept_url).status_code, 403)
+        self.client.force_login(self.recipient)
+        response = self.client.get(landing)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "SECRET_PRIVATE_NOTE")
+        self.assertFalse(destination.exists())
+        accepted = self.client.post(accept_url)
+        self.assertEqual(accepted.status_code, 302)
+        resulting = destination.get()
+        self.assertEqual(resulting.status, "draft")
+        self.assertEqual(accepted["Location"], reverse(
+            "core:participant-journey-detail", kwargs={"pk": resulting.pk},
+        ))
+        self.assertEqual(self.client.post(accept_url)["Location"], accepted["Location"])
+        self.assertEqual(destination.count(), 1)
+        self.assertEqual(JourneyShareAcceptance.objects.filter(delivery=delivery).count(), 1)
+        self.source.refresh_from_db()
+        self.assertEqual(self.source.beneficiary_id, self.sender.pk)
+        self.assertEqual(self.source.initiated_by_id, self.sender.pk)
+        self.assertTrue(self.source.notes.filter(body="SECRET_PRIVATE_NOTE").exists())
+        self.assertTrue(self.source.artifacts.exists())
+        self.assertFalse(resulting.notes.exists())
+        self.assertFalse(resulting.artifacts.exists())
+        self.assertFalse(resulting.payment_obligations.exists())
+        self.assertFalse(resulting.accesses.exists())

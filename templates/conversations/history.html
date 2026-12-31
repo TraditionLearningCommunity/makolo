@@ -5,13 +5,13 @@
 <main class="mx-auto w-full max-w-4xl px-3 pb-16 sm:px-5" id="conversation-history">
   <header class="mb-7">
     <a href="{% url 'conversations:detail' conversation.pk %}" class="inline-flex min-h-11 items-center rounded-lg text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4" style="color:var(--mk-brand)">← {{ context_label }}</a>
-    <h1 class="mk-page-title mt-2">Retrouver un Point</h1>
-    <p class="mt-1 text-sm" style="color:var(--mk-muted)">Historique et résultats accessibles</p>
+    <h1 class="mk-page-title mt-2">{% if section == 'exchanges' %}Échanges{% else %}Retrouver un Point{% endif %}</h1>
+    {% if section != 'exchanges' %}<p class="mt-1 text-sm" style="color:var(--mk-muted)">Historique et résultats accessibles</p>{% endif %}
   </header>
   <form method="get" role="search" aria-label="Rechercher dans la conversation" class="grid gap-3 rounded-2xl border p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end" style="border-color:var(--mk-border)">
     <label class="block min-w-0">
       <span class="mb-1 block text-sm font-semibold">Recherche</span>
-      <input name="q" value="{{ query }}" maxlength="120" class="mk-input w-full" type="search" placeholder="Un Point, une décision, un fichier…" autocomplete="off">
+      <input name="q" value="{{ query }}" maxlength="120" class="mk-input w-full" type="search" placeholder="{% if section == 'exchanges' %}Un échange, un message…{% else %}Un Point, une décision, un fichier…{% endif %}" autocomplete="off">
     </label>
     <label class="block">
       <span class="mb-1 block text-sm font-semibold">Afficher</span>
@@ -19,6 +19,7 @@
         <option value="history" {% if section == 'history' %}selected{% endif %}>Historique</option>
         <option value="all" {% if section == 'all' %}selected{% endif %}>Tous les Points</option>
         <option value="active" {% if section == 'active' %}selected{% endif %}>En cours</option>
+        <option value="exchanges" {% if section == 'exchanges' %}selected{% endif %}>Échanges</option>
       </select>
     </label>
     <button class="mk-action-button min-h-11" data-variant="primary" type="submit">Rechercher</button>
@@ -30,8 +31,20 @@
     </div>
   {% endif %}
   <section class="mt-7" aria-labelledby="history-results-title">
-    <h2 id="history-results-title" class="text-base font-extrabold">Points accessibles</h2>
+    <h2 id="history-results-title" class="text-base font-extrabold">{% if section == 'exchanges' %}Discussions{% else %}Points accessibles{% endif %}</h2>
     <div aria-live="polite" class="mt-4 space-y-3">
+      {% if section == 'exchanges' %}
+        <ul class="divide-y rounded-xl border" style="border-color:var(--mk-border)">
+          {% for point in results %}
+            <li><a href="{% url 'conversations:exchange-detail' point.pk %}" class="flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-3 focus-visible:outline-2" style="color:var(--mk-brand)">
+              <span class="min-w-0 break-words font-semibold">{{ point.title|default:'Discussion' }}</span>
+              <time datetime="{{ point.published_at|date:'c' }}" class="text-xs" style="color:var(--mk-muted)">{{ point.published_at|date:'d/m/Y à H:i' }}</time>
+            </a></li>
+          {% empty %}
+            {% if not history_error %}<li class="p-4 text-sm" style="color:var(--mk-muted)">Aucun échange accessible.</li>{% endif %}
+          {% endfor %}
+        </ul>
+      {% else %}
       {% for group in history_groups %}
         {% ifchanged group.day %}
           <p class="pt-3 text-center text-xs font-semibold" style="color:var(--mk-muted)">
@@ -44,10 +57,11 @@
           <p class="py-7 text-sm" style="color:var(--mk-muted)">Aucun Point accessible pour ce filtre.</p>
         {% endif %}
       {% endfor %}
+      {% endif %}
     </div>
     {% if next_cursor %}
       <nav aria-label="Suite de l’historique" class="mt-7">
-        <a class="mk-action-button inline-flex min-h-11 items-center" data-variant="secondary" href="?{{ next_query }}">Voir les Points plus anciens</a>
+        <a class="mk-action-button inline-flex min-h-11 items-center" data-variant="secondary" href="?{{ next_query }}">{% if section == 'exchanges' %}Voir les échanges plus anciens{% else %}Voir les Points plus anciens{% endif %}</a>
       </nav>
     {% endif %}
   </section>

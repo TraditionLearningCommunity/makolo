@@ -72,7 +72,7 @@ class FinancialOriginalPreservationTests(TestCase):
         self.assertEqual(entry["records"], [{"record_id": str(line.pk),
             "original_actor_id": str(self.source.pk), "disposition": "retain_original_reference",
             "rewrite_authorized": False}])
-        self.assertEqual(plan["schema_version"], 12)
+        self.assertEqual(plan["schema_version"], 13)
         self.assertNotIn(str(target_line.pk), str(plan))
         self.assertNotIn(str(other_line.pk), str(plan))
         self.assertNotIn("PRIVATE", str(plan))
@@ -134,11 +134,11 @@ class FinancialOriginalPreservationTests(TestCase):
         old = AccountMergeReviewCheckpoint.objects.create(request=self.req, sequence=1,
             schema_version=3, observation_fingerprint="a" * 64)
         first = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
-        self.assertEqual((first.schema_version, first.sequence), (12, 2))
+        self.assertEqual((first.schema_version, first.sequence), (13, 2))
         self.assertEqual(record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk).pk, first.pk)
         self.allocation(self.source, "new")
         revised = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
-        self.assertEqual((revised.schema_version, revised.sequence), (12, 3))
+        self.assertEqual((revised.schema_version, revised.sequence), (13, 3))
         self.assertNotEqual(first.observation_fingerprint, revised.observation_fingerprint)
         old.refresh_from_db()
         self.assertEqual((old.schema_version, old.sequence), (3, 1))
