@@ -3,15 +3,19 @@
 Admin remains an emergency/technical fallback. Platform never performs raw policy
 CRUD and never treats a simulation preview as publication.
 """
-from datetime import timedelta
+from datetime import datetime, timedelta
+from hashlib import sha256
+import json
 from math import ceil
 
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from django.utils import timezone
 
 from authorization.constants import PermissionCode
 from authorization.services import can
+from operations.models import OperationsAuditLog
 from operations.services import audit_action
 
 from .models import PolicyStatus, RecognitionCursor, RecognitionPolicy
@@ -40,15 +44,54 @@ def _reason(value):
     return result
 
 
+def policy_configuration_fingerprint(policy):
+    """Identify the exact owner configuration used by the existing simulation."""
+    policy_fields = (
+        "code", "version", "name", "description", "effective_from", "effective_until",
+        "parameters", "standard_window_hours", "updated_at",
+    )
+    rule_fields = (
+        "id", "code", "name", "signal_kind", "channel", "scope", "conditions",
+        "measure", "normalization", "temporal_profile", "aggregation", "curve",
+        "modulators", "outcome_identity", "attribution", "combination", "priority",
+        "enabled", "updated_at",
+    )
+    def exact_values(row):
+        return {name: value.isoformat() if isinstance(value, datetime) else value for name, value in row.items()}
+
+    configuration = {
+        "policy": exact_values({name: getattr(policy, name) for name in policy_fields}),
+        "rules": [exact_values(row) for row in policy.rules.order_by("pk").values(*rule_fields)],
+    }
+    encoded = json.dumps(configuration, cls=DjangoJSONEncoder, sort_keys=True, separators=(",", ":"))
+    return sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _current_simulation_proves(policy):
+    recorded = OperationsAuditLog.objects.filter(
+        action="recognition.policy_simulated", target_type="recognition_policy", target_id=str(policy.pk),
+    ).order_by("-created_at", "-pk").first()
+    return bool(
+        recorded and isinstance(recorded.metadata, dict)
+        and recorded.metadata.get("configuration_v1") == policy_configuration_fingerprint(policy)
+    )
+
+
 @transaction.atomic
-def record_policy_simulation(*, actor, policy_id, expected_status, reason):
+def record_policy_simulation(*, actor, policy_id, expected_status, expected_configuration, reason):
     _require(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE)
     reason = _reason(reason)
     policy = RecognitionPolicy.objects.select_for_update().get(pk=policy_id)
+    _require(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE)
     if policy.status != expected_status or policy.status not in {PolicyStatus.DRAFT, PolicyStatus.SIMULATED}:
         raise ValidationError("Cette Policy a changé ; actualisez-la avant de simuler.")
     now = timezone.now()
+    fingerprint = policy_configuration_fingerprint(policy)
+    if expected_configuration != fingerprint:
+        raise ValidationError("La configuration a changé. Actualisez-la avant de simuler.")
     snapshot = simulate_policy(policy=policy, starts_at=now - timedelta(days=30), ends_at=now)
+    if fingerprint != policy_configuration_fingerprint(policy):
+        raise ValidationError("La configuration a changé pendant la simulation. Recommencez.")
     # The simulation is a preview, never a publication. Record the eligible state
     # only after the full owner simulation succeeds.
     RecognitionPolicy.objects.filter(pk=policy.pk).update(status=PolicyStatus.SIMULATED)
@@ -58,20 +101,25 @@ def record_policy_simulation(*, actor, policy_id, expected_status, reason):
         summary=f"Simulation de {policy.version_key} enregistrée",
         before={"status": expected_status},
         after={"status": PolicyStatus.SIMULATED, "signals": snapshot["signals"], "projected_credits": snapshot["projected_credits"]},
-        metadata={"reason": reason, "window_days": 30},
+        metadata={"reason": reason, "window_days": 30, "configuration_v1": fingerprint},
     )
     return snapshot
 
 
 @transaction.atomic
-def publish_policy_for_actor(*, actor, policy_id, expected_status, reason):
+def publish_policy_for_actor(*, actor, policy_id, expected_status, expected_configuration, reason):
     _require(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_PUBLISH)
     reason = _reason(reason)
     # Serialise competing publications for all Recognition policies.
     list(RecognitionPolicy.objects.order_by("pk").select_for_update().values_list("pk", flat=True))
     policy = RecognitionPolicy.objects.get(pk=policy_id)
+    _require(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_PUBLISH)
     if policy.status != expected_status or policy.status != PolicyStatus.SIMULATED:
         raise ValidationError("Cette Policy doit être simulée et son état vérifié avant publication.")
+    if expected_configuration != policy_configuration_fingerprint(policy):
+        raise ValidationError("La configuration a changé. Actualisez-la avant de publier.")
+    if not _current_simulation_proves(policy):
+        raise ValidationError("La simulation enregistrée ne correspond pas à la configuration actuelle. Relancez la simulation avant de publier.")
     now = timezone.now()
     cursor = RecognitionCursor.objects.select_for_update().filter(pk="recognition-v1").first()
     desired = policy.effective_from or now

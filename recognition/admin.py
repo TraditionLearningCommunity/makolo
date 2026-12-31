@@ -16,7 +16,9 @@ from .models import (
     RecognitionLedgerEntry, RecognitionObjectEvaluation, RecognitionPolicy,
     RecognitionRedemption, RecognitionRule, RecognitionSignal, RewardDefinition,
 )
-from .governance_services import record_policy_simulation, publish_policy_for_actor
+from .governance_services import (
+    policy_configuration_fingerprint, record_policy_simulation, publish_policy_for_actor,
+)
 
 
 def _allowed(request, permission):
@@ -56,6 +58,7 @@ class RecognitionPolicyDecisionForm(forms.Form):
         label="Justification obligatoire",
     )
     expected_status = forms.CharField(widget=forms.HiddenInput)
+    expected_configuration = forms.CharField(widget=forms.HiddenInput)
 
 
 @admin.register(RecognitionPolicy)
@@ -100,6 +103,7 @@ class RecognitionPolicyAdmin(admin.ModelAdmin):
                     service(
                         actor=request.user, policy_id=policy.pk,
                         expected_status=form.cleaned_data["expected_status"],
+                        expected_configuration=form.cleaned_data["expected_configuration"],
                         reason=form.cleaned_data["reason"],
                     )
                 except ValidationError as error:
@@ -108,7 +112,10 @@ class RecognitionPolicyAdmin(admin.ModelAdmin):
                     self.message_user(request, "Décision Recognition enregistrée et auditée.", level=messages.SUCCESS)
                     return
         else:
-            form = RecognitionPolicyDecisionForm(initial={"expected_status": policy.status})
+            form = RecognitionPolicyDecisionForm(initial={
+                "expected_status": policy.status,
+                "expected_configuration": policy_configuration_fingerprint(policy),
+            })
         return TemplateResponse(
             request,
             "admin/recognition/recognitionpolicy/confirm_action.html",
