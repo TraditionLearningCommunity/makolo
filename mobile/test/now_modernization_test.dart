@@ -422,9 +422,29 @@ void main() {
         ),
       );
       await tester.ensureVisible(find.text('Document de préparation'));
-      await tester.tap(find.text('Document de préparation'));
-      await tester.pumpAndSettle();
+      // Real file/path-provider IO must not be waited using only the
+      // widget test's fake clock. Retain the actual end-to-end assertion.
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Document de préparation'));
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      final body = find.text('Contenu propriétaire du document.');
+      for (
+        var attempt = 0;
+        attempt < 40 && body.evaluate().isEmpty;
+        attempt++
+      ) {
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+          await tester.pump(const Duration(milliseconds: 50));
+        });
+      }
       expect(find.byType(NowMediaViewer), findsOneWidget);
+      expect(body, findsOneWidget);
+      expect(api.reads, [
+        'api/v1/me/now/media/journey-artifacts/$_artifactId/?view=text',
+      ]);
       expect(opened, 0);
       expect(find.text('Maintenant'), findsNothing);
       update(() => item = _item(response: 'act', media: [_revoked]));
@@ -483,28 +503,83 @@ void main() {
       'optional visual capture of shared ${asSpace ? 'Space' : 'Profile'} Now',
       (tester) async {
         final boundary = GlobalKey();
+        final captureDir = Platform.environment['MAKOLO_NOW_CAPTURE_DIR'];
+        final fontDir = Platform.environment['MAKOLO_NOW_FONT_DIR'];
+        final useCaptureFonts = captureDir != null && fontDir != null;
+        if (useCaptureFonts) {
+          // Flutter widget tests otherwise use Ahem. Optional visual evidence
+          // uses the SDK's fallback sans-serif and actual Material icons.
+          await tester.runAsync(() async {
+            final textLoader = FontLoader('NowReviewRoboto');
+            for (final name in [
+              'Roboto-Regular.ttf',
+              'Roboto-Medium.ttf',
+              'Roboto-Bold.ttf',
+            ]) {
+              textLoader.addFont(
+                Future.value(
+                  ByteData.sublistView(
+                    File('$fontDir/$name').readAsBytesSync(),
+                  ),
+                ),
+              );
+            }
+            await textLoader.load();
+            final icons = FontLoader('MaterialIcons');
+            icons.addFont(
+              Future.value(
+                ByteData.sublistView(
+                  File('$fontDir/MaterialIcons-Regular.otf').readAsBytesSync(),
+                ),
+              ),
+            );
+            await icons.load();
+          });
+        }
         await PresentationHarness.pump(
           tester,
           viewport: const Size(390, 844),
-          child: RepaintBoundary(
-            key: boundary,
-            child: NowView(
-              profileId: _profile,
-              actorSpaceId: asSpace ? 'space-a' : null,
-              selection: _selection([
-                _item(
-                  title: asSpace
-                      ? 'Notre prochain départ'
-                      : 'Mon prochain départ',
-                  composed: true,
+          child: Builder(
+            builder: (context) {
+              final theme = Theme.of(context);
+              return Theme(
+                data: useCaptureFonts
+                    ? theme.copyWith(
+                        textTheme: theme.textTheme.apply(
+                          fontFamily: 'NowReviewRoboto',
+                        ),
+                        primaryTextTheme: theme.primaryTextTheme.apply(
+                          fontFamily: 'NowReviewRoboto',
+                        ),
+                      )
+                    : theme,
+                child: RepaintBoundary(
+                  key: boundary,
+                  child: ColoredBox(
+                    color: theme.scaffoldBackgroundColor,
+                    child: NowView(
+                      profileId: _profile,
+                      actorSpaceId: asSpace ? 'space-a' : null,
+                      selection: _selection([
+                        _item(
+                          title: asSpace
+                              ? 'Notre prochain départ'
+                              : 'Mon prochain départ',
+                          composed: true,
+                        ),
+                        _item(
+                          id: 'two',
+                          title: asSpace
+                              ? 'Une demande reçue'
+                              : 'Un document attendu',
+                          response: 'act',
+                        ),
+                      ]),
+                    ),
+                  ),
                 ),
-                _item(
-                  id: 'two',
-                  title: asSpace ? 'Une demande reçue' : 'Un document attendu',
-                  response: 'act',
-                ),
-              ]),
-            ),
+              );
+            },
           ),
         );
         await tester.pumpAndSettle();
@@ -512,7 +587,6 @@ void main() {
         final render =
             boundary.currentContext!.findRenderObject()!
                 as RenderRepaintBoundary;
-        final captureDir = Platform.environment['MAKOLO_NOW_CAPTURE_DIR'];
         if (captureDir != null && captureDir.isNotEmpty) {
           await tester.runAsync(() async {
             final image = await render.toImage(pixelRatio: 1);

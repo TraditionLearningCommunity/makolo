@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/runtime/app_runtime.dart';
@@ -7,13 +8,21 @@ StatefulShellBranch nowBranch(AppRuntime runtime) => StatefulShellBranch(
   routes: [
     GoRoute(
       path: '/now',
-      builder: (context, state) => NowScreen(
-        repository: runtime.personal!,
-        api: runtime.api,
-        profileId: runtime.session?.profileId,
-        sync: runtime.sync,
-        actorContext: runtime.actorContext,
-      ),
+      builder: (context, state) {
+        final repository = runtime.personal!;
+        final profileId = repository.store.profileId;
+        final sessionProfileId = runtime.session?.profileId;
+        if (sessionProfileId != null && sessionProfileId != profileId) {
+          return const SizedBox.shrink();
+        }
+        return NowScreen(
+          repository: repository,
+          api: sessionProfileId == profileId ? runtime.api : null,
+          profileId: profileId,
+          sync: runtime.sync,
+          actorContext: runtime.actorContext,
+        );
+      },
     ),
   ],
 );
