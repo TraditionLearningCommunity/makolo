@@ -26,6 +26,7 @@ import '../../sync/sync_engine.dart';
 import '../../sync/owner_source_state.dart';
 import '../../sync/sync_status.dart';
 import 'now_selector.dart';
+import '../../presentation/fields/contextual_loaded_search.dart';
 import 'now_media_viewer.dart';
 import 'now_inline_media_preview.dart';
 import 'now_action_controller.dart';
@@ -348,11 +349,13 @@ class _NowScreenState extends State<NowScreen> {
   Widget build(BuildContext context) {
     return MakoloRefreshBoundary(
       child: StreamBuilder<OwnerSourceState>(
+        key: ObjectKey(_sourceStream),
         stream: _sourceStream,
         initialData: OwnerSourceState.unknown,
         builder: (context, sourceSnapshot) {
           final source = sourceSnapshot.data ?? OwnerSourceState.unknown;
           return StreamBuilder<StoredProjection?>(
+            key: ObjectKey(_projectionStream),
             stream: _projectionStream,
             builder: (context, projectionSnapshot) {
               return _buildProjection(context, projectionSnapshot, source);
@@ -505,6 +508,9 @@ class NowView extends StatefulWidget {
 
 class _NowViewState extends State<NowView> {
   final ScrollController _fieldController = ScrollController();
+  final LoadedContextSearch _search = LoadedContextSearch();
+  bool _wasSearchActive = false;
+  double? _beforeSearchOffset;
   String? _selectedKey;
   bool _newSituationsAvailable = false;
 
@@ -513,12 +519,14 @@ class _NowViewState extends State<NowView> {
     super.initState();
     _selectedKey = widget.initialSelectedKey;
     _fieldController.addListener(_maybeLoadMore);
+    _search.addListener(_searchChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeLoadMore());
   }
 
   void _maybeLoadMore() {
     if (!mounted ||
         !_fieldController.hasClients ||
+        _search.active ||
         widget.loadingMore ||
         widget.loadMoreFailed ||
         widget.selection.continuation.state != NowContinuationState.more) {
@@ -534,6 +542,10 @@ class _NowViewState extends State<NowView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.profileId != widget.profileId) {
       _newSituationsAvailable = false;
+      _selectedKey = null;
+      _wasSearchActive = false;
+      _beforeSearchOffset = null;
+      _search.clear();
     } else {
       final previous = oldWidget.selection.situations
           .map((item) => item.identity)
@@ -571,11 +583,53 @@ class _NowViewState extends State<NowView> {
 
   @override
   void dispose() {
+    _search.removeListener(_searchChanged);
+    _search.dispose();
     _fieldController.dispose();
     super.dispose();
   }
 
-  List<NowSituationPresentation> get _situations => widget.selection.situations;
+  void _searchChanged() {
+    if (!mounted) return;
+    if (!_wasSearchActive && _search.active && _fieldController.hasClients) {
+      _beforeSearchOffset = _fieldController.offset;
+    } else if (_wasSearchActive && !_search.active) {
+      final previous = _beforeSearchOffset;
+      _beforeSearchOffset = null;
+      if (previous != null) {
+        final scope = widget.profileId;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              widget.profileId == scope &&
+              !_search.active &&
+              _fieldController.hasClients) {
+            _fieldController.jumpTo(
+              previous
+                  .clamp(0.0, _fieldController.position.maxScrollExtent)
+                  .toDouble(),
+            );
+          }
+        });
+      }
+    }
+    _wasSearchActive = _search.active;
+    if (!_search.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _maybeLoadMore());
+    }
+    setState(() {
+      _selectedKey = null;
+      _newSituationsAvailable = false;
+    });
+  }
+
+  List<NowSituationPresentation> get _situations => widget.selection.situations
+      .where((item) {
+        final title =
+            _distinctPresentationText(item.humanContext, [item.meaning]) ??
+            nowDisplayHeadline(item.meaning, item.humanContext);
+        return _search.matches(title, [item.meaning, item.humanContext]);
+      })
+      .toList(growable: false);
 
   NowSituationPresentation? get _selected {
     final key = _selectedKey;
@@ -591,6 +645,16 @@ class _NowViewState extends State<NowView> {
     final selected = _selected;
     final field = _NowField(
       situations: _situations,
+      search: _search,
+      scrollScope: (widget.profileId, widget.key),
+      complete:
+          widget.selection.continuation.state == NowContinuationState.end &&
+          widget.selection.selectionState != 'partial' &&
+          widget.selection.serverFreshnessState != 'partial',
+      onLoadMore:
+          widget.selection.continuation.state == NowContinuationState.more
+          ? widget.onLoadMore
+          : null,
       controller: _fieldController,
       selectedKey: _selectedKey,
       onSelect: _select,
@@ -654,7 +718,7 @@ class _NowViewState extends State<NowView> {
       content: content,
     );
     final cues = <Widget>[
-      if (_newSituationsAvailable && _selected == null)
+      if (_newSituationsAvailable && _selected == null && !_search.active)
         Align(
           alignment: Alignment.center,
           child: TextButton.icon(
@@ -726,6 +790,10 @@ class _NowViewState extends State<NowView> {
 class _NowField extends StatelessWidget {
   const _NowField({
     required this.situations,
+    required this.search,
+    required this.scrollScope,
+    required this.complete,
+    required this.onLoadMore,
     required this.controller,
     required this.selectedKey,
     required this.onSelect,
@@ -741,6 +809,10 @@ class _NowField extends StatelessWidget {
   final bool loadMoreFailed;
   final VoidCallback? onRetryMore;
   final List<NowSituationPresentation> situations;
+  final LoadedContextSearch search;
+  final Object scrollScope;
+  final bool complete;
+  final VoidCallback? onLoadMore;
   final ScrollController controller;
   final String? selectedKey;
   final ValueChanged<NowSituationPresentation> onSelect;
@@ -750,15 +822,10 @@ class _NowField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (situations.isEmpty) return const _NowCalm();
-
-    final primary = situations.first;
-    final secondary = situations.skip(1).toList(growable: false);
     final theme = Theme.of(context);
 
     return ListView(
-      // A distinct gutter (rather than a line alone) separates Now units.
-      key: const PageStorageKey<String>('now-field-scroll'),
+      key: PageStorageKey<Object>(('now-field-scroll', scrollScope)),
       controller: controller,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(
@@ -767,40 +834,57 @@ class _NowField extends StatelessWidget {
       ),
       children: [
         Padding(
-          padding: const EdgeInsets.only(bottom: MakoloSpacing.md),
-          child: _NowSituationUnit(
-            situation: primary,
-            selected: selectedKey == _keyOf(primary),
-            onSelect: () => onSelect(primary),
-            onOpenOwner: onOpenOwner,
-            api: api,
-            profileId: profileId,
-          ),
+          padding: const EdgeInsets.all(MakoloSpacing.md),
+          child: LoadedContextSearchBar(criteria: search, surfaceKey: 'now'),
         ),
-        if (secondary.isNotEmpty) ...[
+        if (search.active)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              MakoloSpacing.md,
-              MakoloSpacing.lg,
-              MakoloSpacing.md,
-              MakoloSpacing.sm,
+            padding: const EdgeInsets.all(MakoloSpacing.md),
+            child: Text(
+              loadedContextSearchSummary(situations.length, complete: complete),
             ),
-            child: Text('Aussi maintenant', style: theme.textTheme.titleMedium),
           ),
-          for (final item in secondary)
+        for (var index = 0; index < situations.length; index++) ...[
+          if (index == 1 && !search.active)
             Padding(
-              key: ValueKey('now-unit-${item.identity}'),
-              padding: const EdgeInsets.only(top: MakoloSpacing.md),
-              child: _NowSituationUnit(
-                situation: item,
-                selected: selectedKey == _keyOf(item),
-                onSelect: () => onSelect(item),
-                onOpenOwner: onOpenOwner,
-                api: api,
-                profileId: profileId,
+              padding: const EdgeInsets.fromLTRB(
+                MakoloSpacing.md,
+                MakoloSpacing.lg,
+                MakoloSpacing.md,
+                MakoloSpacing.sm,
+              ),
+              child: Text(
+                'Aussi maintenant',
+                style: theme.textTheme.titleMedium,
               ),
             ),
+          Padding(
+            key: ValueKey('now-unit-${situations[index].identity}'),
+            padding: EdgeInsets.only(
+              top: index == 0 ? 0 : MakoloSpacing.md,
+              bottom: index == 0 ? MakoloSpacing.md : 0,
+            ),
+            child: _NowSituationUnit(
+              situation: situations[index],
+              selected: selectedKey == _keyOf(situations[index]),
+              onSelect: () => onSelect(situations[index]),
+              onOpenOwner: onOpenOwner,
+              api: api,
+              profileId: profileId,
+            ),
+          ),
         ],
+        if (search.active &&
+            onLoadMore != null &&
+            !loadingMore &&
+            !loadMoreFailed)
+          Center(
+            child: MakoloActionButton(
+              label: 'Afficher davantage',
+              onPressed: onLoadMore,
+              appearance: MakoloActionAppearance.quiet,
+            ),
+          ),
         if (loadingMore)
           const Padding(
             padding: EdgeInsets.all(MakoloSpacing.lg),

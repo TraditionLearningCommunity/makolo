@@ -90,6 +90,38 @@ class _UnavailableImageApi implements MakoloApiClient {
 }
 
 void main() {
+  testWidgets('En cours filtered empty never claims owner empty', (
+    tester,
+  ) async {
+    final projection = _projection(
+      continuation: {'state': 'more', 'token': 'next-owner'},
+    );
+    await PresentationHarness.pump(
+      tester,
+      child: OngoingScreen(
+        repository: _UnusedRepository(),
+        projectionStream: Stream.value(projection),
+      ),
+    );
+    await tester.pump();
+    final search = find.byKey(const ValueKey('ongoing-search-input'));
+    await tester.enterText(search, 'introuvable');
+    await tester.pump();
+    expect(find.text('Visa Canada'), findsNothing);
+    expect(
+      find.textContaining('Aucun résultat dans les éléments chargés.'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('La sélection peut être incomplète.'),
+      findsOneWidget,
+    );
+    expect(find.text('Rien en cours pour le moment.'), findsNothing);
+    await tester.enterText(search, 'visa');
+    await tester.pump();
+    expect(find.text('Visa Canada'), findsOneWidget);
+  });
+
   setUpAll(() async {
     await initializeDateFormatting('fr');
   });
