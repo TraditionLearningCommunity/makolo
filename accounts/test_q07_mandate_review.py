@@ -107,7 +107,7 @@ class MandateReviewTests(TestCase):
             with self.assertRaises(PermissionDenied):
                 self.plan(actor)
         first = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
-        self.assertEqual((first.schema_version, first.sequence), (11, 2))
+        self.assertEqual((first.schema_version, first.sequence), (12, 2))
         self.assertEqual(record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk).pk, first.pk)
         for actor in (self.source, self.target, self.other):
             api = APIClient()

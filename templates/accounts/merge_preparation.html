@@ -130,6 +130,44 @@
           <p>Une responsabilité exige une vérification préalable de l’autorité. Aucun mandat n’est réactivé par cette préparation.</p>
         {% endif %}
       {% endif %}
+      {% if item.bookmark_error %}<p role="alert">{{ item.bookmark_error }}</p>{% endif %}
+      {% if item.bookmark_choices %}
+        <h3 class="font-bold">Vos favoris accessibles</h3>
+        <p>Proposez uniquement les références que vous souhaitez signaler au compte à conserver. Il ne les verra que s’il peut lui-même les consulter. Vos propres favoris restent intacts.</p>
+        {% for choice in item.bookmark_choices %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="kind" value="{{ choice.kind }}">
+            <input type="hidden" name="bookmark_id" value="{{ choice.bookmark_id }}">
+            <input type="hidden" name="revision" value="{{ choice.revision }}">
+            <fieldset><legend>{{ choice.label }}</legend>
+              <label class="block"><input type="radio" name="disposition" value="offer" required {% if choice.disposition == "offer" %}checked{% endif %}> Proposer cette référence</label>
+              <label class="block"><input type="radio" name="disposition" value="exclude" required {% if choice.disposition == "exclude" %}checked{% endif %}> Ne pas proposer ou retirer la proposition</label>
+            </fieldset>
+            <button type="submit" name="action" value="bookmark-choice" class="mk-action-button" data-variant="secondary">Enregistrer mon choix</button>
+          </form>
+        {% endfor %}
+      {% endif %}
+      {% if item.bookmark_offers %}
+        <h3 class="font-bold">Références proposées que vous pouvez consulter</h3>
+        <p>Vous pouvez enregistrer une référence dans vos favoris dès maintenant, indépendamment de la fusion. Les favoris des autres comptes restent inchangés. Un retrait ultérieur de la proposition ne supprime pas votre propre favori.</p>
+        {% for offer in item.bookmark_offers %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="proposal_id" value="{{ offer.proposal_id }}">
+            <input type="hidden" name="revision" value="{{ offer.revision }}">
+            <fieldset><legend>{{ offer.label }}{% if offer.saved %} (déjà dans vos favoris){% endif %}</legend>
+              <label class="block"><input type="radio" name="disposition" value="save" required {% if offer.disposition == "saved" or offer.disposition == "kept" %}checked{% endif %}> {% if offer.saved %}Conserver mon favori existant{% else %}Enregistrer dans mes favoris{% endif %}</label>
+              <label class="block"><input type="radio" name="disposition" value="decline" required {% if offer.disposition == "declined" %}checked{% endif %}> Ne pas enregistrer cette référence</label>
+            </fieldset>
+            <button type="submit" name="action" value="bookmark-decision" class="mk-action-button" data-variant="secondary">Confirmer mon choix</button>
+          </form>
+        {% endfor %}
+      {% endif %}
       {% if item.private_interests_error %}<p role="alert">{{ item.private_interests_error }}</p>{% endif %}
       {% if item.private_interests %}
         <h3 class="font-bold">Vos intérêts non publics</h3>

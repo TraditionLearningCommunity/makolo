@@ -133,12 +133,12 @@ class AssetOriginalPreservationTests(TestCase):
             observation_fingerprint="a" * 64,
         )
         first = record_merge_review_checkpoint(actor=self.target, request_id=self.request.pk)
-        self.assertEqual((first.schema_version, first.sequence), (11, 2))
+        self.assertEqual((first.schema_version, first.sequence), (12, 2))
         self.assertEqual(record_merge_review_checkpoint(
             actor=self.target, request_id=self.request.pk).pk, first.pk)
         self.version(actor=self.source, subject=self.source, asset=first_version.asset)
         after = record_merge_review_checkpoint(actor=self.target, request_id=self.request.pk)
-        self.assertEqual((after.schema_version, after.sequence), (11, 3))
+        self.assertEqual((after.schema_version, after.sequence), (12, 3))
         self.assertNotEqual(after.observation_fingerprint, first.observation_fingerprint)
         old.refresh_from_db()
         self.assertEqual((old.schema_version, old.sequence, old.observation_fingerprint), (6, 1, "a" * 64))

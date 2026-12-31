@@ -10,7 +10,7 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import close_old_connections, connection
+from django.db import close_old_connections, connection, connections
 from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -192,7 +192,7 @@ class RelationReviewTests(TestCase):
         old = AccountMergeReviewCheckpoint.objects.create(request=self.req, sequence=1,
             schema_version=10, observation_fingerprint="a"*64)
         first = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
-        self.assertEqual((first.schema_version, first.sequence), (11, 2))
+        self.assertEqual((first.schema_version, first.sequence), (12, 2))
         review = self.propose()
         self.approve(self.source)
         self.approve(self.target)
@@ -289,7 +289,7 @@ class RelationReviewConcurrencyTests(TransactionTestCase):
             except ValidationError:
                 return "stale"
             finally:
-                close_old_connections()
+                connections.close_all()
 
         with ThreadPoolExecutor(max_workers=2) as executor:
             outcomes = list(executor.map(submit, ("accepted", "insufficient")))

@@ -23,6 +23,9 @@ from .merge_preparation import open_merge_requests, participant_preparation_stat
 from .merge_plan import record_merge_review_checkpoint
 from .merge_identity_declarations import own_identity_declaration, record_identity_declaration
 from .merge_relation_review import own_relation_review, propose_relation_review, record_relation_audience
+from .merge_bookmark_choices import (
+    own_bookmark_choices, offered_bookmark_choices, record_bookmark_choice, decide_bookmark_choice,
+)
 from .merge_identity_evidence import (
     own_identity_evidence, record_identity_evidence_choice, request_own_individual_verification,
 )
@@ -59,6 +62,9 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
             identity_evidence = None
             identity_evidence_error = None
             relation_review = None
+            bookmark_choices = []
+            bookmark_offers = []
+            bookmark_error = None
             if all_known and summary["all_consents_current"]:
                 try:
                     identity_declaration = own_identity_declaration(actor=request.user, request_id=row.pk)
@@ -72,6 +78,13 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                     relation_review = own_relation_review(actor=request.user, request_id=row.pk)
                 except ValidationError:
                     pass
+                try:
+                    if row.target_id == request.user.pk:
+                        bookmark_offers = offered_bookmark_choices(actor=request.user, request_id=row.pk)
+                    else:
+                        bookmark_choices = own_bookmark_choices(actor=request.user, request_id=row.pk)
+                except ValidationError as exc:
+                    bookmark_error = exc.messages[0]
             if all_known and summary["all_consents_current"] and row.target_id != request.user.pk:
                 try:
                     private_interests = own_private_interest_choices(actor=request.user, request_id=row.pk)
@@ -104,6 +117,9 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                 "identity_evidence": identity_evidence,
                 "identity_evidence_error": identity_evidence_error,
                 "relation_review": relation_review,
+                "bookmark_choices": bookmark_choices,
+                "bookmark_offers": bookmark_offers,
+                "bookmark_error": bookmark_error,
                 "known": all_known,
                 "reviewed": row.pk == review_id and review_receipt is not None,
                 "review_receipt": review_receipt,
@@ -127,7 +143,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
         if request.POST.get("profile") != str(request.user.pk):
             raise PermissionDenied("Le profil actif a changé.")
         action = request.POST.get("action")
-        if action not in {"create", "consent", "withdraw", "review", "interest-choice", "open-to-choice", "identity-declaration", "identity-evidence", "identity-individual-request", "relation-propose", "relation-audience"}:
+        if action not in {"create", "consent", "withdraw", "review", "interest-choice", "open-to-choice", "identity-declaration", "identity-evidence", "identity-individual-request", "relation-propose", "relation-audience", "bookmark-choice", "bookmark-decision"}:
             return self._render(request, error="Action indisponible.", status=400)
         # The password attempt budget must not prevent a participant from
         # stopping a preparation (including on a shared connection).
@@ -135,7 +151,7 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
         # Recording a bounded proposal does not check a password. Keep this
         # budget distinct from authentication attempts so a source can decide
         # individually for several interests without weakening password limits.
-        interest_choice = action in {"interest-choice", "open-to-choice", "identity-declaration", "identity-evidence", "identity-individual-request", "relation-propose", "relation-audience"}
+        interest_choice = action in {"interest-choice", "open-to-choice", "identity-declaration", "identity-evidence", "identity-individual-request", "relation-propose", "relation-audience", "bookmark-choice", "bookmark-decision"}
         identities = [value_rate_identity("user", str(request.user.pk))]
         if not withdrawal:
             identities.append(client_rate_identity(request))
@@ -225,6 +241,22 @@ class AccountMergePreparationView(LoginRequiredMixin, View):
                             review_id=request.POST.get("review_id"), revision=request.POST.get("revision"),
                             disposition=request.POST.get("disposition"))
                         messages.success(request, "Votre choix d’audience est enregistré.")
+                elif action in {"bookmark-choice", "bookmark-decision"}:
+                    if not set(row.participants.values_list("user_id", flat=True)) <= set(known):
+                        raise PermissionDenied
+                    if action == "bookmark-choice":
+                        record_bookmark_choice(actor=request.user, request_id=request_id, kind=request.POST.get("kind"),
+                            bookmark_id=request.POST.get("bookmark_id"), revision=request.POST.get("revision"),
+                            disposition=request.POST.get("disposition"))
+                        messages.success(request, "Votre proposition est enregistrée. Aucun favori n’a été transféré.")
+                    else:
+                        decision = decide_bookmark_choice(actor=request.user, request_id=request_id,
+                            proposal_id=request.POST.get("proposal_id"), revision=request.POST.get("revision"),
+                            disposition=request.POST.get("disposition"))
+                        if decision.disposition in {"saved", "kept"}:
+                            messages.success(request, "La référence est enregistrée dans vos favoris. Le favori d’origine reste inchangé.")
+                        else:
+                            messages.success(request, "Vous avez choisi de ne pas enregistrer cette référence.")
                 elif action == "review":
                     # Do not expose private cross-owner diagnostics, even to a
                     # participant. The destination may request a fresh,
