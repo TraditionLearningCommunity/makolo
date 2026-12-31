@@ -71,8 +71,18 @@ def depth_page(*, occurrence, actor, projection, kind):
     elif kind == "operator_checkpoints":
         rows = operator.get("checkpoints") or []
     elif kind == "readiness":
-        facts = operator.get("operational_readiness") or participant.get("readiness") or {}
-        rows = facts.get("contributors") or []
+        # The advertised territory, not the viewer's most powerful role,
+        # selects which owner facts belong to this depth. Day Of groups the
+        # participant facts; the Operations projection retains contributors.
+        if item.get("territory") == "participant":
+            facts = participant.get("readiness") or {}
+            rows = [row for group in ("ready", "actor_interventions", "waiting", "blockers")
+                    for row in facts.get(group, ())]
+        elif item.get("territory") in {"organizer", "platform"}:
+            facts = (sections.get(item["territory"]) or {}).get("operational_readiness") or {}
+            rows = facts.get("contributors") or []
+        else:
+            raise Http404
     else:
         raise Http404
     return {"depth": item, "rows": rows, "details": {}}

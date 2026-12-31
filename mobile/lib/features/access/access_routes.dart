@@ -94,6 +94,7 @@ List<RouteBase> accessRoutes(AppRuntime runtime) => [
         accessId: state.pathParameters['id']!,
         credentialPath: credentialPath,
         repository: repository,
+        actorContext: runtime.actorContext,
       );
     },
   ),

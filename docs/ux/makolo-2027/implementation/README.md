@@ -148,3 +148,7 @@ Conditions de livraison : PR #522 vers main seulement après réconciliation, co
 ## 8. Avancement et preuves du 30 décembre (seconde intégration)
 
 Voir le [registre fonctionnel](../../../implementation/functional-completion-2026-12-28/ETAT-CONSOLIDE.md#palier-51-et-réconciliation-m21m24m26q07--30-décembre-seconde-intégration). M21.2/M24/P51 : montage Flutter 111/111 et backend combiné Q07 82/82, migrations synthétiques accounts0016/notifications0006. M26/Map : montage 64/64, défauts d'accessibilité et secours cartographique corrigés. M29 : transport API de preuve CI ciblé sans B310, 18/18 tests unitaires. Les suites ne sont pas cumulables ; R1/R2 non franchies globalement. Q07 identité commune/plan définitif/exécuteur, recette Samsung et Pillow restent ouverts. Aucune mutation réelle, main ou livraison. Préserver M90/B3/F.
+
+## 9. Registre de convergence produit
+
+[Registre de convergence et clôture produit](REGISTRE-CLOTURE-PRODUIT.md) : vue de suivi des programmes déjà existants, preuves et réserves par SHA, branches #522/#536/#539, PP et Métier, Q07, lots M21–M44 et portes R0–R7. Ce lien ne remplace pas les décisions ni les critères du présent plan.
