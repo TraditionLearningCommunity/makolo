@@ -760,6 +760,134 @@ class AccountMergeIdentityEvidenceChoice(UUIDModel):
         raise ValidationError("Une proposition enregistrée reste historique.")
 
 
+class AccountMergeRelationReview(UUIDModel):
+    """Fixed independent reviewer and scope proposal, never an authority grant."""
+    request = models.ForeignKey(AccountMergeRequest, on_delete=models.PROTECT, related_name="relation_reviews")
+    proposer = models.ForeignKey(AccountMergeParticipant, on_delete=models.PROTECT, related_name="relation_review_proposals")
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="account_relation_reviews")
+    sequence = models.PositiveIntegerField()
+    scope_fingerprint = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["request", "sequence"], name="acct_relation_review_seq_unique"),
+            models.CheckConstraint(condition=Q(sequence__gt=0), name="acct_relation_review_seq_positive"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Une proposition d'examen reste historique.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Une proposition d'examen reste historique.")
+
+
+class AccountMergeRelationAudienceChoice(UUIDModel):
+    """A participant's approval or withdrawal for one exact reviewer and scope."""
+    review = models.ForeignKey(AccountMergeRelationReview, on_delete=models.PROTECT, related_name="audience_choices")
+    participant = models.ForeignKey(AccountMergeParticipant, on_delete=models.PROTECT, related_name="relation_audience_choices")
+    sequence = models.PositiveIntegerField()
+    disposition = models.CharField(max_length=16, choices=[("approve", "Autoriser cet examen"), ("withdraw", "Retirer mon autorisation")])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["review", "participant", "sequence"], name="acct_relation_audience_seq_unique"),
+            models.CheckConstraint(condition=Q(sequence__gt=0), name="acct_relation_audience_seq_positive"),
+            models.CheckConstraint(condition=Q(disposition__in=["approve", "withdraw"]), name="acct_relation_audience_choice_valid"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Une autorisation enregistrée reste historique.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Une autorisation enregistrée reste historique.")
+
+
+class AccountMergeRelationDecision(UUIDModel):
+    """Independent reviewer's decision about presented materials, not a factual identity assertion."""
+    review = models.ForeignKey(AccountMergeRelationReview, on_delete=models.PROTECT, related_name="decisions")
+    sequence = models.PositiveIntegerField()
+    audience_fingerprint = models.CharField(max_length=64)
+    disposition = models.CharField(max_length=16, choices=[
+        ("accepted", "Éléments acceptés pour cet examen"),
+        ("not_accepted", "Éléments non acceptés"),
+        ("insufficient", "Éléments insuffisants"),
+        ("withdraw", "Retirer ma décision"),
+    ])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["review", "sequence"], name="acct_relation_decision_seq_unique"),
+            models.CheckConstraint(condition=Q(sequence__gt=0), name="acct_relation_decision_seq_positive"),
+            models.CheckConstraint(condition=Q(disposition__in=["accepted", "not_accepted", "insufficient", "withdraw"]), name="acct_relation_decision_choice_valid"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Une décision enregistrée reste historique.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Une décision enregistrée reste historique.")
+
+
+class AccountMergeBookmarkChoice(UUIDModel):
+    """Source proposal about its own visible bookmark, never an access grant."""
+    participant = models.ForeignKey(AccountMergeParticipant, on_delete=models.PROTECT, related_name="bookmark_choices")
+    kind = models.CharField(max_length=16, choices=[("activity", "Activité"), ("opportunity", "Opportunité")])
+    bookmark_id = models.UUIDField()
+    sequence = models.PositiveIntegerField()
+    scope_fingerprint = models.CharField(max_length=64)
+    disposition = models.CharField(max_length=12, choices=[("offer", "Proposer cette référence"), ("exclude", "Ne pas proposer ou retirer")])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["participant", "kind", "bookmark_id", "sequence"], name="acct_bookmark_choice_seq_unique"),
+            models.CheckConstraint(condition=Q(sequence__gt=0), name="acct_bookmark_choice_seq_positive"),
+            models.CheckConstraint(condition=Q(kind__in=["activity", "opportunity"], disposition__in=["offer", "exclude"]), name="acct_bookmark_choice_valid"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Une proposition enregistrée reste historique.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Une proposition enregistrée reste historique.")
+
+
+class AccountMergeBookmarkDecision(UUIDModel):
+    """Explicit destination's ordinary owner action, not a merged source record."""
+    proposal = models.ForeignKey(AccountMergeBookmarkChoice, on_delete=models.PROTECT, related_name="decisions")
+    sequence = models.PositiveIntegerField()
+    scope_fingerprint = models.CharField(max_length=64)
+    disposition = models.CharField(max_length=12, choices=[("saved", "Référence enregistrée"), ("kept", "Enregistrement déjà présent"), ("declined", "Ne pas enregistrer")])
+    target_bookmark_id = models.UUIDField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["proposal", "sequence"], name="acct_bookmark_decision_seq_unique"),
+            models.CheckConstraint(condition=Q(sequence__gt=0), name="acct_bookmark_decision_seq_positive"),
+            models.CheckConstraint(condition=(Q(disposition="declined", target_bookmark_id__isnull=True) | Q(disposition__in=["saved", "kept"], target_bookmark_id__isnull=False)), name="acct_bookmark_decision_valid"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Une décision enregistrée reste historique.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Une décision enregistrée reste historique.")
+
+
 class AccountMergeReviewCheckpoint(UUIDModel):
     """Append-only observation of a preparation review, never final consent."""
 

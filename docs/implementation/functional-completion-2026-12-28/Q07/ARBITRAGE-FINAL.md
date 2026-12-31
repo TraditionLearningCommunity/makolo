@@ -70,3 +70,11 @@ La plateforme propose les moyens, choix et validations autorisés par les domain
 ### Complément I2–I4 — résultats individuels et autorité
 
 [Résultat individuel proposé v10](IDENTITY-EVIDENCE-V10.md) rend accessibles une demande facultative de vérification privée auprès du propriétaire Trust existant, et la sélection/retrait privés d'un résultat individuel valide. Les propositions ne divulguent aucun document ni n'attribuent une autorité. Le contrat relationnel minimal (portée, compétence, affectation indépendante, consentements d'audience, décision versionnée et invalidation) est documenté comme proposition non activée : aucun pouvoir actuel ne l'établit implicitement.
+
+### Complément I2–I4 — examen indépendant effectivement disponible, v11
+
+[Examen relationnel indépendant et audience explicite](RELATION-REVIEW-V11.md) : rôle/permission dédiés sans aucun mandat attribué, nomination explicite du validateur indépendant, accord d'audience séparé de chaque participant, présentation limitée des éléments proposés, décision humaine versionnée et retrait/invalidation. Aucun pouvoir staff/Platform implicite, aucune notification ni divulgation avant consentements. La décision n'établit pas automatiquement l'identité commune ni la continuité d'un droit propriétaire ; les dispositions qui ne requièrent pas cette validation n'y sont pas contraintes. L'exécuteur demeure indisponible.
+
+### Complément I3–I5 — premier traitement propriétaire effectif, v12
+
+[Dispositions effectives des favoris](BOOKMARK-OWNER-DISPOSITIONS-V12.md) : proposition explicite de la source et choix de la destination, après sa propre admission Discovery, d'enregistrer/conserver/refuser une référence. L'action ordinaire cible est réellement exécutée par le propriétaire canonique sans mutation source ni droit nouveau. Ce traitement ne constitue pas une fusion ni une confirmation globale. Les services propriétaires encore nécessaires et les portes d'exécution sont explicitement délimités.

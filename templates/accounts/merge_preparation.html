@@ -65,6 +65,36 @@
             </form>
           {% endfor %}
         {% endif %}
+        {% if item.relation_review %}
+          <h3 class="font-bold">Examen indépendant facultatif</h3>
+          <p>Si une validation indépendante est nécessaire ou souhaitée, vous pouvez proposer un validateur disposant du mandat spécifique. La proposition seule ne divulgue rien. Un examen ne confirme aucun transfert.</p>
+          {% if item.relation_review.stale %}<p>Le périmètre a changé. Une nouvelle proposition est nécessaire.</p>{% endif %}
+          {% if item.relation_review.review_id %}
+            <p>Validateur proposé : @{{ item.relation_review.reviewer_username }}. Référence de l’examen : {{ item.relation_review.review_id }}.</p>
+            <p>Votre autorisation porte uniquement sur vos identifiants de compte (nom d'utilisateur), votre déclaration et les résultats individuels que vous avez proposés, à ce validateur et à cette fin. Aucun document ni note privée n'est accessible. Tous les comptes doivent autoriser ce même périmètre.</p>
+            <form method="post" class="space-y-2">
+              {% csrf_token %}
+              <input type="hidden" name="profile" value="{{ request.user.pk }}">
+              <input type="hidden" name="request_id" value="{{ item.request_id }}">
+              <input type="hidden" name="review_id" value="{{ item.relation_review.review_id }}">
+              <input type="hidden" name="revision" value="{{ item.relation_review.choice_revision }}">
+              <fieldset><legend>Mon autorisation d’audience</legend>
+                <label class="block"><input type="radio" name="disposition" value="approve" required {% if item.relation_review.disposition == "approve" %}checked{% endif %}> Autoriser cet examen</label>
+                <label class="block"><input type="radio" name="disposition" value="withdraw" required {% if item.relation_review.disposition == "withdraw" %}checked{% endif %}> Ne pas autoriser ou retirer mon autorisation</label>
+              </fieldset>
+              <button type="submit" name="action" value="relation-audience" class="mk-action-button" data-variant="secondary">Enregistrer mon choix</button>
+            </form>
+            {% if item.relation_review.decision == "accepted" %}<p>Le validateur a accepté les éléments présentés pour cet examen seulement.</p>{% elif item.relation_review.decision == "not_accepted" %}<p>Le validateur n'a pas accepté les éléments présentés.</p>{% elif item.relation_review.decision == "insufficient" %}<p>Le validateur a indiqué des éléments insuffisants.</p>{% elif item.relation_review.decision == "withdraw" %}<p>Le validateur a retiré sa décision.</p>{% endif %}
+          {% endif %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="revision" value="{{ item.relation_review.proposal_revision }}">
+            <label>Référence du validateur, qu’il vous a communiquée <input name="reviewer_id" type="text" maxlength="36" required class="mk-input w-full"></label>
+            <button type="submit" name="action" value="relation-propose" class="mk-action-button" data-variant="secondary">Proposer ce validateur</button>
+          </form>
+        {% endif %}
         {% if item.known and item.is_destination %}
           {% if item.reviewed %}
             <p role="status">Préparation examinée. L’examen de préparation est enregistré, sans confirmation finale. Les originaux historiques restent intacts. Les décisions des domaines doivent encore être qualifiées avant toute fusion. Aucun compte ni patrimoine n’a été modifié.</p>
@@ -99,6 +129,44 @@
         {% if item.ownership_handoff.group_authority_review or item.ownership_handoff.space_authority_review %}
           <p>Une responsabilité exige une vérification préalable de l’autorité. Aucun mandat n’est réactivé par cette préparation.</p>
         {% endif %}
+      {% endif %}
+      {% if item.bookmark_error %}<p role="alert">{{ item.bookmark_error }}</p>{% endif %}
+      {% if item.bookmark_choices %}
+        <h3 class="font-bold">Vos favoris accessibles</h3>
+        <p>Proposez uniquement les références que vous souhaitez signaler au compte à conserver. Il ne les verra que s’il peut lui-même les consulter. Vos propres favoris restent intacts.</p>
+        {% for choice in item.bookmark_choices %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="kind" value="{{ choice.kind }}">
+            <input type="hidden" name="bookmark_id" value="{{ choice.bookmark_id }}">
+            <input type="hidden" name="revision" value="{{ choice.revision }}">
+            <fieldset><legend>{{ choice.label }}</legend>
+              <label class="block"><input type="radio" name="disposition" value="offer" required {% if choice.disposition == "offer" %}checked{% endif %}> Proposer cette référence</label>
+              <label class="block"><input type="radio" name="disposition" value="exclude" required {% if choice.disposition == "exclude" %}checked{% endif %}> Ne pas proposer ou retirer la proposition</label>
+            </fieldset>
+            <button type="submit" name="action" value="bookmark-choice" class="mk-action-button" data-variant="secondary">Enregistrer mon choix</button>
+          </form>
+        {% endfor %}
+      {% endif %}
+      {% if item.bookmark_offers %}
+        <h3 class="font-bold">Références proposées que vous pouvez consulter</h3>
+        <p>Vous pouvez enregistrer une référence dans vos favoris dès maintenant, indépendamment de la fusion. Les favoris des autres comptes restent inchangés. Un retrait ultérieur de la proposition ne supprime pas votre propre favori.</p>
+        {% for offer in item.bookmark_offers %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="proposal_id" value="{{ offer.proposal_id }}">
+            <input type="hidden" name="revision" value="{{ offer.revision }}">
+            <fieldset><legend>{{ offer.label }}{% if offer.saved %} (déjà dans vos favoris){% endif %}</legend>
+              <label class="block"><input type="radio" name="disposition" value="save" required {% if offer.disposition == "saved" or offer.disposition == "kept" %}checked{% endif %}> {% if offer.saved %}Conserver mon favori existant{% else %}Enregistrer dans mes favoris{% endif %}</label>
+              <label class="block"><input type="radio" name="disposition" value="decline" required {% if offer.disposition == "declined" %}checked{% endif %}> Ne pas enregistrer cette référence</label>
+            </fieldset>
+            <button type="submit" name="action" value="bookmark-decision" class="mk-action-button" data-variant="secondary">Confirmer mon choix</button>
+          </form>
+        {% endfor %}
       {% endif %}
       {% if item.private_interests_error %}<p role="alert">{{ item.private_interests_error }}</p>{% endif %}
       {% if item.private_interests %}

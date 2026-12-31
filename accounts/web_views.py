@@ -348,6 +348,8 @@ class AccountHomeView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        from .merge_relation_review import can_review_account_relation
+        context["relation_review_available"] = can_review_account_relation(self.request.user)
         context["deletion_blockers"] = get_account_deletion_blockers(self.request.user)
         context["google_connected"] = self.request.user.socialaccount_set.filter(provider="google").exists()
         context["remembered_accounts"] = [

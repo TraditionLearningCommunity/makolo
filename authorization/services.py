@@ -74,11 +74,29 @@ def _mandates_with_permissions(profile, *, space=None, group=None, activity=None
     return queryset
 
 
+def has_direct_account_relation_review_permission(profile, *, at=None) -> bool:
+    """The independent review permission is never implied by staff or platform.manage."""
+    if not _authenticated(profile) or not getattr(profile, "is_active", False):
+        return False
+    return Mandate.objects.filter(
+        profile=profile, profile__is_active=True, scope_type=AuthorityScope.PLATFORM,
+        role__code=SystemRoleCode.ACCOUNT_RELATION_REVIEWER,
+        role__is_system=True, role__is_active=True,
+        role__role_permissions__permission__code=PermissionCode.ACCOUNT_RELATION_REVIEW,
+        role__role_permissions__permission__scope_type=AuthorityScope.PLATFORM,
+        role__role_permissions__permission__is_active=True,
+    ).filter(_current_mandate_q(at)).exists()
+
+
 def effective_permission_codes(profile, *, space=None, group=None, activity=None, dossier=None, project=None, at=None, include_platform=True, include_superuser=True) -> set[str]:
     if not _authenticated(profile):
         return set()
     if include_superuser and getattr(profile, "is_superuser", False):
-        return set(Permission.objects.filter(is_active=True).values_list("code", flat=True))
+        codes = set(Permission.objects.filter(is_active=True).exclude(
+            code=PermissionCode.ACCOUNT_RELATION_REVIEW).values_list("code", flat=True))
+        if include_platform and has_direct_account_relation_review_permission(profile, at=at):
+            codes.add(PermissionCode.ACCOUNT_RELATION_REVIEW)
+        return codes
     mandates = _mandates_with_permissions(
         profile, space=space, group=group, activity=activity, dossier=dossier, project=project, at=at
     )
@@ -95,14 +113,19 @@ def effective_permission_codes(profile, *, space=None, group=None, activity=None
         for link in mandate.role.role_permissions.all()
         if link.permission.is_active
     }
+    if PermissionCode.ACCOUNT_RELATION_REVIEW in codes and not has_direct_account_relation_review_permission(profile, at=at):
+        codes.discard(PermissionCode.ACCOUNT_RELATION_REVIEW)
     if include_platform and PermissionCode.PLATFORM_MANAGE in codes:
-        codes.update(Permission.objects.filter(is_active=True).values_list("code", flat=True))
+        codes.update(Permission.objects.filter(is_active=True).exclude(
+            code=PermissionCode.ACCOUNT_RELATION_REVIEW).values_list("code", flat=True))
     return codes
 
 
 def can(profile, permission_code: str, space=None, *, group=None, activity=None, dossier=None, project=None, at=None, include_platform=True, include_superuser=True) -> bool:
     if not _authenticated(profile):
         return False
+    if permission_code == PermissionCode.ACCOUNT_RELATION_REVIEW:
+        return include_platform and has_direct_account_relation_review_permission(profile, at=at)
     if include_superuser and getattr(profile, "is_superuser", False):
         return True
     # A Project permission is meaningful only for a specific Project.

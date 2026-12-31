@@ -6,7 +6,7 @@ from unittest import skipUnless
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import close_old_connections, connection
+from django.db import close_old_connections, connection, connections
 from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -113,7 +113,7 @@ class IdentityDeclarationTests(TestCase):
         old = AccountMergeReviewCheckpoint.objects.create(request=self.req, sequence=1,
              schema_version=8, observation_fingerprint="a"*64)
         first = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
-        self.assertEqual((first.schema_version, first.sequence), (10, 2))
+        self.assertEqual((first.schema_version, first.sequence), (12, 2))
         self.record(self.source, "request_review")
         next_review = record_merge_review_checkpoint(actor=self.target, request_id=self.req.pk)
         self.assertEqual(next_review.sequence, 3)
@@ -187,7 +187,7 @@ class DeclarationConcurrencyTests(TransactionTestCase):
             except ValidationError:
                 return "stale"
             finally:
-                close_old_connections()
+                connections.close_all()
         with ThreadPoolExecutor(max_workers=2) as executor:
             results = list(executor.map(choice, ("declare_common", "withhold")))
         self.assertCountEqual(results, ["accepted", "stale"])

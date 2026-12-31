@@ -1,0 +1,37 @@
+{% extends 'base/app.html' %}
+{% block title %}Examen des relations de comptes | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-2xl space-y-4">
+  <h1 class="mk-page-title">Examens indépendants de relations de comptes</h1>
+  <p>Votre référence à communiquer volontairement aux personnes qui envisagent de vous désigner : {{ request.user.pk }}.</p>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if review %}
+  <p>Ces éléments ont été proposés et autorisés pour cet examen précis uniquement. Ils ne constituent ni une décision de transfert ni une preuve absolue d'identité.</p>
+  {% for item in review.materials %}
+    <section class="mk-panel p-4">
+      <h2>@{{ item.username }}</h2>
+      {% if item.declaration == "declare_common" %}<p>Déclare un titulaire commun.</p>{% elif item.declaration == "request_review" %}<p>Souhaite un examen.</p>{% else %}<p>Ne formule pas de déclaration commune.</p>{% endif %}
+      {% for result in item.individual_results %}
+      <p>Résultat individuel de vérification{% if result.reviewed_at %} du {{ result.reviewed_at|date:"d/m/Y" }}{% endif %}{% if result.valid_until %}, valable jusqu'au {{ result.valid_until|date:"d/m/Y" }}{% endif %}.</p>
+      {% empty %}<p>Aucun résultat individuel proposé.</p>{% endfor %}
+    </section>
+  {% endfor %}
+  <form method="post" class="space-y-2">
+    {% csrf_token %}
+    <input type="hidden" name="profile" value="{{ request.user.pk }}">
+    <input type="hidden" name="revision" value="{{ review.revision }}">
+    <fieldset><legend>Votre décision sur les éléments présentés</legend>
+      <label class="block"><input type="radio" name="disposition" required value="accepted" {% if review.decision == "accepted" %}checked{% endif %}> Accepter les éléments pour cet examen</label>
+      <label class="block"><input type="radio" name="disposition" required value="not_accepted" {% if review.decision == "not_accepted" %}checked{% endif %}> Ne pas accepter</label>
+      <label class="block"><input type="radio" name="disposition" required value="insufficient" {% if review.decision == "insufficient" %}checked{% endif %}> Éléments insuffisants</label>
+      <label class="block"><input type="radio" name="disposition" required value="withdraw" {% if review.decision == "withdraw" %}checked{% endif %}> Retirer ma décision</label>
+    </fieldset>
+    <button type="submit" class="mk-action-button">Enregistrer ma décision</button>
+  </form>
+  <a href="{% url 'account:relation-reviews' %}">Retour aux examens</a>
+  {% else %}
+    {% if incomplete %}<p>La liste est trop longue pour être affichée complètement.</p>{% endif %}
+    {% for review_id in entries %}<p><a href="{% url 'account:relation-review' review_id=review_id %}">Ouvrir l'examen {{ review_id }}</a></p>{% empty %}<p>Aucun examen autorisé disponible.</p>{% endfor %}
+  {% endif %}
+</div>
+{% endblock %}
