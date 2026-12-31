@@ -19,6 +19,7 @@ from .services import create_activity, update_personal_activity_draft
 from .selectors import personal_operating_activities
 from .personal_projection import personal_activity_item, personal_activity_manage_ids
 from .personal_occurrence import can_prepare_personal_occurrences
+from commerce.personal_offer_authoring import can_prepare_personal_offers, personal_offer_activity_ids
 from scanner.personal_contexts import personal_scanner_occurrences
 from journeys.personal_requests import personal_received_requests
 from access.personal_access import personal_managed_accesses
@@ -182,9 +183,10 @@ class PersonalActivityListView(LoginRequiredMixin, TemplateView):
             state = ""
         page = Paginator(personal_operating_activities(self.request.user, query=query, state=state), 20).get_page(self.request.GET.get("page"))
         manage_ids = personal_activity_manage_ids(self.request.user)
+        offer_ids = personal_offer_activity_ids(self.request.user, page)
         context.update(
             page_obj=page,
-            items=[personal_activity_item(row, profile=self.request.user, manage_ids=manage_ids) for row in page],
+            items=[personal_activity_item(row, profile=self.request.user, manage_ids=manage_ids, offer_ids=offer_ids) for row in page],
             q=query, state=state, states=ActivityStatus.choices,
             has_scanner_dates=personal_scanner_occurrences(self.request.user).exists(),
             has_received_requests=personal_received_requests(self.request.user).exists(),
@@ -211,7 +213,7 @@ class PersonalActivityDraftView(LoginRequiredMixin, FormView):
         return {key: getattr(self.activity, key) for key in ("title", "short_description", "description", "visibility")}
 
     def get_context_data(self, **kwargs):
-        return super().get_context_data(activity=self.activity, can_prepare_dates=can_prepare_personal_occurrences(self.request.user, self.activity), **kwargs)
+        return super().get_context_data(activity=self.activity, can_prepare_dates=can_prepare_personal_occurrences(self.request.user, self.activity), can_prepare_offers=can_prepare_personal_offers(self.request.user, self.activity), **kwargs)
 
     def form_valid(self, form):
         try:

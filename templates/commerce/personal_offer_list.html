@@ -1,0 +1,22 @@
+{% extends 'base/app.html' %}
+{% block title %}Tarifs | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-5 pb-10">
+  <a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal' %}">Mes activités</a>
+  <header><h1 class="mk-page-title">Tarifs · {{ activity.title }}</h1><p>Préparation des offres en brouillon, sans confirmation de commande ni de paiement.</p></header>
+  <a class="mk-btn mk-btn-primary" href="{% url 'activities:personal-offer-new' activity.pk %}">Nouveau tarif</a>
+  <section class="mk-panel overflow-hidden">
+    {% for offer in page_obj %}
+      <article class="border-b p-4 last:border-b-0" style="border-color:var(--mk-border)">
+        <h2 class="font-bold">{{ offer.name }}</h2><p>{{ offer.unit_price }} {{ offer.currency }} · {{ offer.get_status_display }}</p>
+        <a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal-offer-draft' activity.pk offer.pk %}">Modifier le tarif</a>
+      </article>
+    {% empty %}<p class="p-5">Aucun tarif en brouillon.</p>{% endfor %}
+  </section>
+  {% if page_obj.paginator.num_pages > 1 %}<nav aria-label="Pagination" class="flex justify-between">
+    {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">Précédent</a>{% endif %}
+    <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Suivant</a>{% endif %}
+  </nav>{% endif %}
+</div>
+{% endblock %}

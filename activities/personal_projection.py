@@ -4,14 +4,16 @@ from authorization.constants import PermissionCode
 from authorization.selectors import activity_ids_with_direct_permission
 
 from .models import ActivityStatus
+from commerce.personal_offer_authoring import can_prepare_personal_offers
 
 
 def personal_activity_manage_ids(profile):
     return set(activity_ids_with_direct_permission(profile, PermissionCode.ACTIVITY_MANAGE))
 
 
-def personal_activity_item(activity, *, profile, manage_ids):
+def personal_activity_item(activity, *, profile, manage_ids, offer_ids=None):
     can_edit = activity.status == ActivityStatus.DRAFT and activity.pk in manage_ids
+    offer_link = can_prepare_personal_offers(profile, activity) if offer_ids is None else activity.pk in offer_ids
     return {
         "kind": "activity",
         "id": str(activity.pk),
@@ -25,6 +27,8 @@ def personal_activity_item(activity, *, profile, manage_ids):
         "visibility": activity.visibility,
         "capabilities": ["edit_draft"] if can_edit else [],
         "links": {
+            "offers": reverse("activities_api:personal-offers", kwargs={"activity_id": activity.pk}) if offer_link else None,
+            "web_offers": reverse("activities:personal-offers", kwargs={"activity_id": activity.pk}) if offer_link else None,
             "detail": reverse("activities_api:detail", kwargs={"pk": activity.pk}),
             "draft": reverse("activities_api:personal-draft", kwargs={"pk": activity.pk}) if can_edit else None,
             "web_draft": reverse("activities:personal-draft", kwargs={"pk": activity.pk}) if can_edit else None,

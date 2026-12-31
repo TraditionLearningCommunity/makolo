@@ -10,7 +10,11 @@ from journeys.personal_requests_api import PersonalReceivedRequestListAPIView, P
 
 from access.personal_access_views import PersonalManagedAccessAPIView
 
+from commerce.personal_offer_api import PersonalOfferAPIView
+
 urlpatterns = [
+    path("personal/<uuid:activity_id>/offers/", PersonalOfferAPIView.as_view(), name="personal-offers"),
+    path("personal/<uuid:activity_id>/offers/<uuid:offer_id>/", PersonalOfferAPIView.as_view(), name="personal-offer-draft"),
     path("personal/accesses/", PersonalManagedAccessAPIView.as_view(), name="personal-managed-accesses"),
     path("personal/requests/", PersonalReceivedRequestListAPIView.as_view(), name="personal-received-requests"),
     path("personal/requests/<uuid:pk>/", PersonalReceivedRequestAPIView.as_view(), name="personal-received-request"),

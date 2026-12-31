@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.api.projections import projection_envelope
+from commerce.personal_offer_authoring import personal_offer_activity_ids
 from .models import ActivityStatus, ActivityVisibility
 from .personal_projection import personal_activity_item, personal_activity_manage_ids
 from .personal_occurrence import can_prepare_personal_occurrences
@@ -51,8 +52,9 @@ class PersonalActivitiesAPIView(APIView):
         manage_ids = personal_activity_manage_ids(request.user)
         total = queryset.count()
         rows = list(queryset[offset:offset+limit])
+        offer_ids = personal_offer_activity_ids(request.user, rows)
         data = {
-            "items": [personal_activity_item(row, profile=request.user, manage_ids=manage_ids) for row in rows],
+            "items": [personal_activity_item(row, profile=request.user, manage_ids=manage_ids, offer_ids=offer_ids) for row in rows],
             "page": {"count": total, "offset": offset, "limit": limit, "has_more": offset+len(rows)<total},
             "links": {"self": reverse("activities_api:personal")},
         }
