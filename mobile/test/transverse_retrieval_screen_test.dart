@@ -3,11 +3,17 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:makolo_mobile/design/makolo_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:makolo_mobile/features/continuity/continuity_routes.dart';
+import 'package:makolo_mobile/features/continuity/objective_repository.dart';
+import 'package:makolo_mobile/features/continuity/dossier_workspace_screen.dart';
+import 'package:makolo_mobile/features/continuity/project_workspace_screen.dart';
 import 'package:makolo_mobile/app/runtime/app_runtime.dart';
 import 'package:makolo_mobile/app/runtime/actor_context.dart';
 import 'package:makolo_mobile/app/runtime/actor_context_controller.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
+import 'package:makolo_mobile/sync/sync_engine.dart';
 import 'package:makolo_mobile/app/session_recovery.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
@@ -39,7 +45,141 @@ class _SpaceActorStore implements ActorContextStore {
   Future<void> removeActorContext(String profileId) async {}
 }
 
+Map<String, dynamic> _objectiveResult(String kind, String id, String title) {
+  final segment = kind == 'dossier' ? 'dossiers' : 'projects';
+  return {
+    'source': {'kind': kind, 'id': id},
+    'title': title,
+    'human_type': kind == 'dossier' ? 'Dossier' : 'Projet',
+    'relation': kind == 'dossier' ? 'Mon dossier' : 'Mon projet',
+    'historical': false,
+    'context': 'Mes démarches',
+    'destination': kind == 'dossier' ? '/objectives/$id/' : '/objectives/projects/$id/',
+    'owner_api': '/api/v1/objectives/$segment/$id/',
+  };
+}
+
+MockResponse _objectiveSearch(List<Map<String, dynamic>> rows, {String actor = 'profile'}) =>
+    MockResponse(jsonEncode({'data': {
+      'actor_context': {'kind': actor},
+      'items': rows,
+      'page': {'offset': 0, 'limit': 24, 'has_more': false},
+      'coverage': {'state': 'partial', 'owners': ['dossier', 'project']},
+    }}), 200);
+
 void main() {
+  testWidgets('PP27 personal search opens both canonical native objective depths', (tester) async {
+    const dossierId = '00000000-0000-0000-0000-000000000001';
+    const projectId = '00000000-0000-0000-0000-000000000002';
+    final database = MakoloDatabase.memory();
+    addTearDown(database.close);
+    final store = ProfileStore(database, 'p1');
+    const session = AuthSession(accessToken: 'a', refreshToken: 'r', profileId: 'p1');
+    final tokens = MemoryTokenStore(session: session);
+    final ownerReads = <String>[];
+    final api = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: tokens,
+      dio: MockClient((request) async {
+        if (request.url.path == '/api/v1/me/search/') {
+          return _objectiveSearch([
+            _objectiveResult('dossier', dossierId, 'Dossier retrouvé'),
+            _objectiveResult('project', projectId, 'Projet retrouvé'),
+          ]);
+        }
+        ownerReads.add(request.url.path);
+        return const MockResponse('{"detail":"not found"}', 404);
+      }).dio,
+    );
+    addTearDown(api.close);
+    final sync = SyncEngine(api: api, store: store, database: database, profileId: 'p1');
+    final repo = ObjectiveRepository(database: database, store: store, profileId: 'p1', sync: sync);
+    final runtime = AppRuntime(
+      tokens: tokens, session: session, recovery: SessionRecoveryController(),
+      store: store, database: database, api: api, objectives: repo,
+    );
+    final router = GoRouter(initialLocation: '/search', routes: [
+      GoRoute(path: '/search', builder: (_, _) =>
+          TransverseRetrievalScreen(runtime: runtime, initialQuery: 'retrouvé')),
+      ...continuityRoutes(runtime),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+    expect(find.text('Dossier retrouvé'), findsOneWidget);
+    expect(find.text('Projet retrouvé'), findsOneWidget);
+    await tester.tap(find.text('Dossier retrouvé'));
+    await tester.pumpAndSettle();
+    expect(router.routeInformationProvider.value.uri.path, '/dossiers/$dossierId');
+    expect(tester.widget<DossierWorkspaceScreen>(find.byType(DossierWorkspaceScreen)).id, dossierId);
+    expect(ownerReads, contains('/api/v1/objectives/dossiers/$dossierId/'));
+    router.pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Projet retrouvé'));
+    await tester.pumpAndSettle();
+    expect(router.routeInformationProvider.value.uri.path, '/projects/$projectId');
+    expect(tester.widget<ProjectWorkspaceScreen>(find.byType(ProjectWorkspaceScreen)).id, projectId);
+    expect(ownerReads, contains('/api/v1/objectives/projects/$projectId/'));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('PP27 refuses forged owner path and foreign actor result', (tester) async {
+    const id = '00000000-0000-0000-0000-000000000001';
+    const session = AuthSession(accessToken: 'a', refreshToken: 'r', profileId: 'p1');
+    final tokens = MemoryTokenStore(session: session);
+    var foreignActor = false;
+    final api = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: tokens,
+      dio: MockClient((request) async {
+        final row = _objectiveResult('dossier', id, 'Dossier non conforme');
+        if (!foreignActor) row['owner_api'] = '/api/v1/objectives/projects/$id/';
+        return _objectiveSearch([row], actor: foreignActor ? 'space' : 'profile');
+      }).dio,
+    );
+    addTearDown(api.close);
+    final runtime = AppRuntime(tokens: tokens, session: session,
+      recovery: SessionRecoveryController(), api: api);
+    await tester.pumpWidget(MaterialApp(home:
+      TransverseRetrievalScreen(runtime: runtime, initialQuery: 'dossier')));
+    await tester.pumpAndSettle();
+    expect(find.text('Dossier non conforme'), findsNothing);
+    foreignActor = true;
+    await tester.tap(find.byTooltip('Lancer la recherche'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dossier non conforme'), findsNothing);
+    expect(find.byIcon(Icons.chevron_right), findsNothing);
+  });
+
+  testWidgets('PP27 a new login of the same Profile cannot open a prior result', (tester) async {
+    const id = '00000000-0000-0000-0000-000000000001';
+    const session = AuthSession(accessToken: 'a', refreshToken: 'r', profileId: 'p1');
+    final tokens = MemoryTokenStore(session: session);
+    final api = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: tokens,
+      dio: MockClient((request) async => _objectiveSearch([
+        _objectiveResult('dossier', id, 'Dossier ancien'),
+      ])).dio,
+    );
+    addTearDown(api.close);
+    final runtime = AppRuntime(tokens: tokens, session: session,
+      recovery: SessionRecoveryController(), api: api);
+    await tester.pumpWidget(MaterialApp(home:
+      TransverseRetrievalScreen(runtime: runtime, initialQuery: 'dossier')));
+    await tester.pumpAndSettle();
+    expect(find.text('Dossier ancien'), findsOneWidget);
+    await tokens.writeSession(const AuthSession(
+      accessToken: 'b', refreshToken: 's', profileId: 'p1', localSessionId: 'new-lineage',
+    ));
+    await tester.tap(find.text('Dossier ancien'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dossier ancien'), findsNothing);
+    expect(find.textContaining('Ce contexte n’est plus autorisé'), findsOneWidget);
+  });
+
+
   testWidgets('Space History names its scope once from the owner response', (
     tester,
   ) async {
