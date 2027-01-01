@@ -227,7 +227,11 @@ def build_profile_search(*, profile, query, offset=0, limit=LIMIT):
                 ),
             },
         ))
-    entries.sort(key=lambda row: (row[0], row[1], row[2]), reverse=True)
+    # All owner windows are ordered by descending timestamp then ascending
+    # primary key. Preserve that tie-break when merging their bounded
+    # prefixes; reversing UUIDs here would move tied rows across page cuts.
+    entries.sort(key=lambda row: row[2])
+    entries.sort(key=lambda row: (row[0], row[1]), reverse=True)
     total = (
         journeys.count()
         + accesses.count()

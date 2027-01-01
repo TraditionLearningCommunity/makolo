@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -58,6 +59,78 @@ class TransverseSearchBoundaryTests(TestCase):
         self.assertEqual(
             self.client.get(url, {"profile_id": str(self.other.pk)}).status_code, 400
         )
+
+    def test_equal_owner_timestamps_keep_personal_search_pages_unique(self):
+        journeys = []
+        for i in range(3):
+            activity = Activity.objects.create(title=f"Fixture pagination {i}",
+                                               created_by=self.owner, owner_profile=self.owner)
+            journeys.append(Journey.objects.create(
+                initiated_by=self.owner, beneficiary=self.owner, activity=activity,
+                status=JourneyStatus.FULFILLED, workflow=WorkflowKind.REGISTRATION,
+            ))
+        outside = Activity.objects.create(title="Fixture pagination externe",
+                                          created_by=self.other, owner_profile=self.other)
+        foreign = Journey.objects.create(
+            initiated_by=self.other, beneficiary=self.other, activity=outside,
+            status=JourneyStatus.FULFILLED, workflow=WorkflowKind.REGISTRATION,
+        )
+        instant = timezone.now()
+        Journey.objects.filter(pk__in=[item.pk for item in journeys] + [foreign.pk]).update(
+            created_at=instant,
+        )
+        self.client.force_authenticate(self.owner)
+        all_rows = []
+        for offset in range(3):
+            response = self.client.get("/api/v1/me/search/", {
+                "q": "Fixture pagination", "offset": offset, "limit": 1,
+            })
+            self.assertEqual(response.status_code, 200)
+            data = response.json()["data"]
+            self.assertEqual(data["page"]["count"], 3)
+            self.assertEqual(len(data["items"]), 1)
+            self.assertEqual(data["page"]["has_more"], offset < 2)
+            all_rows.append(data["items"][0]["source"]["id"])
+        self.assertEqual(all_rows, sorted(str(item.pk) for item in journeys))
+        self.assertEqual(len(set(all_rows)), len(all_rows))
+        self.assertNotIn(str(foreign.pk), all_rows)
+
+    def test_cross_family_equal_timestamps_survive_default_page_boundary(self):
+        from access.models import Access, AccessStatus
+
+        journeys = []
+        accesses = []
+        for i in range(26):
+            activity = Activity.objects.create(title=f"Boundary fixture {i}",
+                                               created_by=self.owner, owner_profile=self.owner)
+            journeys.append(Journey.objects.create(
+                initiated_by=self.owner, beneficiary=self.owner, activity=activity,
+                status=JourneyStatus.FULFILLED, workflow=WorkflowKind.REGISTRATION,
+            ))
+            if i < 2:
+                accesses.append(Access.objects.create(
+                    beneficiary=self.owner, activity=activity, status=AccessStatus.VALID,
+                ))
+        instant = timezone.now()
+        Journey.objects.filter(pk__in=[item.pk for item in journeys]).update(created_at=instant)
+        Access.objects.filter(pk__in=[item.pk for item in accesses]).update(created_at=instant)
+        self.client.force_authenticate(self.owner)
+        url = "/api/v1/me/search/"
+        first = self.client.get(url, {"q": "Boundary fixture"}).json()["data"]
+        second = self.client.get(url, {"q": "Boundary fixture", "offset": 24}).json()["data"]
+        self.assertEqual(first["page"]["count"], 28)
+        self.assertEqual(len(first["items"]), 24)
+        self.assertTrue(first["page"]["has_more"])
+        self.assertEqual(len(second["items"]), 4)
+        self.assertFalse(second["page"]["has_more"])
+        for page in (first, second):
+            self.assertEqual(page["coverage"]["state"], "partial")
+        actual = [(row["source"]["kind"], row["source"]["id"])
+                  for page in (first, second) for row in page["items"]]
+        expected = [("journey", pk) for pk in sorted(str(item.pk) for item in journeys)]
+        expected += [("access", pk) for pk in sorted(str(item.pk) for item in accesses)]
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(set(actual)), 28)
 
     def test_personal_search_federates_owned_trust_resources_without_leak(self):
         owner_journey = Journey.objects.create(
