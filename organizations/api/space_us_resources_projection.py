@@ -8,6 +8,8 @@ PersonalAsset and ActivityResource never become Space assets.
 """
 from __future__ import annotations
 
+from django.db.models import Prefetch, prefetch_related_objects
+
 from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
 from authorization.services import can
@@ -73,15 +75,20 @@ def _families(space, profile):
     }
 
 
-def _asset_uses(asset, *, profile):
-    rows = (
-        PresentationMediaUse.objects.filter(asset=asset)
-        .exclude(state=PresentationMediaState.RETIRED)
+def _asset_use_candidates():
+    return (
+        PresentationMediaUse.objects.exclude(state=PresentationMediaState.RETIRED)
         .select_related("activity", "occurrence")
         .order_by("-updated_at", "pk")
     )
+
+
+def _asset_uses(asset, *, profile):
+    rows = getattr(asset, "resource_use_candidates", None)
+    if rows is None:
+        rows = _asset_use_candidates().filter(asset=asset)[:20]
     visible = []
-    for use in rows[:20]:
+    for use in rows:
         if not can(profile, PermissionCode.ACTIVITY_VIEW, activity=use.activity):
             continue
         visible.append({
@@ -235,6 +242,17 @@ def build_space_us_resources_projection(
         kind = RESOURCE_KINDS[0]
     rows = list(families[kind][offset:offset + PAGE_SIZE + 1])
     page = rows[:PAGE_SIZE]
+    if kind == "asset":
+        # Django applies the slice per parent. Load only the selected page,
+        # before the same owner permission checks as the single-asset path.
+        prefetch_related_objects(
+            page,
+            Prefetch(
+                "uses",
+                queryset=_asset_use_candidates()[:20],
+                to_attr="resource_use_candidates",
+            ),
+        )
     return {
         "space_id": str(space.pk),
         "visibility": "visible",
