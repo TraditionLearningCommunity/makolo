@@ -126,6 +126,9 @@ class CanonicalOperationsScopeTests(TestCase):
 
 @unittest.skipUnless(connection.vendor == "postgresql", "Incident review locks require PostgreSQL")
 class IncidentReviewConcurrencyTests(TransactionTestCase):
+    # Preserve seeded fixture isolation for subsequent serialized TransactionTestCase suites.
+    serialized_rollback = True
+
     def test_two_reviewed_updates_on_same_version_have_one_winner(self):
         first = User.objects.create_user(username="f20-concurrency-first", is_superuser=True)
         second = User.objects.create_user(username="f20-concurrency-second", is_superuser=True)

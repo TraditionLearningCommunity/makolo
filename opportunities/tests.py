@@ -193,6 +193,9 @@ class OpportunityDomainTests(TestCase):
 
 @unittest.skipUnless(connection.vendor == "postgresql", "Opportunity publication locks require PostgreSQL")
 class OpportunityRequirementPublicationConcurrencyTests(TransactionTestCase):
+    # Preserve seeded fixture isolation for subsequent serialized TransactionTestCase suites.
+    serialized_rollback = True
+
     def test_requirement_edit_and_reviewed_publication_cannot_both_win(self):
         from .models import Opportunity, OpportunityRevision
 

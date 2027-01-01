@@ -268,6 +268,9 @@ class ProofTests(TrustFixtureMixin, TestCase):
 
 @unittest.skipUnless(connection.vendor == "postgresql", "Trust reviewed-version locks require PostgreSQL")
 class TrustEvidenceDecisionConcurrencyTests(TransactionTestCase):
+    # Preserve seeded fixture isolation for subsequent serialized TransactionTestCase suites.
+    serialized_rollback = True
+
     def test_linked_report_attachment_invalidates_waiting_dispute_review(self):
         from journeys.storage import PrivateArtifactStorage
         from operations.models import OperationsAuditLog

@@ -349,3 +349,35 @@ La [preuve F16](platform-f5-recognition-gouvernance.md) sur la base `a043b4cbcbb
 ### Complément F19/F23 — disponibilité des modèles officiels
 
 [Tranche F19](platform-operator-f19-community-review-2026-12-31.md), base `ef96edee3c080997022e2228d554824d57bd2fa0` : catalogue public MAKOLO et décisions owner de retrait/suspension confirmées et auditées, historique pinné et repli réel Studio/bibliothèque vérifiés. Le Studio refuse une sélection devenue indisponible avant préparation d'image (409, pas 500), sans écrire de fichier ou asset sur la recette synthétique. 50/50 SQLite, aucun échec ni skip. Communauté et brouillons/ressources privées exclus. Pas de création officielle ni nouvelle autorité ; F19/F23 R/P, concurrence PG/navigateur non qualifiés. Aucun ref ni déploiement.
+
+### F9 — diagnostic et réparation des contrôles CI a043b4c
+
+La [CI centrale 53120473328](https://github.com/TraditionLearningCommunity/makolo/actions/runs/53120473328) a terminé rouge sur `a043b4cbcbb364c63d3ce43b5ed3fc9a154c85c8` : [Django](https://github.com/TraditionLearningCommunity/makolo/actions/runs/53120473328/job/164494343618) et [E2E](https://github.com/TraditionLearningCommunity/makolo/actions/runs/53120473328/job/164494343623) ont échoué **avant exécution des tests** au contrôle des artefacts frontend ; [PG services](https://github.com/TraditionLearningCommunity/makolo/actions/runs/53120473328/job/164494343506) a échoué pendant l'initialisation de la fixture T32. Sept jobs centraux sont verts : pr-fast, spec-kit et cinq partitions PostgreSQL. La [partition PG commerce/S1-S2](https://github.com/TraditionLearningCommunity/makolo/actions/runs/53120473328/job/164494343599) et le [workflow Subscriptions](https://github.com/TraditionLearningCommunity/makolo/actions/runs/53120473327) sont réussis : la correction de fixture d0 est donc confirmée sur a043b4c. Bilan 10/12 workflows réussis, CI centrale et Security supply chain rouges. Pillow n'est pas contourné.
+
+#### Frontend
+
+Deux snapshots séparés, reconstruits depuis les arbres GitHub récursifs complets et non tronqués : `3e9cdc6dc4085c3015a131fe0408cb7195e1bee1` (a043b4c, 393 fichiers d'entrée) et `21c98e68b218295ac94f9e0a56dc0b7bcfd31f4b` (14bc8f1, 395). Tous les HTML parcourus par le build, fichiers frontend, static/js, package.json et package-lock.json ont été comparés par OID de blob, 393/393 et 395/395 ; cinq divergences locales historiques de Scanner ont été récupérées depuis leurs blobs distants exacts, sans modifier ces sources dans le candidat. npm ci officiel avec cache local isolé, 111 paquets, lock exact (SHA-256 `9b888c838a032dce59c650c5e75fac0dcfd0c072bd1c877247022b96026db138`), Node v24.24.0/npm 11.21.3 (CI Node v24.18.0), aucun changement du lock. npm run build réussi sur les deux snapshots, mêmes dix artefacts, neuf correspondent exactement aux blobs déjà commités. CSS généré : blob `52ae2421b4f17b887a9982359b387f66ee2a5e78`, exactement le préfixe de sortie CI `52ae242` (ancien `89cb28a`), SHA-256 `2b5619ac2c7ab8b68081a2460a2682282ef5e34cb230980b9be64cd81b146ee6`. Les différences sont la disparition de `min-w-52` (ancien template de modération) et l'apparition de `break-words` (modération et conditions Opportunity). Aucune modification manuelle du minifié, safelist ou filtre ; seul le CSS généré remplace son ancien blob. Un second build depuis le snapshot exact 14bc8f1 avec les artefacts générés suivis dans un Git local de vérification a passé `git diff --exit-code -- package-lock.json static/dist` et le contrôle d'absence de modifications dans ces deux chemins. Garde dépendances runtime passée. Journaux SHA-256 build a043 `bce7c676feb1c4ae960dbf203096002dfb653f6ad2981073acddf68cb031ef4d`, build 14bc `b8baff3e274387c389e4709deeafb5e978d1b00a29d00a28dea48405d59048db`, reconstruction `b81ba5d397b56d36f46550727998116609396419b45400f7d867f12137489907`. Aucun navigateur revendiqué.
+
+#### Isolation des jeux de données de concurrence
+
+Le step T32 exécute `opportunities.tests services.test_task32_opportunities services.test_task32_concurrency`. Après notre nouvelle classe Opportunity TransactionTestCase, `ServiceOpportunityConcurrencyTests.setUpClass` échoue à `deserialize_db_from_string` sur la contrainte ContentType admin/logentry déjà existant. Il ne s'agit pas d'un résultat de course métier. Django inhibe `post_migrate` lors du flush d'une TransactionTestCase avec `serialized_rollback=True`; une classe ordinaire provoque sinon la recréation automatique des ContentTypes avant la désérialisation de la fixture suivante, avec nouveau PK et clé naturelle déjà présente.
+
+Reproduction exécutée sur deux copies SQLite synthétiques isolées du même schéma et seed (Django 5.2) utilisant le runner réel, classes dans l'ordre :
+```python
+from django.contrib.contenttypes.models import ContentType
+from django.test import TransactionTestCase
+from authorization.models import Role
+
+class FirstUnserializedOpportunity(TransactionTestCase):
+    def test_migrated_content(self):
+        self.assertTrue(ContentType.objects.filter(app_label="admin", model="logentry").exists())
+
+class SecondSerializedServices(TransactionTestCase):
+    serialized_rollback = True
+    def test_restored_content(self):
+        self.assertTrue(ContentType.objects.filter(app_label="admin", model="logentry").exists())
+        self.assertTrue(Role.objects.exists())
+```
+Rouge réel : 1 test exécuté, puis erreur de setUpClass à la désérialisation sur la même clé unique ContentType (SQLite, journal SHA-256 `c98fecf3ad6b6d42f7315246854e44615a23d93d3475a0735b00439d8fd9a70e`). Avec `serialized_rollback=True` également dans la première classe, sans aucune autre modification : 2 tests réussis, 0,742 s, journal SHA-256 `d3be47ddb17461bfff34cd0ab153a3b533095dea660e4473382d73037e7648fd`. La reproduction démontre le mécanisme d'isolation, pas la concurrence PG elle-même.
+
+La correction applique la convention existante T32 aux trois nouvelles classes PG de la chaîne (Opportunity, Trust, Incident) afin de restaurer les données de migration et éviter le conflit avec les autres classes sérialisées. Aucune assertion, méthode de concurrence, portée des suites, skip ou workflow affaibli. Rejeu ciblé SQLite T32/Opportunity/Trust/Incident : 61 nominaux, 55 PASS, 6 skips PG, 0 échec/erreur (11,120 s), journal `ae25ff09df461602e23480ce3f63fafd92db436f3c6e84742ced60c5bd641b0f`. Le PostgreSQL de la CI exacte est indispensable pour confirmer l'ensemble des courses. Ce correctif de qualification n'autorise pas la fusion main, le déploiement ou la réception utilisateur.
