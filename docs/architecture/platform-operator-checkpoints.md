@@ -292,3 +292,8 @@ La branche distante #539 reste `d0d273c4e7fee37487fddd6ddb4323930328f2fd` à cet
 | F27 | Intelligence explicitement reportée. | H ; aucune nouvelle IA ou dépendance externe. |
 
 F0 : matrice rapprochée, non clôturée. F1/F3/F4/F5/F6/F7 restent R/P ou arbitrés selon lignes. F2/F04/F05/F06 progressent sur les capacités réellement raccordées, pas sur tout l'usage owner de #522. F8 : nouveaux dossiers utilisent le shell commun, les parcours anciens sont préservés ; navigateur réel indisponible localement. F9 : qualification de convergence, même SHA, PostgreSQL réel, CI complète, recette opérateur et retombées Personnel/Space, contrôle Pillow et plan de convergence #522 indispensables. Aucun candidat détaché n'est une réception ni une mise en production.
+
+
+### Complément F17/F23/F24 — revue des pièces Trust
+
+Sur la référence précédente `8cabd535da00b0255973009c54bb96c3da89c9a3`, la tranche [F17](platform-operator-f17-proof-workshop-2026-12-31.md) raccorde la continuité de toutes les pièces déjà autorisées à la revue versionnée et aux décisions propriétaires. Les décisions périmées par nouvel attachement, y compris sur le signalement lié à un litige, sont refusées. Qualification ciblée SQLite 33 PASS + 1 skip PG : aucune nouvelle autorité ni politique de recours, preuve PostgreSQL/concurrence à exécuter. F17/F23/F24 demeurent R/P, pas de réception globale.

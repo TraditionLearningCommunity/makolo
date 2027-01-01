@@ -6,6 +6,7 @@ parallel case. A human reviewer confirms a current owner-state before mutation.
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
@@ -108,8 +109,29 @@ class PlatformTrustCaseView(LoginRequiredMixin, TemplateView):
 
     def _case(self, lock=False):
         model = CASE_TYPES[self.case_type][0]
-        queryset = model.objects.select_for_update() if lock else model.objects.all()
-        return get_object_or_404(queryset, pk=self.kwargs["pk"])
+        queryset = model.objects.all()
+        if self.case_type == "dispute":
+            if not lock:
+                return get_object_or_404(queryset.select_related("report"), pk=self.kwargs["pk"])
+            # Evidence is owned by the linked Report, not a second Dispute attachment.
+            # Report -> Dispute matches open_dispute's lock order and serialises upload.
+            reference = get_object_or_404(queryset.only("pk", "report_id"), pk=self.kwargs["pk"])
+            report = None
+            if reference.report_id:
+                report = get_object_or_404(Report.objects.select_for_update(of=("self",)), pk=reference.report_id)
+            obj = get_object_or_404(queryset.select_for_update(of=("self",)), pk=reference.pk)
+            if obj.report_id != reference.report_id:
+                raise Http404("Le dossier lié au litige a changé.")
+            if report is not None:
+                obj.report = report
+            return obj
+        return get_object_or_404(queryset.select_for_update() if lock else queryset, pk=self.kwargs["pk"])
+
+    def _version_token(self, obj):
+        token = obj.updated_at.isoformat()
+        if self.case_type == "dispute" and obj.report_id:
+            token += "|" + obj.report.updated_at.isoformat()
+        return token
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -128,18 +150,24 @@ class PlatformTrustCaseView(LoginRequiredMixin, TemplateView):
             case=obj,
             case_type=self.case_type,
             case_status=obj.get_status_display(),
-            version_token=obj.updated_at.isoformat(),
+            version_token=self._version_token(obj),
             consequences=tuple((labels[code], description) for code, description in
                                CONSEQUENCES[self.case_type] if code in labels),
             decision_form=form,
             can_decide=bool(choices),
             related_dispute=related_dispute,
+            related_report_id=obj.report_id if self.case_type == "dispute" else None,
             error_message=kwargs.get("error_message", ""),
         )
         # Evidence is strictly a protected owner deep-link: no filenames,
         # file storage paths, previews or content in this projection.
         if self.case_type in ("verification", "report"):
-            context["evidence_ids"] = list(obj.evidence.values_list("pk", flat=True)[:30])
+            page = Paginator(obj.evidence.order_by("created_at", "pk").values_list("pk", flat=True), 30).get_page(
+                self.request.GET.get("evidence_page"),
+            )
+            context["has_evidence_parent"] = True
+            context["evidence_page"] = page
+            context["evidence_ids"] = list(page.object_list)
         return context
 
     def post(self, request, *args, **kwargs):
@@ -171,7 +199,7 @@ class PlatformTrustCaseView(LoginRequiredMixin, TemplateView):
             current = self._case(lock=True)
             if not can(request.user, PermissionCode.PLATFORM_TRUST_REVIEW):
                 raise PermissionDenied("Permission Trust révoquée.")
-            if current.updated_at.isoformat() != request.POST.get("version_token"):
+            if self._version_token(current) != request.POST.get("version_token"):
                 return self.render_to_response(self.get_context_data(
                     decision_form=form, error_message="Ce dossier a changé. Actualisez-le avant de décider."
                 ), status=409)
