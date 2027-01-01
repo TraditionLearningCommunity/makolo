@@ -1,6 +1,6 @@
 {% extends "platform/page.html" %}
 {% block platform_content %}
-<a class="link secondary" href="{% url 'platform_web:curation-detail' source.opportunity_id %}#sources">Retour au dossier de curation</a>
+<a class="link secondary" href="{% url 'platform_web:curation-detail' source.opportunity_id %}?source={{ source.pk }}#sources">Retour au dossier de curation</a>
 <section class="section">
 <h2>{{ source.source_name }}</h2>
 <p>{{ source.get_source_type_display }} · {% if source.is_primary %}Principale{% else %}Secondaire{% endif %}</p>

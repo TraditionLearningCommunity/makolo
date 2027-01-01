@@ -11,6 +11,7 @@
 {% if can_merge %}<a class="link secondary" href="{% url 'platform_web:opportunity-merge' opportunity.pk %}">Examiner une fusion</a>{% endif %}
 {% if error_message %}<p role="alert" class="notice">{{ error_message }}</p>{% endif %}
 </section>
+{% if not focused_source_id %}
 <section class="section" aria-labelledby="revisions">
 <h2 id="revisions">Versions et publication</h2>
 {% for row in revision_rows %}
@@ -56,8 +57,10 @@
 {% if revision_page.has_next %}<a class="link secondary" href="?revisions_page={{ revision_page.next_page_number }}&amp;sources_page={{ source_page.number }}#revisions">Suivante</a>{% endif %}
 </nav>{% endif %}
 </section>
+{% endif %}
 <section class="section" aria-labelledby="sources">
 <h2 id="sources">Sources et contrôle</h2>
+{% if focused_source_id %}<p class="muted">Source sélectionnée pour ce dossier.</p><a class="link secondary" href="{% url 'platform_web:curation-detail' opportunity.pk %}#sources">Voir toutes les sources</a>{% endif %}
 {% for row in source_rows %}<div class="module"><div>
 <strong>{{ row.item.source_name }}</strong>
 <p class="muted">{{ row.item.get_source_type_display }} · {{ row.item.get_status_display }} · {% if row.item.is_primary %}Principale{% else %}Secondaire{% endif %}</p>
@@ -65,7 +68,7 @@
 <a class="link secondary" href="{% url 'platform_web:curation-source-history' opportunity.pk row.item.pk %}">Consulter les contrôles</a>
 </div>
 {% if can_check_source %}
-<form method="post" action="{% url 'platform_web:curation-decision' opportunity.pk %}">
+<form method="post" action="{% url 'platform_web:curation-decision' opportunity.pk %}{% if focused_source_id %}?source={{ focused_source_id }}{% endif %}">
 {% csrf_token %}
 <input type="hidden" name="action" value="check_source">
 <input type="hidden" name="expected_state" value="{{ opportunity.publication_status }}">
@@ -80,7 +83,7 @@
 <button type="submit">Enregistrer le contrôle</button>
 </form>
 {% endif %}</div>{% empty %}<p>Pas de source enregistrée ; publication indisponible tant qu'une source primaire active manque.</p>{% endfor %}
-{% if can_manage and opportunity.publication_status != 'merged' %}
+{% if can_manage and not focused_source_id and opportunity.publication_status != 'merged' %}
 <form method="post" action="{% url 'platform_web:curation-decision' opportunity.pk %}">
 {% csrf_token %}
 <input type="hidden" name="action" value="create_source">
@@ -101,7 +104,7 @@
 {% if source_page.has_next %}<a class="link secondary" href="?revisions_page={{ revision_page.number }}&amp;sources_page={{ source_page.next_page_number }}#sources">Suivante</a>{% endif %}
 </nav>{% endif %}
 </section>
-{% if can_manage and opportunity.publication_status != 'merged' %}
+{% if can_manage and not focused_source_id and opportunity.publication_status != 'merged' %}
 <section class="section">
 <h2>Lifecycle et conséquences</h2>
 <p class="notice">Retirer masque l'Opportunity publiée. Archiver la retire des parcours courants. Les Journeys et historiques propriétaires ne sont pas supprimés.</p>

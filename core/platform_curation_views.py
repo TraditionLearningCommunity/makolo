@@ -1,4 +1,6 @@
 """Opportunity curation as Platform presentation over canonical Opportunity owners."""
+from uuid import UUID
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -7,6 +9,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
 from django.views.generic import TemplateView
 
 from authorization.constants import PermissionCode
@@ -105,6 +108,15 @@ class PlatformCurationAccessView(LoginRequiredMixin, TemplateView):
 class PlatformCurationDetailView(PlatformCurationAccessView):
     template_name = "platform/curation_detail.html"
 
+    def source_focus(self):
+        raw = self.request.GET.get("source")
+        if not raw:
+            return None
+        try:
+            return UUID(raw)
+        except (ValueError, TypeError) as exc:
+            raise Http404 from exc
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         opportunity = get_object_or_404(
@@ -113,9 +125,12 @@ class PlatformCurationDetailView(PlatformCurationAccessView):
         revision_page = Paginator(
             opportunity.revisions.order_by("-version", "pk"), 25,
         ).get_page(self.request.GET.get("revisions_page"))
-        source_page = Paginator(
-            opportunity.sources.order_by("-is_primary", "source_name", "pk"), 25,
-        ).get_page(self.request.GET.get("sources_page"))
+        sources = opportunity.sources.order_by("-is_primary", "source_name", "pk")
+        focused_source_id = self.source_focus()
+        if focused_source_id is not None:
+            get_object_or_404(sources, pk=focused_source_id)
+            sources = sources.filter(pk=focused_source_id)
+        source_page = Paginator(sources, 25).get_page(self.request.GET.get("sources_page"))
         context.update(
             platform_modules=platform_modules_for(self.request.user),
             platform_page="curation",
@@ -123,6 +138,7 @@ class PlatformCurationDetailView(PlatformCurationAccessView):
             opportunity=opportunity,
             revision_page=revision_page,
             source_page=source_page,
+            focused_source_id=focused_source_id,
             revision_rows=[{"item": row, "version": row.created_at.isoformat()} for row in revision_page],
             source_rows=[{"item": row, "version": row.updated_at.isoformat()} for row in source_page],
             can_manage=can(self.request.user, PermissionCode.OPPORTUNITIES_MANAGE),
@@ -173,6 +189,9 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
             ), status=400)
         data = form.cleaned_data
         action = data["action"]
+        focused_source_id = self.source_focus()
+        if focused_source_id is not None and (action != "check_source" or data["target_id"] != focused_source_id):
+            raise Http404
         code = (PermissionCode.OPPORTUNITIES_SOURCES_VERIFY if action == "check_source"
                 else PermissionCode.OPPORTUNITIES_MANAGE)
         if not can(request.user, code):
@@ -281,6 +300,8 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
                 metadata={"reason": data["reason"]},
             )
         messages.success(request, "Décision enregistrée par le domaine Opportunity et auditée.")
+        if focused_source_id is not None:
+            return redirect(f"{reverse('platform_web:curation-detail', kwargs={'pk': op.pk})}?source={focused_source_id}#sources")
         return redirect("platform_web:curation-detail", pk=op.pk)
 
 

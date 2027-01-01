@@ -43,7 +43,7 @@
 {% if lane.kind == 'submissions' %}
 <a class="link secondary" href="{% url 'platform_web:submission-review' item.pk %}">Revoir et décider</a>
 {% elif lane.kind == 'sources' %}
-<a class="link secondary" href="{% url 'platform_web:curation-detail' item.opportunity_id %}">Inspecter la source</a>
+<a class="link secondary" href="{% url 'platform_web:curation-detail' item.opportunity_id %}?source={{ item.pk }}#sources">Inspecter la source</a>
 {% else %}
 <a class="link secondary" href="{% url 'platform_web:curation-detail' item.pk %}">{% if lane.kind == 'withdrawn' %}Inspecter les conséquences{% else %}Ouvrir le dossier{% endif %}</a>
 {% endif %}
