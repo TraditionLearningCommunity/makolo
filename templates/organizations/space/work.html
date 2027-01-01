@@ -111,7 +111,7 @@
             <div class="min-w-0">
               <h4 class="font-extrabold">{{ item.title }}</h4>
               {% if item.context.work_label %}
-              {% if item.source.kind != "journey" or not item.context.owner_state_label %}<p class="mt-1 text-xs font-semibold" style="color:var(--mk-subtle)">{{ item.context.work_label }}</p>{% endif %}
+              {% if item.source.kind != "journey" or item.kind == "service_case" or not item.context.owner_state_label %}<p class="mt-1 text-xs font-semibold" style="color:var(--mk-subtle)">{{ item.context.work_label }}</p>{% endif %}
               {% endif %}
               {% if item.context.owner_state_label %}<p class="mt-1 text-xs" style="color:var(--mk-subtle)">{{ item.context.owner_state_label }}</p>{% endif %}
               {% if item.context.transport %}
