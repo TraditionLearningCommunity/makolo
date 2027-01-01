@@ -5,71 +5,74 @@ import 'package:makolo_mobile/features/space/space_work_surface.dart';
 import 'package:makolo_mobile/presentation/fields/work_journey_milestone.dart';
 
 void main() {
-  testWidgets('G2 labels the actual Journey and distinguishes homonymous rows', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: SpaceWorkG2Depth(
-              slug: 'school',
-              archetype: 'education',
-              occurrences: const {'items': []},
-              work: const {
-                'items': [
-                  {
-                    'source': {'kind': 'journey', 'id': 'a'},
-                    'title': 'Inscription',
-                    'state': 'confirmed',
-                    'owner_state_label': 'Inscription : confirmée',
-                    'journey_milestone': {
-                      'field': 'confirmed_at',
-                      'label': 'Confirmée le',
-                      'at': '2026-12-29T11:30:00Z',
+  testWidgets(
+    'G2 labels the actual Journey and distinguishes homonymous rows',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SpaceWorkG2Depth(
+                slug: 'school',
+                archetype: 'education',
+                occurrences: const {'items': []},
+                work: const {
+                  'items': [
+                    {
+                      'source': {'kind': 'journey', 'id': 'a'},
+                      'title': 'Inscription',
+                      'state': 'confirmed',
+                      'owner_state_label': 'Inscription : confirmée',
+                      'journey_milestone': {
+                        'field': 'confirmed_at',
+                        'label': 'Confirmée le',
+                        'at': '2026-12-29T11:30:00Z',
+                      },
                     },
-                  },
-                  {
-                    'source': {'kind': 'journey', 'id': 'b'},
-                    'title': 'Inscription',
-                    'state': 'confirmed',
-                    'owner_state_label': 'Inscription : confirmée',
-                    'journey_milestone': {
-                      'field': 'confirmed_at',
-                      'label': 'Confirmée le',
-                      'at': '2026-12-30T11:30:00Z',
+                    {
+                      'source': {'kind': 'journey', 'id': 'b'},
+                      'title': 'Inscription',
+                      'state': 'confirmed',
+                      'owner_state_label': 'Inscription : confirmée',
+                      'journey_milestone': {
+                        'field': 'confirmed_at',
+                        'label': 'Confirmée le',
+                        'at': '2026-12-30T11:30:00Z',
+                      },
                     },
-                  },
-                  {
-                    'source': {'kind': 'journey', 'id': 'c'},
-                    'title': 'Inscription',
-                    'state': 'pending_approval',
-                    'owner_state_label': 'Inscription : en attente d’approbation',
-                    'journey_milestone': null,
-                  },
-                ],
-              },
-              onOccurrencesPageChange: (_) {},
-              onWorkPageChange: (_) {},
+                    {
+                      'source': {'kind': 'journey', 'id': 'c'},
+                      'title': 'Inscription',
+                      'state': 'pending_approval',
+                      'owner_state_label':
+                          'Inscription : en attente d’approbation',
+                      'journey_milestone': null,
+                    },
+                  ],
+                },
+                onOccurrencesPageChange: (_) {},
+                onWorkPageChange: (_) {},
+              ),
             ),
           ),
         ),
-      ),
-    );
-    expect(find.text('Inscription : confirmée'), findsNWidgets(2));
-    final milestoneTexts = tester.widgetList<Text>(
-      find.textContaining('Confirmée le'),
-    ).map((text) => text.data).toSet();
-    expect(milestoneTexts.length, 2);
-    expect(find.text('Confirmé'), findsNothing);
-    final pendingTile = tester.widget<ListTile>(
-      find.ancestor(
-        of: find.text('Inscription : en attente d’approbation'),
-        matching: find.byType(ListTile),
-      ),
-    );
-    expect(pendingTile.subtitle, isNull);
-  });
+      );
+      expect(find.text('Inscription : confirmée'), findsNWidgets(2));
+      final milestoneTexts = tester
+          .widgetList<Text>(find.textContaining('Confirmée le'))
+          .map((text) => text.data)
+          .toSet();
+      expect(milestoneTexts.length, 2);
+      expect(find.text('Confirmé'), findsNothing);
+      final pendingTile = tester.widget<ListTile>(
+        find.ancestor(
+          of: find.text('Inscription : en attente d’approbation'),
+          matching: find.byType(ListTile),
+        ),
+      );
+      expect(pendingTile.subtitle, isNull);
+    },
+  );
 
   testWidgets('Métier shows the same owner status and temporal fact', (
     tester,

@@ -482,7 +482,8 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
                       status: spaceText(data['status']) == null
                           ? null
                           : MakoloStatus(
-                              label: journeyStateLabel ??
+                              label:
+                                  journeyStateLabel ??
                                   spaceStateLabel(data['status'] as String),
                             ),
                     ),
