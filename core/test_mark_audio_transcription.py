@@ -1,5 +1,6 @@
 """Contract tests for opt-in Mark recorded-audio transcription."""
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, override_settings
@@ -84,6 +85,44 @@ class MarkAudioTranscriptionContractTests(SimpleTestCase):
             format="multipart",
         )
         self.assertEqual(result.status_code, 422)
+
+    @override_settings(MAKOLO_MARK_AUDIO_TRANSCRIBER=__name__ + ".fake_processor")
+    def test_configured_capability_can_fail_then_recover_only_on_explicit_retry(self):
+        calls = []
+
+        def transient_processor(audio):
+            calls.append(audio.read())
+            if len(calls) == 1:
+                raise RuntimeError("synthetic internal transcriber diagnostic")
+            return "Texte extrait après reprise."
+
+        def submit():
+            return self.request(
+                "post", data={"audio": SimpleUploadedFile(
+                    "voice.m4a", b"fixture-audio", content_type="audio/mp4")},
+                format="multipart",
+            )
+
+        with patch(__name__ + ".fake_processor", transient_processor):
+            status = self.request()
+            self.assertEqual(status.status_code, 200)
+            self.assertIs(status.data["data"]["available"], True)
+            self.assertEqual(calls, [])
+            failed = submit()
+            self.assertEqual(failed.status_code, 503)
+            self.assertEqual(failed["Cache-Control"], "private, no-store")
+            self.assertEqual(set(failed.data), {"detail"})
+            self.assertNotIn("synthetic internal", str(failed.data))
+            self.assertEqual(calls, [b"fixture-audio"])
+
+            # A fresh availability read is not a retry or a false transcript.
+            self.assertIs(self.request().data["data"]["available"], True)
+            self.assertEqual(calls, [b"fixture-audio"])
+            recovered = submit()
+            self.assertEqual(recovered.status_code, 200)
+            self.assertEqual(recovered.data["data"], {"text": "Texte extrait après reprise."})
+            self.assertEqual(recovered["Cache-Control"], "private, no-store")
+            self.assertEqual(calls, [b"fixture-audio", b"fixture-audio"])
 
     def test_anonymous_user_cannot_request_transcription(self):
         request = self.factory.get(URL)
