@@ -15,10 +15,15 @@ from core.platform_presentation import platform_modules_for
 from operations.services import audit_action
 from opportunities.models import Opportunity, OpportunityRevision, OpportunitySource
 from opportunities.services import (
-    archive_opportunity, publish_opportunity_revision, record_source_check,
+    archive_opportunity, create_opportunity_source, publish_opportunity_revision, record_source_check,
     withdraw_opportunity,
 )
-from opportunities.staff_forms import OpportunitySourceCheckForm
+from opportunities.staff_forms import OpportunitySourceCheckForm, OpportunitySourceForm
+
+
+class CurationSourcePreparationForm(OpportunitySourceForm):
+    # Recording a reference is not a claim of independent verification.
+    verified = None
 
 
 class CurationDecisionForm(forms.Form):
@@ -26,6 +31,7 @@ class CurationDecisionForm(forms.Form):
         ("withdraw", "Retirer"), ("archive", "Archiver"),
         ("publish_revision", "Publier une révision"),
         ("check_source", "Enregistrer un contrôle de source"),
+        ("create_source", "Ajouter une source"),
     ))
     expected_state = forms.CharField(max_length=20)
     expected_version = forms.CharField(max_length=100)
@@ -79,6 +85,7 @@ class PlatformCurationDetailView(LoginRequiredMixin, TemplateView):
             can_check_source=can(self.request.user, PermissionCode.OPPORTUNITIES_SOURCES_VERIFY),
             can_merge=can(self.request.user, PermissionCode.OPPORTUNITIES_MERGE),
             source_check_choices=OpportunitySourceCheckForm().fields["result"].choices,
+            source_create_form=kwargs.get("source_create_form", CurationSourcePreparationForm()),
             version_token=opportunity.updated_at.isoformat(),
             error_message=kwargs.get("error_message", ""),
         )
@@ -104,6 +111,13 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
             return self.render_to_response(self.get_context_data(
                 error_message="Choisissez une source ou révision actuellement visible."
             ), status=400)
+        source_form = None
+        if action == "create_source":
+            source_form = CurationSourcePreparationForm(request.POST)
+            if not source_form.is_valid():
+                return self.render_to_response(self.get_context_data(
+                    source_create_form=source_form, error_message="La source est invalide."
+                ), status=400)
         with transaction.atomic():
             op = get_object_or_404(
                 Opportunity.objects.select_for_update(), pk=self.kwargs["pk"]
@@ -122,7 +136,7 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
                     return self.render_to_response(self.get_context_data(
                         error_message="La transition a déjà été appliquée ou n'est plus autorisée."
                     ), status=409)
-            else:
+            elif action in {"publish_revision", "check_source"}:
                 if action == "publish_revision":
                     target = get_object_or_404(
                         OpportunityRevision.objects.select_for_update(),
@@ -155,6 +169,11 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
                     archive_opportunity(opportunity=op, actor=request.user)
                 elif action == "publish_revision":
                     publish_opportunity_revision(opportunity=op, revision=target, actor=request.user)
+                elif action == "create_source":
+                    target = create_opportunity_source(
+                        opportunity=op, actor=request.user, expected_opportunity_version=data["expected_version"],
+                        **source_form.cleaned_data,
+                    )
                 else:
                     record_source_check(
                         source=target, result=data["source_result"],
@@ -164,6 +183,7 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
                 detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
                 return self.render_to_response(self.get_context_data(
                     error_message=str(detail),
+                    **({"source_create_form": source_form} if source_form is not None else {}),
                 ), status=409)
             op.refresh_from_db()
             audit_action(

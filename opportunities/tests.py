@@ -261,3 +261,58 @@ class OpportunityRequirementPublicationConcurrencyTests(TransactionTestCase):
             self.assertEqual(op.publication_status, OpportunityPublicationStatus.PUBLISHED)
             self.assertEqual(op.current_revision_id, revision.pk)
             self.assertEqual(revision.requirements.count(), 0)
+
+    def test_source_preparation_and_reviewed_publication_cannot_both_win(self):
+        from .models import Opportunity, OpportunityRevision
+
+        actor = User.objects.create_user(username="opp-source-concurrency", is_staff=True, is_superuser=True)
+        op = create_opportunity(actor=actor, kind=OpportunityKind.JOB)
+        revision = create_opportunity_revision(opportunity=op, actor=actor, title="Fixture source concurrence", issuer_name="Fixture issuer")
+        primary = create_opportunity_source(opportunity=op, actor=actor, source_type=OpportunitySourceType.OFFICIAL,
+            source_name="Fixture source initiale", url="https://example.test/f09-primary", is_primary=True)
+        op.refresh_from_db()
+        reviewed_version = op.updated_at.isoformat()
+        barrier = threading.Barrier(2)
+        results, errors = {}, []
+
+        def decide(action, fields):
+            close_old_connections()
+            try:
+                client = Client()
+                client.force_login(User.objects.get(pk=actor.pk))
+                barrier.wait(timeout=10)
+                response = client.post(reverse("platform_web:curation-decision", args=[op.pk]), {
+                    "action": action, "expected_state": "draft", "expected_version": reviewed_version,
+                    "reason": "Fixture source concurrently reviewed", "confirm": "1", **fields,
+                })
+                if response.status_code not in (302, 409):
+                    raise AssertionError(f"Unexpected status {response.status_code}")
+                results[action] = response.status_code == 302
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                connections.close_all()
+
+        workers = [threading.Thread(target=decide, args=("create_source", {
+            "source_type": "official", "source_name": "Fixture secondaire", "url": "https://example.test/f09-secondary",
+        })), threading.Thread(target=decide, args=("publish_revision", {
+            "target_id": revision.pk, "target_version": revision.created_at.isoformat(),
+        }))]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=30)
+        self.assertFalse(any(worker.is_alive() for worker in workers))
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(results.values()), [False, True])
+        op = Opportunity.objects.get(pk=op.pk)
+        revision = OpportunityRevision.objects.get(pk=revision.pk)
+        if results["create_source"]:
+            self.assertEqual(op.publication_status, OpportunityPublicationStatus.DRAFT)
+            self.assertIsNone(revision.published_at)
+            self.assertEqual(op.sources.count(), 2)
+        else:
+            self.assertEqual(op.publication_status, OpportunityPublicationStatus.PUBLISHED)
+            self.assertEqual(op.current_revision_id, revision.pk)
+            self.assertEqual(op.sources.count(), 1)
+        self.assertTrue(op.sources.filter(pk=primary.pk, is_primary=True, status="active").exists())

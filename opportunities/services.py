@@ -194,9 +194,23 @@ def remove_requirement(*, revision, requirement, actor, expected_opportunity_ver
 
 
 @transaction.atomic
-def create_opportunity_source(*, opportunity, actor, source_type, source_name, url, external_reference="", is_primary=False, verified=False):
-    _ensure_curator(actor)
+def create_opportunity_source(*, opportunity, actor, source_type, source_name, url, external_reference="", is_primary=False, verified=False,
+                              expected_opportunity_version=None):
+    # Preserve the historical service contract when no reviewed dossier is
+    # supplied. The Platform reviewed operation requires its specific right.
+    def require_authority():
+        if expected_opportunity_version is None:
+            _ensure_curator(actor)
+        elif not can(actor, PermissionCode.OPPORTUNITIES_MANAGE):
+            raise PermissionDenied("Une autorité de gestion Opportunity est requise.")
+
+    require_authority()
     opportunity = Opportunity.objects.select_for_update(of=("self",)).order_by().get(pk=opportunity.pk)
+    require_authority()
+    if expected_opportunity_version is not None and opportunity.updated_at.isoformat() != expected_opportunity_version:
+        raise ValidationError("Le dossier a changé depuis votre lecture. Relisez ses sources.")
+    if expected_opportunity_version is not None and verified:
+        raise ValidationError("L’ajout revu d’une source n’est pas une vérification.")
     if opportunity.publication_status == OpportunityPublicationStatus.MERGED:
         raise ValidationError("Ajoutez les sources à l’Opportunity canonique.")
     source = OpportunitySource(
@@ -213,6 +227,9 @@ def create_opportunity_source(*, opportunity, actor, source_type, source_name, u
         source.save()
     except IntegrityError as exc:
         raise ValidationError("Une seule source primaire active est autorisée.") from exc
+    # A new source changes the dossier examined before publication, including
+    # when it was created through the historical editor route.
+    opportunity.save(update_fields=["updated_at"])
     return source
 
 
