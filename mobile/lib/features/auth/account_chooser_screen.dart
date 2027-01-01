@@ -6,6 +6,7 @@ import '../../app/runtime/actor_context_controller.dart';
 import '../../auth/token_store.dart';
 import '../../design/identity_surface.dart';
 import '../../design/makolo_theme.dart';
+import '../../navigation/profile_avatar_image.dart';
 import '../access/access_credential_vault.dart';
 import 'auth_entry_frame.dart';
 
@@ -32,33 +33,80 @@ class _DeviceAccountsScreenState extends ConsumerState<DeviceAccountsScreen> {
   late Future<List<DeviceAccount>> _accounts = widget.runtime.tokens
       .listAccounts();
   String? _busyProfileId;
+  int _epoch = 0;
+
+  bool _current(AppRuntime runtime, int epoch) =>
+      mounted &&
+      identical(runtime, widget.runtime) &&
+      !runtime.isClosed &&
+      epoch == _epoch;
+
+  Future<bool> _sessionCurrent(AppRuntime runtime, int epoch) async {
+    if (!_current(runtime, epoch)) return false;
+    try {
+      final selected = await runtime.tokens.readSession();
+      final opening = runtime.session;
+      return _current(runtime, epoch) &&
+          (opening == null ? selected == null : opening.sameLineage(selected));
+    } on Object {
+      return false;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant DeviceAccountsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.runtime, widget.runtime)) {
+      _epoch++;
+      _busyProfileId = null;
+      _accounts = widget.runtime.tokens.listAccounts();
+    }
+  }
 
   void _reload() {
     setState(() {
+      _epoch++;
+      _busyProfileId = null;
       _accounts = widget.runtime.tokens.listAccounts();
     });
   }
 
-  Future<void> _activate(DeviceAccount account) async {
-    if (_busyProfileId != null) return;
+  Future<void> _activate(
+    DeviceAccount account,
+    AppRuntime runtime,
+    int epoch,
+  ) async {
+    if (!_current(runtime, epoch) || _busyProfileId != null) return;
+    if (!await _sessionCurrent(runtime, epoch) ||
+        !_current(runtime, epoch) ||
+        _busyProfileId != null) {
+      return;
+    }
     if (!account.hasQuickAccess) {
       widget.onUsePassword(account.loginIdentifier);
       return;
     }
     setState(() => _busyProfileId = account.profileId);
     try {
-      await widget.runtime.tokens.activateAccount(account.profileId);
-      widget.runtime.recovery.markLoggedOut();
+      await runtime.tokens.activateAccount(account.profileId);
+      if (!_current(runtime, epoch)) return;
+      runtime.recovery.markLoggedOut();
       ref.invalidate(appRuntimeProvider);
     } on Object {
-      if (!mounted) return;
-      widget.onUsePassword(account.loginIdentifier);
+      if (_current(runtime, epoch)) {
+        widget.onUsePassword(account.loginIdentifier);
+      }
     } finally {
-      if (mounted) setState(() => _busyProfileId = null);
+      if (_current(runtime, epoch)) setState(() => _busyProfileId = null);
     }
   }
 
-  Future<void> _remove(DeviceAccount account) async {
+  Future<void> _remove(
+    DeviceAccount account,
+    AppRuntime runtime,
+    int epoch,
+  ) async {
+    if (!_current(runtime, epoch) || _busyProfileId != null) return;
     final remove = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -78,39 +126,49 @@ class _DeviceAccountsScreenState extends ConsumerState<DeviceAccountsScreen> {
         ],
       ),
     );
-    if (remove != true) return;
-    final wasActive = widget.runtime.session?.profileId == account.profileId;
-    // Removing a device account must also revoke its locally retained
-    // presentation secrets. Removing a session alone need not erase the
-    // Profile's durable nonsecret local-first history.
+    if (remove != true ||
+        !_current(runtime, epoch) ||
+        !await _sessionCurrent(runtime, epoch) ||
+        !_current(runtime, epoch) ||
+        _busyProfileId != null) {
+      return;
+    }
+    final wasActive = runtime.session?.profileId == account.profileId;
+    setState(() => _busyProfileId = account.profileId);
     try {
+      // Use only the original remembered account and the device store
+      // captured at the gesture; never borrow another runtime after dialogue.
       await SecureAccessCredentialVault().clearProfile(account.profileId);
+      if (!await _sessionCurrent(runtime, epoch) || !_current(runtime, epoch)) {
+        return;
+      }
+      await runtime.tokens.removeAccount(account.profileId);
+      final actorContextStore = runtime.launchPreferences;
+      if (actorContextStore is ActorContextStore) {
+        await (actorContextStore as ActorContextStore).removeActorContext(
+          account.profileId,
+        );
+      }
+      if (!_current(runtime, epoch)) return;
+      if (wasActive) {
+        runtime.recovery.markLoggedOut();
+        ref.invalidate(appRuntimeProvider);
+      } else {
+        _reload();
+      }
     } on Object {
-      if (mounted) {
+      if (mounted && _current(runtime, epoch)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Impossible de retirer les justificatifs protégés '
-              'de cet appareil. Réessayez.',
+              'Impossible de confirmer le retrait de ce compte. Réessayez.',
             ),
           ),
         );
       }
-      return;
+    } finally {
+      if (_current(runtime, epoch)) setState(() => _busyProfileId = null);
     }
-    await widget.runtime.tokens.removeAccount(account.profileId);
-    final actorContextStore = widget.runtime.launchPreferences;
-    if (actorContextStore is ActorContextStore) {
-      await (actorContextStore as ActorContextStore).removeActorContext(
-        account.profileId,
-      );
-    }
-    if (wasActive) {
-      widget.runtime.recovery.markLoggedOut();
-      ref.invalidate(appRuntimeProvider);
-      return;
-    }
-    _reload();
   }
 
   String _initials(DeviceAccount account) {
@@ -121,17 +179,52 @@ class _DeviceAccountsScreenState extends ConsumerState<DeviceAccountsScreen> {
     return MakoloPeopleAvatarStack.initials(name);
   }
 
+  Widget _accountAvatar(DeviceAccount account, AppRuntime runtime) {
+    final fallback = ExcludeSemantics(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          _initials(account),
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+    return CircleAvatar(
+      radius: 20,
+      backgroundColor: const Color(0xFFEEE9FF),
+      foregroundColor: MakoloColors.indigo,
+      child:
+          runtime.isAuthenticated &&
+              !runtime.isClosed &&
+              runtime.session?.profileId == account.profileId
+          ? ExcludeSemantics(
+              child: ClipOval(
+                child: ProfileAvatarImage(
+                  key: ValueKey((runtime, account.profileId)),
+                  profileId: account.profileId,
+                  size: 40,
+                  fallback: fallback,
+                ),
+              ),
+            )
+          : fallback,
+    );
+  }
+
   bool _isCurrent(DeviceAccount account) =>
       widget.runtime.session?.profileId == account.profileId;
 
   @override
   Widget build(BuildContext context) {
+    final runtime = widget.runtime;
+    final epoch = _epoch;
     return AuthEntryFrame(
       title: 'Choisir un compte',
       compactIdentity: true,
       footer: '',
       onClose: widget.onClose,
       child: FutureBuilder<List<DeviceAccount>>(
+        key: ObjectKey(runtime),
         future: _accounts,
         builder: (context, snapshot) {
           final accounts = snapshot.data ?? const <DeviceAccount>[];
@@ -202,7 +295,7 @@ class _DeviceAccountsScreenState extends ConsumerState<DeviceAccountsScreen> {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(MakoloRadii.card),
                       onTap: _busyProfileId == null
-                          ? () => _activate(account)
+                          ? () => _activate(account, runtime, epoch)
                           : null,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -211,24 +304,7 @@ class _DeviceAccountsScreenState extends ConsumerState<DeviceAccountsScreen> {
                         ),
                         child: Row(
                           children: [
-                            CircleAvatar(
-                              radius: 20,
-                              backgroundColor: const Color(0xFFEEE9FF),
-                              foregroundColor: MakoloColors.indigo,
-                              // The full name is already adjacent; the fallback
-                              // remains decorative and fits under large text.
-                              child: ExcludeSemantics(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    _initials(account),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+                            _accountAvatar(account, runtime),
                             const SizedBox(width: MakoloSpacing.compact),
                             Expanded(
                               child: Column(
@@ -293,7 +369,7 @@ class _DeviceAccountsScreenState extends ConsumerState<DeviceAccountsScreen> {
                                 tooltip: 'Actions du compte',
                                 onSelected: (value) {
                                   if (value == 'remove') {
-                                    _remove(account);
+                                    _remove(account, runtime, epoch);
                                   }
                                 },
                                 itemBuilder: (_) => const [

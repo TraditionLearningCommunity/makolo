@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +10,8 @@ import 'package:makolo_mobile/app/session_recovery.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/design/makolo_theme.dart';
 import 'package:makolo_mobile/features/auth/account_chooser_screen.dart';
+import 'package:makolo_mobile/navigation/profile_avatar_image.dart';
+import 'package:makolo_mobile/navigation/profile_portrait_store.dart';
 
 import 'fakes.dart';
 
@@ -113,6 +119,7 @@ void main() {
       expect(tester.getTopLeft(find.text('Alain Kabeya')).dy, lessThan(245));
       await tester.ensureVisible(find.text('Grâce Ilunga'));
       await tester.tap(find.text('Grâce Ilunga'));
+      await tester.pump();
       expect(loginRequested, 'zulu');
       expect(await tokens.readSession(), active);
       await tester.ensureVisible(find.byTooltip('Fermer'));
@@ -152,6 +159,7 @@ void main() {
     final last = find.text('Lecteur Makolo 0');
     await tester.ensureVisible(last);
     await tester.tap(last);
+    await tester.pump();
     expect(requested, 'reader0');
     final add = find.text('Ajouter un compte');
     await tester.ensureVisible(add);
@@ -176,4 +184,106 @@ void main() {
     expect(find.textContaining('Aucun autre compte'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Only the authenticated remembered Profile can read its private portrait',
+    (tester) async {
+      final root = Directory.systemTemp.createTempSync('remembered-portraits-');
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(paths, (_) async => root.path);
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(paths, null);
+        if (root.existsSync()) root.deleteSync(recursive: true);
+      });
+      final image = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=',
+      );
+      await tester.runAsync(() async {
+        await ProfilePortraitStore('a').save(image);
+        await ProfilePortraitStore('b').save(image);
+      });
+      const a = AuthSession(
+        accessToken: 'a',
+        refreshToken: 'r',
+        profileId: 'a',
+        localSessionId: 'a1',
+      );
+      const b = AuthSession(
+        accessToken: 'b',
+        refreshToken: 's',
+        profileId: 'b',
+        localSessionId: 'b1',
+      );
+      final tokens = MemoryTokenStore(session: a);
+      await tokens.saveAccount(
+        _account('a', 'alain', 'Alain', DateTime.utc(2026, 12, 31)),
+        quickAccessSession: a,
+      );
+      await tokens.saveAccount(
+        _account('b', 'bravo', 'Bravo', DateTime.utc(2026, 12, 30)),
+        quickAccessSession: b,
+      );
+      await _pumpChooser(tester, tokens);
+      final avatar = find.byType(ProfileAvatarImage);
+      expect(avatar, findsOneWidget);
+      expect(tester.widget<ProfileAvatarImage>(avatar).profileId, 'a');
+      for (
+        var attempt = 0;
+        attempt < 10 &&
+            find
+                .descendant(of: avatar, matching: find.byType(Image))
+                .evaluate()
+                .isEmpty;
+        attempt++
+      ) {
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+        });
+        await tester.pump();
+      }
+      expect(
+        find.descendant(of: avatar, matching: find.byType(Image)),
+        findsOneWidget,
+      );
+      await tokens.writeSession(b);
+      await _pumpChooser(tester, tokens);
+      expect(avatar, findsOneWidget);
+      expect(tester.widget<ProfileAvatarImage>(avatar).profileId, 'b');
+      await tokens.clearSession();
+      await _pumpChooser(tester, tokens);
+      expect(avatar, findsNothing);
+      expect(find.text('Alain'), findsOneWidget);
+      expect(find.text('Bravo'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'A remembered account removal confirmation cannot cross a runtime change',
+    (tester) async {
+      final a = MemoryTokenStore();
+      final b = MemoryTokenStore();
+      await a.saveAccount(
+        _account('a', 'alain', 'Alain', DateTime.utc(2026, 12, 31)),
+      );
+      await b.saveAccount(
+        _account('b', 'bravo', 'Bravo', DateTime.utc(2026, 12, 31)),
+      );
+      await _pumpChooser(tester, a);
+      await tester.tap(find.byTooltip('Actions du compte'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Retirer de cet appareil'));
+      await tester.pumpAndSettle();
+      expect(find.text('Retirer ce compte de cet appareil ?'), findsOneWidget);
+      await _pumpChooser(tester, b);
+      expect(find.text('Retirer ce compte de cet appareil ?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Retirer'));
+      await tester.pumpAndSettle();
+      expect((await a.listAccounts()).map((e) => e.profileId), ['a']);
+      expect((await b.listAccounts()).map((e) => e.profileId), ['b']);
+      expect(find.text('Bravo'), findsOneWidget);
+      expect(find.text('Alain'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

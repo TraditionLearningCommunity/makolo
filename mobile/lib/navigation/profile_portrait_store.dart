@@ -17,7 +17,7 @@ class ProfilePortraitStore {
 
   Future<File> _file() async {
     final root = await getApplicationSupportDirectory();
-    final safeId = profileId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+    final safeId = ProfilePaths.safeProfileId(profileId);
     return File('${root.path}/profiles/$safeId/passport-avatar.jpg');
   }
 
