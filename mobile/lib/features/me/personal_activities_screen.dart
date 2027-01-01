@@ -520,6 +520,156 @@ class _PersonalActivityEditorScreenState
     }
   }
 
+  bool get _hasUnsavedChanges {
+    final item = _existing;
+    return item == null ||
+        _title.text.trim() != item.title ||
+        _short.text.trim() != item.shortDescription ||
+        _description.text.trim() != item.description ||
+        _visibility != item.visibility;
+  }
+
+  bool _publicationCurrent(PersonalActivityItem item) =>
+      mounted &&
+      !_invalidated &&
+      _owner.available &&
+      identical(_owner.runtime, widget.runtime) &&
+      widget.id == item.id &&
+      identical(_existing, item) &&
+      !_hasUnsavedChanges;
+
+  String _visibilityLabel(String visibility) => switch (visibility) {
+    'public' => 'Publique',
+    'unlisted' => 'Non répertoriée',
+    _ => 'Privée',
+  };
+
+  Future<void> _publish() async {
+    final original = _existing;
+    if (original == null || original.publish == null ||
+        !_publicationCurrent(original) || _busy || _attempted) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final fresh = await _owner.draft(original.id);
+      if (!_publicationCurrent(original)) return;
+      if (fresh.publish == null || fresh.revision != original.revision ||
+          fresh.title != original.title ||
+          fresh.shortDescription != original.shortDescription ||
+          fresh.description != original.description ||
+          fresh.visibility != original.visibility ||
+          fresh.ownerProfileId != original.ownerProfileId ||
+          fresh.relationship != original.relationship) {
+        setState(() {
+          _apply(fresh);
+          _message = 'Le brouillon enregistré a changé. Relisez-le avant de confirmer.';
+        });
+        return;
+      }
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Publier le brouillon enregistré ?'),
+          content: Text(
+            '${fresh.title}\nVisibilité : ${_visibilityLabel(fresh.visibility)}'
+            '\nLa publication ne crée aucune date ni disponibilité.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Publier'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !_publicationCurrent(original)) return;
+      await _owner.check();
+      if (!_publicationCurrent(original)) return;
+      final published = await _owner.publishDraft(fresh);
+      if (!_publicationCurrent(original)) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Activité publiée.')),
+      );
+      if (Navigator.of(context).canPop()) {
+        context.pop(published.id);
+      } else {
+        setState(() {
+          _existing = null;
+          _message = 'Activité publiée. Retrouvez-la dans Mes activités.';
+          _attempted = true;
+        });
+      }
+    } on Object catch (error) {
+      if (!_publicationCurrent(original)) return;
+      if (error is MakoloRequestCancelled ||
+          (error is MakoloApiError &&
+              const {401, 403, 404}.contains(error.statusCode))) {
+        setState(() {
+          _invalidated = true;
+          _existing = null;
+          _title.clear();
+          _short.clear();
+          _description.clear();
+        });
+      } else if (error is MakoloApiError && error.statusCode == 409) {
+        // Never replay an uncertain or stale publication. Re-observe the
+        // saved draft, then require a fresh, separate human confirmation.
+        try {
+          final current = await _owner.draft(original.id);
+          if (!_publicationCurrent(original)) return;
+          setState(() {
+            _apply(current);
+            _message = 'Le brouillon a changé. Vérifiez-le et confirmez à nouveau.';
+          });
+        } on Object {
+          if (!_publicationCurrent(original)) return;
+          // A missing draft does not prove publication. The authorized
+          // collection may expose the current state, but is bounded.
+          PersonalActivityItem? observed;
+          try {
+            final page = await _owner.list(
+              query: original.title,
+              state: 'published',
+              offset: 0,
+            );
+            if (!_publicationCurrent(original)) return;
+            observed = page.items.where((row) =>
+                row.id == original.id &&
+                row.ownerProfileId == original.ownerProfileId &&
+                row.state == 'published').firstOrNull;
+          } on Object {
+            if (!_publicationCurrent(original)) return;
+          }
+          setState(() {
+            _existing = null;
+            _title.clear();
+            _short.clear();
+            _description.clear();
+            _attempted = true;
+            _message = observed != null
+                ? 'L’état relu dans Mes activités est Publiée.'
+                : 'Publication non confirmée. Vérifiez Mes activités.';
+          });
+        }
+      } else {
+        setState(() {
+          _attempted = true;
+          _message = 'Publication non confirmée. Vérifiez Mes activités avant toute nouvelle tentative.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _openOffersFromDraft() async {
     final item = _existing;
     if (item?.offers == null || _invalidated || !_owner.available) return;
@@ -569,6 +719,7 @@ class _PersonalActivityEditorScreenState
                       enabled: !_busy && !_attempted,
                       maxLength: 220,
                       decoration: const InputDecoration(labelText: 'Titre'),
+                      onChanged: (_) => setState(() {}),
                       validator: (value) =>
                           value == null || value.trim().isEmpty
                           ? 'Indiquez un titre.'
@@ -579,6 +730,7 @@ class _PersonalActivityEditorScreenState
                       enabled: !_busy && !_attempted,
                       maxLength: 320,
                       decoration: const InputDecoration(labelText: 'Résumé'),
+                      onChanged: (_) => setState(() {}),
                     ),
                     TextFormField(
                       controller: _description,
@@ -587,6 +739,7 @@ class _PersonalActivityEditorScreenState
                       decoration: const InputDecoration(
                         labelText: 'Description',
                       ),
+                      onChanged: (_) => setState(() {}),
                     ),
                     DropdownButtonFormField<String>(
                       key: ValueKey(_existing?.id),
@@ -619,6 +772,16 @@ class _PersonalActivityEditorScreenState
                             ? null
                             : _openOffersFromDraft,
                       ),
+                    if (_existing?.publish != null) ...[
+                      if (_hasUnsavedChanges)
+                        const Text('Enregistrez vos modifications avant de publier.'),
+                      MakoloActionButton(
+                        label: 'Publier le brouillon enregistré',
+                        onPressed: _busy || _attempted || _hasUnsavedChanges
+                            ? null
+                            : _publish,
+                      ),
+                    ],
                     MakoloActionButton(
                       label: 'Enregistrer le brouillon',
                       appearance: MakoloActionAppearance.primary,

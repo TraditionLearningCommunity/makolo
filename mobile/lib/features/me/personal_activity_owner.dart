@@ -22,6 +22,8 @@ class PersonalActivityItem {
       relationship = json['relationship'] as String,
       ownerProfileId = json['owner_profile_id'] as String,
       draft = (json['links'] as Map)['draft'] as String?,
+      publish = (json['links'] as Map)['publish'] as String?,
+      revision = json['revision'] as String?,
       offers = (json['links'] as Map)['offers'] as String?,
       grantAccess = (json['links'] as Map)['grant_access'] as String? {
     if (json['kind'] != 'activity' ||
@@ -42,6 +44,12 @@ class PersonalActivityItem {
         (draft != null &&
             (state != 'draft' ||
                 draft != '/$personalActivitiesPath$id/draft/')) ||
+        (publish != null &&
+            (state != 'draft' || draft == null ||
+                publish != '/$personalActivitiesPath$id/publish/' ||
+                revision == null || DateTime.tryParse(revision!) == null)) ||
+        (json['capabilities'] as List).contains('publish_draft') !=
+            (publish != null) ||
         (offers != null &&
             (state != 'draft' ||
                 offers != '/$personalActivitiesPath$id/offers/')) ||
@@ -63,6 +71,8 @@ class PersonalActivityItem {
       relationship,
       ownerProfileId;
   final String? draft;
+  final String? publish;
+  final String? revision;
   final String? offers;
   final String? grantAccess;
 }
@@ -120,7 +130,10 @@ class PersonalActivityOwner {
         'limit': '20',
       },
     ).toString();
-    final response = await runtime.api!.get(path, expectedProfileId: profileId);
+    final response = await runtime.api!.getForSession(
+      path,
+      expectedSession: runtime.session!,
+    );
     await check();
     final json = response.jsonObject();
     final meta = json['meta'] as Map;
@@ -161,9 +174,9 @@ class PersonalActivityOwner {
 
   Future<PersonalActivityItem> draft(String id) async {
     await check();
-    final response = await runtime.api!.get(
+    final response = await runtime.api!.getForSession(
       '$personalActivitiesPath${Uri.encodeComponent(id)}/draft/',
-      expectedProfileId: profileId,
+      expectedSession: runtime.session!,
     );
     await check();
     final item = PersonalActivityItem.fromJson(
@@ -198,7 +211,7 @@ class PersonalActivityOwner {
           )
         : await runtime.api!.patch(
             existing.draft!.substring(1),
-            expectedProfileId: profileId,
+            expectedSession: runtime.session!,
             body: body,
           );
     await check();
@@ -218,4 +231,38 @@ class PersonalActivityOwner {
     }
     return item;
   }
+
+  Future<PersonalActivityItem> publishDraft(PersonalActivityItem existing) async {
+    await check();
+    final path = existing.publish;
+    final revision = existing.revision;
+    if (existing.state != 'draft' ||
+        path != '/$personalActivitiesPath${existing.id}/publish/' ||
+        revision == null ||
+        DateTime.tryParse(revision) == null) {
+      throw const FormatException('Publication non proposée par le propriétaire');
+    }
+    final response = await runtime.api!.postForSession(
+      path!.substring(1),
+      expectedSession: runtime.session!,
+      body: {'revision': revision, 'confirm': true},
+    );
+    await check();
+    final item = PersonalActivityItem.fromJson(response.jsonObject(), profileId);
+    if (response.statusCode != 200 ||
+        item.id != existing.id ||
+        item.ownerProfileId != existing.ownerProfileId ||
+        item.relationship != existing.relationship ||
+        item.state != 'published' ||
+        item.visibility != existing.visibility ||
+        item.title != existing.title ||
+        item.shortDescription != existing.shortDescription ||
+        item.description != existing.description ||
+        item.draft != null ||
+        item.publish != null) {
+      throw const FormatException('Publication non confirmée par le propriétaire');
+    }
+    return item;
+  }
+
 }
