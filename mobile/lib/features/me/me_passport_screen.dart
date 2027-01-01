@@ -1,3 +1,4 @@
+import 'passport_public_link.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -1328,12 +1329,15 @@ class _MePassportScreenState extends State<MePassportScreen> {
   }
 
   Future<void> _sharePassport(Map<String, dynamic> data) async {
-    final publicPath = _text(_map(data['links'])['public_web']);
-    final canShareLink =
-        _map(data['projection'])['public_profile_enabled'] == true &&
-        publicPath != null &&
-        publicPath.startsWith('/') &&
-        !publicPath.startsWith('//');
+    String? publicLink(Map<String, dynamic> source) => passportPublicLink(
+      enabled: _map(source['projection'])['public_profile_enabled'] == true,
+      path: _map(source['links'])['public_web'],
+      url: _map(source['links'])['public_web_url'],
+    );
+    final canShareLink = publicLink(data) != null;
+    final openingApi = widget.api;
+    final openingProfile = widget.personal?.store.profileId;
+    final openingEpoch = _loadEpoch;
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -1387,9 +1391,18 @@ class _MePassportScreenState extends State<MePassportScreen> {
       return;
     }
     if (action == 'public' && canShareLink) {
-      final url = widget.api.baseUri.resolve(publicPath).toString();
-      await Clipboard.setData(ClipboardData(text: url));
-      await const SystemShareGateway().shareText(url);
+      if (widget.api != openingApi || widget.personal?.store.profileId != openingProfile || _loadEpoch != openingEpoch) return;
+      try {
+        final fresh = await _load(preferLocal: false);
+        if (!mounted || !_onlineReady || widget.api != openingApi || widget.personal?.store.profileId != openingProfile || _loadEpoch != openingEpoch + 1) return;
+        final url = publicLink(fresh);
+        if (url == null) throw const FormatException('Public Passport unavailable');
+        await Clipboard.setData(ClipboardData(text: url));
+        if (!mounted || widget.api != openingApi || widget.personal?.store.profileId != openingProfile || _loadEpoch != openingEpoch + 1) return;
+        await const SystemShareGateway().shareText(url);
+      } on Object {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lien public indisponible.')));
+      }
     }
   }
 

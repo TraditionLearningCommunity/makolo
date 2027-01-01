@@ -24,6 +24,7 @@ from sharing.passport import (
     PASSPORT_THEMATIC,
     PASSPORT_VARIANTS,
     profile_has_public_passport,
+    public_passport_absolute_url,
 )
 
 from core.api.me_projection import (
@@ -471,6 +472,9 @@ def build_personal_passport_depth_data(
                 "public-passport",
                 kwargs={"identifier": identifier},
             )
+            url = public_passport_absolute_url(links["public_web"])
+            if url:
+                links["public_web_url"] = url
     data["projection"] = {
         "variant": data["variant"],
         "available_variants": list(PASSPORT_VARIANTS),
