@@ -1,6 +1,7 @@
 {# Only explicit existing queues are presented as a treatment path. #}
 {% if signal.code == 'critical_incidents' %}<a class="link secondary" href="{{ signal.action_url }}">Examiner les incidents</a>
 {% elif signal.code == 'verification_queue' %}<a class="link secondary" href="{% url 'operations:organizations' %}">Examiner les organisations</a>
+{% elif signal.code == 'notification_failures' or signal.code == 'notification_backlog' %}<a class="link secondary" href="{% url 'platform_web:system' %}#notification-deliveries-heading">Examiner les envois de notifications</a>
 {% elif signal.code == 'stale_workers' %}<a class="link secondary" href="{% url 'platform_web:system' %}">Consulter le système</a>
 {% elif signal.action_url == '/operations/' %}<a class="link secondary" href="{% url 'operations:dashboard' %}">Consulter le bilan opérationnel</a>
 {% endif %}

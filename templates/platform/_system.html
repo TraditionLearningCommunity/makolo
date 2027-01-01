@@ -12,6 +12,23 @@
     </tbody></table>
   </div>
 </section>
+<section class="section" aria-labelledby="notification-deliveries-heading">
+  <h2 id="notification-deliveries-heading">Envois de notifications</h2>
+  {% with observation=overview.notification_delivery_observation %}
+  <p class="muted">Observation du {{ observation.observed_at|date:'d/m/Y à H:i' }} · enregistrements de livraison hors démonstration, mis à jour dans les 24 dernières heures, et files en retard de plus de 15 minutes.</p>
+  {% if not observation.observed %}<p>Aucun enregistrement observé dans ce périmètre ; cela ne confirme pas le fonctionnement des canaux.</p>{% endif %}
+  <div class="tablebox" role="region" aria-label="État des envois par canal" tabindex="0">
+    <table><thead><tr><th scope="col">Canal observé</th><th scope="col">Envois enregistrés (24 h)</th><th scope="col">Échecs (24 h)</th><th scope="col">Ignorés (24 h)</th><th scope="col">Retard actuel</th></tr></thead>
+    <tbody>{% for row in observation.rows %}<tr><th scope="row">{{ row.label }}</th><td>{{ row.sent_24h }}</td><td>{{ row.failed_24h }}</td><td>{{ row.skipped_24h }}</td><td>{{ row.overdue }}</td></tr>
+    {% empty %}<tr><td colspan="5">Aucun canal observé dans ces fenêtres.</td></tr>{% endfor %}</tbody></table>
+  </div>
+  <p class="muted">Un envoi enregistré ne prouve pas sa réception ou sa lecture. Une livraison ignorée n'est pas un échec. Le retard concerne les envois en attente ou en cours dont l'échéance est dépassée ; une relance n'est pas disponible ici.</p>
+  {% endwith %}
+  <div class="wrap">
+    <a class="link secondary" href="{% url 'operations:incidents' %}?category=notification">Incidents de notification</a>
+    <a class="link" href="{% url 'operations:incident-new' %}?category=notification">Ouvrir un incident de notification</a>
+  </div>
+</section>
 <section class="section" aria-labelledby="messages-heading">
   <h2 id="messages-heading">Échanges entre les services</h2>
   <p class="muted">Observation du {{ domain_events.observed_at|date:'d/m/Y à H:i' }} · messages et traitements enregistrés uniquement.</p>
@@ -39,7 +56,6 @@
     <div><h2>Suivi opérationnel</h2><p>Un échec observé n'est pas nécessairement un incident enregistré. Retrouver les incidents documentés ou en ouvrir un si la situation le justifie.</p></div>
   </div>
   <div class="wrap">
-    <a class="link secondary" href="{% url 'operations:incidents' %}?category=notification">Incidents de notification</a>
     <a class="link secondary" href="{% url 'operations:incidents' %}?category=automation">Incidents d'automatisation</a>
     <a class="link" href="{% url 'operations:incident-new' %}">Ouvrir un incident</a>
   </div>

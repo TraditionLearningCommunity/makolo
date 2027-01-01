@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count, Q
+from django.db.models import Count
 from django.utils import timezone
 
 from automation.models import (
@@ -11,7 +11,9 @@ from automation.models import (
     CRMWorkflowActionRunStatus,
 )
 from events.models import Event, EventStatus
-from notifications.models import DeliveryStatus, NotificationDelivery
+from core.demo_markers import DEMO_SEED, without_demo_seed as _without_demo_seed
+from notifications.models import NotificationDelivery
+from notifications.selectors import operator_delivery_observation
 from organizations.models import Organization, OrganizationVerificationStatus, SpaceLifecycle
 from payments.models import Payment, PaymentEvent, PaymentStatus, Refund, RefundStatus
 from scanner.models import ScanLog, ScanResult
@@ -27,21 +29,7 @@ from .models import (
 from .permissions import user_can_access_operations
 
 
-DEMO_SEED = "makolo-demo"
 TERMINAL_INCIDENT_STATUSES = {IncidentStatus.RESOLVED, IncidentStatus.DISMISSED}
-
-
-def _without_demo_seed(queryset, json_prefix="metadata"):
-    """Keep records without a demo marker, including rows where the key is absent.
-
-    The explicit is-null branch matters on SQLite because negating a JSON key
-    comparison alone does not reliably retain objects whose key is missing.
-    """
-    lookup = f"{json_prefix}__seed"
-    return queryset.filter(
-        Q(**{f"{lookup}__isnull": True}) | ~Q(**{lookup: DEMO_SEED})
-    )
-
 
 def _signal(code, severity, domain, title, detail, count=0, action_url=""):
     return {
@@ -150,17 +138,9 @@ def build_product_operations_overview(user):
         scheduled_for__lt=stale_queue_before,
     ).count()
 
-    deliveries = _without_demo_seed(
-        NotificationDelivery.objects.all(), "notification__metadata"
-    )
-    failed_deliveries = deliveries.filter(
-        status=DeliveryStatus.FAILED,
-        updated_at__gte=since_24h,
-    ).count()
-    overdue_deliveries = deliveries.filter(
-        status__in=[DeliveryStatus.QUEUED, DeliveryStatus.PROCESSING],
-        scheduled_for__lt=stale_queue_before,
-    ).count()
+    notification_observation = operator_delivery_observation(user, at=now)
+    failed_deliveries = notification_observation["failed_24h"]
+    overdue_deliveries = notification_observation["overdue"]
 
     workers = _without_demo_seed(WorkerHeartbeat.objects.all())
     stale_workers = workers.filter(last_seen_at__lt=stale_worker_before).exclude(
@@ -270,6 +250,7 @@ def build_product_operations_overview(user):
         "generated_at": now,
         "demo_data_present": demo_data_present,
         "demo_summary": demo_summary,
+        "notification_delivery_observation": notification_observation,
         "metrics": {
             "open_incidents": open_incidents.count(),
             "critical_incidents": critical_incidents,
