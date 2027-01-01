@@ -616,8 +616,11 @@ class _AccessCollectionView {
         final place = _map(occurrence['place']);
         final validity = _map(row['validity']);
         final holder = _map(row['holder']);
-        final rightDisplay = AccessRightDisplay.fromOwner(row['right_presentation'],
-          stateCode:_string(state['code']),legacyLabel:_string(state['label']));
+        final rightDisplay = AccessRightDisplay.fromOwner(
+          row['right_presentation'],
+          stateCode: _string(state['code']),
+          legacyLabel: _string(state['label']),
+        );
         items.add(
           _AccessCollectionItem(
             id: id,

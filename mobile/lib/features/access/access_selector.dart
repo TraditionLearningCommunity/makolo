@@ -19,8 +19,10 @@ class AccessRightDisplay {
   final String label;
   final String? windowLabel;
 
-  factory AccessRightDisplay.fromOwner(Object? raw, {
-    required String? stateCode, String? legacyLabel,
+  factory AccessRightDisplay.fromOwner(
+    Object? raw, {
+    required String? stateCode,
+    String? legacyLabel,
   }) {
     final presentation = raw is Map ? raw : const {};
     final normalized = stateCode?.trim().toLowerCase();
@@ -35,17 +37,19 @@ class AccessRightDisplay {
       _ => legacyLabel ?? 'État connu',
     };
     final label = normalized == 'valid'
-      ? 'Droit accordé'
-      : presentation['label'] is String
+        ? 'Droit accordé'
+        : presentation['label'] is String
         ? presentation['label'] as String
         : fallback;
-    final window = normalized == 'valid' && presentation['observed_at'] is String
-        && presentation['window_label'] is String
-      ? presentation['window_label'] as String
-      : null;
+    final window =
+        normalized == 'valid' &&
+            presentation['observed_at'] is String &&
+            presentation['window_label'] is String
+        ? presentation['window_label'] as String
+        : null;
     return AccessRightDisplay(
-      label:label,
-      windowLabel:window == null ? null : '$window · dernière lecture',
+      label: label,
+      windowLabel: window == null ? null : '$window · dernière lecture',
     );
   }
 }
@@ -142,8 +146,11 @@ class AccessDetailSelector {
           sourceInvalidated: false,
           knownOnly: true,
           state: _string(state['label']) ?? _string(state['code']),
-          rightDisplay: AccessRightDisplay.fromOwner(item['right_presentation'],
-            stateCode:_string(state['code']),legacyLabel:_string(state['label'])),
+          rightDisplay: AccessRightDisplay.fromOwner(
+            item['right_presentation'],
+            stateCode: _string(state['code']),
+            legacyLabel: _string(state['label']),
+          ),
           validFrom: _dateTime(validity['from']),
           validUntil: _dateTime(validity['until']),
           occurrenceStartsAt: _dateTime(timing['start_at']),
@@ -207,8 +214,10 @@ class AccessDetailSelector {
       relationship: _string(holder['relationship']) ?? '',
       singleUse: right['single_use'] == true,
       state: _string(right['state']),
-      rightDisplay:AccessRightDisplay.fromOwner(payload['right_presentation'],
-        stateCode:_string(right['state'])),
+      rightDisplay: AccessRightDisplay.fromOwner(
+        payload['right_presentation'],
+        stateCode: _string(right['state']),
+      ),
       validFrom: _dateTime(right['valid_from']),
       validUntil: _dateTime(right['valid_until']),
       journeyId: _string(journey['id']),

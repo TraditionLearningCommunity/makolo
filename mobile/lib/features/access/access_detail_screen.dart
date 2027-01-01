@@ -302,11 +302,15 @@ class _AccessContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final metadata = <MakoloMetadataItem>[
       if (!presentation.knownOnly && presentation.rightDisplay != null)
-        MakoloMetadataItem('État à la dernière lecture : ${presentation.rightDisplay!.label}',
-          icon:Icons.info_outline_rounded),
+        MakoloMetadataItem(
+          'État à la dernière lecture : ${presentation.rightDisplay!.label}',
+          icon: Icons.info_outline_rounded,
+        ),
       if (presentation.rightDisplay?.windowLabel != null)
-        MakoloMetadataItem(presentation.rightDisplay!.windowLabel!,
-          icon:Icons.schedule_rounded),
+        MakoloMetadataItem(
+          presentation.rightDisplay!.windowLabel!,
+          icon: Icons.schedule_rounded,
+        ),
       if (presentation.occurrenceStartsAt != null)
         MakoloMetadataItem(
           'Prévu le ${_formatDateTime(context, presentation.occurrenceStartsAt!)}',
