@@ -165,13 +165,16 @@ class SubscriptionGrantContinuationTests(TestCase):
 
 @skipUnless(connection.vendor == "postgresql", "Grant attribution serialization requires PostgreSQL")
 class GrantAttributionConcurrencyTests(TransactionTestCase):
-    serialized_rollback = True
+    reset_sequences = False
 
     def test_concurrent_reviewed_attribution_one_winner(self):
         User = get_user_model()
         actor = User.objects.create_user(username="grant-race-operator")
         holder = User.objects.create_user(username="grant-race-holder")
-        grant_platform_role(profile=actor, role=SystemRoleCode.PLATFORM_ADMIN)
+        from authorization.constants import PermissionCode
+        from test_support.platform_authority import grant_test_platform_permissions
+
+        grant_test_platform_permissions(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_VIEW, PermissionCode.PLATFORM_SUBSCRIPTIONS_GRANTS_MANAGE)
         space = Organization.objects.create(name="Grant race synthetic Space", created_by=holder)
         sub = Subscription.objects.get(space=space)
         feature = FeatureDefinition.objects.get(code="team.members")

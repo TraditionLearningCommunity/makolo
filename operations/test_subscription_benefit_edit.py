@@ -138,11 +138,14 @@ class BenefitEditTests(TestCase):
 
 @skipUnless(connection.vendor == "postgresql", "Benefit position concurrency requires PostgreSQL")
 class BenefitEditConcurrencyTests(TransactionTestCase):
-    serialized_rollback = True
+    reset_sequences = False
 
     def test_two_reviewed_edits_serialize_and_keep_unique_positions(self):
         actor = get_user_model().objects.create_user(username="fixture-benefit-concurrent")
-        grant_platform_role(profile=actor, role=SystemRoleCode.PLATFORM_ADMIN)
+        from authorization.constants import PermissionCode
+        from test_support.platform_authority import grant_test_platform_permissions
+
+        grant_test_platform_permissions(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE)
         plan = SubscriptionPlan.objects.create(code="fixture.concurrent.benefit", subject_type="profile", plan_type="addon")
         version = PlanVersion.objects.create(plan=plan, version=1, name="Recette concurrente")
         first = PlanBenefit.objects.create(plan_version=version, title="Premier", position=0)

@@ -106,11 +106,14 @@ class DraftContentAdditionTests(TestCase):
 
 @skipUnless(connection.vendor == "postgresql", "Reviewed draft creation locks require PostgreSQL")
 class DraftContentAdditionConcurrencyTests(TransactionTestCase):
-    serialized_rollback = True
+    reset_sequences = False
 
     def test_same_revision_concurrent_additions_have_one_winner(self):
         actor = get_user_model().objects.create_user(username="draft-add-concurrent")
-        grant_platform_role(profile=actor, role=SystemRoleCode.PLATFORM_ADMIN)
+        from authorization.constants import PermissionCode
+        from test_support.platform_authority import grant_test_platform_permissions
+
+        grant_test_platform_permissions(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE)
         plan = SubscriptionPlan.objects.create(code="fixture.add.concurrent", subject_type="profile", plan_type="addon")
         version = PlanVersion.objects.create(plan=plan, version=1, name="Synthetic concurrent draft")
         token = catalog_revision(version)

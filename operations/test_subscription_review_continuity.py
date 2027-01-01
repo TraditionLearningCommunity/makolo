@@ -117,13 +117,16 @@ class ReviewContinuityTests(TestCase):
 
 @skipUnless(connection.vendor == "postgresql", "Pending review revalidation requires PostgreSQL locks")
 class ReviewContinuityConcurrencyTests(TransactionTestCase):
-    serialized_rollback = True
+    reset_sequences = False
 
     def test_pending_change_committed_under_owner_lock_invalidates_review(self):
         User = get_user_model()
         operator = User.objects.create_user(username="review-continuity-race")
         holder = User.objects.create_user(username="review-continuity-race-holder")
-        grant_platform_role(profile=operator,role=SystemRoleCode.PLATFORM_ADMIN)
+        from authorization.constants import PermissionCode
+        from test_support.platform_authority import grant_test_platform_permissions
+
+        grant_test_platform_permissions(operator, PermissionCode.PLATFORM_SUBSCRIPTIONS_REVIEWS_MANAGE)
         subscription = Subscription.objects.get(profile=holder)
         plan = SubscriptionPlan.objects.create(code="fixture.review.continuity.race", subject_type="profile", plan_type="addon")
         version = PlanVersion.objects.create(plan=plan,version=1,name="Synthetic review race")

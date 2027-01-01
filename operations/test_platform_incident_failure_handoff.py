@@ -108,7 +108,7 @@ class FailureIncidentHandoffTests(TestCase):
 
 @unittest.skipUnless(connection.vendor == "postgresql", "Failure review locks require PostgreSQL")
 class FailureIncidentConcurrencyTests(TransactionTestCase):
-    serialized_rollback = True
+    reset_sequences = False
 
     def test_owner_status_change_under_lock_refuses_stale_handoff(self):
         user = get_user_model().objects.create_user(username="failure-handoff-thread", is_superuser=True)

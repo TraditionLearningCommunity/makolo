@@ -115,11 +115,14 @@ class RewardFamilyReviewTests(TestCase):
 
 @skipUnless(connection.vendor=="postgresql","Reviewed Reward family availability requires PostgreSQL locks")
 class RewardFamilyReviewConcurrencyTests(TransactionTestCase):
-    serialized_rollback=True
+    reset_sequences = False
 
     def test_two_sibling_reviews_have_one_winner(self):
         actor=get_user_model().objects.create_user(username="reward-family-concurrent")
-        grant_platform_role(profile=actor,role=SystemRoleCode.PLATFORM_ADMIN)
+        from authorization.constants import PermissionCode
+        from test_support.platform_authority import grant_test_platform_permissions
+
+        grant_test_platform_permissions(actor, PermissionCode.PLATFORM_RECOGNITION_ECONOMY_MANAGE)
         first=RewardDefinition.objects.create(code="fixture-family-lock",version=1,name="First",
             points_cost=2,is_active=True,fulfillment={"owner_domain":"external"})
         second=RewardDefinition.objects.create(code=first.code,version=2,name="Second",

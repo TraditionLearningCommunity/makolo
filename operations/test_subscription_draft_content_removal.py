@@ -149,11 +149,14 @@ class DraftContentRemovalTests(TestCase):
 
 @skipUnless(connection.vendor=="postgresql","Reviewed draft removal locks require PostgreSQL")
 class DraftContentRemovalConcurrencyTests(TransactionTestCase):
-    serialized_rollback=True
+    reset_sequences = False
 
     def test_two_removals_on_same_revision_have_one_winner(self):
         actor=get_user_model().objects.create_user(username="draft-removal-concurrent")
-        grant_platform_role(profile=actor,role=SystemRoleCode.PLATFORM_ADMIN)
+        from authorization.constants import PermissionCode
+        from test_support.platform_authority import grant_test_platform_permissions
+
+        grant_test_platform_permissions(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE)
         plan=SubscriptionPlan.objects.create(code="fixture.concurrent.removal",subject_type="profile",plan_type="addon")
         version=PlanVersion.objects.create(plan=plan,version=1,name="Synthetic concurrent draft")
         first=PlanBenefit.objects.create(plan_version=version,title="First",position=0)
