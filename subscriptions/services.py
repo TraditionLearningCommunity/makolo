@@ -75,6 +75,37 @@ def remove_draft_plan_version_billing_terms(plan_version, *, actor, expected_rev
     return before
 
 
+
+@transaction.atomic
+def update_draft_entitlement_value(plan_version, entitlement_id, *, actor, expected_revision, value):
+    """Change a draft value without replacing its Feature or attached requirements."""
+    from authorization.constants import PermissionCode
+    from authorization.services import can
+    from .models import PlanEntitlement
+
+    if not can(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE):
+        raise PermissionDenied("Autorité de gestion du catalogue requise.")
+    version = PlanVersion.objects.select_for_update().get(pk=getattr(plan_version, "pk", plan_version))
+    plan = SubscriptionPlan.objects.select_for_update().get(pk=version.plan_id)
+    if not can(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE):
+        raise PermissionDenied("L’autorité de gestion du catalogue a changé.")
+    if version.status != PlanVersionStatus.DRAFT:
+        raise CatalogTransitionError("Les droits d’une version publiée sont immuables.")
+    if not expected_revision or catalog_revision(version, plan=plan) != expected_revision:
+        raise CatalogTransitionError("L’offre a changé. Relisez son brouillon avant de modifier la valeur.")
+    entitlement = PlanEntitlement.objects.select_for_update().select_related("feature").get(
+        pk=entitlement_id, plan_version=version,
+    )
+    previous = deepcopy(entitlement.value)
+    entitlement.value = entitlement.feature.normalize_entitlement_value(value)
+    entitlement.full_clean()
+    if entitlement.value == previous:
+        return None
+    entitlement.save(update_fields=["value", "updated_at"])
+    return previous, entitlement.value
+
+
+
 def catalog_revision(version, *, plan=None):
     """Fingerprint the owner data shown for publication, including child edits."""
     plan = plan or version.plan

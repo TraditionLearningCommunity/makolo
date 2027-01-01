@@ -31,7 +31,7 @@ from subscriptions.security_services import (
     complete_subscription_transition_for_actor,
     create_entitlement_grant_for_actor,
 )
-from subscriptions.services import catalog_revision, prepare_plan_replacement, publish_plan_version, remove_draft_plan_version_billing_terms, retire_plan_version, save_plan_version_billing_terms
+from subscriptions.services import catalog_revision, prepare_plan_replacement, publish_plan_version, remove_draft_plan_version_billing_terms, retire_plan_version, save_plan_version_billing_terms, update_draft_entitlement_value
 from subscriptions.transition_models import OPEN_TRANSITION_STATUSES, SubscriptionRequirementAssessment, SubscriptionTransition
 
 from .services import audit_action
@@ -45,6 +45,7 @@ from .subscription_forms import (
     PlanVersionForm,
     SubscriptionPlanForm,
     SubscriptionReviewForm,
+    _parse_entitlement_value,
 )
 
 
@@ -407,6 +408,42 @@ class OperationsPlanEntitlementCreateView(SubscriptionCatalogManageMixin, View):
         else:
             messages.error(request, "L’Entitlement n’a pas été ajouté.")
         return redirect("operations:subscription-version", version_id=version.pk)
+
+
+
+class OperationsPlanEntitlementEditView(SubscriptionCatalogManageMixin, View):
+    @transaction.atomic
+    def post(self, request, version_id, entitlement_id):
+        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
+        entitlement = get_object_or_404(PlanEntitlement.objects.select_related("feature"), pk=entitlement_id, plan_version=version)
+        reason = (request.POST.get("reason") or "").strip()
+        revision = (request.POST.get("expected_revision") or "").strip()
+        raw = request.POST.get("value", "")
+        destination = redirect("operations:subscription-version", version_id=version.pk)
+        if not reason or len(reason) > 500 or not revision or len(raw) > 240:
+            messages.error(request, "Indiquez la nouvelle valeur et sa raison après avoir relu le brouillon.")
+            return destination
+        try:
+            value = _parse_entitlement_value(entitlement.feature, raw)
+            change = update_draft_entitlement_value(version, entitlement.pk, actor=request.user,
+                                                     expected_revision=revision, value=value)
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        else:
+            if change is not None:
+                before, after = change
+                audit_action(
+                    actor=request.user, action="subscription.plan_entitlement.value_changed",
+                    target_type="plan_entitlement", target_id=entitlement.pk,
+                    summary="Valeur d’une fonctionnalité modifiée dans le brouillon",
+                    before={"value": before}, after={"value": after},
+                    metadata={"reason": reason, "plan_version_id": str(version.pk)},
+                )
+                messages.success(request, "Valeur enregistrée. Les conditions existantes sont conservées.")
+            else:
+                messages.info(request, "La valeur est inchangée.")
+        return destination
+
 
 
 class OperationsPlanEntitlementDeleteView(SubscriptionCatalogManageMixin, View):
