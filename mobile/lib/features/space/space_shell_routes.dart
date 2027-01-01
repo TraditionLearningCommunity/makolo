@@ -27,6 +27,7 @@ import 'space_work_surface.dart';
 import 'space_us_surface.dart';
 import 'space_us_resources_screen.dart';
 import 'space_us_authority_facts.dart';
+import 'space_us_trust_facts.dart';
 import 'space_ownership_flow.dart';
 import '../now/now_screen.dart';
 import '../now/now_selector.dart';
@@ -626,7 +627,7 @@ class _SpaceNousDepthScreenState extends State<SpaceNousDepthScreen> {
       _ownershipRequestVersion++;
       _ownershipPreparing = false;
       _ownershipRelinquished = false;
-      if (widget.depth == 'ownership') {
+      if (widget.depth == 'ownership' || widget.depth == 'trust' || (oldWidget.depth == 'trust' && widget.depth != 'resources')) {
         if (oldWidget.runtime.actorContext != widget.runtime.actorContext ||
             oldWidget.depth == 'resources') {
           oldWidget.runtime.actorContext?.removeListener(_onActorChanged);
@@ -688,9 +689,12 @@ class _SpaceNousDepthScreenState extends State<SpaceNousDepthScreen> {
       }
       return;
     }
+    final openingRuntime = widget.runtime;
+    final openingSlug = widget.slug;
+    final openingDepth = widget.depth;
     final actorBeforeLookup = widget.runtime.actorContext?.value;
     final inventory = await repository.readInventory();
-    if (!mounted) return;
+    if (!mounted || !identical(widget.runtime, openingRuntime) || widget.slug != openingSlug || widget.depth != openingDepth) return;
     // Never replace a user-initiated actor change that happened while the
     // inventory was loading for an old deep link.
     if (widget.runtime.actorContext?.value != actorBeforeLookup) {
@@ -719,7 +723,7 @@ class _SpaceNousDepthScreenState extends State<SpaceNousDepthScreen> {
     if (actor is! SpaceActorContext || actor.space.id != summary.identity.id) {
       await widget.runtime.actorContext?.selectSpace(summary.identity);
     }
-    if (!mounted) return;
+    if (!mounted || !identical(widget.runtime, openingRuntime) || widget.slug != openingSlug || widget.depth != openingDepth) return;
     setState(() {
       _space = summary!.identity;
       _loading = false;
@@ -1345,6 +1349,7 @@ class _SpaceNousDepthScreenState extends State<SpaceNousDepthScreen> {
     final repository = widget.runtime.space!;
     final source = repository.usSource(_space!);
     return StreamBuilder<OwnerSourceState>(
+      key: widget.depth == 'trust' ? ValueKey((widget.runtime, repository, _space!.id, widget.depth)) : null,
       stream: repository.watchSource(source),
       initialData: OwnerSourceState.unknown,
       builder: (context, sourceSnapshot) {
@@ -1357,6 +1362,7 @@ class _SpaceNousDepthScreenState extends State<SpaceNousDepthScreen> {
           );
         }
         return StreamBuilder<StoredProjection?>(
+          key: widget.depth == 'trust' ? ValueKey((widget.runtime, repository, _space!.id, widget.depth)) : null,
           stream: repository.watchUs(_space!),
           builder: (context, snapshot) {
             final payload = snapshot.data?.payload;
@@ -1558,36 +1564,13 @@ class _SpaceNousDepthScreenState extends State<SpaceNousDepthScreen> {
           if (_ownershipPreparing) const LinearProgressIndicator(),
           if (_teamMutating) const LinearProgressIndicator(),
           if (widget.depth == 'trust') ...[
-            if (_map(payload['trust'])?['claims'] case final List claims) ...[
-              if (claims.isNotEmpty) ...[
-                for (final claim in claims)
-                  if (_map(claim) case final fact?)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: MakoloSpacing.sm),
-                      child: MakoloCard(
-                        padding: const EdgeInsets.all(MakoloSpacing.md),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _text(fact['claim_type']) ??
-                                  'Fait de vérification',
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                            if (_text(fact['status']) case final status?)
-                              Text('État : $status'),
-                            if (fact['valid_until'] != null)
-                              Text(
-                                'Validité annoncée : ${fact['valid_until']}',
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-              ] else if (!observationOnly)
-                const MakoloEmptyState(title: 'Aucun fait à afficher.'),
-            ] else if (!observationOnly)
-              const MakoloEmptyState(title: 'Aucun fait à afficher.'),
+            SpaceUsTrustFacts(
+              key: ValueKey((widget.runtime, _space!.id, widget.runtime.actorContext?.value)),
+              runtime: widget.runtime,
+              space: _space!,
+              ownerPath: _text(_map(payload['links'])?['trust']),
+              publicClaims: _map(payload['trust'])?['claims'],
+            ),
           ] else if (rows.isEmpty && !observationOnly)
             const MakoloEmptyState(title: 'Aucun élément visible ici.')
           else
