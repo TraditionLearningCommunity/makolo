@@ -251,8 +251,72 @@ def remove_member_from_space(*, membership, actor):
     return membership
 
 
+def space_ownership_options(*, actor, space, membership_id=None):
+    """Read the existing owner's eligible actions; read is not a grant.
+
+    Only an active distinct collaborator may be appointed. An existing,
+    current co-owner may receive a transmission (the actor relinquishes),
+    but does not need another appointment. The mutation rechecks under lock.
+    """
+    _require_team_management(actor=actor, space=space)
+    _require_ownership_management(actor=actor, space=space)
+    if not _is_current_owner(profile=actor, space=space):
+        raise PermissionDenied("Le transfert doit être initié par un Owner actuel.")
+    role = get_system_role(SystemRoleCode.SPACE_OWNER, scope_type=AuthorityScope.SPACE)
+    actor_active = TeamMembership.objects.filter(
+        team__organization=space, team__is_default=True,
+        user=actor, status=TeamMembershipStatus.ACTIVE,
+    ).exists()
+    current = set(current_mandates().filter(
+        space=space, scope_type=AuthorityScope.SPACE, role=role,
+    ).values_list("profile_id", flat=True))
+    active = set(Mandate.objects.filter(
+        space=space, scope_type=AuthorityScope.SPACE, role=role,
+        status=MandateStatus.ACTIVE,
+    ).values_list("profile_id", flat=True))
+    # The owner grant service returns an existing ACTIVE mandate even if
+    # its window expired. Do not advertise those non-current mandates as
+    # an admissible appointment; repairing them is a separate owner task.
+    blocked = active - current
+    memberships = (
+        TeamMembership.objects.filter(
+            team__organization=space, team__is_default=True,
+            status=TeamMembershipStatus.ACTIVE, user__is_active=True,
+        )
+        .exclude(user=actor)
+        .exclude(user_id__in=blocked)
+        .select_related("user")
+        .order_by("user__first_name", "user__last_name", "pk")
+    )
+    if membership_id is not None:
+        memberships = memberships.filter(pk=membership_id)
+    candidates = []
+    for membership in memberships:
+        already_owner = membership.user_id in current
+        can_add = not already_owner
+        can_transmit = actor_active
+        if not (can_add or can_transmit):
+            continue
+        candidates.append({
+            "membership_id": str(membership.pk),
+            "profile": {
+                "id": str(membership.user_id),
+                "name": membership.user.full_name or membership.user.username,
+            },
+            "current_owner": already_owner,
+            "can_add_coowner": can_add,
+            "can_transmit": can_transmit,
+        })
+    return {
+        "space_id": str(space.pk),
+        "viewer_profile_id": str(actor.pk),
+        "candidates": candidates,
+    }
+
+
 @transaction.atomic
-def transfer_space_ownership(*, membership, actor, relinquish_current_owner=True):
+def transfer_space_ownership(*, membership, actor, relinquish_current_owner=True,
+                             expected_target_owner=None, expected_target_profile_id=None):
     """Atomically transfer the acting Owner's ownership to one active collaborator.
 
     The Space row serializes concurrent ownership changes. The target receives
@@ -268,6 +332,15 @@ def transfer_space_ownership(*, membership, actor, relinquish_current_owner=True
 
     if not _is_current_owner(profile=actor, space=space):
         raise PermissionDenied("Le transfert doit être initié par un Owner actuel.")
+    if target.user_id == actor.pk:
+        raise ValidationError("Choisissez un autre collaborateur.")
+    if expected_target_profile_id is not None and target.user_id != expected_target_profile_id:
+        raise ValidationError("Le destinataire a changé. Vérifiez avant de confirmer.")
+    target_is_owner = _is_current_owner(profile=target.user, space=space)
+    if expected_target_owner is not None and target_is_owner != expected_target_owner:
+        raise ValidationError("La propriété du destinataire a changé. Vérifiez avant de confirmer.")
+    if target_is_owner and not relinquish_current_owner:
+        raise ValidationError("Cette personne est déjà propriétaire.")
 
     target_owner = grant_standard_space_role(
         profile=target.user,
@@ -343,10 +416,12 @@ def transfer_space_ownership(*, membership, actor, relinquish_current_owner=True
         action="organization.ownership_transferred",
         target_type="organization",
         target_id=space.pk,
-        summary=f"Ownership transféré pour {space.name}.",
+        summary=(f"Propriété transmise pour {space.name}." if relinquished
+                 else f"Copropriétaire ajouté pour {space.name}."),
         after={
             "new_owner_profile_id": str(target.user_id),
             "previous_owner_relinquished": relinquished,
+            "kind": "ownership_transmitted" if relinquished else "coowner_added",
         },
         metadata={"source": "space-ownership-transfer"},
     )

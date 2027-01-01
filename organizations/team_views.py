@@ -39,6 +39,7 @@ from .team_responsibilities import (
     grant_member_activity_responsibility,
     remove_member_from_space,
     revoke_member_activity_responsibility,
+    space_ownership_options,
     transfer_space_ownership,
     update_member_space_responsibility,
 )
@@ -254,6 +255,17 @@ class SpaceConsoleMemberResponsibilitiesView(SpaceConsoleMixin, TemplateView):
         current_role_code = standard_space.role.code if standard_space else None
         can_manage_ownership = can(self.request.user, PermissionCode.SPACE_OWNERSHIP_MANAGE, self.space)
         current_is_owner = current_role_code == SystemRoleCode.SPACE_OWNER
+        ownership_candidate = None
+        if can_manage_ownership:
+            try:
+                options = space_ownership_options(
+                    actor=self.request.user, space=self.space, membership_id=membership.pk,
+                )
+                ownership_candidate = next(iter(options["candidates"]), None)
+            except (PermissionDenied, ValidationError):
+                # This is an optional owner action, not a reason to remove the
+                # independently authorized team/role reading surface.
+                pass
         if space_form is None:
             space_form = MemberSpaceResponsibilityForm(
                 actor=self.request.user,
@@ -277,6 +289,7 @@ class SpaceConsoleMemberResponsibilitiesView(SpaceConsoleMixin, TemplateView):
                 "space_form": space_form,
                 "activity_form": activity_form,
                 "can_manage_ownership": can_manage_ownership,
+                "ownership_candidate": ownership_candidate,
                 "can_edit_space_role": membership.status == TeamMembershipStatus.ACTIVE and (not current_is_owner or can_manage_ownership),
                 "space_role_catalog": _role_catalog(scope_type=AuthorityScope.SPACE, codes=STANDARD_SPACE_ROLE_CODES).exclude(code=SystemRoleCode.SPACE_OWNER) if not can_manage_ownership else _role_catalog(scope_type=AuthorityScope.SPACE, codes=STANDARD_SPACE_ROLE_CODES),
                 "activity_role_catalog": _role_catalog(scope_type=AuthorityScope.ACTIVITY, codes=STANDARD_ACTIVITY_ROLE_CODES),
@@ -320,17 +333,23 @@ class SpaceConsoleMemberResponsibilitiesView(SpaceConsoleMixin, TemplateView):
 
         if action == "ownership-transfer":
             try:
+                expected_profile = request.POST.get("expected_target_profile_id")
+                expected_owner = request.POST.get("expected_target_owner")
+                if expected_profile != str(membership.user_id) or expected_owner not in {"true", "false"}:
+                    raise ValidationError("La confirmation du destinataire n'est plus valable. Consultez à nouveau la propriété.")
                 transfer_space_ownership(
                     membership=membership,
                     actor=request.user,
                     relinquish_current_owner=True,
+                    expected_target_owner=expected_owner == "true",
+                    expected_target_profile_id=membership.user_id,
                 )
             except (PermissionDenied, ValidationError) as exc:
                 messages.error(request, "; ".join(getattr(exc, "messages", [str(exc)])))
             else:
                 messages.success(
                     request,
-                    "Ownership transféré atomiquement. Vous restez administrateur de l’Espace.",
+                    "Transmission confirmée. Vous restez administrateur de l’Espace.",
                 )
             return redirect("organizations:console-team", slug=self.space.slug)
 

@@ -26,13 +26,16 @@
       {% csrf_token %}<input type="hidden" name="action" value="space-role">
       {% if space_form.non_field_errors %}<div class="rounded-2xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">{{ space_form.non_field_errors }}</div>{% endif %}
       <div><label for="{{ space_form.role.id_for_label }}" class="mb-2 block font-bold">{{ space_form.role.label }}</label>{{ space_form.role }}{% if space_form.role.help_text %}<p class="mt-1 text-sm text-zinc-500">{{ space_form.role.help_text }}</p>{% endif %}{% if space_form.role.errors %}<p class="mt-1 text-sm text-red-500">{{ space_form.role.errors|striptags }}</p>{% endif %}</div>
+      {% if ownership_candidate.can_add_coowner %}<p class="text-sm text-zinc-500">Pour ajouter un copropriétaire, attribuez le rôle Propriétaire ici : vous conservez votre propre rôle.</p>{% endif %}
       {% if can_edit_space_role %}<button class="mk-action-button" data-variant="primary">Enregistrer</button>{% else %}<p class="rounded-2xl bg-zinc-50 p-4 text-sm font-bold text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">La propriété ne peut être modifiée que par une personne disposant de l’autorité de propriété.</p>{% endif %}
     </form>
-    {% if can_manage_ownership and not current_is_owner %}
-      <form method="post" class="mt-4" data-confirm-message="Transférer la propriété de cet Espace à cette personne ? Vous resterez administrateur de l’Espace.">
+    {% if ownership_candidate.can_transmit %}
+      <form method="post" class="mt-4" data-confirm-message="Transmettre votre rôle de propriétaire à {{ ownership_candidate.profile.name }} ? Vous renoncez uniquement à ce rôle et restez administrateur de l’Espace.">
         {% csrf_token %}
         <input type="hidden" name="action" value="ownership-transfer">
-        <button class="mk-action-button" data-variant="primary">Transférer la propriété</button>
+        <input type="hidden" name="expected_target_profile_id" value="{{ ownership_candidate.profile.id }}">
+        <input type="hidden" name="expected_target_owner" value="{{ ownership_candidate.current_owner|yesno:'true,false' }}">
+        <button class="mk-action-button" data-variant="primary">Transmettre mon rôle de propriétaire</button>
       </form>
     {% endif %}
   </section>

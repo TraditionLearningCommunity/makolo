@@ -27,6 +27,7 @@ import 'space_work_surface.dart';
 import 'space_us_surface.dart';
 import 'space_us_resources_screen.dart';
 import 'space_us_authority_facts.dart';
+import 'space_ownership_flow.dart';
 import '../now/now_screen.dart';
 import '../now/now_selector.dart';
 import '../discovery/discovery_repository.dart';
@@ -603,6 +604,9 @@ class _SpaceNousDepthScreenState extends State<SpaceNousDepthScreen> {
   bool _authorityLoading = false;
   String? _authorityError;
   int _authorityRequestVersion = 0;
+  int _ownershipRequestVersion = 0;
+  bool _ownershipPreparing = false;
+  bool _ownershipRelinquished = false;
 
   @override
   void initState() {
@@ -613,11 +617,36 @@ class _SpaceNousDepthScreenState extends State<SpaceNousDepthScreen> {
     }
   }
 
+  @override
+  void didUpdateWidget(covariant SpaceNousDepthScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.runtime != widget.runtime || oldWidget.slug != widget.slug ||
+        oldWidget.depth != widget.depth) {
+      _ownershipRequestVersion++;
+      _ownershipPreparing = false;
+      _ownershipRelinquished = false;
+      if (widget.depth == 'ownership') {
+        if (oldWidget.runtime.actorContext != widget.runtime.actorContext ||
+            oldWidget.depth == 'resources') {
+          oldWidget.runtime.actorContext?.removeListener(_onActorChanged);
+          widget.runtime.actorContext?.addListener(_onActorChanged);
+        }
+        _space = null;
+        _denied = false;
+        _loading = true;
+        unawaited(_resolveSpace());
+      }
+    }
+  }
+
   void _onActorChanged() {
     if (!mounted) return;
     // N3 authority is never retained across actor or perspective transitions.
     _authorityRequestVersion++;
+    _ownershipRequestVersion++;
     setState(() {
+      _ownershipPreparing = false;
+      _ownershipRelinquished = false;
       _fullTeam = null;
       _teamUnavailable = false;
       _authorityFacts = null;
@@ -1096,86 +1125,116 @@ class _SpaceNousDepthScreenState extends State<SpaceNousDepthScreen> {
     });
   }
 
-  Future<void> _transferOwnership(Map<String, dynamic> payload) async {
+  Future<void> _changeOwnership(
+    Map<String, dynamic> payload, SpaceOwnershipMode mode,
+  ) async {
     final capabilities = _map(payload['capabilities']);
-    final api = widget.runtime.api;
-    if (api == null ||
-        _fullTeam == null ||
+    final runtime = widget.runtime;
+    final api = runtime.api;
+    final session = runtime.session;
+    final space = _space;
+    final actor = runtime.actorContext?.value;
+    if (_ownershipPreparing || _ownershipRelinquished || _teamMutating || api == null ||
+        session == null || session.profileId == null || space == null ||
+        actor is! SpaceActorContext || actor.space != space ||
         capabilities?['manage_team'] != true ||
-        capabilities?['manage_ownership'] != true) {
-      return;
+        capabilities?['manage_ownership'] != true) return;
+    final revision = ++_ownershipRequestVersion;
+    bool current() => mounted && revision == _ownershipRequestVersion &&
+        identical(runtime, widget.runtime) && _space == space &&
+        runtime.actorContext?.value == actor;
+    final flow = SpaceOwnershipFlow(api:api, space:space, session:session,
+        contextIsCurrent:current);
+    final relinquish = mode == SpaceOwnershipMode.transmit;
+    setState(() => _ownershipPreparing = true);
+    var dispatchAttempted = false;
+    void notify(String message) {
+      if (current()) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content:Text(message)),
+      );
     }
-    final candidates = _fullTeam!
-        .where(
-          (row) =>
-              _text(row['id']) != null &&
-              row['responsibility'] != 'space_owner',
-        )
-        .toList();
-    if (candidates.isEmpty) return;
-    String? chosenId;
-    var relinquish = false;
-    final selection = await showDialog<Map<String, Object>>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: const Text('Transférer la propriété de l’Espace'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Choisissez un collaborateur actif. '
-                'Votre droit de transférer la propriété sera vérifié.',
-              ),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: chosenId,
-                hint: const Text('Nouveau propriétaire'),
-                items: [
-                  for (final row in candidates)
-                    DropdownMenuItem(
-                      value: _text(row['id'])!,
-                      child: Text(_depthRowLabel(row)),
-                    ),
+    try {
+      final candidates = await flow.prepare(mode);
+      if (!current()) return;
+      if (candidates.isEmpty) {
+        notify(relinquish ? 'Aucun collaborateur éligible à cette transmission.'
+            : 'Aucun collaborateur éligible à une nouvelle copropriété.');
+        return;
+      }
+      String? chosenId;
+      final selection = await showDialog<SpaceOwnershipCandidate>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: Text(relinquish ? 'Transmettre mon rôle de propriétaire'
+                : 'Ajouter un copropriétaire'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(relinquish
+                      ? 'Cette personne restera ou deviendra propriétaire. Vous renoncerez à votre rôle de propriétaire et resterez administrateur. Vos autres responsabilités seront conservées selon leurs propres règles.'
+                      : 'Cette personne deviendra également propriétaire. Vous conservez votre rôle de propriétaire.'),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: chosenId,
+                    hint: const Text('Choisir un collaborateur'),
+                    items: [
+                      for (final candidate in candidates)
+                        DropdownMenuItem(
+                          value:candidate.membershipId,
+                          child:Text(candidate.currentOwner
+                            ? '${candidate.name} (déjà propriétaire)' : candidate.name,
+                            overflow:TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged:(value)=>update(()=>chosenId=value),
+                  ),
                 ],
-                onChanged: (value) => update(() => chosenId = value),
               ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Renoncer aussi à mon rôle de propriétaire'),
-                subtitle: const Text('Décoché : je reste propriétaire.'),
-                value: relinquish,
-                onChanged: (value) => update(() => relinquish = value == true),
+            ),
+            actions: [
+              MakoloActionButton(label:'Annuler',
+                onPressed:()=>Navigator.pop(dialogContext),
+                appearance:MakoloActionAppearance.quiet),
+              MakoloActionButton(
+                label:relinquish ? 'Confirmer la transmission' : 'Confirmer l’ajout',
+                onPressed:chosenId==null ? null : ()=>Navigator.pop(
+                  dialogContext,
+                  candidates.firstWhere((row)=>row.membershipId==chosenId),
+                ),
+                appearance:MakoloActionAppearance.primary,
               ),
             ],
           ),
-          actions: [
-            MakoloActionButton(
-              label: 'Annuler',
-              onPressed: () => Navigator.pop(context),
-              appearance: MakoloActionAppearance.quiet,
-            ),
-            MakoloActionButton(
-              label: 'Confirmer le transfert',
-              onPressed: chosenId == null
-                  ? null
-                  : () => Navigator.pop(context, <String, Object>{
-                      'target_membership_id': chosenId!,
-                      'relinquish_current_owner': relinquish,
-                    }),
-              appearance: MakoloActionAppearance.primary,
-            ),
-          ],
         ),
-      ),
-    );
-    if (selection == null || !mounted) return;
-    await _mutateTeam(() async {
-      await api.post(
-        'api/v1/organizations/workspaces/${Uri.encodeComponent(widget.slug)}/ownership/transfer/',
-        body: selection,
       );
-    }, successMessage: 'Gouvernance actualisée.');
+      if (selection == null || !current()) return;
+      await flow.confirm(mode, selection, onDispatch: () => dispatchAttempted = true);
+      if (!current()) return;
+      if (relinquish) setState(() => _ownershipRelinquished = true);
+      // The effect is owner-confirmed. Read governance again; no optimistic
+      // Owner grant, and no retry of the already confirmed transition.
+      try {
+        await runtime.space?.refreshUs(space);
+        await runtime.space?.refreshRelationships(space);
+      } on Object {
+        // Only the read remains.
+      }
+      notify(relinquish ? 'Transmission confirmée.' : 'Copropriétaire ajouté.');
+    } on SpaceOwnershipCandidateChanged {
+      notify('La situation de ce collaborateur a changé. Choisissez à nouveau.');
+    } on SpaceOwnershipContextChanged {
+      // Another Profile, Space or perspective cannot inherit the decision.
+    } on MakoloRequestCancelled {
+      // A different session cannot inherit this owner mutation.
+    } on Object {
+      notify(dispatchAttempted
+        ? 'Résultat non confirmé. Vérifiez la propriété avant de réessayer.'
+        : 'Les possibilités de modification de propriété ne sont pas disponibles.');
+    } finally {
+      if (current()) setState(() => _ownershipPreparing = false);
+    }
   }
 
   Future<void> _removeTeamMember(Map<String, dynamic> row) async {
@@ -1382,6 +1441,7 @@ class _SpaceNousDepthScreenState extends State<SpaceNousDepthScreen> {
         _teamRoleOptions(payload).isNotEmpty;
     final canTransferOwnership =
         !observationOnly &&
+        !_ownershipRelinquished &&
         widget.depth == 'ownership' &&
         _map(payload['capabilities'])?['manage_team'] == true &&
         _map(payload['capabilities'])?['manage_ownership'] == true;
@@ -1426,36 +1486,24 @@ class _SpaceNousDepthScreenState extends State<SpaceNousDepthScreen> {
             const SizedBox(height: MakoloSpacing.md),
           ],
           if (canTransferOwnership) ...[
-            if (_fullTeam == null)
-              MakoloActionButton(
-                label: 'Choisir un nouveau propriétaire',
-                onPressed: _teamMutating ? null : () => _loadTeam(_space!),
-                appearance: MakoloActionAppearance.secondary,
-                icon: Icons.group_add_outlined,
-              )
-            else if (_fullTeam!.any(
-              (row) =>
-                  _text(row['id']) != null &&
-                  row['responsibility'] != 'space_owner',
-            ))
-              MakoloActionButton(
-                label: 'Transférer la propriété',
-                onPressed: _teamMutating
-                    ? null
-                    : () => _transferOwnership(payload),
-                appearance: MakoloActionAppearance.primary,
-                icon: Icons.verified_user_outlined,
-              )
-            else
-              const Text('Aucun collaborateur éligible à ce transfert.'),
-            if (_teamUnavailable)
-              MakoloActionButton(
-                label: 'Réessayer de charger les collaborateurs',
-                onPressed: () => _loadTeam(_space!),
-                appearance: MakoloActionAppearance.quiet,
-              ),
+            MakoloActionButton(
+              label: 'Ajouter un copropriétaire',
+              onPressed: _ownershipPreparing || _teamMutating
+                ? null : () => _changeOwnership(payload, SpaceOwnershipMode.addCoowner),
+              appearance: MakoloActionAppearance.secondary,
+              icon: Icons.person_add_alt_1_outlined,
+            ),
+            const SizedBox(height: MakoloSpacing.sm),
+            MakoloActionButton(
+              label: 'Transmettre mon rôle de propriétaire',
+              onPressed: _ownershipPreparing || _teamMutating
+                ? null : () => _changeOwnership(payload, SpaceOwnershipMode.transmit),
+              appearance: MakoloActionAppearance.primary,
+              icon: Icons.verified_user_outlined,
+            ),
             const SizedBox(height: MakoloSpacing.md),
           ],
+          if (_ownershipPreparing) const LinearProgressIndicator(),
           if (_teamMutating) const LinearProgressIndicator(),
           if (widget.depth == 'trust') ...[
             if (_map(payload['trust'])?['claims'] case final List claims) ...[

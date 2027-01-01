@@ -32,6 +32,8 @@ class SpaceWorkspaceUpdateSerializer(serializers.Serializer):
 class SpaceOwnershipTransferSerializer(serializers.Serializer):
     target_membership_id = serializers.UUIDField()
     relinquish_current_owner = serializers.BooleanField(default=True)
+    expected_target_owner = serializers.BooleanField(required=False)
+    expected_target_profile_id = serializers.UUIDField(required=False)
 
 
 
