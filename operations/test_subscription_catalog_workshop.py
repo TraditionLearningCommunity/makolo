@@ -39,14 +39,16 @@ class F2CatalogWorkshopTests(TestCase):
     def prepare(self, code, subject, name, *, amount, feature_code, value):
         # Every owner object here originates in the normal operator views.
         response = self.staff.post(reverse("operations:subscription-plan-create"), {
-            "code": code, "subject_type": subject, "plan_type": "addon", "is_active": "on",
+            "code": code, "subject_type": subject, "plan_type": "addon", "is_active": "on", "reason": "Préparation synthétique",
         })
         self.assertEqual(response.status_code, 302)
         plan = SubscriptionPlan.objects.get(code=code)
+        detail = self.staff.get(reverse("operations:subscription-plan", args=[plan.pk]))
         response = self.staff.post(reverse("operations:subscription-version-create", args=[plan.pk]), {
             "name": name, "short_description": "Une offre synthétique", "description": "",
             "catalog_visibility": "public", "acquisition_mode": "self_service",
-            "display_order": 0, "change_summary": "",
+            "display_order": 0, "change_summary": "", "reason": "Préparation synthétique",
+            "expected_revision": detail.context["version_creation_revision"],
         })
         self.assertEqual(response.status_code, 302)
         version = plan.versions.get()

@@ -7,7 +7,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Exists, Max, OuterRef, Q
+from django.db.models import Exists, OuterRef, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -17,6 +17,9 @@ from django.views.generic import TemplateView
 from authorization.constants import PermissionCode
 from authorization.services import can
 from core.platform_workshop import PlatformSubscriptionWorkshopMixin
+from subscriptions.catalog_creation import (
+    catalog_version_creation_review, create_catalog_draft, create_catalog_plan,
+)
 from subscriptions.authorization import get_subscription_for_actor, subscriptions_visible_to_actor
 from subscriptions.contracts import PlanVersionStatus, SubscriptionPlanType, SubscriptionSubjectType, SubscriptionTransitionStatus
 from subscriptions.eligibility_models import EntitlementRequirement, PlanRequirement
@@ -42,6 +45,7 @@ from .subscription_forms import (
     PlanEntitlementForm,
     PlanRequirementForm,
     PlanVersionForm,
+    PlanVersionCreateForm,
     SubscriptionPlanForm,
     SubscriptionReviewForm,
     _parse_entitlement_value,
@@ -161,18 +165,19 @@ class OperationsSubscriptionCatalogView(SubscriptionCatalogViewMixin, TemplateVi
 class OperationsSubscriptionPlanCreateView(SubscriptionCatalogManageMixin, View):
     def post(self, request):
         form = SubscriptionPlanForm(request.POST)
-        if form.is_valid():
-            plan = form.save(commit=False)
-            plan.created_by = request.user
+        permitted = set(form.fields) | {"csrfmiddlewaretoken"}
+        if not set(request.POST) - permitted and form.is_valid():
+            values = dict(form.cleaned_data)
+            reason = values.pop("reason")
             try:
-                plan.save()
+                plan = create_catalog_plan(actor=request.user, values=values, reason=reason)
             except ValidationError as exc:
                 messages.error(request, "; ".join(exc.messages))
             else:
-                messages.success(request, "Plan Subscription créé.")
+                messages.success(request, "Identité d’offre préparée. Aucune version publiée.")
                 return redirect("operations:subscription-plan", plan_id=plan.pk)
         else:
-            messages.error(request, "Le Plan n’a pas été créé : vérifiez les champs.")
+            messages.error(request, "L’offre n’a pas été créée : vérifiez les champs et le motif.")
         return redirect("operations:subscription-catalog")
 
 
@@ -188,36 +193,38 @@ class OperationsSubscriptionPlanView(SubscriptionCatalogViewMixin, TemplateView)
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         plan = self.get_plan()
+        can_manage = can(self.request.user, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE)
+        review = catalog_version_creation_review(actor=self.request.user, plan=plan) if can_manage else None
         context.update(
             {
                 "plan": plan,
-                "can_manage": can(self.request.user, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE),
-                "version_form": PlanVersionForm(),
+                "can_manage": can_manage,
+                "version_form": PlanVersionCreateForm(),
+                "version_creation_revision": review["revision"] if review else None,
+                "next_version_number": review["next_version"] if review else None,
             }
         )
         return context
 
 
 class OperationsPlanVersionCreateView(SubscriptionCatalogManageMixin, View):
-    @transaction.atomic
     def post(self, request, plan_id):
-        plan = get_object_or_404(SubscriptionPlan.objects.select_for_update(), pk=plan_id)
-        form = PlanVersionForm(request.POST)
-        if form.is_valid():
-            highest = plan.versions.aggregate(value=Max("version"))["value"] or 0
-            version = form.save(commit=False)
-            version.plan = plan
-            version.version = highest + 1
-            version.created_by = request.user
+        plan = get_object_or_404(SubscriptionPlan, pk=plan_id)
+        form = PlanVersionCreateForm(request.POST)
+        permitted = set(form.fields) | {"csrfmiddlewaretoken", "expected_revision"}
+        if not set(request.POST) - permitted and form.is_valid():
+            values = dict(form.cleaned_data)
+            reason = values.pop("reason")
             try:
-                version.save()
+                version = create_catalog_draft(actor=request.user, plan_id=plan.pk, values=values,
+                    expected_revision=request.POST.get("expected_revision", ""), reason=reason)
             except ValidationError as exc:
                 messages.error(request, "; ".join(exc.messages))
             else:
-                messages.success(request, f"Draft v{version.version} créé.")
+                messages.success(request, f"Brouillon v{version.version} créé. Aucune publication.")
                 return redirect("operations:subscription-version", version_id=version.pk)
         else:
-            messages.error(request, "La version draft n’a pas été créée.")
+            messages.error(request, "Le brouillon n’a pas été créé : vérifiez les champs et le motif.")
         return redirect("operations:subscription-plan", plan_id=plan.pk)
 
 

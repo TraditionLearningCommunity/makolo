@@ -69,6 +69,8 @@ def _parse_entitlement_value(feature, raw):
 
 
 class SubscriptionPlanForm(forms.ModelForm):
+    reason = forms.CharField(label="Motif de préparation", max_length=500, widget=forms.Textarea(attrs={"rows": 2}))
+
     class Meta:
         model = SubscriptionPlan
         fields = ["code", "plan_type", "subject_type", "is_default", "is_active"]
@@ -98,6 +100,10 @@ class PlanVersionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         _style_fields(self)
+
+
+class PlanVersionCreateForm(PlanVersionForm):
+    reason = forms.CharField(label="Motif de préparation", max_length=500, widget=forms.Textarea(attrs={"rows": 2}))
 
 
 class PlanBillingTermsForm(forms.Form):
