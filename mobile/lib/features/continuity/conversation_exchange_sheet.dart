@@ -98,6 +98,9 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
   final Map<String, GlobalKey> _messageKeys = {};
   String? _highlight;
   bool _programmaticScroll = false;
+  bool _automaticReadBusy = false;
+  bool _automaticReadQueued = false;
+  int _automaticReadEpoch = 0;
 
   String get _draftKind => 'exchange:${widget.pointId}';
   ConversationLocalDelivery? get _delivery => widget.repository.delivery;
@@ -311,6 +314,14 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository != widget.repository ||
         oldWidget.pointId != widget.pointId ||
+        oldWidget.conversationId != widget.conversationId ||
+        oldWidget.representedSpaceId != widget.representedSpaceId) {
+      _automaticReadEpoch++;
+      _automaticReadBusy = false;
+      _automaticReadQueued = false;
+    }
+    if (oldWidget.repository != widget.repository ||
+        oldWidget.pointId != widget.pointId ||
         oldWidget.representedSpaceId != widget.representedSpaceId ||
         !_canRespond) {
       _clearMentionSearch();
@@ -320,6 +331,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) _automaticReadQueued = false;
     widget.repository.realtime?.foreground(_foreground);
     if (_foreground) unawaited(_refresh());
   }
@@ -1092,10 +1104,10 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
   }
 
   Future<void> _markRead() async {
-    if (!_foreground ||
-        _revoked ||
-        _programmaticScroll ||
-        ModalRoute.of(context)?.isCurrent != true) {
+    if (!_foreground || _revoked || _contextInvalidated ||
+        _programmaticScroll || ModalRoute.of(context)?.isCurrent != true) return;
+    if (_automaticReadBusy) {
+      _automaticReadQueued = true;
       return;
     }
     final viewport = _viewportKey.currentContext?.findRenderObject();
@@ -1112,10 +1124,42 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
         visible.add(entry.key);
       }
     }
+    if (visible.isEmpty) return;
+    final repo = widget.repository;
+    final point = widget.pointId;
+    final conversation = widget.conversationId;
+    final epoch = _automaticReadEpoch;
+    bool current() => mounted && epoch == _automaticReadEpoch &&
+      identical(repo,widget.repository) && point == widget.pointId &&
+      conversation == widget.conversationId;
+    _automaticReadBusy = true;
+    var followUp = false;
     try {
-      await widget.repository.markVisibleExchangeRead(widget.pointId, visible);
+      await repo.markVisibleExchangeRead(point,visible,conversationId:conversation);
+      followUp = true;
+    } on MakoloApiError catch (error) {
+      if (current() && const {401,403,404,409}.contains(error.statusCode)) {
+        setState(() {
+          _revoked = true;
+          _rows = [];
+          _searchRows.clear();
+          _focusedContext = null;
+          _readError = null;
+          _clearMentionSearch();
+        });
+      }
+      // Automatic receipts are best effort. A failed receipt is not a
+      // failure to read or send messages, and does not create a red banner.
     } on Object {
-      if (mounted) setState(() => _error = 'Lecture non confirmée.');
+      // A later user gesture may re-read the owner watermark. No automatic
+      // retry after failure and no locally invented receipt.
+    } finally {
+      if (current()) {
+        final queued = _automaticReadQueued;
+        _automaticReadBusy = false;
+        _automaticReadQueued = false;
+        if (queued && followUp) unawaited(_markRead());
+      }
     }
   }
 
