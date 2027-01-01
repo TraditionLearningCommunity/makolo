@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
+import '../../auth/token_store.dart';
 import '../../network/api_error.dart';
 import 'subscription_billing_format.dart';
 
@@ -67,7 +68,29 @@ class SubscriptionActionsPanel extends StatefulWidget {
       _SubscriptionActionsPanelState();
 }
 
+class _SubscriptionSubject {
+  const _SubscriptionSubject({
+    required this.runtime,
+    required this.session,
+    required this.path,
+    required this.id,
+    required this.spaceSlug,
+    required this.spaceId,
+    required this.actor,
+    required this.epoch,
+  });
+  final AppRuntime runtime;
+  final AuthSession session;
+  final String path;
+  final String id;
+  final String? spaceSlug;
+  final String? spaceId;
+  final ActorContext? actor;
+  final int epoch;
+}
+
 class _SubscriptionActionsPanelState extends State<SubscriptionActionsPanel> {
+  int _epoch = 0;
   bool _busy = false;
   bool _loadingMore = false;
   String? _error;
@@ -84,43 +107,125 @@ class _SubscriptionActionsPanelState extends State<SubscriptionActionsPanel> {
   bool get canManage =>
       _object(widget.snapshot['subscription'])?['can_manage'] != false;
 
-  bool _sameSubject(AppRuntime runtime, String? profileId) {
+  String get _subscriptionId =>
+      _value(_object(widget.snapshot['subscription'])?['id']);
+
+  _SubscriptionSubject? _capture() {
+    final runtime = widget.runtime;
+    final session = runtime.session;
+    final id = _subscriptionId;
+    if (session == null || session.profileId == null || id.isEmpty) return null;
+    final subject = _SubscriptionSubject(
+      runtime: runtime,
+      session: session,
+      path: subscriptionPath,
+      id: id,
+      spaceSlug: widget.spaceSlug,
+      spaceId: widget.expectedSpaceId,
+      actor: runtime.actorContext?.value,
+      epoch: _epoch,
+    );
+    return _sameSubject(subject) ? subject : null;
+  }
+
+  bool _sameSubject(_SubscriptionSubject subject) {
     if (!mounted ||
-        !identical(widget.runtime, runtime) ||
-        runtime.session?.profileId != profileId) {
+        subject.runtime.isClosed ||
+        subject.epoch != _epoch ||
+        !identical(widget.runtime, subject.runtime) ||
+        !subject.session.sameLineage(widget.runtime.session) ||
+        subject.id != _subscriptionId ||
+        subject.spaceSlug != widget.spaceSlug ||
+        subject.spaceId != widget.expectedSpaceId ||
+        subject.actor != widget.runtime.actorContext?.value) {
       return false;
     }
-    if (widget.spaceSlug == null) return true;
-    final actor = runtime.actorContext?.value;
+    if (subject.spaceSlug == null) return widget.snapshot['space'] == null;
+    final actor = subject.actor;
     return actor is SpaceActorContext &&
-        actor.space.slug == widget.spaceSlug &&
-        actor.space.id == widget.expectedSpaceId &&
-        _object(widget.snapshot['space'])?['id']?.toString() ==
-            widget.expectedSpaceId;
+        actor.space.slug == subject.spaceSlug &&
+        actor.space.id == subject.spaceId &&
+        _object(widget.snapshot['space'])?['id']?.toString() == subject.spaceId;
+  }
+
+  Future<bool> _current(_SubscriptionSubject subject) async {
+    if (!_sameSubject(subject)) return false;
+    try {
+      return subject.session.sameLineage(
+            await subject.runtime.tokens.readSession(),
+          ) &&
+          _sameSubject(subject);
+    } on Object {
+      return false;
+    }
+  }
+
+  bool _receiptMatches(
+    _SubscriptionSubject subject,
+    Map<String, dynamic> payload,
+  ) {
+    if (_object(payload['subscription'])?['id']?.toString() != subject.id) {
+      return false;
+    }
+    if (subject.spaceSlug == null) return payload['space'] == null;
+    final space = _object(payload['space']);
+    return space?['id']?.toString() == subject.spaceId &&
+        space?['slug']?.toString() == subject.spaceSlug;
+  }
+
+  void _resetPages() {
+    _extraBills.clear();
+    _extraHistory.clear();
+    _offset = _object(widget.snapshot['billing'])?['next_offset'] as int?;
+    _historyOffset =
+        _object(widget.snapshot['history'])?['next_offset'] as int?;
+    _loadingMore = false;
+    _loadingHistory = false;
+    _error = null;
+  }
+
+  void _actorChanged() {
+    if (!mounted) return;
+    setState(() {
+      _epoch++;
+      _busy = false;
+      _resetPages();
+    });
   }
 
   @override
   void initState() {
     super.initState();
-    _offset = _object(widget.snapshot['billing'])?['next_offset'] as int?;
-    _historyOffset =
-        _object(widget.snapshot['history'])?['next_offset'] as int?;
+    widget.runtime.actorContext?.addListener(_actorChanged);
+    _resetPages();
   }
 
   @override
   void didUpdateWidget(covariant SubscriptionActionsPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.runtime != oldWidget.runtime ||
-        widget.snapshot != oldWidget.snapshot ||
-        widget.spaceSlug != oldWidget.spaceSlug ||
-        widget.expectedSpaceId != oldWidget.expectedSpaceId) {
-      _extraBills.clear();
-      _extraHistory.clear();
-      _offset = _object(widget.snapshot['billing'])?['next_offset'] as int?;
-      _historyOffset =
-          _object(widget.snapshot['history'])?['next_offset'] as int?;
-      _error = null;
+    if (widget.runtime != oldWidget.runtime) {
+      oldWidget.runtime.actorContext?.removeListener(_actorChanged);
+      widget.runtime.actorContext?.addListener(_actorChanged);
     }
+    final changedSubject =
+        widget.runtime != oldWidget.runtime ||
+        widget.spaceSlug != oldWidget.spaceSlug ||
+        widget.expectedSpaceId != oldWidget.expectedSpaceId ||
+        _value(_object(oldWidget.snapshot['subscription'])?['id']) !=
+            _subscriptionId;
+    if (changedSubject) {
+      _epoch++;
+      _busy = false;
+    }
+    if (changedSubject || widget.snapshot != oldWidget.snapshot) {
+      _resetPages();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.runtime.actorContext?.removeListener(_actorChanged);
+    super.dispose();
   }
 
   Widget _list(String title, Object? source) {
@@ -168,9 +273,11 @@ class _SubscriptionActionsPanelState extends State<SubscriptionActionsPanel> {
 
   Future<void> _preview(String endpoint, String title) async {
     final api = widget.runtime.api;
-    final sourceRuntime = widget.runtime;
-    final profileId = sourceRuntime.session?.profileId;
-    if (api == null || _busy) {
+    final subject = _capture();
+    if (api == null ||
+        subject == null ||
+        !endpoint.startsWith(subject.path) ||
+        _busy) {
       setState(() => _error = 'Cette action nécessite une connexion active.');
       return;
     }
@@ -180,22 +287,20 @@ class _SubscriptionActionsPanelState extends State<SubscriptionActionsPanel> {
     });
     late final Map<String, dynamic> preview;
     try {
-      preview = (await api.get(endpoint)).jsonObject();
+      if (!await _current(subject)) return;
+      preview = (await api.getForSession(
+        endpoint,
+        expectedSession: subject.session,
+      )).jsonObject();
     } on Object catch (error) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = _actionError(error);
-        });
+      if (_sameSubject(subject)) {
+        setState(() => _error = _actionError(error));
       }
       return;
+    } finally {
+      if (_sameSubject(subject)) setState(() => _busy = false);
     }
-    if (!mounted ||
-        !_sameSubject(sourceRuntime, profileId) ||
-        widget.runtime.api != api) {
-      return;
-    }
-    setState(() => _busy = false);
+    if (!await _current(subject) || !mounted) return;
     final billedAmount = num.tryParse(
       _object(preview['billing_terms'])?['amount']?.toString() ?? '',
     );
@@ -310,14 +415,13 @@ class _SubscriptionActionsPanelState extends State<SubscriptionActionsPanel> {
                                   // A preview dialog can outlive its actor
                                   // context. Never send a mutation for the
                                   // former Space after the user switches.
-                                  if (!_sameSubject(sourceRuntime, profileId) ||
-                                      widget.runtime.api != api ||
-                                      !canManage) {
+                                  if (!await _current(subject) || !canManage) {
                                     if (sheetContext.mounted) {
                                       Navigator.pop(sheetContext);
                                     }
                                     return;
                                   }
+                                  if (!sheetContext.mounted) return;
                                   final approved = await showDialog<bool>(
                                     context: sheetContext,
                                     builder: (dialogContext) => AlertDialog(
@@ -349,8 +453,16 @@ class _SubscriptionActionsPanelState extends State<SubscriptionActionsPanel> {
                                   );
                                   if (approved != true ||
                                       !sheetContext.mounted ||
-                                      !_sameSubject(sourceRuntime, profileId) ||
-                                      widget.runtime.api != api) {
+                                      !await _current(subject) ||
+                                      !canManage ||
+                                      !sheetContext.mounted) {
+                                    if (approved == true &&
+                                        sheetContext.mounted &&
+                                        ModalRoute.of(sheetContext)
+                                                ?.isCurrent ==
+                                            true) {
+                                      Navigator.pop(sheetContext);
+                                    }
                                     return;
                                   }
                                   setSheet(() {
@@ -358,50 +470,76 @@ class _SubscriptionActionsPanelState extends State<SubscriptionActionsPanel> {
                                     failed = null;
                                   });
                                   try {
-                                    final result = (await api.post(
+                                    final result = (await api.postForSession(
                                       endpoint,
+                                      expectedSession: subject.session,
                                       body: {'idempotency_key': intent},
                                     )).jsonObject();
-                                    final paymentId = _value(
-                                      _object(
-                                        result['transition'],
-                                      )?['payment_obligation_id'],
+                                    if (!_receiptMatches(subject, result)) {
+                                      throw const FormatException(
+                                        'Subscription receipt mismatch',
+                                      );
+                                    }
+                                    final transition = _object(
+                                      result['transition'],
                                     );
-                                    if (!_sameSubject(
-                                          sourceRuntime,
-                                          profileId,
-                                        ) ||
-                                        widget.runtime.api != api) {
+                                    final requestedId = _value(
+                                      result['requested_transition_id'],
+                                    );
+                                    final paymentId =
+                                        requestedId.isNotEmpty &&
+                                            _value(transition?['id']) ==
+                                                requestedId &&
+                                            transition?['open'] == true &&
+                                            transition?['next_action'] == 'pay'
+                                        ? _value(
+                                            transition?['payment_obligation_id'],
+                                          )
+                                        : '';
+                                    if (!await _current(subject)) {
+                                      if (sheetContext.mounted &&
+                                          ModalRoute.of(sheetContext)
+                                                  ?.isCurrent ==
+                                              true) {
+                                        Navigator.pop(sheetContext);
+                                      }
                                       return;
                                     }
                                     await widget.onUpdated();
+                                    if (!await _current(subject)) {
+                                      if (sheetContext.mounted &&
+                                          ModalRoute.of(sheetContext)
+                                                  ?.isCurrent ==
+                                              true) {
+                                        Navigator.pop(sheetContext);
+                                      }
+                                      return;
+                                    }
                                     if (sheetContext.mounted) {
                                       Navigator.pop(sheetContext);
                                     }
                                     if (paymentId.isNotEmpty &&
-                                        mounted &&
-                                        _sameSubject(
-                                          sourceRuntime,
-                                          profileId,
-                                        )) {
+                                        await _current(subject) &&
+                                        mounted) {
                                       await context.push(
                                         '/payments/obligations/${Uri.encodeComponent(paymentId)}',
                                       );
-                                      if (_sameSubject(
-                                        sourceRuntime,
-                                        profileId,
-                                      )) {
+                                      if (await _current(subject)) {
                                         await widget.onUpdated();
                                       }
                                     }
                                   } on Object catch (error) {
                                     // The intent key is unchanged, including after a lost response.
-                                    if (_sameSubject(
-                                          sourceRuntime,
-                                          profileId,
-                                        ) &&
-                                        widget.runtime.api == api) {
+                                    if (await _current(subject)) {
                                       await widget.onUpdated();
+                                    } else {
+                                      if (sheetContext.mounted &&
+                                          ModalRoute.of(sheetContext)
+                                                  ?.isCurrent ==
+                                              true) {
+                                        Navigator.pop(sheetContext);
+                                      }
+                                      return;
                                     }
                                     if (sheetContext.mounted) {
                                       setSheet(() {
@@ -436,22 +574,30 @@ class _SubscriptionActionsPanelState extends State<SubscriptionActionsPanel> {
   }
 
   Future<void> _openPayment(String obligationId) async {
-    final sourceRuntime = widget.runtime;
-    final profileId = sourceRuntime.session?.profileId;
-    if (obligationId.isEmpty || !_sameSubject(sourceRuntime, profileId)) return;
+    final subject = _capture();
+    if (obligationId.isEmpty ||
+        subject == null ||
+        !await _current(subject) ||
+        !mounted) {
+      return;
+    }
     await context.push(
       '/payments/obligations/${Uri.encodeComponent(obligationId)}',
     );
-    if (_sameSubject(sourceRuntime, profileId)) {
-      await widget.onUpdated();
-    }
+    if (await _current(subject)) await widget.onUpdated();
   }
 
   Future<void> _transition(String id, String action) async {
     final api = widget.runtime.api;
-    final sourceRuntime = widget.runtime;
-    final profileId = sourceRuntime.session?.profileId;
-    if (_busy || api == null) return;
+    final subject = _capture();
+    if (_busy ||
+        api == null ||
+        subject == null ||
+        id != _value(_object(widget.snapshot['transition'])?['id']) ||
+        !await _current(subject) ||
+        !mounted) {
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -476,8 +622,11 @@ class _SubscriptionActionsPanelState extends State<SubscriptionActionsPanel> {
       ),
     );
     if (confirmed != true ||
-        !_sameSubject(sourceRuntime, profileId) ||
-        widget.runtime.api != api) {
+        !await _current(subject) ||
+        _busy ||
+        !canManage ||
+        !mounted ||
+        id != _value(_object(widget.snapshot['transition'])?['id'])) {
       return;
     }
     setState(() {
@@ -485,39 +634,44 @@ class _SubscriptionActionsPanelState extends State<SubscriptionActionsPanel> {
       _error = null;
     });
     try {
-      await api.post(
-        '${subscriptionPath}transitions/${Uri.encodeComponent(id)}/$action/',
-      );
-      if (_sameSubject(sourceRuntime, profileId) && widget.runtime.api == api) {
-        await widget.onUpdated();
+      final result = (await api.postForSession(
+        '${subject.path}transitions/${Uri.encodeComponent(id)}/$action/',
+        expectedSession: subject.session,
+      )).jsonObject();
+      if (!_receiptMatches(subject, result)) {
+        throw const FormatException('Subscription receipt mismatch');
       }
+      if (await _current(subject)) await widget.onUpdated();
     } on Object catch (error) {
-      if (_sameSubject(sourceRuntime, profileId) && widget.runtime.api == api) {
+      if (await _current(subject)) {
         await widget.onUpdated();
-        if (mounted) setState(() => _error = _actionError(error));
+        if (await _current(subject) && mounted) {
+          setState(() => _error = _actionError(error));
+        }
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (_sameSubject(subject)) setState(() => _busy = false);
     }
   }
 
   Future<void> _more() async {
     final api = widget.runtime.api;
-    final sourceRuntime = widget.runtime;
-    final profileId = sourceRuntime.session?.profileId;
+    final subject = _capture();
     final snapshot = widget.snapshot;
     final offset = _offset;
-    if (_loadingMore || api == null || offset == null) return;
+    if (_loadingMore || api == null || offset == null || subject == null) {
+      return;
+    }
+    bool samePage() =>
+        _sameSubject(subject) && identical(widget.snapshot, snapshot);
     setState(() => _loadingMore = true);
     try {
-      final result = (await api.get(
-        '${subscriptionPath}obligations/?offset=$offset',
+      if (!await _current(subject) || !samePage()) return;
+      final result = (await api.getForSession(
+        '${subject.path}obligations/?offset=$offset',
+        expectedSession: subject.session,
       )).jsonObject();
-      if (!_sameSubject(sourceRuntime, profileId) ||
-          widget.runtime.api != api ||
-          widget.snapshot != snapshot) {
-        return;
-      }
+      if (!await _current(subject) || !samePage()) return;
       final previous = {
         ..._objects(_object(widget.snapshot['billing'])?['items']),
         ..._extraBills,
@@ -530,29 +684,32 @@ class _SubscriptionActionsPanelState extends State<SubscriptionActionsPanel> {
         _offset = result['next_offset'] as int?;
       });
     } on Object catch (error) {
-      if (mounted) setState(() => _error = _actionError(error));
+      if (await _current(subject) && samePage()) {
+        setState(() => _error = _actionError(error));
+      }
     } finally {
-      if (mounted) setState(() => _loadingMore = false);
+      if (samePage()) setState(() => _loadingMore = false);
     }
   }
 
   Future<void> _moreHistory() async {
     final api = widget.runtime.api;
     final offset = _historyOffset;
-    final runtime = widget.runtime;
-    final profileId = runtime.session?.profileId;
+    final subject = _capture();
     final snapshot = widget.snapshot;
-    if (api == null || offset == null || _loadingHistory) return;
+    if (api == null || offset == null || _loadingHistory || subject == null) {
+      return;
+    }
+    bool samePage() =>
+        _sameSubject(subject) && identical(widget.snapshot, snapshot);
     setState(() => _loadingHistory = true);
     try {
-      final result = (await api.get(
-        '${subscriptionPath}transitions/?offset=$offset',
+      if (!await _current(subject) || !samePage()) return;
+      final result = (await api.getForSession(
+        '${subject.path}transitions/?offset=$offset',
+        expectedSession: subject.session,
       )).jsonObject();
-      if (!_sameSubject(runtime, profileId) ||
-          widget.runtime.api != api ||
-          widget.snapshot != snapshot) {
-        return;
-      }
+      if (!await _current(subject) || !samePage()) return;
       final seen = {
         ..._objects(_object(widget.snapshot['history'])?['items']),
         ..._extraHistory,
@@ -565,11 +722,11 @@ class _SubscriptionActionsPanelState extends State<SubscriptionActionsPanel> {
         _historyOffset = result['next_offset'] as int?;
       });
     } on Object catch (error) {
-      if (_sameSubject(runtime, profileId)) {
+      if (await _current(subject) && samePage()) {
         setState(() => _error = _actionError(error));
       }
     } finally {
-      if (mounted) setState(() => _loadingHistory = false);
+      if (samePage()) setState(() => _loadingHistory = false);
     }
   }
 

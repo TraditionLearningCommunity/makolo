@@ -108,6 +108,45 @@ class NativeSpaceSubscriptionTests(TestCase):
             history.json()["items"][0]["target_name"], "Formule Space test"
         )
 
+
+    def test_replayed_intent_receipt_is_distinct_from_latest_transition(self):
+        self.client.force_login(self.owner)
+        first_url = self._url("space-plan", self.version.pk)
+        first_key = {"idempotency_key": "space-first-receipt"}
+        first = self.client.post(first_url, first_key)
+        self.assertEqual(first.status_code, 200)
+        original = SubscriptionTransition.objects.get(
+            subscription=self.subscription, idempotency_key=first_key["idempotency_key"],
+        )
+        self.assertEqual(first.json()["requested_transition_id"], str(original.pk))
+        plan = SubscriptionPlan.objects.create(
+            code="space.native.receipt.new",
+            plan_type=SubscriptionPlanType.BASE,
+            subject_type=SubscriptionSubjectType.SPACE,
+        )
+        version = PlanVersion.objects.create(
+            plan=plan, version=1, name="Second receipt target",
+            catalog_visibility=CatalogVisibility.PUBLIC,
+            acquisition_mode=AcquisitionMode.SELF_SERVICE,
+        )
+        from .services import publish_plan_version
+        publish_plan_version(version)
+        second_key = {"idempotency_key": "space-second-receipt"}
+        second = self.client.post(self._url("space-plan", version.pk), second_key)
+        self.assertEqual(second.status_code, 200)
+        latest = SubscriptionTransition.objects.get(
+            subscription=self.subscription, idempotency_key=second_key["idempotency_key"],
+        )
+        self.assertEqual(second.json()["requested_transition_id"], str(latest.pk))
+        replay = self.client.post(first_url, first_key)
+        self.assertEqual(replay.status_code, 200)
+        self.assertEqual(replay.json()["requested_transition_id"], str(original.pk))
+        self.assertEqual(replay.json()["transition"]["id"], str(latest.pk))
+        self.assertEqual(SubscriptionTransition.objects.filter(
+            subscription=self.subscription, idempotency_key=first_key["idempotency_key"],
+        ).count(), 1)
+        self.assertEqual(replay["Cache-Control"], "private, no-store")
+
     def test_transition_mutations_cannot_cross_space_boundary(self):
         self.client.force_login(self.owner)
         transition = request_subscription_transition_for_actor(
@@ -221,6 +260,13 @@ class NativeSpaceSubscriptionTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         transition = response.json()["transition"]
+        self.assertEqual(response.json()["requested_transition_id"], transition["id"])
+        replay = self.client.post(
+            self._url("space-addon-remove", item.pk),
+            {"idempotency_key": "space-free-without-finance-view"},
+        )
+        self.assertEqual(replay.status_code, 200)
+        self.assertEqual(replay.json()["requested_transition_id"], transition["id"])
         self.assertEqual(transition["status"], "completed")
         item.refresh_from_db()
         self.assertEqual(item.status, "ended")

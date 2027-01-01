@@ -44,12 +44,13 @@ def _can_manage(actor, subscription):
     return subscriptions_visible_to_actor(actor, manage=True).filter(pk=subscription.pk).exists()
 
 
-def _space_snapshot(actor, subscription):
+def _space_snapshot(actor, subscription, *, requested_transition=None):
     payload = _snapshot(
         subscription,
         actor=actor,
         can_manage=_can_manage(actor, subscription),
         billing=space_billing_for_actor(actor, subscription),
+        requested_transition=requested_transition,
     )
     return _private(payload)
 
@@ -112,11 +113,12 @@ class SpaceSubscriptionPlanAPIView(APIView):
     def post(self, request, slug, plan_version_id):
         subscription = _space_subscription(request.user, slug, manage=True)
         key = _key(request)
-        if _replayed_intent(subscription, key=key, target_plan_version_id=plan_version_id):
-            return _space_snapshot(request.user, subscription)
+        replay = _replayed_intent(subscription, key=key, target_plan_version_id=plan_version_id)
+        if replay:
+            return _space_snapshot(request.user, subscription, requested_transition=replay)
         target = get_self_service_target(subscription, plan_version_id)
         try:
-            request_subscription_transition_for_actor(
+            requested = request_subscription_transition_for_actor(
                 actor=request.user, subscription_id=subscription.pk,
                 kind=transition_kind_for_target(target),
                 target_plan_version_id=target.pk,
@@ -124,7 +126,7 @@ class SpaceSubscriptionPlanAPIView(APIView):
             )
         except (DjangoValidationError, DjangoPermissionDenied) as exc:
             _error(exc)
-        return _space_snapshot(request.user, subscription)
+        return _space_snapshot(request.user, subscription, requested_transition=requested)
 
 
 class SpaceSubscriptionAddonRemoveAPIView(APIView):
@@ -146,11 +148,12 @@ class SpaceSubscriptionAddonRemoveAPIView(APIView):
     def post(self, request, slug, item_id):
         subscription = _space_subscription(request.user, slug, manage=True)
         key = _key(request)
-        if _replayed_intent(subscription, key=key, source_item_id=item_id):
-            return _space_snapshot(request.user, subscription)
+        replay = _replayed_intent(subscription, key=key, source_item_id=item_id)
+        if replay:
+            return _space_snapshot(request.user, subscription, requested_transition=replay)
         item = get_active_addon(subscription, item_id)
         try:
-            request_subscription_transition_for_actor(
+            requested = request_subscription_transition_for_actor(
                 actor=request.user, subscription_id=subscription.pk,
                 kind=SubscriptionTransitionKind.ADDON_REMOVE,
                 source_item_id=item.pk, request_origin="self_service",
@@ -158,7 +161,7 @@ class SpaceSubscriptionAddonRemoveAPIView(APIView):
             )
         except (DjangoValidationError, DjangoPermissionDenied) as exc:
             _error(exc)
-        return _space_snapshot(request.user, subscription)
+        return _space_snapshot(request.user, subscription, requested_transition=requested)
 
 
 class SpaceSubscriptionTransitionAPIView(APIView):

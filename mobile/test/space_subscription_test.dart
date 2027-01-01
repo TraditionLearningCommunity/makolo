@@ -88,7 +88,7 @@ void main() {
       );
       final runtime = AppRuntime(
         tokens: tokens,
-        session: null,
+        session: await tokens.readSession(),
         recovery: SessionRecoveryController(),
         actorContext: actors,
         api: api,
@@ -192,7 +192,7 @@ void main() {
     );
     final runtime = AppRuntime(
       tokens: tokens,
-      session: null,
+      session: await tokens.readSession(),
       recovery: SessionRecoveryController(),
       actorContext: actors,
       api: api,
@@ -302,7 +302,7 @@ void main() {
     );
     final runtime = AppRuntime(
       tokens: tokens,
-      session: null,
+      session: await tokens.readSession(),
       recovery: SessionRecoveryController(),
       actorContext: actors,
       api: api,

@@ -58,7 +58,7 @@ def _private(payload):
 
 
 def _replayed_intent(subscription, *, key, target_plan_version_id=None, source_item_id=None):
-    """Return an already authorized self-service intent without re-acquiring its target.
+    """Return the exact authorized historical transition without re-acquiring its target.
 
     A completed add-on is no longer active, and a completed BASE may become
     current. In both cases the original idempotency key must still replay.
@@ -82,7 +82,7 @@ def _replayed_intent(subscription, *, key, target_plan_version_id=None, source_i
     )
     if not matching:
         raise ValidationError({"idempotency_key": "Cette référence appartient à une autre demande."})
-    return True
+    return transition
 
 
 def _actionable_snapshot(payload, *, subscription, actor):
@@ -133,7 +133,7 @@ def _actionable_snapshot(payload, *, subscription, actor):
     return payload
 
 
-def _snapshot(subscription, *, actor, can_manage=True, billing=None):
+def _snapshot(subscription, *, actor, can_manage=True, billing=None, requested_transition=None):
     product = with_billing_terms(build_subscription_product_view(subscription, can_manage=can_manage))
     self_service = {
         str(pk) for pk in PlanVersion.objects.filter(
@@ -175,6 +175,8 @@ def _snapshot(subscription, *, actor, can_manage=True, billing=None):
             if subscription.space_id else None
         ),
     }
+    if requested_transition is not None:
+        payload["requested_transition_id"] = str(requested_transition.pk)
     return _actionable_snapshot(payload, subscription=subscription, actor=actor)
 
 
@@ -232,18 +234,23 @@ class PersonalSubscriptionPlanAPIView(APIView):
     def post(self, request, plan_version_id):
         subscription = _owned(request)
         key = _key(request)
-        if _replayed_intent(subscription, key=key, target_plan_version_id=plan_version_id):
-            return _private(_snapshot(subscription, actor=request.user))
+        replay = _replayed_intent(subscription, key=key, target_plan_version_id=plan_version_id)
+        if replay:
+            return _private(_snapshot(
+                subscription, actor=request.user, requested_transition=replay,
+            ))
         target = get_self_service_target(subscription, plan_version_id)
         try:
-            request_subscription_transition_for_actor(
+            requested = request_subscription_transition_for_actor(
                 actor=request.user, subscription_id=subscription.pk,
                 kind=transition_kind_for_target(target), target_plan_version_id=target.pk,
                 request_origin="self_service", idempotency_key=key,
             )
         except (DjangoValidationError, DjangoPermissionDenied) as exc:
             _error(exc)
-        return _private(_snapshot(subscription, actor=request.user))
+        return _private(_snapshot(
+            subscription, actor=request.user, requested_transition=requested,
+        ))
 
 
 class PersonalSubscriptionAddonRemoveAPIView(APIView):
@@ -264,18 +271,23 @@ class PersonalSubscriptionAddonRemoveAPIView(APIView):
     def post(self, request, item_id):
         subscription = _owned(request)
         key = _key(request)
-        if _replayed_intent(subscription, key=key, source_item_id=item_id):
-            return _private(_snapshot(subscription, actor=request.user))
+        replay = _replayed_intent(subscription, key=key, source_item_id=item_id)
+        if replay:
+            return _private(_snapshot(
+                subscription, actor=request.user, requested_transition=replay,
+            ))
         item = get_active_addon(subscription, item_id)
         try:
-            request_subscription_transition_for_actor(
+            requested = request_subscription_transition_for_actor(
                 actor=request.user, subscription_id=subscription.pk,
                 kind=SubscriptionTransitionKind.ADDON_REMOVE, source_item_id=item.pk,
                 request_origin="self_service", idempotency_key=key,
             )
         except (DjangoValidationError, DjangoPermissionDenied) as exc:
             _error(exc)
-        return _private(_snapshot(subscription, actor=request.user))
+        return _private(_snapshot(
+            subscription, actor=request.user, requested_transition=requested,
+        ))
 
 
 class PersonalSubscriptionTransitionAPIView(APIView):
