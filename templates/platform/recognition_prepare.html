@@ -1,0 +1,22 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<a class="link secondary" href="{% url 'platform_web:recognition' %}">Retour aux politiques</a>
+<section class="section" aria-labelledby="prepare-policy-heading">
+<h2 id="prepare-policy-heading">{{ source.name }}</h2>
+<p>Version de référence : {{ source.version_key }} · {{ source.get_status_display }}</p>
+{% if review %}
+<p>Prochaine version proposée : {{ source.code }}:v{{ review.next_version }}. {{ review.rule_count }} règle{{ review.rule_count|pluralize }} et paramètres repris.</p>
+<p class="notice">Un nouveau brouillon est préparé sans calendrier, sans simulation enregistrée et sans publication. La version de référence, son calendrier et les crédits déjà acquis ne changent pas.</p>
+{% endif %}
+{% if error_message %}<p role="alert" class="notice">{{ error_message }}</p>{% endif %}
+{% if review %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="confirmation" value="{{ review.confirmation }}">
+<div><label for="reason">Motif de la préparation (obligatoire)</label></div>
+<textarea id="reason" name="reason" minlength="5" maxlength="2000" required rows="4" style="display:block;max-width:44rem;width:100%;background:#1f2937;color:white;border:1px solid #9097b1;border-radius:.5rem;padding:.75rem;margin:.7rem 0 1.5rem">{{ request.POST.reason }}</textarea>
+<label style="display:flex;align-items:start;gap:.7rem;margin:1rem 0"><input type="checkbox" name="confirm" value="1" required style="width:auto;min-width:auto;margin-top:.25rem">Je confirme la préparation de ce brouillon à partir de la version affichée.</label>
+<button type="submit">Préparer le brouillon</button>
+</form>
+{% endif %}
+</section>
+{% endblock %}

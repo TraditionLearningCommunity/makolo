@@ -142,3 +142,50 @@ class RecognitionSpendConcurrencyTests(TransactionTestCase):
             ).count(),
             1,
         )
+
+
+@skipUnless(connection.vendor == "postgresql", "Ce test exerce le verrouillage PostgreSQL réel.")
+class PolicyDraftPreparationConcurrencyTests(TransactionTestCase):
+    def test_single_review_creates_only_one_draft_under_parallel_confirmation(self):
+        from authorization.constants import PermissionCode, SystemRoleCode
+        from authorization.models import AuthorityScope, Permission, Role, RolePermission
+        from authorization.platform_services import grant_platform_role
+        from .governance_services import prepare_policy_draft, policy_draft_preparation_review
+        from .models import PolicyStatus, RecognitionPolicy
+        from .test_policy_draft_preparation import make_reference
+
+        # TransactionTestCase flushes the database between tests; restore only
+        # the existing canonical authority needed by this synthetic fixture.
+        role, _ = Role.objects.get_or_create(code=SystemRoleCode.PLATFORM_ADMIN, is_system=True,
+            defaults={"name": "Plateforme", "scope_type": AuthorityScope.PLATFORM})
+        permission, _ = Permission.objects.get_or_create(code=PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE,
+            defaults={"name": "Préparer Recognition", "domain": "recognition",
+                      "scope_type": AuthorityScope.PLATFORM})
+        RolePermission.objects.get_or_create(role=role, permission=permission)
+        actor = User.objects.create_user(username="draft-preparation-parallel")
+        grant_platform_role(profile=actor, role=role)
+        source = make_reference()
+        review = policy_draft_preparation_review(actor=actor, source=source)
+        barrier = Barrier(2)
+
+        def prepare():
+            close_old_connections()
+            try:
+                operator = User.objects.get(pk=actor.pk)
+                barrier.wait(timeout=10)
+                try:
+                    prepare_policy_draft(actor=operator, source_id=source.pk,
+                        confirmation=review["confirmation"], reason="Recette concurrence")
+                    return "prepared"
+                except ValidationError as exc:
+                    if "prochain numéro de version" not in str(exc):
+                        raise
+                    return "stale"
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(prepare), pool.submit(prepare)]
+            results = [future.result(timeout=20) for future in futures]
+        self.assertCountEqual(results, ["prepared", "stale"])
+        self.assertEqual(RecognitionPolicy.objects.filter(code=source.code, status=PolicyStatus.DRAFT).count(), 1)

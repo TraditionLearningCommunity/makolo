@@ -3,6 +3,7 @@
 Admin remains an emergency/technical fallback. Platform never performs raw policy
 CRUD and never treats a simulation preview as publication.
 """
+from copy import deepcopy
 from datetime import datetime, timedelta
 from hashlib import sha256
 import json
@@ -10,7 +11,8 @@ from math import ceil
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Max
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -19,7 +21,7 @@ from authorization.services import can
 from operations.models import OperationsAuditLog
 from operations.services import audit_action
 
-from .models import PolicyStatus, RecognitionCursor, RecognitionPolicy
+from .models import PolicyStatus, RecognitionCursor, RecognitionPolicy, RecognitionRule
 from .simulation import simulate_policy
 
 
@@ -211,6 +213,70 @@ def publish_policy_for_actor(*, actor, policy_id, expected_status, expected_conf
         },
     )
     return {"status": next_status, "effective_from": effective_from}
+
+
+PREPARABLE_POLICY_STATUSES = frozenset({
+    PolicyStatus.SCHEDULED, PolicyStatus.ACTIVE, PolicyStatus.SUPERSEDED, PolicyStatus.RETIRED,
+})
+
+
+def policy_draft_preparation_review(*, actor, source):
+    """Describe a new draft, not a scheduled or effective policy."""
+    _require(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE)
+    if source.status not in PREPARABLE_POLICY_STATUSES:
+        raise ValidationError("Seule une version publiée ou historique peut servir de référence.")
+    latest = RecognitionPolicy.objects.filter(code=source.code).aggregate(latest=Max("version"))["latest"]
+    next_version = latest + 1
+    if next_version > 2147483647:
+        raise ValidationError("La limite des numéros de version est atteinte.")
+    fingerprint = policy_configuration_fingerprint(source)
+    confirmation = sha256(json.dumps(
+        [str(actor.pk), str(source.pk), source.status, fingerprint, next_version],
+        separators=(",", ":"),
+    ).encode("utf-8")).hexdigest()
+    return {"next_version": next_version, "confirmation": confirmation,
+            "rule_count": source.rules.count()}
+
+
+@transaction.atomic
+def prepare_policy_draft(*, actor, source_id, confirmation, reason):
+    """Clone a reviewed immutable version as a new, unplanned draft."""
+    _require(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE)
+    reason = _reason(reason)
+    # Same deterministic lock order as publication, before inspecting source/versions.
+    list(RecognitionPolicy.objects.order_by("pk").select_for_update().values_list("pk", flat=True))
+    source = RecognitionPolicy.objects.get(pk=source_id)
+    review = policy_draft_preparation_review(actor=actor, source=source)
+    if review["confirmation"] != confirmation:
+        raise ValidationError("La référence ou le prochain numéro de version a changé. Réexaminez le brouillon.")
+    try:
+        with transaction.atomic():
+            draft = RecognitionPolicy.objects.create(
+                code=source.code, version=review["next_version"], name=source.name,
+                description=source.description, parameters=deepcopy(source.parameters),
+                standard_window_hours=source.standard_window_hours, status=PolicyStatus.DRAFT,
+            )
+            fields = (
+                "code", "name", "signal_kind", "channel", "scope", "conditions", "measure",
+                "normalization", "temporal_profile", "aggregation", "curve", "modulators",
+                "outcome_identity", "attribution", "combination", "priority", "enabled",
+            )
+            for rule in source.rules.all():
+                RecognitionRule.objects.create(policy=draft, **{
+                    field: deepcopy(getattr(rule, field)) for field in fields
+                })
+    except IntegrityError as exc:
+        raise ValidationError("Le numéro de version a changé. Réexaminez le brouillon.") from exc
+    audit_action(
+        actor=actor, action="recognition.policy_draft_prepared",
+        target_type="recognition_policy", target_id=draft.pk,
+        summary=f"Brouillon {draft.version_key} préparé à partir de {source.version_key}",
+        before={"source_version": source.version_key, "source_status": source.status},
+        after={"status": PolicyStatus.DRAFT, "version": draft.version_key,
+               "rule_count": review["rule_count"]},
+        metadata={"reason": reason, "source_policy_id": str(source.pk)},
+    )
+    return draft
 
 
 @transaction.atomic
