@@ -467,7 +467,9 @@ class _DiscoveryWatchResultsScreenState
     final existing = _pending[scope];
     if (existing != null) return existing;
     final request = Future<void>.microtask(() => _refreshPage(scope));
-    setState(() => _pending[scope] = request);
+    setState(() {
+      _pending[scope] = request;
+    });
     return request;
   }
 
@@ -526,7 +528,9 @@ class _DiscoveryWatchResultsScreenState
           final source = sourceSnapshot.data ?? DiscoverySourceState.unknown;
           final unavailable = source.ownerUnavailable;
           DiscoveryCollectionPresentation? result;
-          if (!unavailable && !sourceSnapshot.hasError && !snapshot.hasError &&
+          if (!unavailable &&
+              !sourceSnapshot.hasError &&
+              !snapshot.hasError &&
               snapshot.data != null) {
             try {
               final candidate = _selector.results(snapshot.data);
@@ -565,8 +569,8 @@ class _DiscoveryWatchResultsScreenState
                         padding: const EdgeInsets.all(MakoloSpacing.inner),
                         child: Text(
                           unavailable
-                            ? 'Cette page de la veille n’est pas disponible.'
-                            : 'Les résultats de cette page ne sont pas encore disponibles.',
+                              ? 'Cette page de la veille n’est pas disponible.'
+                              : 'Les résultats de cette page ne sont pas encore disponibles.',
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -580,10 +584,11 @@ class _DiscoveryWatchResultsScreenState
                     Padding(
                       padding: const EdgeInsets.all(MakoloSpacing.inner),
                       child: Text(
-                        source.lastErrorCode != null || _refreshing ||
-                            source.lastSuccessAt == null
-                          ? 'Aucune correspondance dans cette page conservée.'
-                          : 'Aucune correspondance dans cette page.',
+                        source.lastErrorCode != null ||
+                                _refreshing ||
+                                source.lastSuccessAt == null
+                            ? 'Aucune correspondance dans cette page conservée.'
+                            : 'Aucune correspondance dans cette page.',
                         textAlign: TextAlign.center,
                       ),
                     ),
