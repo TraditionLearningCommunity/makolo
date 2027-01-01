@@ -41,7 +41,7 @@ from .obligation_services import (
     restore_obligation_pending,
     satisfy_payment_obligation,
 )
-from .providers import get_provider_adapter
+from .providers import get_provider_adapter, sandbox_payment_enabled as _sandbox_enabled
 
 
 @dataclass(frozen=True)
@@ -49,10 +49,6 @@ class WebhookOutcome:
     event: PaymentEvent
     payment: Payment | None
     duplicate: bool = False
-
-
-def _sandbox_enabled() -> bool:
-    return bool(getattr(settings, "PAYMENTS_SANDBOX_ENABLED", False))
 
 
 def _payment_actor_can_initiate(actor, order: TicketOrder) -> bool:

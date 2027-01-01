@@ -55,7 +55,7 @@ class PlatformOwnerServiceObservationTests(TestCase):
         rows = {row["code"]: row for row in payload["owner_services"]}
         self.assertEqual(set(rows), {
             "accounts.google", "accounts.facebook", "accounts.microsoft",
-            "accounts.linkedin", "notifications.fcm",
+            "accounts.linkedin", "notifications.fcm", "payments.sandbox", "payments.manual",
         })
         self.assertEqual(rows["accounts.google"]["configuration_state"], "configured")
         self.assertEqual(rows["accounts.facebook"]["configuration_state"], "unconfigured")

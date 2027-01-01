@@ -1,9 +1,9 @@
 from django import forms
-from django.conf import settings
 
 from authorization.services import has_platform_authority
 
 from .models import PaymentMethod, PaymentProvider
+from .providers import sandbox_payment_enabled
 
 
 class ObligationPaymentStartForm(forms.Form):
@@ -16,7 +16,7 @@ class ObligationPaymentStartForm(forms.Form):
     def __init__(self, *args, obligation=None, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         choices = []
-        if getattr(settings, "PAYMENTS_SANDBOX_ENABLED", False):
+        if sandbox_payment_enabled():
             choices.append((PaymentProvider.SANDBOX, PaymentProvider.SANDBOX.label))
         if user and has_platform_authority(user):
             choices.append((PaymentProvider.MANUAL, PaymentProvider.MANUAL.label))

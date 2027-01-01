@@ -1,7 +1,6 @@
 import uuid
 from datetime import date
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
@@ -14,6 +13,7 @@ from commerce.models import CommerceOrder, Offer, PaymentMode
 from geography.models import Place
 from journeys.beneficiary_services import create_external_beneficiary
 from payments.models import PaymentMethod, PaymentProvider
+from payments.providers import sandbox_payment_enabled
 from payments.services import initiate_commerce_payment
 
 from .models import TransportDeparture
@@ -201,7 +201,7 @@ class TransportBookView(LoginRequiredMixin, TemplateView):
                 idempotency_key=idempotency_key,
             )
             if result["payment_mode"] == PaymentMode.UPFRONT:
-                if not getattr(settings, "PAYMENTS_SANDBOX_ENABLED", False):
+                if not sandbox_payment_enabled():
                     raise ValidationError("Le paiement en ligne n’est pas disponible dans cet environnement.")
                 payment = initiate_commerce_payment(
                     commerce_order=result["order"],

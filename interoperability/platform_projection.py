@@ -17,6 +17,8 @@ from intelligence.interoperability import (
     project_provider_connection,
 )
 
+from payments.providers import payment_provider_observations
+
 from .projections import build_interoperability_payload
 
 
@@ -52,6 +54,7 @@ def _owner_service_observations() -> list[dict]:
         "verification_label": "Livraison externe non vérifiée",
         "usage_label": "Dépend des inscriptions et préférences de notification de chaque personne.",
     })
+    rows.extend(payment_provider_observations())
     return rows
 
 
