@@ -115,3 +115,41 @@ def copy_draft_rule(*, actor, policy_id, source_rule_id, code, name, confirmatio
         metadata={"reason": reason, "source_rule_id": str(source.pk), "copied_rule_id": str(copy.pk)},
     )
     return copy
+
+
+def rule_removal_confirmation(*, actor, policy, rule):
+    """Review only the removal of this exact rule from this exact DRAFT."""
+    reviewed = draft_edit_confirmation(actor=actor, policy=policy, rule=rule)
+    return sha256(f"rule-removal:{reviewed}".encode()).hexdigest()
+
+
+@transaction.atomic
+def remove_draft_rule(*, actor, policy_id, rule_id, confirmation, reason):
+    from django.db.models import ProtectedError
+
+    _require(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE)
+    reason = _reason(reason)
+    policy = RecognitionPolicy.objects.select_for_update().get(pk=policy_id)
+    rule = policy.rules.filter(pk=rule_id).first()
+    if rule is None:
+        raise ValidationError("La règle ne fait pas partie du brouillon.")
+    # The owner policy lock serializes ordinary rule edits and publication.
+    # Revalidate both actor permission and current DRAFT configuration.
+    if confirmation != rule_removal_confirmation(actor=actor, policy=policy, rule=rule):
+        raise ValidationError("Le brouillon a changé depuis son ouverture. Réexaminez-le.")
+    before = policy_configuration_fingerprint(policy)
+    removed_id, code, name = rule.pk, rule.code, rule.name
+    try:
+        # Respect the canonical model guard and every protected historical reference.
+        rule.delete()
+    except ProtectedError as exc:
+        raise ValidationError("Une référence historique protège cette règle. Elle ne peut pas être retirée.") from exc
+    audit_action(
+        actor=actor, action="recognition.policy_rule_removed",
+        target_type="recognition_policy", target_id=policy.pk,
+        summary=f"Règle retirée du brouillon {policy.version_key}",
+        before={"configuration": before, "rule_code": code, "rule_name": name},
+        after={"configuration": policy_configuration_fingerprint(policy)},
+        metadata={"reason": reason, "rule_id": str(removed_id)},
+    )
+    return policy

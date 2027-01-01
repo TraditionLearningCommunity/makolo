@@ -5,7 +5,7 @@ from .platform_authority_views import PlatformOwnAuthorityView
 from .platform_official_templates import PlatformOfficialTemplateListView, PlatformOfficialTemplateDetailView, PlatformOfficialTemplatePreviewView
 from .platform_recognition_prepare_views import PlatformRecognitionPrepareView
 from .platform_recognition_reward_prepare import PlatformRecognitionRewardPrepareView
-from .platform_recognition_edit_views import PlatformRecognitionEditView, PlatformRecognitionRuleCopyView
+from .platform_recognition_edit_views import PlatformRecognitionEditView, PlatformRecognitionRuleCopyView, PlatformRecognitionRuleRemovalView
 from .platform_curation_views import PlatformCurationCreateView, PlatformCurationDecisionView, PlatformCurationDetailView, PlatformSubmissionReviewView
 
 from .platform_web_views import (
@@ -49,6 +49,7 @@ urlpatterns = [
     path("recognition/<uuid:pk>/simulation/", PlatformRecognitionSimulationView.as_view(), name="recognition-simulation"),
     path("recognition/<uuid:pk>/prepare/", PlatformRecognitionPrepareView.as_view(), name="recognition-prepare"),
     path("recognition/<uuid:pk>/edit/", PlatformRecognitionEditView.as_view(), name="recognition-edit"),
+    path("recognition/<uuid:pk>/rules/<uuid:rule_pk>/remove/", PlatformRecognitionRuleRemovalView.as_view(), name="recognition-rule-remove"),
     path("recognition/<uuid:pk>/rules/<uuid:rule_pk>/copy/", PlatformRecognitionRuleCopyView.as_view(), name="recognition-rule-copy"),
     path("recognition/<uuid:pk>/rules/<uuid:rule_pk>/edit/", PlatformRecognitionEditView.as_view(), name="recognition-rule-edit"),
     path("recognition/<uuid:pk>/<str:action>/", PlatformRecognitionActionView.as_view(), name="recognition-action"),

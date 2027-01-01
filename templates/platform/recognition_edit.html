@@ -30,7 +30,7 @@
 <h2>Règles de cette version</h2>
 {% for item in rules %}
 <article class="module"><div><h3>{{ item.name }}</h3><p>{{ item.signal_kind }} · {{ item.get_temporal_profile_display }} · {% if item.enabled %}Activée{% else %}Désactivée{% endif %}</p></div>
-<a class="link secondary" href="{% url 'platform_web:recognition-rule-edit' policy.pk item.pk %}">Modifier la règle</a> <a class="link secondary" href="{% url 'platform_web:recognition-rule-copy' policy.pk item.pk %}">Préparer une copie</a></article>
+<a class="link secondary" href="{% url 'platform_web:recognition-rule-edit' policy.pk item.pk %}">Modifier la règle</a> <a class="link secondary" href="{% url 'platform_web:recognition-rule-copy' policy.pk item.pk %}">Préparer une copie</a> <a class="link secondary" href="{% url 'platform_web:recognition-rule-remove' policy.pk item.pk %}">Retirer du brouillon</a></article>
 {% empty %}<p>Aucune règle dans ce brouillon.</p>{% endfor %}
 {% if rules.paginator.num_pages > 1 %}<nav aria-label="Pages des règles">
 {% if rules.has_previous %}<a class="link secondary" href="{% querystring rule_page=rules.previous_page_number %}">Précédente</a>{% endif %}

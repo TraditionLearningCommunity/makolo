@@ -309,6 +309,65 @@ class PolicyDraftPreparationConcurrencyTests(TransactionTestCase):
         self.assertEqual(draft.rules.filter(enabled=False).count(), 1)
 
 
+    def test_same_draft_review_serializes_copy_and_rule_removal(self):
+        from authorization.constants import PermissionCode, SystemRoleCode
+        from authorization.models import AuthorityScope, Permission, Role, RolePermission
+        from authorization.platform_services import grant_platform_role
+        from operations.models import OperationsAuditLog
+        from .draft_edit_services import (copy_draft_rule, rule_copy_confirmation,
+            remove_draft_rule, rule_removal_confirmation)
+        from .governance_services import prepare_policy_draft, policy_draft_preparation_review
+        from .test_policy_draft_preparation import make_reference
+
+        role, _ = Role.objects.get_or_create(code=SystemRoleCode.PLATFORM_ADMIN, is_system=True,
+            defaults={"name": "Plateforme", "scope_type": AuthorityScope.PLATFORM})
+        permission, _ = Permission.objects.get_or_create(code=PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE,
+            defaults={"name": "Préparer Recognition", "domain": "recognition",
+                      "scope_type": AuthorityScope.PLATFORM})
+        RolePermission.objects.get_or_create(role=role, permission=permission)
+        actor = User.objects.create_user(username="rule-remove-copy-parallel")
+        grant_platform_role(profile=actor, role=role)
+        source = make_reference()
+        review = policy_draft_preparation_review(actor=actor, source=source)
+        draft = prepare_policy_draft(actor=actor, source_id=source.pk,
+                                     confirmation=review["confirmation"], reason="Recette concurrence")
+        rule = draft.rules.get()
+        copy_review = rule_copy_confirmation(actor=actor, policy=draft, rule=rule)
+        remove_review = rule_removal_confirmation(actor=actor, policy=draft, rule=rule)
+        barrier = Barrier(2)
+
+        def act(copy):
+            close_old_connections()
+            try:
+                operator = User.objects.get(pk=actor.pk)
+                barrier.wait(timeout=10)
+                try:
+                    if copy:
+                        copy_draft_rule(actor=operator, policy_id=draft.pk, source_rule_id=rule.pk,
+                            code="copy-race", name="Copie de recette", confirmation=copy_review,
+                            reason="Recette concurrence")
+                        return "copied"
+                    remove_draft_rule(actor=operator, policy_id=draft.pk, rule_id=rule.pk,
+                        confirmation=remove_review, reason="Recette concurrence")
+                    return "removed"
+                except ValidationError as exc:
+                    if "Le brouillon a changé" not in str(exc) and "ne fait pas partie" not in str(exc):
+                        raise
+                    return "stale"
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = [future.result(timeout=20) for future in
+                       [pool.submit(act, True), pool.submit(act, False)]]
+        self.assertIn("stale", results)
+        self.assertIn(draft.rules.count(), [0, 2])
+        self.assertEqual(draft.rules.count(), 2 if "copied" in results else 0)
+        self.assertEqual(source.rules.count(), 1)
+        self.assertEqual(OperationsAuditLog.objects.filter(target_id=str(draft.pk),
+            action__in=["recognition.policy_rule_copied", "recognition.policy_rule_removed"]).count(), 1)
+
+
 @skipUnless(connection.vendor == "postgresql", "Ce test exerce le verrouillage PostgreSQL réel.")
 class RewardVersionPreparationConcurrencyTests(TransactionTestCase):
     def test_family_review_from_two_versions_has_one_new_inactive_version(self):
