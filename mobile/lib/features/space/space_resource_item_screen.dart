@@ -31,6 +31,7 @@ class SpaceResourceItemScreen extends StatefulWidget {
 
 class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
   bool _refreshing = false;
+  int _scopeEpoch = 0;
 
   SpaceActorContext? get _actor {
     final actor = widget.runtime.actorContext?.value;
@@ -49,6 +50,22 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant SpaceResourceItemScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.runtime != widget.runtime) {
+      oldWidget.runtime.actorContext?.removeListener(_actorChanged);
+      widget.runtime.actorContext?.addListener(_actorChanged);
+    }
+    if (oldWidget.runtime != widget.runtime ||
+        oldWidget.slug != widget.slug || oldWidget.kind != widget.kind ||
+        oldWidget.id != widget.id) {
+      _scopeEpoch++;
+      _refreshing = false;
+      unawaited(_ensure());
+    }
+  }
+
+  @override
   void dispose() {
     widget.runtime.actorContext?.removeListener(_actorChanged);
     super.dispose();
@@ -56,6 +73,7 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
 
   void _actorChanged() {
     if (!mounted) return;
+    _scopeEpoch++;
     setState(() => _refreshing = false);
     unawaited(_ensure());
   }
@@ -77,13 +95,14 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
     final repository = widget.runtime.space;
     if (actor == null || repository == null || repository.sync == null) return;
     final expected = actor.space.id;
+    final epoch = _scopeEpoch;
     setState(() => _refreshing = true);
     try {
       await repository.refreshResourceFamily(actor.space, widget.kind);
     } on Object {
       // A failed automatic refresh leaves the existing local data intact.
     } finally {
-      if (mounted && _actor?.space.id == expected) {
+      if (mounted && epoch == _scopeEpoch && _actor?.space.id == expected) {
         setState(() => _refreshing = false);
       }
     }
@@ -100,6 +119,7 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
     }
     final source = repository.resourceFamilySource(actor.space, widget.kind);
     return StreamBuilder<OwnerSourceState>(
+      key: ValueKey((repository, actor.space.id, widget.kind)),
       stream: repository.watchSource(source),
       initialData: OwnerSourceState.unknown,
       builder: (context, sourceSnapshot) {
@@ -107,7 +127,9 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
         return StreamBuilder<StoredProjection?>(
           stream: repository.watchResourceFamily(actor.space, widget.kind),
           builder: (context, projectionSnapshot) {
-            final payload = projectionSnapshot.data?.payload;
+            final observed = projectionSnapshot.data?.payload;
+            final payload = observed?['space_id'] == actor.space.id &&
+                observed?['kind'] == widget.kind ? observed : null;
             final item = _findItem(payload?['items'], widget.id);
             final title = _text(item?['title']) ?? _titleFor(widget.kind);
             final detail = _text(item?['detail']);

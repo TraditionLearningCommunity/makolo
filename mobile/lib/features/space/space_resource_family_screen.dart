@@ -61,6 +61,22 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant SpaceResourceFamilyScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.runtime != widget.runtime) {
+      oldWidget.runtime.actorContext?.removeListener(_actorChanged);
+      widget.runtime.actorContext?.addListener(_actorChanged);
+    }
+    if (oldWidget.runtime != widget.runtime ||
+        oldWidget.slug != widget.slug || oldWidget.kind != widget.kind) {
+      _scopeEpoch++;
+      _refreshing = false;
+      _loadingMore = false;
+      unawaited(_ensure());
+    }
+  }
+
+  @override
   void dispose() {
     widget.runtime.actorContext?.removeListener(_actorChanged);
     _search.dispose();
@@ -152,6 +168,7 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
 
     final source = repository.resourceFamilySource(actor.space, widget.kind);
     return StreamBuilder<OwnerSourceState>(
+      key: ValueKey((repository, actor.space.id, widget.kind)),
       stream: repository.watchSource(source),
       initialData: OwnerSourceState.unknown,
       builder: (context, sourceSnapshot) {
@@ -159,7 +176,9 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
         return StreamBuilder<StoredProjection?>(
           stream: repository.watchResourceFamily(actor.space, widget.kind),
           builder: (context, projectionSnapshot) {
-            final payload = projectionSnapshot.data?.payload;
+            final observed = projectionSnapshot.data?.payload;
+            final payload = observed?['space_id'] == actor.space.id &&
+                observed?['kind'] == widget.kind ? observed : null;
             final rows = _rows(payload?['items']);
             final count = payload?['count'] is num
                 ? (payload!['count'] as num).toInt()
@@ -284,9 +303,9 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
     onOpenSearch: () {},
     onCloseSearch: () {},
     onRefresh: _refresh,
-    refreshing: _refreshing,
+    refreshing: _refreshing || _loadingMore,
     storageKey: PageStorageKey<String>(
-      'space-resource-family:${_actor?.space.id ?? widget.slug}:${widget.kind}',
+      'space-resource-family:${widget.runtime.space?.profileId}:${_actor?.space.id ?? widget.slug}:${widget.kind}',
     ),
     children: children,
   );
