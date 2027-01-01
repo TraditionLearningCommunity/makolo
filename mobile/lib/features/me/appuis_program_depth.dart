@@ -31,7 +31,8 @@ class AppuisProgramDepth extends StatefulWidget {
   final Map<String, dynamic> loyalty;
   final bool space;
   final Future<Map<String, dynamic>?> Function(String programId) onReadProgram;
-  final Future<Map<String, dynamic>> Function(String, String, String?)? onReadSpaceMemberships;
+  final Future<Map<String, dynamic>> Function(String, String, String?)?
+  onReadSpaceMemberships;
   final Listenable? actorChanges;
   final bool Function()? actorIsCurrent;
   final Future<void> Function(Map<String, dynamic>, String, String) onAction;
@@ -364,13 +365,15 @@ class _AppuisProgramDepthState extends State<AppuisProgramDepth> {
                 final programId = widget.programId;
                 final actorChanges = widget.actorChanges;
                 final actorIsCurrent = widget.actorIsCurrent;
-                Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => SpaceLoyaltyMembershipsScreen(
-                    onRead: (cursor) => read(programId, url, cursor),
-                    actorChanges: actorChanges,
-                    actorIsCurrent: actorIsCurrent,
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => SpaceLoyaltyMembershipsScreen(
+                      onRead: (cursor) => read(programId, url, cursor),
+                      actorChanges: actorChanges,
+                      actorIsCurrent: actorIsCurrent,
+                    ),
                   ),
-                ));
+                );
               },
             ),
           if (memberships.isNotEmpty) ...[

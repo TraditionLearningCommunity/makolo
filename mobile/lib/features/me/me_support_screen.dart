@@ -843,11 +843,17 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     final runtime = widget.runtime;
     final api = runtime.api;
     final session = runtime.session;
-    if (actor is! SpaceActorContext || api == null || session == null || _denied) {
+    if (actor is! SpaceActorContext ||
+        api == null ||
+        session == null ||
+        _denied) {
       throw StateError('Contexte indisponible');
     }
-    final path = '/api/v1/loyalty/organizations/${Uri.encodeComponent(actor.space.slug)}/programs/${Uri.encodeComponent(programId)}/memberships/';
-    if (ownerUrl != path) throw const FormatException('Adhésions hors contexte');
+    final path =
+        '/api/v1/loyalty/organizations/${Uri.encodeComponent(actor.space.slug)}/programs/${Uri.encodeComponent(programId)}/memberships/';
+    if (ownerUrl != path) {
+      throw const FormatException('Adhésions hors contexte');
+    }
     Future<bool> current() async {
       final active = await runtime.tokens.readSession();
       return identical(runtime, widget.runtime) &&
@@ -855,11 +861,16 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
           !_denied &&
           session.sameLineage(active);
     }
+
     if (!await current()) throw StateError('Contexte changé');
-    final uri = Uri(path: path.substring(1), queryParameters: {
-      if (cursor != null) 'cursor': cursor,
-    });
-    final response = await api.get(uri.toString(), expectedProfileId: session.profileId);
+    final uri = Uri(
+      path: path.substring(1),
+      queryParameters: {'cursor': ?cursor},
+    );
+    final response = await api.get(
+      uri.toString(),
+      expectedProfileId: session.profileId,
+    );
     if (!await current()) throw StateError('Contexte changé');
     final payload = response.jsonObject();
     if (payload['organization_id'] != actor.space.id ||
@@ -1344,7 +1355,9 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
                     onReadProgram: (id) async =>
                         currentOpening() ? _readProgram(id) : null,
                     onReadSpaceMemberships: (program, url, cursor) async {
-                      if (!currentOpening()) throw StateError('Contexte changé');
+                      if (!currentOpening()) {
+                        throw StateError('Contexte changé');
+                      }
                       return _readSpaceMemberships(program, url, cursor);
                     },
                     onCreateSpaceItem: (owner, action, body) async =>

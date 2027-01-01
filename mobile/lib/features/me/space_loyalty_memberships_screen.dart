@@ -72,18 +72,30 @@ class _SpaceLoyaltyMembershipsScreenState
     try {
       final payload = await widget.onRead(cursor);
       if (!mounted || epoch != _epoch) return;
-      if (!_current) { _invalidate(); return; }
+      if (!_current) {
+        _invalidate();
+        return;
+      }
       final raw = payload['results'];
       final next = payload['next_cursor'];
       if (raw is! List ||
-          (next != null && (next is! String || next.isEmpty || next == cursor))) {
+          (next != null &&
+              (next is! String || next.isEmpty || next == cursor))) {
         throw const FormatException('Liste non confirmée');
       }
       final page = <String, Map<String, dynamic>>{};
       for (final row in raw) {
-        if (row is! Map || row['id'] is! String || (row['id'] as String).isEmpty ||
-            row['member_name'] is! String || row['plan_name'] is! String ||
-            !const {'pending', 'active', 'cancelled', 'expired'}.contains(row['status'])) {
+        if (row is! Map ||
+            row['id'] is! String ||
+            (row['id'] as String).isEmpty ||
+            row['member_name'] is! String ||
+            row['plan_name'] is! String ||
+            !const {
+              'pending',
+              'active',
+              'cancelled',
+              'expired',
+            }.contains(row['status'])) {
           throw const FormatException('Adhésion non confirmée');
         }
         page[row['id'] as String] = Map<String, dynamic>.from(row);
@@ -96,7 +108,10 @@ class _SpaceLoyaltyMembershipsScreenState
       });
     } on MakoloApiError catch (error) {
       if (!mounted || epoch != _epoch) return;
-      if (!_current) { _invalidate(); return; }
+      if (!_current) {
+        _invalidate();
+        return;
+      }
       setState(() {
         if (const {401, 403, 404}.contains(error.statusCode)) {
           _rows.clear();
@@ -117,7 +132,10 @@ class _SpaceLoyaltyMembershipsScreenState
       });
     } on Object {
       if (!mounted || epoch != _epoch) return;
-      if (!_current) { _invalidate(); return; }
+      if (!_current) {
+        _invalidate();
+        return;
+      }
       setState(() => _failed = true);
     } finally {
       if (mounted && epoch == _epoch) setState(() => _loading = false);
@@ -134,53 +152,58 @@ class _SpaceLoyaltyMembershipsScreenState
 
   String _date(Object? value) {
     final date = DateTime.tryParse(value?.toString() ?? '');
-    return date == null ? '' :
-      MaterialLocalizations.of(context).formatMediumDate(date.toLocal());
+    return date == null
+        ? ''
+        : MaterialLocalizations.of(context).formatMediumDate(date.toLocal());
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Adhésions du programme')),
     body: !_current || _denied
-      ? const Center(child: Text('Ces adhésions ne sont plus accessibles.'))
-      : RefreshIndicator(
-        onRefresh: () => _load(reset: true),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (_loading) const LinearProgressIndicator(),
-            for (final row in _rows.values)
-              ListTile(
-                title: Text(row['member_name'] as String),
-                subtitle: Text([
-                  row['plan_name'] as String,
-                  _status(row['status']),
-                  if (_date(row['requested_at']).isNotEmpty)
-                    'Demandée le ${_date(row['requested_at'])}',
-                  if (_date(row['starts_at']).isNotEmpty)
-                    'Depuis le ${_date(row['starts_at'])}',
-                  if (_date(row['ends_at']).isNotEmpty)
-                    'Jusqu’au ${_date(row['ends_at'])}',
-                ].join(' · ')),
-              ),
-            if (_known && _rows.isEmpty && _next == null && !_loading)
-              const ListTile(title: Text('Aucune adhésion dans ce programme.')),
-            if (_failed)
-              ListTile(
-                title: const Text('Impossible d’actualiser les adhésions.'),
-                trailing: TextButton(
-                  onPressed: _loading ? null : () => _load(reset: true),
-                  child: const Text('Reprendre'),
-                ),
-              ),
-            if (_next != null && !_failed)
-              TextButton(
-                onPressed: _loading ? null : () => _load(),
-                child: const Text('Voir la suite'),
-              ),
-          ],
-        ),
-      ),
+        ? const Center(child: Text('Ces adhésions ne sont plus accessibles.'))
+        : RefreshIndicator(
+            onRefresh: () => _load(reset: true),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (_loading) const LinearProgressIndicator(),
+                for (final row in _rows.values)
+                  ListTile(
+                    title: Text(row['member_name'] as String),
+                    subtitle: Text(
+                      [
+                        row['plan_name'] as String,
+                        _status(row['status']),
+                        if (_date(row['requested_at']).isNotEmpty)
+                          'Demandée le ${_date(row['requested_at'])}',
+                        if (_date(row['starts_at']).isNotEmpty)
+                          'Depuis le ${_date(row['starts_at'])}',
+                        if (_date(row['ends_at']).isNotEmpty)
+                          'Jusqu’au ${_date(row['ends_at'])}',
+                      ].join(' · '),
+                    ),
+                  ),
+                if (_known && _rows.isEmpty && _next == null && !_loading)
+                  const ListTile(
+                    title: Text('Aucune adhésion dans ce programme.'),
+                  ),
+                if (_failed)
+                  ListTile(
+                    title: const Text('Impossible d’actualiser les adhésions.'),
+                    trailing: TextButton(
+                      onPressed: _loading ? null : () => _load(reset: true),
+                      child: const Text('Reprendre'),
+                    ),
+                  ),
+                if (_next != null && !_failed)
+                  TextButton(
+                    onPressed: _loading ? null : () => _load(),
+                    child: const Text('Voir la suite'),
+                  ),
+              ],
+            ),
+          ),
   );
 }

@@ -166,7 +166,8 @@ class AppuisDashboard extends StatefulWidget {
   final bool busy;
   final AppuisAction onAction;
   final AppuisProgramReader onReadProgram;
-  final Future<Map<String, dynamic>> Function(String, String, String?)? onReadSpaceMemberships;
+  final Future<Map<String, dynamic>> Function(String, String, String?)?
+  onReadSpaceMemberships;
   final AppuisSpaceCreator onCreateSpaceItem;
   final bool canMutate;
   final bool Function() canSpendRecognition;
