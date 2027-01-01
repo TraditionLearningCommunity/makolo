@@ -3316,8 +3316,10 @@ class _PointCardState extends State<_PointCard> {
         _busy = false;
         _feedback = null;
       }
-    } else if (!oldWidget.point.acknowledged && widget.point.acknowledged &&
-        _feedback == 'Prise de connaissance non confirmée. Vérifiez la situation.') {
+    } else if (!oldWidget.point.acknowledged &&
+        widget.point.acknowledged &&
+        _feedback ==
+            'Prise de connaissance non confirmée. Vérifiez la situation.') {
       _feedback = null;
     }
     if (oldWidget.point.id != widget.point.id ||
@@ -3404,41 +3406,55 @@ class _PointCardState extends State<_PointCard> {
   }
 
   Future<void> _acknowledge() async {
-    if (_busy || !widget.point.canAcknowledge || widget.point.acknowledged) return;
+    if (_busy || !widget.point.canAcknowledge || widget.point.acknowledged) {
+      return;
+    }
     final repo = widget.repository;
     final conversation = widget.conversationId;
     final point = widget.point.id;
     final perspective = widget.representedSpaceId;
     final epoch = ++_ackEpoch;
-    bool current() => mounted && epoch == _ackEpoch &&
-      identical(repo,widget.repository) && conversation == widget.conversationId &&
-      point == widget.point.id && perspective == widget.representedSpaceId;
+    bool current() =>
+        mounted &&
+        epoch == _ackEpoch &&
+        identical(repo, widget.repository) &&
+        conversation == widget.conversationId &&
+        point == widget.point.id &&
+        perspective == widget.representedSpaceId;
     setState(() {
       _busy = true;
       _ackPending = true;
       _feedback = null;
     });
     try {
-      await repo.acknowledgePoint(conversationId:conversation,pointId:point);
+      await repo.acknowledgePoint(conversationId: conversation, pointId: point);
       if (current()) {
         setState(() => _feedback = 'Prise de connaissance enregistrée.');
       }
     } on Object {
       if (!current()) return;
       try {
-        await repo.reconcilePointAcknowledgement(conversationId:conversation,pointId:point);
+        await repo.reconcilePointAcknowledgement(
+          conversationId: conversation,
+          pointId: point,
+        );
       } on Object {
         // Keep the last authorized snapshot.
       }
       if (current()) {
-        setState(() => _feedback = widget.point.acknowledged
-          ? null : 'Prise de connaissance non confirmée. Vérifiez la situation.');
+        setState(
+          () => _feedback = widget.point.acknowledged
+              ? null
+              : 'Prise de connaissance non confirmée. Vérifiez la situation.',
+        );
       }
     } finally {
-      if (current()) setState(() {
-        _busy = false;
-        _ackPending = false;
-      });
+      if (current()) {
+        setState(() {
+          _busy = false;
+          _ackPending = false;
+        });
+      }
     }
   }
 

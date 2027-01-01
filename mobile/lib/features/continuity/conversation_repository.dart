@@ -397,22 +397,22 @@ class ConversationRepository {
     final ownerContext = await exchangeStore.conversationOf(pointId);
     if (conversationId != null && ownerContext != conversationId) return;
     final context = conversationId ?? ownerContext;
-    _checkReadEpoch(started,context,pointId:pointId);
+    _checkReadEpoch(started, context, pointId: pointId);
     final route = 'api/v1/conversations/points/$pointId/receipts/';
     try {
       final state = (await engine.api.get(
         route,
-        expectedProfileId:profileId,
-        headers:{'X-Makolo-Profile':profileId},
+        expectedProfileId: profileId,
+        headers: {'X-Makolo-Profile': profileId},
       )).jsonObject();
       await _checkReadSession(expectedSession);
-      _checkReadEpoch(started,context,pointId:pointId);
+      _checkReadEpoch(started, context, pointId: pointId);
       final read = state['read_sequence'];
       if (read is! int || read < 0) {
         throw const FormatException('Invalid read watermark');
       }
       var next = read;
-      for (final row in await exchangeStore.after(pointId,read)) {
+      for (final row in await exchangeStore.after(pointId, read)) {
         // A watermark covers every preceding sequence. A cache acquired
         // through a recent page or search may be sparse; never infer that
         // an unacquired predecessor was seen, even if a later bubble is.
@@ -420,38 +420,48 @@ class ConversationRepository {
         if (sequence is! int || sequence != next + 1) break;
         if (row['own'] != true &&
             row['removed'] != true &&
-            !visible.contains(row['id'])) break;
+            !visible.contains(row['id'])) {
+          break;
+        }
         next = sequence;
       }
       if (next <= read) return;
       if (conversationId != null &&
-          await exchangeStore.conversationOf(pointId) != conversationId) return;
+          await exchangeStore.conversationOf(pointId) != conversationId) {
+        return;
+      }
       await _checkReadSession(expectedSession);
-      _checkReadEpoch(started,context,pointId:pointId);
+      _checkReadEpoch(started, context, pointId: pointId);
       // Read receipt does not newly claim delivery of an unrelated sparse
       // suffix. The owner retains any higher previously confirmed delivery.
-      final body = {'delivered_sequence':next,'read_sequence':next};
+      final body = {'delivered_sequence': next, 'read_sequence': next};
       final response = expectedSession != null
-        ? await engine.api.postForSession(
-          route,expectedSession:expectedSession,
-          headers:{'X-Makolo-Profile':profileId},body:body,
-        )
-        : await engine.api.postForProfile(
-          route,expectedProfileId:profileId,body:body,
-        );
+          ? await engine.api.postForSession(
+              route,
+              expectedSession: expectedSession,
+              headers: {'X-Makolo-Profile': profileId},
+              body: body,
+            )
+          : await engine.api.postForProfile(
+              route,
+              expectedProfileId: profileId,
+              body: body,
+            );
       await _checkReadSession(expectedSession);
-      _checkReadEpoch(started,context,pointId:pointId);
+      _checkReadEpoch(started, context, pointId: pointId);
       final receipt = response.jsonObject();
       final confirmedRead = receipt['read_sequence'];
       final confirmedDelivery = receipt['delivered_sequence'];
-      if (confirmedRead is! int || confirmedDelivery is! int ||
-          confirmedRead < next || confirmedDelivery < confirmedRead) {
+      if (confirmedRead is! int ||
+          confirmedDelivery is! int ||
+          confirmedRead < next ||
+          confirmedDelivery < confirmedRead) {
         throw const FormatException('Read receipt not confirmed');
       }
     } on MakoloApiError catch (error) {
-      if (const {401,403,404,409}.contains(error.statusCode)) {
+      if (const {401, 403, 404, 409}.contains(error.statusCode)) {
         await _checkReadSession(expectedSession);
-        await _revokeReadFailure(pointId,started);
+        await _revokeReadFailure(pointId, started);
       }
       rethrow;
     }
@@ -1761,19 +1771,24 @@ class ConversationRepository {
   }) async {
     final engine = sync;
     if (engine == null) {
-      throw StateError('Une connexion est nécessaire pour confirmer la prise de connaissance.');
+      throw StateError(
+        'Une connexion est nécessaire pour confirmer la prise de connaissance.',
+      );
     }
     final started = _readEpoch;
     final expectedSession = boundSession ?? await tokens?.readSession();
     await _checkReadSession(expectedSession);
-    _checkReadEpoch(started,conversationId,pointId:pointId);
+    _checkReadEpoch(started, conversationId, pointId: pointId);
     final route = 'api/v1/conversations/points/$pointId/acknowledge/';
     final response = expectedSession != null
-      ? await engine.api.postForSession(route,expectedSession:expectedSession,
-        headers:{'X-Makolo-Profile':profileId})
-      : await engine.api.postForProfile(route,expectedProfileId:profileId);
+        ? await engine.api.postForSession(
+            route,
+            expectedSession: expectedSession,
+            headers: {'X-Makolo-Profile': profileId},
+          )
+        : await engine.api.postForProfile(route, expectedProfileId: profileId);
     await _checkReadSession(expectedSession);
-    _checkReadEpoch(started,conversationId,pointId:pointId);
+    _checkReadEpoch(started, conversationId, pointId: pointId);
     final confirmed = response.jsonObject();
     if (confirmed['point_id']?.toString() != pointId ||
         confirmed['acknowledged_at'] is! String ||
@@ -1782,7 +1797,7 @@ class ConversationRepository {
     }
     await _refreshPublished(conversationId);
     await _checkReadSession(expectedSession);
-    _checkReadEpoch(started,conversationId,pointId:pointId);
+    _checkReadEpoch(started, conversationId, pointId: pointId);
   }
 
   Future<void> reconcilePointAcknowledgement({
@@ -1792,10 +1807,10 @@ class ConversationRepository {
     final started = _readEpoch;
     final expectedSession = boundSession ?? await tokens?.readSession();
     await _checkReadSession(expectedSession);
-    _checkReadEpoch(started,conversationId,pointId:pointId);
-    await refreshDetail(conversationId,focusPointId:pointId);
+    _checkReadEpoch(started, conversationId, pointId: pointId);
+    await refreshDetail(conversationId, focusPointId: pointId);
     await _checkReadSession(expectedSession);
-    _checkReadEpoch(started,conversationId,pointId:pointId);
+    _checkReadEpoch(started, conversationId, pointId: pointId);
   }
 
   Future<void> closePointResponses({

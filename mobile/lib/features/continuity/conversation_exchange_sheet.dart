@@ -1104,8 +1104,13 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
   }
 
   Future<void> _markRead() async {
-    if (!_foreground || _revoked || _contextInvalidated ||
-        _programmaticScroll || ModalRoute.of(context)?.isCurrent != true) return;
+    if (!_foreground ||
+        _revoked ||
+        _contextInvalidated ||
+        _programmaticScroll ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     if (_automaticReadBusy) {
       _automaticReadQueued = true;
       return;
@@ -1129,16 +1134,23 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     final point = widget.pointId;
     final conversation = widget.conversationId;
     final epoch = _automaticReadEpoch;
-    bool current() => mounted && epoch == _automaticReadEpoch &&
-      identical(repo,widget.repository) && point == widget.pointId &&
-      conversation == widget.conversationId;
+    bool current() =>
+        mounted &&
+        epoch == _automaticReadEpoch &&
+        identical(repo, widget.repository) &&
+        point == widget.pointId &&
+        conversation == widget.conversationId;
     _automaticReadBusy = true;
     var followUp = false;
     try {
-      await repo.markVisibleExchangeRead(point,visible,conversationId:conversation);
+      await repo.markVisibleExchangeRead(
+        point,
+        visible,
+        conversationId: conversation,
+      );
       followUp = true;
     } on MakoloApiError catch (error) {
-      if (current() && const {401,403,404,409}.contains(error.statusCode)) {
+      if (current() && const {401, 403, 404, 409}.contains(error.statusCode)) {
         setState(() {
           _revoked = true;
           _rows = [];

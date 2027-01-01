@@ -63,13 +63,15 @@ void main() {
     MemoryTokenStore? tokenStore,
     AuthSession? boundSession,
   }) {
-    final tokens = tokenStore ?? MemoryTokenStore(
-      session: const AuthSession(
-        accessToken: 'access',
-        refreshToken: 'refresh',
-        profileId: 'profile-a',
-      ),
-    );
+    final tokens =
+        tokenStore ??
+        MemoryTokenStore(
+          session: const AuthSession(
+            accessToken: 'access',
+            refreshToken: 'refresh',
+            profileId: 'profile-a',
+          ),
+        );
     final api = MakoloApiClient(
       baseUri: Uri.parse('https://makolo.invalid/'),
       tokenStore: tokens,
@@ -323,158 +325,296 @@ void main() {
   );
 
   test('visible sparse cache never advances a read watermark over missing sequences', () async {
-    await entries.rememberOwnerContext('point-a','conversation-a');
-    await entries.apply('point-a',[message('three',3,3)],nextVersion:3);
-    final posted=<Map<String,dynamic>>[];
-    final repo=repository((request) async {
-      if(request.method=='POST') {
-        final body=jsonDecode(request.body) as Map<String,dynamic>;
+    await entries.rememberOwnerContext('point-a', 'conversation-a');
+    await entries.apply('point-a', [message('three', 3, 3)], nextVersion: 3);
+    final posted = <Map<String, dynamic>>[];
+    final repo = repository((request) async {
+      if (request.method == 'POST') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
         posted.add(body);
-        return MockResponse(jsonEncode(body),200);
+        return MockResponse(jsonEncode(body), 200);
       }
-      return const MockResponse('{"read_sequence":0,"delivered_sequence":0,"entries":[]}',200);
+      return const MockResponse(
+        '{"read_sequence":0,"delivered_sequence":0,"entries":[]}',
+        200,
+      );
     });
-    await repo.markVisibleExchangeRead('point-a',{'three'},conversationId:'conversation-a');
-    expect(posted,isEmpty);
-    await entries.apply('point-a',[message('one',1,1),message('two',2,2)]);
-    await repo.markVisibleExchangeRead('point-a',{'one','two'},conversationId:'conversation-a');
-    expect(posted,[{'delivered_sequence':2,'read_sequence':2}]);
+    await repo.markVisibleExchangeRead('point-a', {
+      'three',
+    }, conversationId: 'conversation-a');
+    expect(posted, isEmpty);
+    await entries.apply('point-a', [
+      message('one', 1, 1),
+      message('two', 2, 2),
+    ]);
+    await repo.markVisibleExchangeRead('point-a', {
+      'one',
+      'two',
+    }, conversationId: 'conversation-a');
+    expect(posted, [
+      {'delivered_sequence': 2, 'read_sequence': 2},
+    ]);
     // Confirming two does not claim delivery or reading of the unrelated third.
   });
 
-  test('receipt response in flight cannot cross a new session of the same Profile', () async {
-    const session=AuthSession(accessToken:'a',refreshToken:'r',profileId:'profile-a',localSessionId:'one');
-    final tokens=MemoryTokenStore(session:session);
-    await entries.rememberOwnerContext('point-a','conversation-a');
-    await entries.apply('point-a',[message('one',1,1)],nextVersion:1);
-    final entered=Completer<void>();
-    final delayed=Completer<MockResponse>();
-    var posts=0;
-    final repo=repository((request) async {
-      if(request.method=='POST') {
-        posts++;
-        return const MockResponse('{"read_sequence":1,"delivered_sequence":1}',200);
-      }
-      entered.complete();
-      return delayed.future;
-    },tokenStore:tokens,boundSession:session);
-    final receipt=repo.markVisibleExchangeRead('point-a',{'one'},conversationId:'conversation-a');
-    final rejected=expectLater(receipt,throwsStateError);
-    await entered.future;
-    await tokens.writeSession(session.copyWith(localSessionId:'two'));
-    delayed.complete(const MockResponse('{"read_sequence":0,"delivered_sequence":0,"entries":[]}',200));
-    await rejected;
-    expect(posts,0);
-    await expectLater(repo.markVisibleExchangeRead('point-a',{'one'},conversationId:'conversation-a'),throwsStateError);
-    await expectLater(repo.acknowledgePoint(conversationId:'conversation-a',pointId:'point-a'),throwsStateError);
-    expect(posts,0);
-  });
+  test(
+    'receipt response in flight cannot cross a new session of the same Profile',
+    () async {
+      const session = AuthSession(
+        accessToken: 'a',
+        refreshToken: 'r',
+        profileId: 'profile-a',
+        localSessionId: 'one',
+      );
+      final tokens = MemoryTokenStore(session: session);
+      await entries.rememberOwnerContext('point-a', 'conversation-a');
+      await entries.apply('point-a', [message('one', 1, 1)], nextVersion: 1);
+      final entered = Completer<void>();
+      final delayed = Completer<MockResponse>();
+      var posts = 0;
+      final repo = repository(
+        (request) async {
+          if (request.method == 'POST') {
+            posts++;
+            return const MockResponse(
+              '{"read_sequence":1,"delivered_sequence":1}',
+              200,
+            );
+          }
+          entered.complete();
+          return delayed.future;
+        },
+        tokenStore: tokens,
+        boundSession: session,
+      );
+      final receipt = repo.markVisibleExchangeRead('point-a', {
+        'one',
+      }, conversationId: 'conversation-a');
+      final rejected = expectLater(receipt, throwsStateError);
+      await entered.future;
+      await tokens.writeSession(session.copyWith(localSessionId: 'two'));
+      delayed.complete(
+        const MockResponse(
+          '{"read_sequence":0,"delivered_sequence":0,"entries":[]}',
+          200,
+        ),
+      );
+      await rejected;
+      expect(posts, 0);
+      await expectLater(
+        repo.markVisibleExchangeRead('point-a', {
+          'one',
+        }, conversationId: 'conversation-a'),
+        throwsStateError,
+      );
+      await expectLater(
+        repo.acknowledgePoint(
+          conversationId: 'conversation-a',
+          pointId: 'point-a',
+        ),
+        throwsStateError,
+      );
+      expect(posts, 0);
+    },
+  );
 
-  test('withdrawal while a receipt GET is pending prevents the stale POST', () async {
-    const session=AuthSession(accessToken:'a',refreshToken:'r',profileId:'profile-a',localSessionId:'one');
-    final tokens=MemoryTokenStore(session:session);
-    await entries.rememberOwnerContext('point-a','conversation-a');
-    await entries.apply('point-a',[message('one',1,1)],nextVersion:1);
-    final entered=Completer<void>();
-    final delayed=Completer<MockResponse>();
-    var receiptPosts=0;
-    final repo=repository((request) async {
-      if(request.url.path.endsWith('/receipts/')) {
-        if(request.method=='POST') {
-          receiptPosts++;
-          return const MockResponse('{"read_sequence":1,"delivered_sequence":1}',200);
-        }
-        entered.complete();
-        return delayed.future;
-      }
-      if(request.url.path.endsWith('/entry/')) {
-        return const MockResponse('{"id":"membership-a","status":"left","conversation_id":"conversation-a","joined_at":"2026-12-01T00:00:00Z","access_remaining":false}',200);
-      }
-      return const MockResponse('{"detail":"unavailable"}',503);
-    },tokenStore:tokens,boundSession:session);
-    final receipt=repo.markVisibleExchangeRead('point-a',{'one'},conversationId:'conversation-a');
-    final rejected=expectLater(receipt,throwsStateError);
-    await entered.future;
-    await repo.conversationSelfEntry(conversationId:'conversation-a',action:'leave',
-      expectedParticipationId:'membership-a',expectedJoinedAt:'2026-12-01T00:00:00Z',expectedSession:session);
-    delayed.complete(const MockResponse('{"read_sequence":0,"delivered_sequence":0,"entries":[]}',200));
-    await rejected;
-    expect(receiptPosts,0);
-    expect(await entries.read('point-a'),isEmpty);
-  });
+  test(
+    'withdrawal while a receipt GET is pending prevents the stale POST',
+    () async {
+      const session = AuthSession(
+        accessToken: 'a',
+        refreshToken: 'r',
+        profileId: 'profile-a',
+        localSessionId: 'one',
+      );
+      final tokens = MemoryTokenStore(session: session);
+      await entries.rememberOwnerContext('point-a', 'conversation-a');
+      await entries.apply('point-a', [message('one', 1, 1)], nextVersion: 1);
+      final entered = Completer<void>();
+      final delayed = Completer<MockResponse>();
+      var receiptPosts = 0;
+      final repo = repository(
+        (request) async {
+          if (request.url.path.endsWith('/receipts/')) {
+            if (request.method == 'POST') {
+              receiptPosts++;
+              return const MockResponse(
+                '{"read_sequence":1,"delivered_sequence":1}',
+                200,
+              );
+            }
+            entered.complete();
+            return delayed.future;
+          }
+          if (request.url.path.endsWith('/entry/')) {
+            return const MockResponse(
+              '{"id":"membership-a","status":"left","conversation_id":"conversation-a","joined_at":"2026-12-01T00:00:00Z","access_remaining":false}',
+              200,
+            );
+          }
+          return const MockResponse('{"detail":"unavailable"}', 503);
+        },
+        tokenStore: tokens,
+        boundSession: session,
+      );
+      final receipt = repo.markVisibleExchangeRead('point-a', {
+        'one',
+      }, conversationId: 'conversation-a');
+      final rejected = expectLater(receipt, throwsStateError);
+      await entered.future;
+      await repo.conversationSelfEntry(
+        conversationId: 'conversation-a',
+        action: 'leave',
+        expectedParticipationId: 'membership-a',
+        expectedJoinedAt: '2026-12-01T00:00:00Z',
+        expectedSession: session,
+      );
+      delayed.complete(
+        const MockResponse(
+          '{"read_sequence":0,"delivered_sequence":0,"entries":[]}',
+          200,
+        ),
+      );
+      await rejected;
+      expect(receiptPosts, 0);
+      expect(await entries.read('point-a'), isEmpty);
+    },
+  );
 
   test('automatic receipt refusal hides this owner Point but not another cached Point', () async {
-    await entries.rememberOwnerContext('point-a','conversation-a');
-    await entries.apply('point-a',[message('one',1,1)],nextVersion:1);
-    await entries.apply('point-b',[{...message('other',1,1),'point_id':'point-b'}],nextVersion:1);
-    final repo=repository((_) async=>const MockResponse('{"detail":"inaccessible"}',403));
-    await expectLater(repo.markVisibleExchangeRead('point-a',{'one'},conversationId:'conversation-a'),throwsA(isA<MakoloApiError>()));
-    expect(await entries.read('point-a'),isEmpty);
-    expect(await entries.read('point-b'),hasLength(1));
+    await entries.rememberOwnerContext('point-a', 'conversation-a');
+    await entries.apply('point-a', [message('one', 1, 1)], nextVersion: 1);
+    await entries.apply('point-b', [
+      {...message('other', 1, 1), 'point_id': 'point-b'},
+    ], nextVersion: 1);
+    final repo = repository(
+      (_) async => const MockResponse('{"detail":"inaccessible"}', 403),
+    );
+    await expectLater(
+      repo.markVisibleExchangeRead('point-a', {
+        'one',
+      }, conversationId: 'conversation-a'),
+      throwsA(isA<MakoloApiError>()),
+    );
+    expect(await entries.read('point-a'), isEmpty);
+    expect(await entries.read('point-b'), hasLength(1));
   });
 
   test('explicit Point acknowledgement requires its exact owner receipt and is not the automatic read', () async {
-    const session=AuthSession(accessToken:'a',refreshToken:'r',profileId:'profile-a',localSessionId:'one');
-    final tokens=MemoryTokenStore(session:session);
-    var ackPosts=0;
-    var correct=false;
-    final repo=repository((request) async {
-      if(request.url.path.endsWith('/acknowledge/')) {
-        ackPosts++;
-        expect(request.method,'POST');
-        return MockResponse(jsonEncode({
-          'point_id':correct?'point-a':'unrelated',
-          'acknowledged_at':'2026-12-01T00:00:00Z',
-        }),200);
-      }
-      // An owner confirmed action survives a later projection read failure.
-      return const MockResponse('{"detail":"unavailable"}',503);
-    },tokenStore:tokens,boundSession:session);
-    await expectLater(repo.acknowledgePoint(conversationId:'conversation-a',pointId:'point-a'),throwsFormatException);
-    expect(ackPosts,1);
-    correct=true;
-    await repo.acknowledgePoint(conversationId:'conversation-a',pointId:'point-a');
-    expect(ackPosts,2);
+    const session = AuthSession(
+      accessToken: 'a',
+      refreshToken: 'r',
+      profileId: 'profile-a',
+      localSessionId: 'one',
+    );
+    final tokens = MemoryTokenStore(session: session);
+    var ackPosts = 0;
+    var correct = false;
+    final repo = repository(
+      (request) async {
+        if (request.url.path.endsWith('/acknowledge/')) {
+          ackPosts++;
+          expect(request.method, 'POST');
+          return MockResponse(
+            jsonEncode({
+              'point_id': correct ? 'point-a' : 'unrelated',
+              'acknowledged_at': '2026-12-01T00:00:00Z',
+            }),
+            200,
+          );
+        }
+        // An owner confirmed action survives a later projection read failure.
+        return const MockResponse('{"detail":"unavailable"}', 503);
+      },
+      tokenStore: tokens,
+      boundSession: session,
+    );
+    await expectLater(
+      repo.acknowledgePoint(
+        conversationId: 'conversation-a',
+        pointId: 'point-a',
+      ),
+      throwsFormatException,
+    );
+    expect(ackPosts, 1);
+    correct = true;
+    await repo.acknowledgePoint(
+      conversationId: 'conversation-a',
+      pointId: 'point-a',
+    );
+    expect(ackPosts, 2);
   });
 
-  testWidgets('automatic receipt transport failure never displays a red reading error', (tester) async {
-    await entries.rememberOwnerContext('point-a','conversation-a');
-    final rows=List.generate(18,(index)=>message('entry-$index',index+1,index+1,body:'Message $index'));
-    await entries.apply('point-a',rows,nextVersion:18);
-    var receiptGets=0;
-    final repo=repository((request) async{
-      if(request.url.path.endsWith('/receipts/')) {
-        if(request.method=='GET') receiptGets++;
-        return const MockResponse('{"detail":"unavailable"}',503);
+  testWidgets(
+    'automatic receipt transport failure never displays a red reading error',
+    (tester) async {
+      await entries.rememberOwnerContext('point-a', 'conversation-a');
+      final rows = List.generate(
+        18,
+        (index) => message(
+          'entry-$index',
+          index + 1,
+          index + 1,
+          body: 'Message $index',
+        ),
+      );
+      await entries.apply('point-a', rows, nextVersion: 18);
+      var receiptGets = 0;
+      final repo = repository((request) async {
+        if (request.url.path.endsWith('/receipts/')) {
+          if (request.method == 'GET') receiptGets++;
+          return const MockResponse('{"detail":"unavailable"}', 503);
+        }
+        return MockResponse(
+          jsonEncode({
+            'conversation_id': 'conversation-a',
+            'viewer_profile_id': 'profile-a',
+            'point_id': 'point-a',
+            'scope': 'scope-a',
+            'stream_version': 18,
+            'results': rows,
+            'before_sequence': 1,
+            'next_version': 18,
+            'has_more': false,
+          }),
+          200,
+        );
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConversationExchangeSheet(
+            repository: repo,
+            conversationId: 'conversation-a',
+            pointId: 'point-a',
+            title: 'Discussion',
+            canRespond: false,
+            capabilities: const {},
+            onPublished: (_) {},
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Message 17'), findsOneWidget);
+      final beforeScroll = receiptGets;
+      await tester.drag(find.byType(ListView).first, const Offset(0, 180));
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 25));
+        if (receiptGets > beforeScroll) break;
       }
-      return MockResponse(jsonEncode({
-        'conversation_id':'conversation-a','viewer_profile_id':'profile-a',
-        'point_id':'point-a','scope':'scope-a','stream_version':18,
-        'results':rows,'before_sequence':1,'next_version':18,'has_more':false,
-      }),200);
-    });
-    await tester.pumpWidget(MaterialApp(home:ConversationExchangeSheet(
-      repository:repo,conversationId:'conversation-a',pointId:'point-a',
-      title:'Discussion',canRespond:false,capabilities:const{},onPublished:(_){},
-    )));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds:100));
-    expect(find.text('Message 17'),findsOneWidget);
-    final beforeScroll=receiptGets;
-    await tester.drag(find.byType(ListView).first,const Offset(0,180));
-    for(var frame=0;frame<20;frame++) {
-      await tester.runAsync(()=>Future<void>.delayed(const Duration(milliseconds:10)));
-      await tester.pump(const Duration(milliseconds:25));
-      if(receiptGets>beforeScroll) break;
-    }
-    expect(receiptGets,greaterThan(beforeScroll));
-    await tester.pump(const Duration(milliseconds:100));
-    expect(find.text('Lecture non confirmée.'),findsNothing);
-    expect(find.textContaining('Message'),findsWidgets);
-    expect(tester.takeException(),isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(milliseconds:1));
-  });
+      expect(receiptGets, greaterThan(beforeScroll));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Lecture non confirmée.'), findsNothing);
+      expect(find.textContaining('Message'), findsWidgets);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await repo.realtime?.dispose();
+      await tester.pump(const Duration(milliseconds: 1));
+    },
+  );
 
   testWidgets(
     'CONV-31/32: @ queries the authorized Point, inserts the selected identity and ignores stale results',
