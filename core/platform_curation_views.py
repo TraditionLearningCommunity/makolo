@@ -82,9 +82,9 @@ class PlatformCurationCreateView(PlatformCurationView):
         return redirect("platform_web:curation-detail", pk=opportunity.pk)
 
 
-class PlatformCurationDetailView(LoginRequiredMixin, TemplateView):
+class PlatformCurationAccessView(LoginRequiredMixin, TemplateView):
+    """The same read boundary for the dossier and its source history."""
     login_url = "core:login"
-    template_name = "platform/curation_detail.html"
 
     def dispatch(self, request, *args, **kwargs):
         if not request.user.is_authenticated:
@@ -100,6 +100,10 @@ class PlatformCurationDetailView(LoginRequiredMixin, TemplateView):
         response = super().dispatch(request, *args, **kwargs)
         response["Cache-Control"] = "private, no-store"
         return response
+
+
+class PlatformCurationDetailView(PlatformCurationAccessView):
+    template_name = "platform/curation_detail.html"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -129,6 +133,33 @@ class PlatformCurationDetailView(LoginRequiredMixin, TemplateView):
             revision_create_form=kwargs.get("revision_create_form", OpportunityRevisionForm()),
             version_token=opportunity.updated_at.isoformat(),
             error_message=kwargs.get("error_message", ""),
+        )
+        return context
+
+
+class PlatformCurationSourceHistoryView(PlatformCurationAccessView):
+    """Read recorded owner checks without copying evidence notes or opening URLs."""
+    template_name = "platform/curation_source_history.html"
+    http_method_names = ["get", "head", "options"]
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        source = get_object_or_404(
+            OpportunitySource.objects.only(
+                "id", "opportunity_id", "source_name", "source_type", "status",
+                "is_primary", "last_checked_at",
+            ),
+            pk=self.kwargs["source_pk"], opportunity_id=self.kwargs["pk"],
+        )
+        checks = source.checks.only("id", "result", "checked_at").order_by(
+            "-checked_at", "-created_at", "id",
+        )
+        context.update(
+            platform_modules=platform_modules_for(self.request.user),
+            platform_page="curation",
+            platform_heading="Contrôles de la source",
+            source=source,
+            checks=Paginator(checks, 25).get_page(self.request.GET.get("page")),
         )
         return context
 

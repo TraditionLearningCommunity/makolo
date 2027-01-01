@@ -62,6 +62,7 @@
 <strong>{{ row.item.source_name }}</strong>
 <p class="muted">{{ row.item.get_source_type_display }} · {{ row.item.get_status_display }} · {% if row.item.is_primary %}Principale{% else %}Secondaire{% endif %}</p>
 <p class="muted">Dernier contrôle : {{ row.item.last_checked_at|date:'d/m/Y H:i'|default:'Aucun contrôle' }}</p>
+<a class="link secondary" href="{% url 'platform_web:curation-source-history' opportunity.pk row.item.pk %}">Consulter les contrôles</a>
 </div>
 {% if can_check_source %}
 <form method="post" action="{% url 'platform_web:curation-decision' opportunity.pk %}">

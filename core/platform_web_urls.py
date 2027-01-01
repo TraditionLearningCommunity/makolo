@@ -6,7 +6,7 @@ from .platform_official_templates import PlatformOfficialTemplateListView, Platf
 from .platform_recognition_prepare_views import PlatformRecognitionPrepareView
 from .platform_recognition_reward_prepare import PlatformRecognitionRewardPrepareView
 from .platform_recognition_edit_views import PlatformRecognitionEditView, PlatformRecognitionRuleCopyView, PlatformRecognitionRuleRemovalView
-from .platform_curation_views import PlatformCurationCreateView, PlatformCurationDecisionView, PlatformCurationDetailView, PlatformSubmissionReviewView
+from .platform_curation_views import PlatformCurationCreateView, PlatformCurationDecisionView, PlatformCurationDetailView, PlatformCurationSourceHistoryView, PlatformSubmissionReviewView
 
 from .platform_web_views import (
     PlatformAuditView, PlatformHomeView, PlatformInteroperabilityView,
@@ -39,6 +39,7 @@ urlpatterns = [
     path("curation/new/", PlatformCurationCreateView.as_view(), name="curation-create"),
     path("curation/submissions/<uuid:pk>/", PlatformSubmissionReviewView.as_view(), name="submission-review"),
     path("curation/<uuid:pk>/", PlatformCurationDetailView.as_view(), name="curation-detail"),
+    path("curation/<uuid:pk>/sources/<uuid:source_pk>/", PlatformCurationSourceHistoryView.as_view(), name="curation-source-history"),
     path("curation/<uuid:pk>/decide/", PlatformCurationDecisionView.as_view(), name="curation-decision"),
     path("curation/<uuid:pk>/merge/", PlatformOpportunityMergeView.as_view(), name="opportunity-merge"),
     path("subscriptions/", PlatformSubscriptionsView.as_view(), name="subscriptions"),

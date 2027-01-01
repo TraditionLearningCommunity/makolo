@@ -1,0 +1,23 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<a class="link secondary" href="{% url 'platform_web:curation-detail' source.opportunity_id %}#sources">Retour au dossier de curation</a>
+<section class="section">
+<h2>{{ source.source_name }}</h2>
+<p>{{ source.get_source_type_display }} · {% if source.is_primary %}Principale{% else %}Secondaire{% endif %}</p>
+<p>État actuel de la source : <strong>{{ source.get_status_display }}</strong></p>
+<p>Dernier contrôle : {{ source.last_checked_at|date:'d/m/Y H:i'|default:'Aucun contrôle' }}</p>
+<p class="muted">Les constats enregistrés ne constituent pas une vérification indépendante en temps réel.</p>
+</section>
+<section class="section" aria-labelledby="source-history">
+<h2 id="source-history">Historique des contrôles enregistrés</h2>
+{% for check in checks %}
+<div class="module"><div><strong>{{ check.get_result_display }}</strong><p class="muted">{{ check.checked_at|date:'d/m/Y H:i' }}</p></div></div>
+{% empty %}<p>Aucun contrôle enregistré pour cette source.</p>{% endfor %}
+{% if checks.has_other_pages %}
+<nav aria-label="Pages des contrôles">
+{% if checks.has_previous %}<a class="link secondary" href="?page={{ checks.previous_page_number }}#source-history">Précédente</a>{% endif %}
+<span>Page {{ checks.number }} sur {{ checks.paginator.num_pages }}</span>
+{% if checks.has_next %}<a class="link secondary" href="?page={{ checks.next_page_number }}#source-history">Suivante</a>{% endif %}
+</nav>{% endif %}
+</section>
+{% endblock %}
