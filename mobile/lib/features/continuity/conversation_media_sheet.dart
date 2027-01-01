@@ -12,6 +12,7 @@ import '../../platform/files/native_directories.dart';
 import 'package:record/record.dart';
 
 import 'conversation_repository.dart';
+import 'conversation_media_sheet_layout.dart';
 
 String _newMediaReference() {
   final random = Random.secure();
@@ -407,19 +408,31 @@ class _ConversationMediaSheetState extends State<ConversationMediaSheet> {
     final isVoice = widget.mode == 'voice';
     final minutes = _elapsed.inMinutes.toString().padLeft(2, '0');
     final seconds = (_elapsed.inSeconds % 60).toString().padLeft(2, '0');
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          8,
-          20,
-          MediaQuery.viewInsetsOf(context).bottom + 24,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+    return ConversationMediaSheetLayout(
+      footer: ready
+          ? Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                TextButton(
+                  onPressed: _sending ? null : _cancel,
+                  child: const Text('Annuler'),
+                ),
+                FilledButton(
+                  key: const Key('conversation-media-send'),
+                  onPressed: _sending ? null : _send,
+                  child: Text(_sending ? 'Envoi…' : 'Envoyer'),
+                ),
+              ],
+            )
+          : null,
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+
               Text(
                 isVoice
                     ? 'Vocal'
@@ -572,21 +585,6 @@ class _ConversationMediaSheetState extends State<ConversationMediaSheet> {
                             _reference = null;
                           }),
                   ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    TextButton(
-                      onPressed: _sending ? null : _cancel,
-                      child: const Text('Annuler'),
-                    ),
-                    const Spacer(),
-                    FilledButton(
-                      key: const Key('conversation-media-send'),
-                      onPressed: _sending ? null : _send,
-                      child: Text(_sending ? 'Envoi…' : 'Envoyer'),
-                    ),
-                  ],
-                ),
               ],
               if (_captureState == 'error' && !_sending)
                 TextButton(
@@ -608,9 +606,7 @@ class _ConversationMediaSheetState extends State<ConversationMediaSheet> {
                     child: const Text('Fermer'),
                   ),
                 ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
