@@ -5,12 +5,14 @@ from uuid import UUID
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import redirect
 from operations.forms import EventModerationForm, OrganizationReviewForm
 from operations.services import change_organization_lifecycle, moderate_event, audit_action
 from operations.selectors import get_operations_events
+from operations.permissions import user_can_access_operations
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.generic import TemplateView
@@ -255,12 +257,22 @@ class PlatformSpaceInvestigationView(PlatformView):
         from activities.models import Activity
         context = super().get_context_data(**kwargs)
         space = get_object_or_404(get_operations_organizations(self.request.user), pk=self.kwargs["pk"])
+        activities = Paginator(Activity.objects.filter(space=space)
+            .only("id", "title", "status").order_by("title", "pk"), 30).get_page(
+                self.request.GET.get("activity_page"))
+        # Retain the existing owner selector and Space boundary. No venue,
+        # creator, or occurrence prefetch is needed for the linked event list.
+        events = Paginator(get_operations_events(self.request.user).filter(organization=space)
+            .select_related(None).prefetch_related(None).select_related("activity").only(
+                "id", "activity__id", "activity__title", "activity__status", "activity__visibility",
+            ).order_by("-created_at", "-pk"), 30).get_page(self.request.GET.get("event_page"))
         context.update(
             target_kind="space",
             target=space,
             target_state=space.get_lifecycle_display(),
-            activity_rows=Activity.objects.filter(space=space).only("id", "title", "status")[:30],
-            event_rows=get_operations_events(self.request.user).filter(organization=space)[:30],
+            incident_history_allowed=user_can_access_operations(self.request.user),
+            activity_page=activities, activity_rows=activities.object_list,
+            event_page=events, event_rows=events.object_list,
             incident_rows=get_operations_incidents(self.request.user).filter(organization=space)[:30],
             moderation_rows=get_moderation_cases(self.request.user).filter(organization=space)[:30],
             audit_rows=get_operations_audit_logs(self.request.user).filter(
@@ -289,14 +301,21 @@ class PlatformEventInvestigationView(PlatformView):
         from operations.selectors import get_moderation_cases
         from activities.models import Occurrence
         context = super().get_context_data(**kwargs)
-        event = get_object_or_404(get_operations_events(self.request.user), pk=self.kwargs["pk"])
+        # The event page needs only the owner title and state; avoid loading
+        # every occurrence once and again in the bounded presentation.
+        event = get_object_or_404(get_operations_events(self.request.user)
+            .select_related(None).prefetch_related(None).select_related("activity").only(
+                "id", "activity__id", "activity__title", "activity__status", "activity__visibility",
+            ), pk=self.kwargs["pk"])
+        occurrences = Paginator(Occurrence.objects.filter(activity_id=event.activity_id).only(
+            "id", "label", "status", "start_at", "start_date",
+        ).order_by("-start_date", "-start_time", "-pk"), 30).get_page(self.request.GET.get("occurrence_page"))
         context.update(
             target_kind="event",
             target=event,
             target_state=f"{event.status} · {event.visibility}",
-            occurrence_rows=Occurrence.objects.filter(
-                activity_id=event.activity_id
-            ).order_by("-start_date", "-start_time")[:30],
+            incident_history_allowed=user_can_access_operations(self.request.user),
+            occurrence_page=occurrences, occurrence_rows=occurrences.object_list,
             incident_rows=get_operations_incidents(self.request.user).filter(
                 event=event
             )[:30],
