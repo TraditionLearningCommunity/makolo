@@ -700,6 +700,86 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Mark searches current contextual responsibilities without changing actor',
+    (tester) async {
+      final harness = await _harness(startInSpace: true);
+      addTearDown(harness.close);
+      Future<void> putResponsibilities(List<Map<String, Object?>> rows) =>
+          harness.runtime.store!.putProjection(
+            kind: SpaceProjectionKind.workspace.wireValue,
+            resourceKey: SpaceSyncKeys.resourceKey('space-x'),
+            schemaVersion: 1,
+            payload: {
+              'space': {'id': 'space-x', 'slug': 'space-x', 'name': 'Space X'},
+              'responsibilities': [
+                {
+                  'key': 'all',
+                  'label': 'Toutes mes responsabilités',
+                  'scope': 'space',
+                  'combined': true,
+                },
+                ...rows,
+              ],
+            },
+          );
+      Map<String, Object?> mandate(String id, String title) => {
+        'key': id,
+        'label': 'Responsable de l’activité',
+        'scope': 'activity',
+        'combined': false,
+        'activity': {'title': title},
+      };
+      final alpha = mandate('mandate:a', 'Atelier Alpha');
+      final beta = mandate('mandate:b', 'Rencontre Bêta');
+      final sameTitle = mandate('mandate:c', 'Atelier Alpha');
+      final other = List.generate(
+        30,
+        (index) => mandate('mandate:other-$index', 'Formation $index'),
+      );
+      await putResponsibilities([alpha, beta, sameTitle, ...other]);
+      await _pump(tester, harness);
+      await tester.tap(find.byTooltip('Makolo Mark'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mes responsabilités'));
+      await tester.pumpAndSettle();
+      expect(find.text('Atelier Alpha'), findsNWidgets(2));
+      expect(find.byKey(const ValueKey('mandate:a')), findsOneWidget);
+      expect(find.byKey(const ValueKey('mandate:c')), findsOneWidget);
+      expect(find.text('Rencontre Bêta'), findsOneWidget);
+      final search = find.byKey(const ValueKey('space-responsibility-search'));
+      await tester.enterText(search, 'bêta');
+      await tester.pumpAndSettle();
+      expect(find.text('Rencontre Bêta'), findsOneWidget);
+      expect(find.text('Atelier Alpha'), findsNothing);
+      expect(harness.actorContext.value, isA<SpaceActorContext>());
+      expect(
+        (harness.actorContext.value as SpaceActorContext).perspective.isAll,
+        isTrue,
+      );
+      // A revised owner projection must remove a withdrawn responsibility
+      // from the open list; no stale row may survive the update.
+      await putResponsibilities([alpha, sameTitle, ...other]);
+      await tester.pumpAndSettle();
+      expect(find.text('Rencontre Bêta'), findsNothing);
+      expect(find.text('Aucun résultat'), findsOneWidget);
+      await tester.enterText(search, '');
+      await tester.pumpAndSettle();
+      expect(find.text('Atelier Alpha'), findsNWidgets(2));
+      await harness.actorContext.selectSpace(
+        SpaceActorIdentity(id: 'space-y', slug: 'space-y'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Atelier Alpha'), findsNothing);
+      expect(
+        (harness.actorContext.value as SpaceActorContext).space.id,
+        'space-y',
+      );
+      await _disposeUi(tester);
+      await harness.close();
+    },
+  );
+
   testWidgets('Space shell stays usable at large text on a small phone', (
     tester,
   ) async {
