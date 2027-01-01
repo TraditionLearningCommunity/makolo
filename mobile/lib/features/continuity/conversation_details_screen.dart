@@ -90,20 +90,24 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
     final conversationId = widget.conversationId;
     final id = participation['id'];
     final joinedAt = participation['joined_at'];
-    if (id is! String || id.isEmpty || joinedAt is! String || joinedAt.isEmpty) {
+    if (id is! String ||
+        id.isEmpty ||
+        joinedAt is! String ||
+        joinedAt.isEmpty) {
       return;
     }
     setState(() {
       _busy = 'leave';
       _error = null;
     });
-    bool current() => mounted &&
+    bool current() =>
+        mounted &&
         repository == widget.repository &&
         conversationId == widget.conversationId;
     var attempted = false;
     try {
       final session = await repository.tokens?.readSession();
-      if (!current()) return;
+      if (!mounted || !current()) return;
       if (session == null || session.profileId != repository.profileId) {
         throw StateError('Compte non disponible');
       }
@@ -1140,7 +1144,8 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
         final currentParticipation = _map(
           _map(data?['members'])['self_participation'],
         );
-        final oldActivationStillShown = _removedParticipation != null &&
+        final oldActivationStillShown =
+            _removedParticipation != null &&
             currentParticipation['id'] == _removedParticipation!['id'] &&
             currentParticipation['joined_at'] ==
                 _removedParticipation!['joined_at'];
@@ -1153,7 +1158,8 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
                 children: [
                   const Text('Participation explicite retirée.'),
                   TextButton(
-                    onPressed: widget.onAccessEnded ??
+                    onPressed:
+                        widget.onAccessEnded ??
                         () => Navigator.of(context).maybePop(),
                     child: const Text('Retour aux conversations'),
                   ),

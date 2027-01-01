@@ -48,19 +48,27 @@ void main() {
             'participation_id': 'participation-a',
             'joined_at': joinedAt,
           });
-          return MockResponse(jsonEncode({
-            'id': receiptId,
-            'status': 'left',
-            'conversation_id': 'conv-1',
-            'joined_at': joinedAt,
-            'access_remaining': remains,
-          }), 200);
+          return MockResponse(
+            jsonEncode({
+              'id': receiptId,
+              'status': 'left',
+              'conversation_id': 'conv-1',
+              'joined_at': joinedAt,
+              'access_remaining': remains,
+            }),
+            200,
+          );
         }
         // Owner acknowledged the action, but reads are unavailable.
         return const MockResponse('{}', 503);
       }).dio,
     );
-    engine = SyncEngine(api: api, store: store, database: db, profileId: 'profile-a');
+    engine = SyncEngine(
+      api: api,
+      store: store,
+      database: db,
+      profileId: 'profile-a',
+    );
     repository = ConversationRepository(
       database: db,
       store: store,
@@ -75,7 +83,10 @@ void main() {
       payload: {
         'id': 'conv-1',
         'members': {
-          'self_participation': {'id': 'participation-a', 'joined_at': joinedAt},
+          'self_participation': {
+            'id': 'participation-a',
+            'joined_at': joinedAt,
+          },
         },
       },
     );
@@ -94,7 +105,10 @@ void main() {
         schemaVersion: 1,
         payload: {
           'count': 2,
-          'results': [{'id': 'conv-1'}, {'id': 'another-conversation'}],
+          'results': [
+            {'id': 'conv-1'},
+            {'id': 'another-conversation'},
+          ],
         },
       );
     }
@@ -113,18 +127,21 @@ void main() {
     expectedSession: session,
   );
 
-  test('exact owner receipt removes stale access when owner reads fail', () async {
-    expect(await leave(), false);
-    expect(writes, 1);
-    expect(await repository.readDetail('conv-1'), isNull);
-    expect(await repository.readPointDepth('conv-1'), isNull);
-    expect((await repository.readList())!.payload['results'], [
-      {'id': 'another-conversation'},
-    ]);
-    expect((await repository.readArchived())!.payload['results'], [
-      {'id': 'another-conversation'},
-    ]);
-  });
+  test(
+    'exact owner receipt removes stale access when owner reads fail',
+    () async {
+      expect(await leave(), false);
+      expect(writes, 1);
+      expect(await repository.readDetail('conv-1'), isNull);
+      expect(await repository.readPointDepth('conv-1'), isNull);
+      expect((await repository.readList())!.payload['results'], [
+        {'id': 'another-conversation'},
+      ]);
+      expect((await repository.readArchived())!.payload['results'], [
+        {'id': 'another-conversation'},
+      ]);
+    },
+  );
 
   test('derived access preserves the list, not old Point details', () async {
     remains = true;
@@ -142,10 +159,13 @@ void main() {
     expect(await repository.readDetail('conv-1'), isNotNull);
   });
 
-  test('new session of the same Profile does not borrow old confirmation', () async {
-    await tokens.writeSession(session.copyWith(localSessionId: 'session-b'));
-    await expectLater(leave(), throwsStateError);
-    expect(writes, 0);
-    expect(await repository.readDetail('conv-1'), isNotNull);
-  });
+  test(
+    'new session of the same Profile does not borrow old confirmation',
+    () async {
+      await tokens.writeSession(session.copyWith(localSessionId: 'session-b'));
+      await expectLater(leave(), throwsStateError);
+      expect(writes, 0);
+      expect(await repository.readDetail('conv-1'), isNotNull);
+    },
+  );
 }

@@ -1692,7 +1692,9 @@ class ConversationRepository {
   Future<void> verifyParticipationDetail(String conversationId) async {
     final engine = sync;
     final session = await tokens?.readSession();
-    if (engine == null || !engine.isActive || session == null ||
+    if (engine == null ||
+        !engine.isActive ||
+        session == null ||
         session.profileId != profileId) {
       throw StateError('Connexion requise.');
     }
@@ -1700,9 +1702,12 @@ class ConversationRepository {
     await engine.invalidate(source);
     await engine.pullSource(source);
     final state = await readDetailSource(conversationId);
-    if (!engine.isActive || !session.sameLineage(await tokens?.readSession()) ||
-        state.invalidated || state.lastSuccessAt == null ||
-        state.lastErrorCode != null || await readDetail(conversationId) == null) {
+    if (!engine.isActive ||
+        !session.sameLineage(await tokens?.readSession()) ||
+        state.invalidated ||
+        state.lastSuccessAt == null ||
+        state.lastErrorCode != null ||
+        await readDetail(conversationId) == null) {
       throw StateError('Participation non vérifiée.');
     }
   }
