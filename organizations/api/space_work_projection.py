@@ -1178,6 +1178,18 @@ def build_space_work_projection(
                 ),
             }
 
+    if (selection is not None and source_kind == "activity"
+            and selection.get("source") == {"kind": "activity", "id": str(source_id)}
+            and "manage" in selection.get("capabilities", ())):
+        from activities.space_occurrence import can_prepare_space_occurrences
+        draft_owner = Activity.objects.filter(pk=source_id, space=space).first()
+        if draft_owner is not None and can_prepare_space_occurrences(profile, draft_owner, space):
+            date_url = reverse("organizations_api:workspace-work-occurrences",
+                               kwargs={"slug": space.slug, "activity_id": draft_owner.pk})
+            selection["owner_handoffs"].append({
+                "intent": "prepare_occurrences", "label": "Préparer les dates",
+                "owner": dict(selection["source"]), "channel": "api", "url": date_url,
+            })
     if selection is not None and space.archetype in {"commerce", "transport_operator"}:
         # Work has already verified the selected source and the viewer's
         # responsibility. The owner expansion never widens that selection.

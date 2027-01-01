@@ -194,10 +194,12 @@ def create_occurrence(
     status=OccurrenceStatus.DRAFT,
     schedule=None,
     schedule_local_date=None,
+    occurrence_id=None,
 ) -> Occurrence:
     if activity.space_id:
         require_space_operational(activity.space)
     occurrence = Occurrence(
+        **({"id": occurrence_id} if occurrence_id is not None else {}),
         activity=activity,
         label=label,
         start_at=start_at,
@@ -213,7 +215,7 @@ def create_occurrence(
         schedule_local_date=schedule_local_date,
     )
     occurrence.full_clean()
-    occurrence.save()
+    occurrence.save(force_insert=occurrence_id is not None)
     _emit_occurrence_created(occurrence)
     return occurrence
 

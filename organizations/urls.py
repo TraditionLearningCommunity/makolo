@@ -1,4 +1,5 @@
 from django.urls import include, path
+from .space_occurrence_web import SpaceOccurrenceCollectionWeb, SpaceOccurrenceFormWeb
 from space_assets.web_views import (
     SpaceDocumentsWebView, SpaceDocumentDetailWebView,
     SpaceDocumentUploadWebView, SpaceDocumentVersionWebView,
@@ -135,6 +136,9 @@ urlpatterns = [
     path("<slug:slug>/occurrences/<uuid:occurrence_id>/scanner/", SpaceOccurrenceScannerView.as_view(), name="space-occurrence-scanner"),
     path("<slug:slug>/occurrences/<uuid:occurrence_id>/scanner/scan/", SpaceOccurrenceScannerActionView.as_view(), name="space-occurrence-scanner-action"),
     path("<slug:slug>/work/", SpaceWorkView.as_view(), name="space-work"),
+    path("<slug:slug>/work/activities/<uuid:activity_id>/occurrences/", SpaceOccurrenceCollectionWeb.as_view(), name="space-work-occurrences"),
+    path("<slug:slug>/work/activities/<uuid:activity_id>/occurrences/new/", SpaceOccurrenceFormWeb.as_view(), name="space-work-occurrence-new"),
+    path("<slug:slug>/work/activities/<uuid:activity_id>/occurrences/<uuid:pk>/", SpaceOccurrenceFormWeb.as_view(), name="space-work-occurrence-draft"),
     path(
         "<slug:slug>/work/collection/<str:section>/",
         SpaceWorkCollectionView.as_view(), name="space-work-collection",
