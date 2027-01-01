@@ -14,6 +14,7 @@ from discovery.models import ActivityBookmark, DiscoveryWatch
 from groups.selectors import groups_for_profile
 from loyalty.selectors import get_accounts_visible_to, get_subscriptions_visible_to
 from organizations.console_context import authorized_spaces, space_authority_ids_for_profile
+from organizations.follow_visibility import profile_follow_subject_visible, space_follow_subject_visible
 from organizations.models import (
     OrganizationFollow,
     ProfileFollow,
@@ -206,27 +207,31 @@ def _bookmark_item(row):
 
 
 def _space_follow_item(row):
+    visible = space_follow_subject_visible(row.organization)
     return {
         "id": str(row.pk),
+        "subject_visible": visible,
         "space": {
             "kind": "space",
             "id": str(row.organization_id),
             "name": row.organization.name,
             "slug": row.organization.slug,
-        },
+        } if visible else None,
         "followed_at": row.followed_at,
     }
 
 
-def _profile_follow_item(row):
+def _profile_follow_item(row, *, viewer):
     target = row.organizer_profile
+    visible = profile_follow_subject_visible(target, viewer=viewer)
     return {
         "id": str(row.pk),
+        "subject_visible": visible,
         "profile": {
             "kind": "profile",
             "id": str(target.pk),
             "display_name": _display_name(target),
-        },
+        } if visible else None,
         "followed_at": row.followed_at,
     }
 
@@ -336,7 +341,7 @@ def build_personal_considerations_data(profile, *, limit=ME_SECTION_LIMIT, offse
     )
     followed_profiles = (
         ProfileFollow.objects.filter(user=profile)
-        .select_related("organizer_profile")
+        .select_related("organizer_profile", "organizer_profile__profile")
         .order_by("-followed_at", "id")
     )
     collections = _family_slice(
@@ -346,7 +351,7 @@ def build_personal_considerations_data(profile, *, limit=ME_SECTION_LIMIT, offse
             "watches": (watches, _watch_item),
             "bookmarks": (bookmarks, _bookmark_item),
             "followed_spaces": (followed_spaces, _space_follow_item),
-            "followed_profiles": (followed_profiles, _profile_follow_item),
+            "followed_profiles": (followed_profiles, lambda row: _profile_follow_item(row, viewer=profile)),
         },
         limit=limit,
         offset=offset,

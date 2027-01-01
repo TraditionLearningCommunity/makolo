@@ -13,6 +13,9 @@ class MeItemPresentation {
     this.canOpen = false,
     this.mediaPath,
     this.mediaAlt,
+    this.followRelationId,
+    this.followKind,
+    this.followedAt,
   });
 
   final StructuredDestination destination;
@@ -22,6 +25,9 @@ class MeItemPresentation {
   final bool canOpen;
   final String? mediaPath;
   final String? mediaAlt;
+  final String? followRelationId;
+  final String? followKind;
+  final DateTime? followedAt;
 }
 
 class MeTerritorySelection {
@@ -614,35 +620,34 @@ class MeSelector {
     );
   }
 
-  MeItemPresentation? _followedSpace(Map<String, dynamic> raw) {
-    final space = _map(raw['space']);
-    final id = _string(space?['id']);
-    final title = _string(space?['name']);
-    if (id == null || title == null) {
-      return null;
-    }
-    return MeItemPresentation(
-      destination: StructuredDestination(
-        kind: 'space',
-        id: id,
-        link: _string(space?['slug']),
-      ),
-      canOpen: _string(space?['slug']) != null,
-      title: title,
-    );
-  }
+  MeItemPresentation? _followedSpace(Map<String, dynamic> raw) =>
+      _followed(raw, 'space');
 
-  MeItemPresentation? _followedProfile(Map<String, dynamic> raw) {
-    final profile = _map(raw['profile']);
-    final id = _string(profile?['id']);
-    final title = _string(profile?['display_name']);
-    if (id == null || title == null) {
-      return null;
-    }
+  MeItemPresentation? _followedProfile(Map<String, dynamic> raw) =>
+      _followed(raw, 'profile');
+
+  MeItemPresentation? _followed(Map<String, dynamic> raw, String kind) {
+    final relation = _string(raw['id']);
+    if (relation == null) return null;
+    // A cache predating this disclosure marker is not a fresh authorization.
+    // Keep the relation withdrawable, not its old subject identity/link.
+    final subject = raw['subject_visible'] == true ? _map(raw[kind]) : null;
+    final id = _string(subject?['id']);
+    final title = _string(subject?[kind == 'space' ? 'name' : 'display_name']);
+    final slug = kind == 'space' ? _string(subject?['slug']) : null;
+    final visible = id != null && title != null;
+    final followedAt = _string(raw['followed_at']);
     return MeItemPresentation(
-      destination: StructuredDestination(kind: 'profile', id: id),
-      canOpen: true,
-      title: title,
+      destination: visible
+          ? StructuredDestination(kind: kind, id: id, link: slug)
+          : StructuredDestination(kind: 'follow_relation', id: relation),
+      canOpen: visible && (kind == 'profile' || slug != null),
+      title: visible
+          ? title
+          : (kind == 'space' ? 'Espace suivi' : 'Personne suivie'),
+      followRelationId: relation,
+      followKind: kind,
+      followedAt: followedAt == null ? null : DateTime.tryParse(followedAt),
     );
   }
 

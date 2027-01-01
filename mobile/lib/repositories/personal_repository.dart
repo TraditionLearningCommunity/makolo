@@ -135,6 +135,16 @@ class PersonalRepository {
     );
     if (target.isEmpty) return;
     final selectedFamily = target.first;
+    final followFamily =
+        selectedFamily == 'followed_profiles' ||
+        selectedFamily == 'followed_spaces';
+    final currentActor = current.payload['actor'];
+    if (followFamily &&
+        (currentActor is! Map ||
+            currentActor['type'] != 'profile' ||
+            currentActor['id']?.toString() != store.profileId)) {
+      throw const FormatException('Invalid Me follow actor');
+    }
     final source = initial[selectedFamily] as Map;
     final rows = source['items'];
     if (rows is! List) throw const FormatException('Invalid Me collection');
@@ -152,6 +162,7 @@ class PersonalRepository {
           'limit': '24',
         },
       ).toString(),
+      expectedProfileId: store.profileId,
     );
     final envelope = ProjectionEnvelope.parse(
       response.jsonObject(),
@@ -183,6 +194,13 @@ class PersonalRepository {
         latest.schemaVersion != current.schemaVersion) {
       return;
     }
+    final latestActor = latest.payload['actor'];
+    if (followFamily &&
+        (latestActor is! Map ||
+            latestActor['type'] != 'profile' ||
+            latestActor['id']?.toString() != store.profileId)) {
+      return;
+    }
     final latestTerritory = latest.payload[territory];
     if (latestTerritory is! Map || latestTerritory[selectedFamily] is! Map) {
       return;
@@ -196,15 +214,21 @@ class PersonalRepository {
       return;
     }
 
-    final seen = <String>{};
-    final combined = <Map<String, dynamic>>[];
+    final indexed = <String, Map<String, dynamic>>{};
     for (final row in [...latestItems, ...(next['items'] as List)]) {
       if (row is! Map || row['id'] == null) {
         throw const FormatException('Invalid Me row');
       }
       final id = row['id'].toString();
-      if (seen.add(id)) combined.add(Map<String, dynamic>.from(row));
+      if (followFamily) {
+        // A repeated relation in a moving collection may have less public
+        // subject information. Keep its order but use the fresh owner row.
+        indexed[id] = Map<String, dynamic>.from(row);
+      } else {
+        indexed.putIfAbsent(id, () => Map<String, dynamic>.from(row));
+      }
     }
+    final combined = indexed.values.toList();
     if (next['has_more'] == true && (next['items'] as List).isEmpty) {
       throw const FormatException('Me continuation did not advance');
     }
@@ -322,6 +346,61 @@ class PersonalRepository {
       expiresAt: current.expiresAt,
       freshnessPolicyId: current.freshnessPolicyId,
     );
+  }
+
+  /// Reflect an owner-confirmed follow removal in the existing Me read model.
+  /// Never infer withdrawal from a hidden subject or a failed network call.
+  Future<void> reflectMeFollowRemoved({
+    required String kind,
+    required String relationId,
+  }) async {
+    final family = switch (kind) {
+      'profile' => 'followed_profiles',
+      'space' => 'followed_spaces',
+      _ => throw const FormatException('Unknown follow family'),
+    };
+    await store.database.transaction(() async {
+      final current = await store.readProjection('personal.me');
+      if (current == null) return;
+      final actor = current.payload['actor'];
+      if (actor is! Map ||
+          actor['type'] != 'profile' ||
+          actor['id']?.toString() != store.profileId) {
+        return;
+      }
+      final considerations = current.payload['considerations'];
+      if (considerations is! Map) return;
+      final collection = considerations[family];
+      if (collection is! Map || collection['items'] is! List) return;
+      final original = collection['items'] as List;
+      final retained = original
+          .where((raw) => raw is! Map || raw['id']?.toString() != relationId)
+          .toList();
+      final removedCount = original.length - retained.length;
+      if (removedCount == 0) return;
+      final revised = Map<String, dynamic>.from(collection)
+        ..['items'] = retained;
+      for (final key in ['count', 'next_offset']) {
+        final old = revised[key];
+        if (old is int) {
+          revised[key] = old >= removedCount ? old - removedCount : 0;
+        }
+      }
+      final updated = Map<String, dynamic>.from(considerations)
+        ..[family] = revised;
+      await store.putProjection(
+        kind: 'personal.me',
+        schemaVersion: current.schemaVersion,
+        payload: {...current.payload, 'considerations': updated},
+        receivedAt: current.receivedAt,
+        sourceGeneratedAt: current.sourceGeneratedAt,
+        sourceUpdatedAt: current.sourceUpdatedAt,
+        lastVerifiedOnlineAt: current.lastVerifiedOnlineAt,
+        freshUntil: current.freshUntil,
+        expiresAt: current.expiresAt,
+        freshnessPolicyId: current.freshnessPolicyId,
+      );
+    });
   }
 
   /// Reflect a server-confirmed bookmark removal in the existing Me

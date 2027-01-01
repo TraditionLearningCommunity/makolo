@@ -2,16 +2,19 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.api.privacy import PrivateNoStoreMixin
 from organizations.models import Organization, OrganizationFollow, ProfileFollow, SpaceLifecycle
 from organizations.profile_follow_services import follow_profile, unfollow_profile
 from organizations.services import follow_organization, unfollow_organization, update_follow_preferences
 
 from .serializers import (
+    FollowWithdrawalSerializer,
     OrganizationFollowCreateSerializer,
     OrganizationFollowPreferenceSerializer,
     OrganizationFollowSerializer,
@@ -28,7 +31,20 @@ def _raise_service_error(exc):
     raise exc
 
 
-class FollowListCreateAPIView(APIView):
+def _withdraw_owned_relation(follows, *, remove, user):
+    follow = follows.first()
+    if follow is not None:
+        try:
+            remove(follow=follow, user=user)
+        except follows.model.DoesNotExist:
+            # Another removal has already completed.
+            pass
+        except (DjangoPermissionDenied, DjangoValidationError) as exc:
+            _raise_service_error(exc)
+    return Response({"followed": False})
+
+
+class FollowListCreateAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
@@ -55,7 +71,7 @@ class FollowListCreateAPIView(APIView):
         return Response(OrganizationFollowSerializer(follow).data, status=status.HTTP_201_CREATED)
 
 
-class FollowDetailAPIView(APIView):
+class FollowDetailAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def _follow(self, request, pk):
@@ -89,7 +105,7 @@ class FollowDetailAPIView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class FollowTargetAPIView(APIView):
+class FollowTargetAPIView(PrivateNoStoreMixin, APIView):
     """Viewer-scoped follow of a public Profile or Space; never a public count."""
 
     permission_classes = [permissions.IsAuthenticated]
@@ -157,13 +173,23 @@ class FollowTargetAPIView(APIView):
         else:
             from rest_framework.exceptions import NotFound
             raise NotFound()
-        follow = follows.first()
-        if follow is not None:
-            try:
-                remove(follow=follow, user=request.user)
-            except follows.model.DoesNotExist:
-                # Another removal has already completed.
-                pass
-            except (DjangoPermissionDenied, DjangoValidationError) as exc:
-                _raise_service_error(exc)
-        return Response({"followed": False})
+        return _withdraw_owned_relation(follows, remove=remove, user=request.user)
+
+
+class OwnedFollowRemoveAPIView(PrivateNoStoreMixin, APIView):
+    """Withdraw one's relation without needing to resolve its subject."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses={200: FollowWithdrawalSerializer})
+    def delete(self, request, kind, follow_id):
+        if kind == "space":
+            follows = OrganizationFollow.objects.filter(user=request.user, pk=follow_id)
+            remove = unfollow_organization
+        elif kind == "profile":
+            follows = ProfileFollow.objects.filter(user=request.user, pk=follow_id)
+            remove = unfollow_profile
+        else:
+            from rest_framework.exceptions import NotFound
+            raise NotFound()
+        return _withdraw_owned_relation(follows, remove=remove, user=request.user)

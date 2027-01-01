@@ -156,6 +156,72 @@ class DirectFollowAPITests(TestCase):
                     self.assertRedirects(self.client.post(list_url, {"follow_id": follow.pk}), list_url, fetch_redirect_response=False)
                 self.assertFalse(type(follow).objects.filter(pk=follow.pk).exists())
 
+    def test_me_follow_collection_minimizes_withdrawn_subject_and_keeps_owned_relation(self):
+        from accounts.models import ProfileVisibilityPolicy, ProfileVisibilityTargetKind
+
+        self.publisher.first_name = "Nom de suivi confidentiel"
+        self.publisher.save(update_fields=["first_name"])
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.post(self.profile_url).status_code, 200)
+        self.assertEqual(self.client.post(self.space_url).status_code, 200)
+        profile_follow = ProfileFollow.objects.get(user=self.viewer)
+        space_follow = OrganizationFollow.objects.get(user=self.viewer)
+        root = self.client.get("/api/v1/me/").json()["data"]["considerations"]
+        self.assertTrue(root["followed_profiles"]["items"][0]["subject_visible"])
+        self.assertTrue(root["followed_spaces"]["items"][0]["subject_visible"])
+        ProfileVisibilityPolicy.objects.create(
+            owner=self.publisher, target_kind=ProfileVisibilityTargetKind.FIELD,
+            field_key="name",
+        )
+        hidden_name = self.client.get("/api/v1/me/").json()["data"]["considerations"]["followed_profiles"]["items"][0]
+        self.assertIsNone(hidden_name["profile"])
+        self.assertFalse(hidden_name["subject_visible"])
+        self.publisher.profile.public_profile = False
+        self.publisher.profile.save(update_fields=["public_profile"])
+        self.space.searchable = False
+        self.space.save(update_fields=["searchable"])
+        legacy = self.client.get(reverse("organizations_api:follows"))
+        self.assertEqual(legacy.headers.get("Cache-Control"), "private, no-store")
+        self.assertEqual(legacy.json()[0]["id"], str(space_follow.pk))
+        self.assertFalse(legacy.json()[0]["subject_visible"])
+        for field in ("organization_id", "organization_name", "organization_slug"):
+            self.assertIsNone(legacy.json()[0][field])
+        for family, kind, follow, target in (
+            ("followed_profiles", "profile", profile_follow, self.publisher),
+            ("followed_spaces", "space", space_follow, self.space),
+        ):
+            with self.subTest(family=family):
+                response = self.client.get("/api/v1/me/")
+                item = response.json()["data"]["considerations"][family]["items"][0]
+                self.assertEqual(item["id"], str(follow.pk))
+                self.assertFalse(item["subject_visible"])
+                self.assertIsNone(item[kind])
+                self.assertNotIn(str(target.pk), str(item))
+                continuation = self.client.get("/api/v1/me/preview/considerations/", {
+                    "family": family, "limit": 1, "offset": 0,
+                }).json()["data"]["collection"]
+                self.assertEqual(continuation["items"], [item])
+                self.assertEqual(continuation["count"], 1)
+                url = f"/api/v1/organizations/follows/owned/{kind}/{follow.pk}/"
+                self.assertEqual(self.client.get(url).status_code, 405)
+                self.assertEqual(self.client.post(url).status_code, 405)
+                self.assertTrue(type(follow).objects.filter(pk=follow.pk).exists())
+                self.client.logout()
+                self.assertIn(self.client.delete(url).status_code, (401, 403))
+                self.client.force_login(self.publisher)
+                foreign = self.client.delete(url)
+                self.assertEqual(foreign.json(), {"followed": False})
+                self.assertTrue(type(follow).objects.filter(pk=follow.pk).exists())
+                self.client.force_login(self.viewer)
+                for _ in range(2):
+                    result = self.client.delete(url)
+                    self.assertEqual(result.status_code, 200)
+                    self.assertEqual(result.json(), {"followed": False})
+                    self.assertEqual(result.headers.get("Cache-Control"), "private, no-store")
+                self.assertFalse(type(follow).objects.filter(pk=follow.pk).exists())
+                refreshed = self.client.get("/api/v1/me/").json()["data"]["considerations"]
+                self.assertEqual(refreshed[family]["items"], [])
+
     def test_web_follow_label_respects_name_visibility_while_public(self):
         from accounts.models import ProfileVisibilityPolicy, ProfileVisibilityTargetKind
         self.publisher.first_name = "Nom public de recette"

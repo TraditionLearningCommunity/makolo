@@ -10,7 +10,8 @@ from django.views.generic import CreateView, ListView, RedirectView, UpdateView
 
 from .console_context import authorized_spaces
 from .forms import OrganizationFollowPreferenceForm, OrganizationForm, OrganizationMemberForm
-from .models import Organization, OrganizationFollow, OrganizationVerificationStatus, SpaceLifecycle, TeamMembership
+from .follow_visibility import space_follow_subject_visible
+from .models import Organization, OrganizationFollow, SpaceLifecycle, TeamMembership
 from .permissions import user_can_manage_organization, user_can_manage_organization_team
 from subscriptions.ux_continuation import action_subscription_handoff, is_subscription_denial
 from .services import (
@@ -48,11 +49,7 @@ class FollowingListView(LoginRequiredMixin, ListView):
         context = super().get_context_data(**kwargs)
         for follow in context["follows"]:
             space = follow.organization
-            follow.subject_public = (
-                space.public_profile and space.searchable
-                and space.lifecycle == SpaceLifecycle.ACTIVE
-                and space.verification_status != OrganizationVerificationStatus.SUSPENDED
-            )
+            follow.subject_public = space_follow_subject_visible(space)
             follow.display_label = space.name if follow.subject_public else "Espace suivi"
         return context
 

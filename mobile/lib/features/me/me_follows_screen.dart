@@ -13,6 +13,7 @@ import '../../repositories/personal_repository.dart';
 import '../../sync/freshness.dart';
 import '../../sync/owner_source_state.dart';
 import '../../sync/sync_status.dart';
+import '../../sync/sync_engine.dart';
 import 'me_selector.dart';
 
 /// The two follow families remain owned by their existing Profile/Space owners.
@@ -21,11 +22,13 @@ class MeFollowsScreen extends StatefulWidget {
     super.key,
     required this.personal,
     required this.api,
+    this.sync,
     required this.onOpenDestination,
   });
 
   final PersonalRepository personal;
   final MakoloApiClient api;
+  final SyncEngine? sync;
   final bool Function(StructuredDestination destination) onOpenDestination;
 
   @override
@@ -41,6 +44,9 @@ class _MeFollowsScreenState extends State<MeFollowsScreen> {
   String? _lastRequest;
   StoredProjection? _current;
   bool _offline = false;
+  int _generation = 0;
+  String? _removing;
+  final Set<String> _removed = {};
 
   @override
   void initState() {
@@ -52,7 +58,10 @@ class _MeFollowsScreenState extends State<MeFollowsScreen> {
   @override
   void didUpdateWidget(covariant MeFollowsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.personal != oldWidget.personal) {
+    if (widget.personal != oldWidget.personal || widget.api != oldWidget.api) {
+      _generation++;
+      _removed.clear();
+      _removing = null;
       _bind();
       _lastRequest = null;
       _current = null;
@@ -82,11 +91,21 @@ class _MeFollowsScreenState extends State<MeFollowsScreen> {
     return null;
   }
 
+  bool _knownEmpty(StoredProjection projection) {
+    final considerations = projection.payload['considerations'];
+    if (considerations is! Map) return false;
+    return ['followed_spaces', 'followed_profiles'].every((family) {
+      final value = considerations[family];
+      return value is Map && value['count'] == 0 && value['has_more'] == false;
+    });
+  }
+
   void _checkEnd() {
     if (!_scroll.hasClients ||
         _scroll.position.extentAfter >= 480 ||
         _offline ||
         _loading ||
+        _removing != null ||
         _failed ||
         _pendingFamily(_current) == null) {
       return;
@@ -96,17 +115,18 @@ class _MeFollowsScreenState extends State<MeFollowsScreen> {
 
   Future<void> _next() async {
     final personal = widget.personal;
-    if (_loading || _offline || _failed) return;
+    final generation = _generation;
+    if (_loading || _removing != null || _offline || _failed) return;
     StoredProjection? current;
     try {
       current = await personal.store.readProjection('personal.me');
     } on Object {
-      if (mounted && personal == widget.personal) {
+      if (_stillSame(generation, personal)) {
         setState(() => _failed = true);
       }
       return;
     }
-    if (!mounted || personal != widget.personal || current == null) return;
+    if (!_stillSame(generation, personal) || current == null) return;
     final family = _pendingFamily(current);
     if (family == null) return;
     final collection =
@@ -123,14 +143,14 @@ class _MeFollowsScreenState extends State<MeFollowsScreen> {
         territory: 'considerations',
         family: family,
       );
-      if (!mounted || personal != widget.personal) return;
+      if (!_stillSame(generation, personal)) return;
       setState(() => _failed = false);
     } on Object {
-      if (!mounted || personal != widget.personal) return;
+      if (!_stillSame(generation, personal)) return;
       _lastRequest = null;
       setState(() => _failed = true);
     } finally {
-      if (mounted && personal == widget.personal) {
+      if (_stillSame(generation, personal)) {
         setState(() => _loading = false);
       }
     }
@@ -144,6 +164,113 @@ class _MeFollowsScreenState extends State<MeFollowsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _checkEnd();
     });
+  }
+
+  String _relationKey(MeItemPresentation item) =>
+      '${item.followKind}:${item.followRelationId}';
+
+  bool _stillSame(int generation, PersonalRepository personal) =>
+      mounted &&
+      generation == _generation &&
+      identical(personal, widget.personal);
+
+  Future<void> _remove(MeItemPresentation item) async {
+    final kind = item.followKind;
+    final relation = item.followRelationId;
+    if (kind == null ||
+        relation == null ||
+        _offline ||
+        _loading ||
+        _removing != null) {
+      return;
+    }
+    final generation = _generation;
+    final personal = widget.personal;
+    final key = _relationKey(item);
+    setState(() => _removing = key);
+    try {
+      final response = await widget.api.delete(
+        'api/v1/organizations/follows/owned/$kind/${Uri.encodeComponent(relation)}/',
+        expectedProfileId: personal.store.profileId,
+      );
+      if (response.jsonObject()['followed'] != false) {
+        throw const FormatException('État du suivi non confirmé');
+      }
+      if (!mounted || !_stillSame(generation, personal)) return;
+      setState(() {
+        _removed.add(key);
+        _lastRequest = null;
+      });
+      showMakoloNotice(
+        context,
+        'Suivi retiré.',
+        kind: MakoloNoticeKind.success,
+      );
+      try {
+        await personal.reflectMeFollowRemoved(kind: kind, relationId: relation);
+      } on Object {
+        // The owner has confirmed. The next sync remains authoritative.
+      }
+      if (!_stillSame(generation, personal)) return;
+      try {
+        await widget.sync?.refreshPersonalMe();
+      } on Object {
+        // Never turn a confirmed removal into a failure of the action.
+      }
+    } on Object {
+      if (mounted && _stillSame(generation, personal)) {
+        showMakoloNotice(
+          context,
+          'Le retrait du suivi n’a pas pu être confirmé.',
+          kind: MakoloNoticeKind.error,
+        );
+      }
+    } finally {
+      if (_stillSame(generation, personal)) setState(() => _removing = null);
+    }
+  }
+
+  Widget _followTile(MeItemPresentation item, IconData icon, String eyebrow) {
+    final key = _relationKey(item);
+    final date = item.followedAt;
+    return ListTile(
+      key: ValueKey('follow-$key'),
+      leading: CircleAvatar(child: Icon(icon)),
+      title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: date == null
+          ? null
+          : Text(
+              'Suivi depuis ${MaterialLocalizations.of(context).formatShortDate(date.toLocal())}',
+            ),
+      trailing: _removing == key
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+            )
+          : IconButton(
+              tooltip: 'Ne plus suivre',
+              icon: const Icon(Icons.person_remove_outlined),
+              onPressed: _offline || _loading || _removing != null
+                  ? null
+                  : () => _remove(item),
+            ),
+      onTap: item.canOpen
+          ? () => widget.onOpenDestination(item.destination)
+          : null,
+      onLongPress: () => showMakoloQuickPreview(
+        context,
+        title: item.title,
+        eyebrow: eyebrow,
+        summary: item.subtitle,
+        icon: icon,
+        facts: item.metadata,
+        onOpen: item.canOpen
+            ? () => widget.onOpenDestination(item.destination)
+            : null,
+        actionLabel: 'Ouvrir',
+      ),
+    );
   }
 
   @override
@@ -180,6 +307,14 @@ class _MeFollowsScreenState extends State<MeFollowsScreen> {
                   child: Text('Mes suivis sont momentanément indisponibles.'),
                 );
               }
+              final actor = projection.payload['actor'];
+              if (actor is! Map ||
+                  actor['type'] != 'profile' ||
+                  actor['id']?.toString() != widget.personal.store.profileId) {
+                return const Center(
+                  child: Text('Ces suivis ne sont plus accessibles.'),
+                );
+              }
               _current = projection;
               final selection = const MeSelector().select(
                 projection: projection,
@@ -192,10 +327,18 @@ class _MeFollowsScreenState extends State<MeFollowsScreen> {
                   )
                   .items;
               final spaces = items
-                  .where((item) => item.destination.kind == 'space')
+                  .where(
+                    (item) =>
+                        item.followKind == 'space' &&
+                        !_removed.contains(_relationKey(item)),
+                  )
                   .toList();
               final people = items
-                  .where((item) => item.destination.kind == 'profile')
+                  .where(
+                    (item) =>
+                        item.followKind == 'profile' &&
+                        !_removed.contains(_relationKey(item)),
+                  )
                   .toList();
               final pending = _pendingFamily(projection) != null;
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -215,40 +358,10 @@ class _MeFollowsScreenState extends State<MeFollowsScreen> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     for (final item in spaces)
-                      ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.apartment_rounded),
-                        ),
-                        title: Text(
-                          item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: item.subtitle == null
-                            ? null
-                            : Text(
-                                item.subtitle!,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                        trailing: item.canOpen
-                            ? const Icon(Icons.chevron_right_rounded)
-                            : null,
-                        onTap: item.canOpen
-                            ? () => widget.onOpenDestination(item.destination)
-                            : null,
-                        onLongPress: () => showMakoloQuickPreview(
-                          context,
-                          title: item.title,
-                          eyebrow: 'Espace suivi',
-                          summary: item.subtitle,
-                          icon: Icons.apartment_rounded,
-                          facts: item.metadata,
-                          onOpen: item.canOpen
-                              ? () => widget.onOpenDestination(item.destination)
-                              : null,
-                          actionLabel: 'Ouvrir',
-                        ),
+                      _followTile(
+                        item,
+                        Icons.apartment_rounded,
+                        'Espace suivi',
                       ),
                   ],
                   if (people.isNotEmpty) ...[
@@ -258,48 +371,33 @@ class _MeFollowsScreenState extends State<MeFollowsScreen> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     for (final item in people)
-                      ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.person_outline_rounded),
-                        ),
-                        title: Text(
-                          item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: item.subtitle == null
-                            ? null
-                            : Text(
-                                item.subtitle!,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                        trailing: item.canOpen
-                            ? const Icon(Icons.chevron_right_rounded)
-                            : null,
-                        onTap: item.canOpen
-                            ? () => widget.onOpenDestination(item.destination)
-                            : null,
-                        onLongPress: () => showMakoloQuickPreview(
-                          context,
-                          title: item.title,
-                          eyebrow: 'Profil suivi',
-                          summary: item.subtitle,
-                          icon: Icons.person_outline_rounded,
-                          facts: item.metadata,
-                          onOpen: item.canOpen
-                              ? () => widget.onOpenDestination(item.destination)
-                              : null,
-                          actionLabel: 'Ouvrir',
-                        ),
+                      _followTile(
+                        item,
+                        Icons.person_outline_rounded,
+                        'Personne suivie',
                       ),
                   ],
-                  if (spaces.isEmpty && people.isEmpty)
+                  if (spaces.isEmpty &&
+                      people.isEmpty &&
+                      _knownEmpty(projection))
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 28),
                       child: Center(
                         child: Text(
                           'Aucune personne ou Espace suivi pour le moment.',
+                        ),
+                      ),
+                    ),
+                  if (spaces.isEmpty &&
+                      people.isEmpty &&
+                      !_knownEmpty(projection) &&
+                      !pending &&
+                      !_loading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 28),
+                      child: Center(
+                        child: Text(
+                          'Vos suivis ne sont pas encore tous disponibles.',
                         ),
                       ),
                     ),

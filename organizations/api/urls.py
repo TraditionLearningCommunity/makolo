@@ -61,7 +61,7 @@ from .space_passport_views import (
     SpacePassportDirectShareAPIView, SpacePassportVersionRevokeAPIView,
     SpacePassportShareRevokeAPIView,
 )
-from .views import FollowDetailAPIView, FollowListCreateAPIView, FollowTargetAPIView
+from .views import FollowDetailAPIView, FollowListCreateAPIView, FollowTargetAPIView, OwnedFollowRemoveAPIView
 from .workspace_views import (
     SpaceArchiveAPIView,
     SpaceOwnershipTransferAPIView,
@@ -188,4 +188,5 @@ urlpatterns = [
     path("follows/", FollowListCreateAPIView.as_view(), name="follows"),
     path("follows/<uuid:pk>/", FollowDetailAPIView.as_view(), name="follow-detail"),
     path("follows/targets/<str:kind>/<uuid:target_id>/", FollowTargetAPIView.as_view(), name="follow-target"),
+    path("follows/owned/<str:kind>/<uuid:follow_id>/", OwnedFollowRemoveAPIView.as_view(), name="owned-follow-remove"),
 ]

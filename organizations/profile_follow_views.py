@@ -9,8 +9,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import ListView
 
-from accounts.profile_visibility import ProfileVisibilityResolver
-
+from .follow_visibility import profile_follow_subject_visible
 from .models import ProfileFollow
 from .profile_follow_services import follow_profile, unfollow_profile
 
@@ -35,15 +34,8 @@ class ProfileFollowingListView(LoginRequiredMixin, ListView):
         context = super().get_context_data(**kwargs)
         for follow in context["follows"]:
             target = follow.organizer_profile
-            public = (
-                target.is_active
-                and getattr(getattr(target, "profile", None), "public_profile", False)
-                and getattr(getattr(target, "profile", None), "searchable", False)
-            )
             follow.display_label = "Personne suivie"
-            if public and ProfileVisibilityResolver(
-                owner=target, viewer=self.request.user,
-            ).field("name"):
+            if profile_follow_subject_visible(target, viewer=self.request.user):
                 follow.display_label = target.full_name or target.username
         return context
 

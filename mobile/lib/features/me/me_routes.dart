@@ -345,6 +345,7 @@ StatefulShellBranch meBranch(
               : MeFollowsScreen(
                   api: runtime.api!,
                   personal: runtime.personal!,
+                  sync: runtime.sync,
                   onOpenDestination: (destination) {
                     if (destination.kind == 'profile') {
                       context.push('/people/${destination.id}');
