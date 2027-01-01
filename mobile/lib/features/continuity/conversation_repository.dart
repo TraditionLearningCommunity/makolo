@@ -89,7 +89,94 @@ class ConversationRepository {
 
   late final exchangeStore = ConversationEntryStore(database, store, profileId);
   ConversationRealtime? _realtime;
-  final Map<String, Future<void>> _exchangeRefreshes = {};
+  final Map<String, ({int epoch, Future<void> future})> _exchangeRefreshes = {};
+  int _readEpoch = 0;
+  final Map<String, int> _conversationWithdrawalEpoch = {};
+  final Map<String, int> _pointRevocationEpoch = {};
+
+  void _checkReadEpoch(int started, String? conversationId, {String? pointId}) {
+    if ((conversationId == null && started != _readEpoch) ||
+        (conversationId != null &&
+            (_conversationWithdrawalEpoch[conversationId] ?? 0) > started) ||
+        (pointId != null && (_pointRevocationEpoch[pointId] ?? 0) > started)) {
+      throw StateError('Lecture antérieure à une modification de participation.');
+    }
+  }
+
+  Future<void> _checkReadSession(AuthSession? expected) async {
+    if (tokens != null &&
+        (expected == null || expected.profileId != profileId ||
+            !expected.sameLineage(await tokens!.readSession()))) {
+      throw StateError('Compte modifié pendant la lecture.');
+    }
+  }
+
+  Future<String?> _ownerPointContext(
+    String pointId,
+    Map<String, dynamic> page,
+    int started,
+    AuthSession? expectedSession, {
+    String? expectedConversationId,
+  }) async {
+    await _checkReadSession(expectedSession);
+    final owner = page['conversation_id'];
+    final prior = await exchangeStore.conversationOf(pointId);
+    if (owner != null &&
+        (owner is! String || owner.isEmpty || page['point_id'] != pointId ||
+            (prior != null && prior != owner) ||
+            (expectedConversationId != null && expectedConversationId != owner))) {
+      throw const FormatException('Contexte de Point non confirmé.');
+    }
+    final conversationId = owner is String ? owner : prior;
+    _checkReadEpoch(started, conversationId, pointId: pointId);
+    if (expectedConversationId != null &&
+        (conversationId != null && expectedConversationId != conversationId ||
+            owner == null && !await exchangeStore.localContextUsable(
+              expectedConversationId, pointId))) {
+      throw const FormatException('Contexte de Point à vérifier.');
+    }
+    await _checkReadSession(expectedSession);
+    return conversationId;
+  }
+
+  Future<void> _revokePoint(String pointId) async {
+    _pointRevocationEpoch[pointId] = ++_readEpoch;
+    await exchangeStore.revoke(pointId);
+  }
+
+  Future<void> _revokeReadFailure(String pointId, int started) async {
+    final context = await exchangeStore.conversationOf(pointId);
+    _checkReadEpoch(started, context, pointId: pointId);
+    await _revokePoint(pointId);
+  }
+
+  Future<Set<String>> _cachedOwnerExchangePoints(String conversationId) async {
+    final snapshots = [
+      await store.readProjection(detailProjectionKind, resourceKey: conversationId),
+      await store.readProjection(depthProjectionKind, resourceKey: conversationId),
+      await store.readProjection(exchangeDirectoryProjectionKind, resourceKey: conversationId),
+    ];
+    final ids = <String>{};
+    void add(Object? row) {
+      if (row is Map && row['conversation_id'] == conversationId &&
+          row['kind'] == 'exchange' && row['id'] is String &&
+          (row['id'] as String).isNotEmpty) {
+        ids.add(row['id'] as String);
+      }
+    }
+    for (final snapshot in snapshots) {
+      final data = snapshot?.payload;
+      if (data == null) continue;
+      add(data['focused_point']);
+      for (final key in ['points', 'essential', 'elsewhere', 'timeline', 'results']) {
+        final rows = data[key];
+        if (rows is List) {
+          for (final row in rows) { add(row); }
+        }
+      }
+    }
+    return ids;
+  }
 
   ConversationRealtime? get realtime {
     final engine = sync;
@@ -99,32 +186,51 @@ class ConversationRepository {
       profileId: profileId,
       onChanged: refreshExchange,
       onInbox: refreshList,
-      onRevoked: exchangeStore.revoke,
+      onRevoked: _revokePoint,
     );
   }
 
   Stream<List<Map<String, dynamic>>> watchExchange(
     String pointId, {
     int limit = 100,
+    String? conversationId,
   }) async* {
+    final started = _readEpoch;
     final socket = realtime;
     socket?.acquire(pointId);
     try {
-      yield* exchangeStore.watch(pointId, limit: limit);
+      yield* exchangeStore.watch(pointId, limit: limit).asyncMap((rows) async {
+        if (conversationId == null) return rows;
+        if ((_conversationWithdrawalEpoch[conversationId] ?? 0) > started ||
+            !await exchangeStore.localContextUsable(conversationId, pointId)) {
+          return <Map<String, dynamic>>[];
+        }
+        return rows;
+      });
     } finally {
       socket?.release(pointId);
     }
   }
 
-  Future<void> refreshExchange(String pointId) =>
-      _exchangeRefreshes.putIfAbsent(
-        pointId,
-        () => _refreshExchange(pointId).whenComplete(() {
-          _exchangeRefreshes.remove(pointId);
-        }),
-      );
+  Future<void> refreshExchange(String pointId, {String? conversationId}) {
+    final started = _readEpoch;
+    final pending = _exchangeRefreshes[pointId];
+    if (pending != null && pending.epoch == started) return pending.future;
+    late final Future<void> task;
+    task = _refreshExchange(pointId, started, conversationId).whenComplete(() {
+      if (identical(_exchangeRefreshes[pointId]?.future, task)) {
+        _exchangeRefreshes.remove(pointId);
+      }
+    });
+    _exchangeRefreshes[pointId] = (epoch: started, future: task);
+    return task;
+  }
 
-  Future<void> _refreshExchange(String pointId) async {
+  Future<void> _refreshExchange(
+    String pointId, int started, String? expectedConversationId,
+  ) async {
+    final expectedSession = await tokens?.readSession();
+    await _checkReadSession(expectedSession);
     final engine = sync;
     if (engine == null) throw StateError('Connexion indisponible.');
     try {
@@ -133,7 +239,8 @@ class ConversationRepository {
         final version = await exchangeStore.version(pointId);
         final response = await engine.api.get(
           'api/v1/conversations/points/$pointId/entries/sync/?after_version=$version&limit=50',
-          headers: {'X-Makolo-Profile': profileId},
+          expectedProfileId: profileId,
+      headers: {'X-Makolo-Profile': profileId},
         );
         final page = response.jsonObject();
         if (page['viewer_profile_id'] != profileId ||
@@ -145,14 +252,22 @@ class ConversationRepository {
           throw const FormatException('Invalid Exchange synchronization scope');
         }
         final scope = page['scope'] as String;
-        final priorScope = await exchangeStore.scope(pointId);
-        if (priorScope != scope && (priorScope != null || version > 0)) {
-          await database.transaction(() async {
-            await exchangeStore.revoke(pointId);
-            await exchangeStore.setScope(pointId, scope);
-          });
-          continue;
-        }
+        var restart = false;
+        await database.transaction(() async {
+          final context = await _ownerPointContext(
+            pointId, page, started, expectedSession, expectedConversationId: expectedConversationId,
+          );
+          final priorScope = await exchangeStore.scope(pointId);
+          final scopeChanged = priorScope != scope && (priorScope != null || version > 0);
+          if (scopeChanged) await exchangeStore.revoke(pointId);
+          if (context != null) {
+            restart = await exchangeStore.rememberOwnerContext(pointId, context);
+          }
+          restart = restart || scopeChanged;
+          _checkReadEpoch(started, context, pointId: pointId);
+          if (restart) await exchangeStore.setScope(pointId, scope);
+        });
+        if (restart) continue;
         final rows = (page['results'] as List)
             .map((row) => Map<String, dynamic>.from(row as Map))
             .toList();
@@ -162,28 +277,44 @@ class ConversationRepository {
           throw const FormatException('Exchange delta did not advance');
         }
         await database.transaction(() async {
+          final context = await _ownerPointContext(
+            pointId, page, started, expectedSession, expectedConversationId: expectedConversationId,
+          );
+          _checkReadEpoch(started, context, pointId: pointId);
           await exchangeStore.apply(pointId, rows, nextVersion: next);
           await exchangeStore.setScope(pointId, scope);
         });
       }
+      final context = await exchangeStore.conversationOf(pointId);
+      await _checkReadSession(expectedSession);
+      _checkReadEpoch(started, context, pointId: pointId);
       final rows = await exchangeStore.read(pointId, limit: 1);
+      _checkReadEpoch(started, context, pointId: pointId);
       if (rows.isNotEmpty) {
         // ACK only after Drift committed the authorized projection and cursor.
-        await engine.api.post(
-          'api/v1/conversations/points/$pointId/receipts/',
-          headers: {'X-Makolo-Profile': profileId},
-          body: {
-            'delivered_sequence': rows.last['sequence'],
-            'read_sequence': 0,
-          },
-        );
+        final route = 'api/v1/conversations/points/$pointId/receipts/';
+        final body = {'delivered_sequence': rows.last['sequence'], 'read_sequence': 0};
+        await _checkReadSession(expectedSession);
+        _checkReadEpoch(started, context, pointId: pointId);
+        if (expectedSession != null) {
+          await engine.api.postForSession(route, expectedSession: expectedSession,
+              headers: {'X-Makolo-Profile': profileId}, body: body);
+        } else {
+          await engine.api.post(route, headers: {'X-Makolo-Profile': profileId}, body: body);
+        }
       }
+      await _checkReadSession(expectedSession);
+      _checkReadEpoch(started, context, pointId: pointId);
       await refreshExchangeReceipts(pointId);
     } on MakoloApiError catch (error) {
       if ({401, 403, 404}.contains(error.statusCode)) {
-        await exchangeStore.revoke(pointId);
+        await _checkReadSession(expectedSession);
+        await _revokeReadFailure(pointId, started);
       }
-      if (error.statusCode == 409) await exchangeStore.revoke(pointId);
+      if (error.statusCode == 409) {
+        await _checkReadSession(expectedSession);
+        await _revokeReadFailure(pointId, started);
+      }
       rethrow;
     }
   }
@@ -224,6 +355,9 @@ class ConversationRepository {
   }
 
   Future<void> refreshExchangeReceipts(String pointId) async {
+    final started = _readEpoch;
+    final expectedSession = await tokens?.readSession();
+    await _checkReadSession(expectedSession);
     final engine = sync;
     if (engine == null) return;
     final response = await engine.api.get(
@@ -239,10 +373,15 @@ class ConversationRepository {
       for (final row in receipts)
         if (row is Map) row['id']: row['delivery'],
     };
-    await exchangeStore.apply(pointId, [
-      for (final row in rows)
-        if (byId.containsKey(row['id'])) {...row, 'delivery': byId[row['id']]},
-    ]);
+    await database.transaction(() async {
+      final context = await exchangeStore.conversationOf(pointId);
+      await _checkReadSession(expectedSession);
+      _checkReadEpoch(started, context, pointId: pointId);
+      await exchangeStore.apply(pointId, [
+        for (final row in rows)
+          if (byId.containsKey(row['id'])) {...row, 'delivery': byId[row['id']]},
+      ]);
+    });
   }
 
   Future<void> mutateEntry(
@@ -260,7 +399,8 @@ class ConversationRepository {
     if (remove) {
       await engine.api.delete(
         'api/v1/conversations/entries/$entryId/',
-        headers: {'X-Makolo-Profile': profileId},
+        expectedProfileId: profileId,
+      headers: {'X-Makolo-Profile': profileId},
       );
     } else if (emoji != null) {
       await engine.api.post(
@@ -310,8 +450,12 @@ class ConversationRepository {
 
   Future<Map<String, dynamic>> locateExchangeEntry(
     String pointId,
-    String entryId,
-  ) async {
+    String entryId, {
+    String? conversationId,
+  }) async {
+    final started = _readEpoch;
+    final expectedSession = await tokens?.readSession();
+    await _checkReadSession(expectedSession);
     final engine = sync;
     if (engine == null) throw StateError('Connexion indisponible.');
     final page = (await engine.api.get(
@@ -326,13 +470,21 @@ class ConversationRepository {
       throw const FormatException('Invalid message context');
     }
     await database.transaction(() async {
+      final context = await _ownerPointContext(
+        pointId, page, started, expectedSession, expectedConversationId: conversationId,
+      );
       final prior = await exchangeStore.scope(pointId);
       if (prior != null && prior != page['scope']) {
         await exchangeStore.revoke(pointId);
       }
+      if (context != null) await exchangeStore.rememberOwnerContext(pointId, context);
+      _checkReadEpoch(started, context, pointId: pointId);
       await exchangeStore.setScope(pointId, page['scope'] as String);
       await exchangeStore.apply(pointId, _entriesForStore(page['results']));
     });
+    await _ownerPointContext(
+      pointId, page, started, expectedSession, expectedConversationId: conversationId,
+    );
     return page;
   }
 
@@ -343,7 +495,11 @@ class ConversationRepository {
     String pointId,
     String query, {
     String? cursor,
+    String? conversationId,
   }) async {
+    final started = _readEpoch;
+    final expectedSession = await tokens?.readSession();
+    await _checkReadSession(expectedSession);
     final engine = sync;
     if (engine == null) throw StateError('Connexion indisponible.');
     final suffix = cursor == null
@@ -351,6 +507,7 @@ class ConversationRepository {
         : '&cursor=${Uri.encodeQueryComponent(cursor)}';
     final page = (await engine.api.get(
       'api/v1/conversations/points/$pointId/entries/search/?q=${Uri.encodeQueryComponent(query)}$suffix',
+      expectedProfileId: profileId,
       headers: {'X-Makolo-Profile': profileId},
     )).jsonObject();
     if (page['viewer_profile_id'] != profileId ||
@@ -358,14 +515,27 @@ class ConversationRepository {
         page['scope'] is! String) {
       throw const FormatException('Invalid search scope');
     }
-    final priorScope = await exchangeStore.scope(pointId);
-    if (priorScope != null && priorScope != page['scope']) {
-      await exchangeStore.revoke(pointId);
-      page['local_scope_changed'] = true;
-    }
     if (page['results'] is! List) {
       throw const FormatException('Invalid owner search');
     }
+    await database.transaction(() async {
+      final context = await _ownerPointContext(
+        pointId, page, started, expectedSession, expectedConversationId: conversationId,
+      );
+      final priorScope = await exchangeStore.scope(pointId);
+      if (priorScope != null && priorScope != page['scope']) {
+        await exchangeStore.revoke(pointId);
+        page['local_scope_changed'] = true;
+      }
+      if (context != null &&
+          await exchangeStore.rememberOwnerContext(pointId, context)) {
+        page['local_scope_changed'] = true;
+      }
+      _checkReadEpoch(started, context, pointId: pointId);
+    });
+    await _ownerPointContext(
+      pointId, page, started, expectedSession, expectedConversationId: conversationId,
+    );
     return page;
   }
 
@@ -815,6 +985,9 @@ class ConversationRepository {
     String? cursor,
     int limit = 25,
   }) async {
+    final started = _readEpoch;
+    final expectedSession = await tokens?.readSession();
+    await _checkReadSession(expectedSession);
     if (!{'history', 'all', 'active', 'exchanges'}.contains(section) ||
         limit < 1 ||
         limit > 60) {
@@ -857,11 +1030,15 @@ class ConversationRepository {
           'Expected owner-approved Exchange directory.',
         );
       }
+      _checkReadEpoch(started, conversationId);
       if (cursor == null &&
           (section == 'history' || section == 'exchanges') &&
           query.trim().isEmpty) {
         final now = DateTime.now().toUtc();
         try {
+          await database.transaction(() async {
+          await _checkReadSession(expectedSession);
+          _checkReadEpoch(started, conversationId);
           await store.putProjection(
             kind: section == 'exchanges'
                 ? exchangeDirectoryProjectionKind
@@ -899,12 +1076,17 @@ class ConversationRepository {
             expiresAt: now.add(const Duration(hours: 12)),
             freshnessPolicyId: 'conversation-depth-owner',
           );
+          });
         } on Object {
           // Owner-confirmed search results still render if local storage fails.
         }
       }
+      await _checkReadSession(expectedSession);
+      _checkReadEpoch(started, conversationId);
       return payload;
     } on MakoloApiError catch (error) {
+      await _checkReadSession(expectedSession);
+      _checkReadEpoch(started, conversationId);
       if (error.statusCode == 403 || error.statusCode == 404) {
         await store.deleteProjection(
           depthProjectionKind,
@@ -1293,7 +1475,11 @@ class ConversationRepository {
     required String pointId,
     String? cursor,
     int limit = 50,
+    String? conversationId,
   }) async {
+    final started = _readEpoch;
+    final expectedSession = await tokens?.readSession();
+    await _checkReadSession(expectedSession);
     final engine = sync;
     if (engine == null) throw StateError('Connexion indisponible.');
     final before = cursor == null
@@ -1302,7 +1488,8 @@ class ConversationRepository {
     try {
       final response = await engine.api.get(
         'api/v1/conversations/points/$pointId/entries/?order=latest&limit=$limit$before',
-        headers: {'X-Makolo-Profile': profileId},
+        expectedProfileId: profileId,
+      headers: {'X-Makolo-Profile': profileId},
       );
       final page = response.jsonObject();
       if (page['viewer_profile_id'] != profileId || page['results'] is! List) {
@@ -1312,6 +1499,9 @@ class ConversationRepository {
           .map((row) => Map<String, dynamic>.from(row as Map))
           .toList();
       await database.transaction(() async {
+        final context = await _ownerPointContext(
+          pointId, page, started, expectedSession, expectedConversationId: conversationId,
+        );
         final priorScope = await exchangeStore.scope(pointId);
         final scope = page['scope'];
         if (scope is! String) {
@@ -1320,13 +1510,19 @@ class ConversationRepository {
         if (priorScope != null && priorScope != scope) {
           await exchangeStore.revoke(pointId);
         }
+        if (context != null) await exchangeStore.rememberOwnerContext(pointId, context);
+        _checkReadEpoch(started, context, pointId: pointId);
         await exchangeStore.setScope(pointId, scope);
         await exchangeStore.apply(pointId, rows);
       });
+      await _ownerPointContext(
+        pointId, page, started, expectedSession, expectedConversationId: conversationId,
+      );
       return {...page, 'next_cursor': page['before_sequence']?.toString()};
     } on MakoloApiError catch (error) {
       if ({401, 403, 404}.contains(error.statusCode)) {
-        await exchangeStore.revoke(pointId);
+        await _checkReadSession(expectedSession);
+        await _revokeReadFailure(pointId, started);
       }
       rethrow;
     }
@@ -1764,15 +1960,24 @@ class ConversationRepository {
     }
     if (leaving) {
       final remains = payload['access_remaining'] as bool;
+      _conversationWithdrawalEpoch[conversationId] = ++_readEpoch;
       // Even if a derived Conversation entitlement remains, a Point audience
       // based on explicit participation may have changed. Reacquire the
       // detail, not just the membership row. No drafts or other Profile
       // data are erased by this owner ACK.
       try {
-        await engine.invalidate(detailSource(conversationId));
-        await engine.invalidate(listSource());
-        await engine.invalidate(archivedSource());
+        try {
+          await engine.invalidate(detailSource(conversationId));
+          await engine.invalidate(listSource());
+          await engine.invalidate(archivedSource());
+        } on Object {
+          // Persist the targeted withdrawal even if source bookkeeping failed.
+        }
         await database.transaction(() async {
+          await exchangeStore.revokeConversation(
+            conversationId,
+            knownPointIds: await _cachedOwnerExchangePoints(conversationId),
+          );
           await store.deleteProjection(
             detailProjectionKind,
             resourceKey: conversationId,

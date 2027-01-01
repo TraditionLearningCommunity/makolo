@@ -129,7 +129,8 @@ class ConversationExchangeEntriesAPIView(EntryAPIView):
         else:
             page, cursor = readable_exchange_entries(request.user, point, cursor=request.query_params.get("cursor"), limit=limit)
             more = cursor is not None
-        return Response({"viewer_profile_id": str(request.user.pk), "scope": projection_scope(point, request.user), "results": [project_entry(request.user, row, point=point) for row in page],
+        return Response({"viewer_profile_id": str(request.user.pk), "point_id": str(point.pk),
+                         "conversation_id": str(point.conversation_id), "scope": projection_scope(point, request.user), "results": [project_entry(request.user, row, point=point) for row in page],
                          "next_cursor": cursor, "has_more": more,
                          "before_sequence": page[0].sequence if more and page else None,
                          "stream_version": point.exchange_stream_version})
@@ -141,6 +142,8 @@ class ConversationEntrySyncAPIView(EntryAPIView):
         # All writers lock this Point. Projection and watermark form one snapshot.
         point_for(request.user, point_pk)
         point = lock_point(point_pk)
+        if not point_visible_to(request.user, point):
+            raise NotFound("Échange inaccessible.")
         after = integer(request, "after_version")
         if after > point.exchange_stream_version:
             return Response({"detail": "Synchronisation à reprendre.", "reset_required": True}, status=409)
@@ -149,7 +152,8 @@ class ConversationEntrySyncAPIView(EntryAPIView):
         page = list(projected_rows(rows).order_by("last_change_version", "pk")[:limit+1])
         more = len(page) > limit
         page = page[:limit]
-        return Response({"viewer_profile_id": str(request.user.pk), "point_id": str(point.pk), "scope": projection_scope(point, request.user), "stream_version": point.exchange_stream_version,
+        return Response({"viewer_profile_id": str(request.user.pk), "point_id": str(point.pk), "conversation_id": str(point.conversation_id),
+                         "scope": projection_scope(point, request.user), "stream_version": point.exchange_stream_version,
                          "results": [project_entry(request.user, row, point=point) for row in page],
                          "next_version": page[-1].last_change_version if more else point.exchange_stream_version,
                          "has_more": more})
@@ -166,7 +170,7 @@ class ConversationEntryDetailAPIView(EntryAPIView):
         older = list(projected_rows(rows.filter(sequence__lt=target.sequence)).order_by("-sequence")[:25])
         newer = list(projected_rows(rows.filter(sequence__gte=target.sequence)).order_by("sequence")[:26])
         page = list(reversed(older)) + newer
-        return Response({"viewer_profile_id": str(request.user.pk), "point_id": str(point.pk),
+        return Response({"viewer_profile_id": str(request.user.pk), "point_id": str(point.pk), "conversation_id": str(point.conversation_id),
                          "scope": projection_scope(point, request.user), "target_id": str(target.pk),
                          "results": [project_entry(request.user, row, point=point) for row in page],
                          "before_sequence": page[0].sequence,
@@ -201,8 +205,8 @@ class ConversationEntrySearchAPIView(EntryAPIView):
         page = list(projected_rows(rows).order_by("-sequence")[:51])
         more = len(page) > 50
         page = page[:50]
-        return Response({"viewer_profile_id": str(request.user.pk), "point_id": str(point.pk), "scope": projection_scope(point, request.user),
-                         "results": [project_entry(request.user, row, point=point) for row in page],
+        return Response({"viewer_profile_id": str(request.user.pk), "point_id": str(point.pk), "conversation_id": str(point.conversation_id),
+                         "scope": projection_scope(point, request.user), "results": [project_entry(request.user, row, point=point) for row in page],
                          "next_cursor": page[-1].sequence if more else None})
 
 

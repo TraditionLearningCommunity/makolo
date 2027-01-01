@@ -55,6 +55,27 @@ class ExchangeFixture:
 
 
 class ExchangeStreamTests(ExchangeFixture, TestCase):
+    def test_exchange_reads_carry_owner_point_context_only_after_acl(self):
+        entry = self.send(body="Message à relire")
+        cases = [
+            (self.url("exchange-entries"), {"order": "latest"}),
+            (self.url("entry-sync"), {}),
+            (self.url("entry-search"), {"q": "Message"}),
+            (self.url("entry-detail", entry_pk=entry.pk), {}),
+        ]
+        self.client.force_login(self.member)
+        for url, params in cases:
+            response = self.client.get(url, params)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response["Cache-Control"], "private, no-store")
+            self.assertEqual(response.json()["point_id"], str(self.point.pk))
+            self.assertEqual(response.json()["conversation_id"], str(self.conversation.pk))
+        self.client.force_login(self.outsider)
+        for url, params in cases:
+            response = self.client.get(url, params)
+            self.assertEqual(response.status_code, 404)
+            self.assertNotIn("conversation_id", response.json())
+
     def test_sequences_and_versions_belong_to_point(self):
         first = self.send()
         second = self.send(body="Suite", reference="entry-next")

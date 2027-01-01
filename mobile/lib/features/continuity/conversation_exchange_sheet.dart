@@ -57,6 +57,9 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
   StreamSubscription<List<Map<String, dynamic>>>? _messages;
   StreamSubscription<List<ConversationOutgoing>>? _pending;
   StreamSubscription<Map<String, dynamic>>? _signals;
+  StreamSubscription<int>? _withdrawal;
+  bool _contextInvalidated = false;
+  bool get _canRespond => widget.canRespond && !_contextInvalidated;
   Timer? _poll;
   Timer? _typingExpiry;
   Future<void> _draftWrites = Future.value();
@@ -108,6 +111,24 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     _search.addListener(_searchChanged);
     _initialize();
     _restoreDraft();
+    _withdrawal = widget.repository.exchangeStore
+        .watchWithdrawal(widget.conversationId).skip(1).listen((_) {
+      if (!mounted) return;
+      // A withdrawal changes the assumed owner audience. Keep the draft,
+      // but do not keep a previous Point capability or search result alive.
+      _searchGeneration++;
+      setState(() {
+        _contextInvalidated = true;
+        _rows = [];
+        _searchRows.clear();
+        _focusedContext = null;
+        _cursor = null;
+        _loaded = false;
+        _clearMentionSearch();
+      });
+      _observe();
+      unawaited(_refresh());
+    });
     _pending = _delivery?.watchOutgoing(widget.conversationId).listen((rows) {
       if (!mounted) return;
       setState(
@@ -164,14 +185,18 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
 
   Future<void> _initialize() async {
     try {
-      final local = await widget.repository.exchangeStore.read(
-        widget.pointId,
-        limit: _limit,
+      final entryStore = widget.repository.exchangeStore;
+      final local = await entryStore.localContextUsable(
+        widget.conversationId, widget.pointId,
+      ) ? await entryStore.read(widget.pointId, limit: _limit)
+        : <Map<String, dynamic>>[];
+      final usable = await entryStore.localContextUsable(
+        widget.conversationId, widget.pointId,
       );
       if (!mounted) return;
       setState(() {
-        _rows = local;
-        _loaded = local.isNotEmpty;
+        _rows = usable && !_contextInvalidated ? local : [];
+        _loaded = _rows.isNotEmpty;
         _localReadDone = true;
       });
       _observe();
@@ -189,7 +214,9 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
   void _observe() {
     unawaited(_messages?.cancel());
     _messages = widget.repository
-        .watchExchange(widget.pointId, limit: _limit)
+        .watchExchange(
+          widget.pointId, limit: _limit, conversationId: widget.conversationId,
+        )
         .listen(
           (rows) {
             if (!mounted || _revoked) return;
@@ -277,7 +304,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     if (oldWidget.repository != widget.repository ||
         oldWidget.pointId != widget.pointId ||
         oldWidget.representedSpaceId != widget.representedSpaceId ||
-        !widget.canRespond) {
+        !_canRespond) {
       _clearMentionSearch();
     }
   }
@@ -298,6 +325,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     unawaited(_messages?.cancel());
     unawaited(_pending?.cancel());
     unawaited(_signals?.cancel());
+    unawaited(_withdrawal?.cancel());
     _mentionDebounce?.cancel();
     _mentionGeneration++;
     _bodyFocus.dispose();
@@ -312,7 +340,9 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
   Future<void> _refresh() async {
     if (_revoked || !_foreground || !_localReadDone) return;
     try {
-      await widget.repository.refreshExchange(widget.pointId);
+      await widget.repository.refreshExchange(
+        widget.pointId, conversationId: widget.conversationId,
+      );
       if (mounted && _readError != null) setState(() => _readError = null);
     } on MakoloApiError catch (error) {
       if (!mounted) return;
@@ -343,6 +373,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     try {
       final page = await widget.repository.exchangeEntries(
         pointId: widget.pointId,
+        conversationId: widget.conversationId,
         cursor: _cursor,
       );
       if (!mounted) return;
@@ -397,7 +428,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
   Future<void> _send() async {
     if (_sending ||
         _revoked ||
-        !widget.canRespond ||
+        !_canRespond ||
         (_body.text.trim().isEmpty && _references.isEmpty)) {
       return;
     }
@@ -558,7 +589,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     _clearMentionSearch();
     if (!mounted) return;
     setState(() {});
-    if (token == null || _revoked || !widget.canRespond || _sending) return;
+    if (token == null || _revoked || !_canRespond || _sending) return;
     _mentionToken = token;
     final generation = _mentionGeneration;
     final repository = widget.repository;
@@ -572,7 +603,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
         );
         if (!mounted ||
             _revoked ||
-            !widget.canRespond ||
+            !_canRespond ||
             generation != _mentionGeneration ||
             repository != widget.repository ||
             pointId != widget.pointId ||
@@ -595,7 +626,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     Map<String, dynamic> option, {
     ({int start, int end, String query})? token,
   }) {
-    if (!mounted || _revoked || !widget.canRespond || _sending) return;
+    if (!mounted || _revoked || !_canRespond || _sending) return;
     if (token != null && token != _activeMentionToken()) return;
     final id = option['id'];
     final label = option['label'];
@@ -641,6 +672,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
       );
       if (!mounted ||
           _revoked ||
+          _contextInvalidated ||
           repository != widget.repository ||
           pointId != widget.pointId ||
           representedSpace != widget.representedSpaceId) {
@@ -680,6 +712,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
       if (!mounted ||
           selected == null ||
           _revoked ||
+          _contextInvalidated ||
           repository != widget.repository ||
           pointId != widget.pointId ||
           representedSpace != widget.representedSpaceId) {
@@ -731,10 +764,11 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     }
     if (_scroll.hasClients) _searchReturnOffset ??= _scroll.offset;
     () async {
-      final rows = await widget.repository.exchangeStore.search(
-        widget.pointId,
-        query,
-      );
+      final entryStore = widget.repository.exchangeStore;
+      final rows = await entryStore.localContextUsable(
+        widget.conversationId, widget.pointId,
+      ) ? await entryStore.search(widget.pointId, query)
+        : <Map<String, dynamic>>[];
       if (!mounted || generation != _searchGeneration) return;
       setState(() {
         for (final row in rows) {
@@ -765,6 +799,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
       final page = await widget.repository.searchExchange(
         widget.pointId,
         query,
+        conversationId: widget.conversationId,
         cursor: append ? _searchCursor : null,
       );
       if (!mounted ||
@@ -828,6 +863,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
       final page = await widget.repository.locateExchangeEntry(
         widget.pointId,
         id,
+        conversationId: widget.conversationId,
       );
       if (!mounted || generation != _searchGeneration) return;
       _programmaticScroll = true;
@@ -1518,7 +1554,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
                     ),
                   ),
                 ),
-              if (!_revoked && !_searchActive && widget.canRespond) ...[
+              if (!_revoked && !_searchActive && _canRespond) ...[
                 if (_mentionOptions.isNotEmpty && mentionToken != null)
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 144),

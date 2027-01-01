@@ -15,6 +15,8 @@ class ConversationEntryStore {
   }
 
   static const kind = 'conversation.exchange.entry';
+  static const pointContextKind = 'conversation.exchange.point_context';
+  static const withdrawalKind = 'conversation.exchange.withdrawal';
   final MakoloDatabase database;
   final ProfileStore store;
   final String profileId;
@@ -170,7 +172,79 @@ class ConversationEntryStore {
     }
   });
 
+  /// Identity is learned from a successful Point owner projection, not from
+  /// a route parameter. A context record is not an authorization grant.
+  Future<String?> conversationOf(String pointId) async =>
+      (await store.readProjection(pointContextKind, resourceKey: pointId))
+          ?.payload['conversation_id'] as String?;
+
+  Future<bool> withdrawalRecorded(String conversationId) async =>
+      await store.readProjection(withdrawalKind, resourceKey: conversationId) != null;
+
+  Stream<int> watchWithdrawal(String conversationId) => store
+      .watchProjection(withdrawalKind, resourceKey: conversationId)
+      .map((row) => row?.payload['revision'] as int? ?? 0)
+      .distinct();
+
+  /// A legacy cache without context remains usable in an ordinary offline
+  /// session, but not for a Conversation whose participation was withdrawn
+  /// until the Point owner has been reacquired.
+  Future<bool> localContextUsable(String conversationId, String pointId) async {
+    final known = await conversationOf(pointId);
+    if (known != null) return known == conversationId;
+    return !await withdrawalRecorded(conversationId);
+  }
+
+  /// Returns whether older unassociated data was discarded. A delta reader
+  /// must then restart at version zero rather than accept a partial delta.
+  Future<bool> rememberOwnerContext(String pointId, String conversationId) async {
+    final prior = await conversationOf(pointId);
+    if (prior != null && prior != conversationId) {
+      throw const FormatException('Exchange owner context changed');
+    }
+    if (prior == conversationId) return false;
+    final reset = await withdrawalRecorded(conversationId);
+    if (reset) await revoke(pointId);
+    await store.putProjection(
+      kind: pointContextKind,
+      resourceKey: pointId,
+      schemaVersion: 1,
+      payload: {'conversation_id': conversationId},
+    );
+    return reset;
+  }
+
+  /// Only owner-associated Points are revoked. The marker also prevents a
+  /// pre-upgrade, unassociated cache for this Conversation from being rendered.
+  Future<void> revokeConversation(
+    String conversationId, {
+    Set<String> knownPointIds = const {},
+  }) => database.transaction(() async {
+    final previous = await store.readProjection(
+      withdrawalKind, resourceKey: conversationId,
+    );
+    final revision = previous?.payload['revision'] as int? ?? 0;
+    await store.putProjection(
+      kind: withdrawalKind,
+      resourceKey: conversationId,
+      schemaVersion: 1,
+      payload: {'conversation_id': conversationId, 'revision': revision + 1},
+    );
+    final contexts = await store.readProjections(pointContextKind);
+    final ids = {
+      ...knownPointIds,
+      for (final context in contexts)
+        if (context.payload['conversation_id'] == conversationId)
+          context.resourceKey,
+    };
+    for (final pointId in ids) {
+      final prior = await conversationOf(pointId);
+      if (prior == null || prior == conversationId) await revoke(pointId);
+    }
+  });
+
   Future<void> revoke(String pointId) => database.transaction(() async {
+    await store.deleteProjection(pointContextKind, resourceKey: pointId);
     await store.deleteProjection(
       'conversation.exchange.scope',
       resourceKey: pointId,

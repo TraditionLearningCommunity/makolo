@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,8 @@ import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/continuity/conversation_repository.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
 import 'package:makolo_mobile/sync/sync_engine.dart';
+import 'package:makolo_mobile/repositories/draft_repository.dart';
+import 'package:makolo_mobile/sync/outbox/outbox_repository.dart';
 
 import 'dio_testing.dart';
 import 'fakes.dart';
@@ -27,6 +30,7 @@ void main() {
   late int writes;
   late bool remains;
   late String receiptId;
+  Future<MockResponse> Function(MockRequest)? reads;
 
   setUp(() async {
     db = MakoloDatabase.memory();
@@ -36,6 +40,7 @@ void main() {
     writes = 0;
     remains = false;
     receiptId = 'participation-a';
+    reads = null;
     final api = MakoloApiClient(
       baseUri: Uri.parse('https://makolo.invalid/'),
       tokenStore: tokens,
@@ -59,6 +64,7 @@ void main() {
             200,
           );
         }
+        if (reads != null) return reads!(request);
         // Owner acknowledged the action, but reads are unavailable.
         return const MockResponse('{}', 503);
       }).dio,
@@ -168,4 +174,152 @@ void main() {
       expect(await repository.readDetail('conv-1'), isNotNull);
     },
   );
+
+  Map<String, dynamic> row(String pointId, String id) => {
+    'id': id, 'point_id': pointId, 'sequence': 1,
+    'last_change_version': 1, 'body': 'Local', 'removed': false,
+  };
+
+  MockResponse pointPage(String pointId, String conversationId, {String id = 'fresh'}) =>
+      MockResponse(jsonEncode({
+        'viewer_profile_id': 'profile-a',
+        'point_id': pointId,
+        'conversation_id': conversationId,
+        'scope': 'owner-scope',
+        'results': [row(pointId, id)],
+      }), 200);
+
+  test('known and legacy Exchange caches remain bounded to withdrawn Conversation', () async {
+    final entries = repository.exchangeStore;
+    await entries.rememberOwnerContext('known', 'conv-1');
+    await entries.rememberOwnerContext('other', 'another-conversation');
+    for (final point in ['known', 'other', 'legacy-depth', 'legacy-unknown']) {
+      await entries.apply(point, [row(point, point)], nextVersion: 1);
+    }
+    await store.putProjection(
+      kind: ConversationRepository.depthProjectionKind,
+      resourceKey: 'conv-1', schemaVersion: 1,
+      payload: {'results': [
+        {'id': 'legacy-depth', 'kind': 'exchange', 'conversation_id': 'conv-1'},
+        {'id': 'other', 'kind': 'exchange', 'conversation_id': 'another-conversation'},
+      ]},
+    );
+    final drafts = DraftRepository(
+      database: db,
+      outbox: OutboxRepository(db, 'profile-a'),
+      profileId: 'profile-a',
+    );
+    await drafts.saveLocal(
+      draftId: 'conv:draft:profile-a:conv-1:exchange:known',
+      owner: 'Conversations', resourceKind: 'conversation.compose.draft',
+      resourceId: 'conv-1:exchange:known', payload: {'body': 'À conserver'},
+    );
+    final anotherProfile = ProfileStore(db, 'profile-b');
+    await anotherProfile.putProjection(kind: 'conversation.exchange.entry',
+        resourceKey: 'known:mine', schemaVersion: 1, payload: row('known', 'mine'));
+    expect(await entries.localContextUsable('conv-1', 'legacy-unknown'), true);
+    remains = true;
+    expect(await leave(), true);
+    expect(await entries.read('known'), isEmpty);
+    expect(await entries.version('known'), 0);
+    expect(await entries.read('legacy-depth'), isEmpty);
+    expect(await entries.read('other'), hasLength(1));
+    expect(await entries.read('legacy-unknown'), hasLength(1)); // no invented association
+    expect((await drafts.read(owner: 'Conversations',
+        resourceKind: 'conversation.compose.draft',
+        resourceId: 'conv-1:exchange:known'))?.payload['body'], 'À conserver');
+    expect(await entries.localContextUsable('conv-1', 'legacy-unknown'), false);
+    expect(await entries.localContextUsable('another-conversation', 'legacy-unknown'), true);
+    expect(await anotherProfile.readProjection('conversation.exchange.entry',
+        resourceKey: 'known:mine'), isNotNull);
+
+    // Fresh association from the owner (e.g. retained derived right or re-entry)
+    // replaces old unassociated cached content, never merges it.
+    reads = (request) async => pointPage('legacy-unknown', 'conv-1');
+    await repository.exchangeEntries(pointId: 'legacy-unknown', conversationId: 'conv-1');
+    expect(await entries.localContextUsable('conv-1', 'legacy-unknown'), true);
+    expect((await entries.read('legacy-unknown')).single['id'], 'fresh');
+    expect(await entries.conversationOf('legacy-unknown'), 'conv-1');
+  });
+
+  test('late history and direct depth cannot repopulate a withdrawn Conversation', () async {
+    final enteredHistory = Completer<void>();
+    final enteredDepth = Completer<void>();
+    final lateHistory = Completer<MockResponse>();
+    final lateDepth = Completer<MockResponse>();
+    reads = (request) async {
+      if (request.url.path.endsWith('/points/p/entries/')) {
+        enteredHistory.complete(); return lateHistory.future;
+      }
+      if (request.url.path.endsWith('/conv-1/points/')) {
+        enteredDepth.complete(); return lateDepth.future;
+      }
+      return const MockResponse('{}', 503);
+    };
+    final history = repository.exchangeEntries(pointId: 'p', conversationId: 'conv-1');
+    final checkHistory = expectLater(history, throwsStateError);
+    final depth = repository.pointDepth(conversationId: 'conv-1');
+    final checkDepth = expectLater(depth, throwsStateError);
+    await Future.wait([enteredHistory.future, enteredDepth.future]);
+    remains = true;
+    expect(await leave(), true);
+    lateHistory.complete(pointPage('p', 'conv-1'));
+    lateDepth.complete(MockResponse(jsonEncode({
+      'results': [{'id':'p','kind':'exchange','conversation_id':'conv-1'}],
+      'next_cursor': null, 'section':'history',
+    }), 200));
+    await Future.wait([checkHistory, checkDepth]);
+    expect(await repository.exchangeStore.read('p'), isEmpty);
+    expect(await repository.readPointDepth('conv-1'), isNull);
+  });
+
+  test('a returned mismatched Point owner context never populates its cache', () async {
+    reads = (request) async => pointPage('point-a', 'other-conversation');
+    await expectLater(repository.exchangeEntries(pointId: 'point-a',
+      conversationId: 'conv-1'), throwsFormatException);
+    expect(await repository.exchangeStore.conversationOf('point-a'), isNull);
+    expect(await repository.exchangeStore.read('point-a'), isEmpty);
+  });
+
+  test('a Profile change during the read does not accept its old response', () async {
+    final entered = Completer<void>();
+    final response = Completer<MockResponse>();
+    reads = (_) async { entered.complete(); return response.future; };
+    final pending = repository.exchangeEntries(pointId: 'point-a',
+      conversationId: 'conv-1');
+    final rejected = expectLater(pending, throwsStateError);
+    await entered.future;
+    await tokens.writeSession(session.copyWith(
+      profileId: 'profile-b', localSessionId: 'session-b',
+    ));
+    response.complete(pointPage('point-a', 'conv-1'));
+    await rejected;
+    expect(await repository.exchangeStore.read('point-a'), isEmpty);
+    expect(await repository.exchangeStore.conversationOf('point-a'), isNull);
+  });
+
+  test('late Exchange delta is rejected before storing cursor or acknowledging it', () async {
+    final entered = Completer<void>();
+    final lateDelta = Completer<MockResponse>();
+    reads = (request) async {
+      if (request.url.path.endsWith('/points/delta/entries/sync/')) {
+        entered.complete(); return lateDelta.future;
+      }
+      return const MockResponse('{}', 503);
+    };
+    final pending = repository.refreshExchange('delta', conversationId: 'conv-1');
+    final rejected = expectLater(pending, throwsStateError);
+    await entered.future;
+    remains = true;
+    expect(await leave(), true);
+    lateDelta.complete(MockResponse(jsonEncode({
+      'viewer_profile_id': 'profile-a', 'point_id':'delta',
+      'conversation_id':'conv-1', 'scope':'owner-scope',
+      'results':[row('delta','old')], 'next_version':1, 'has_more':false,
+    }), 200));
+    await rejected;
+    expect(await repository.exchangeStore.version('delta'), 0);
+    expect(await repository.exchangeStore.read('delta'), isEmpty);
+    expect(writes, 1);
+  });
 }
