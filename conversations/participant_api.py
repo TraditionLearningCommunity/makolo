@@ -79,16 +79,14 @@ class ConversationParticipantsAPIView(PrivateNoStoreMixin, views.APIView):
     def get(self, request, pk):
         conversation = _visible(request.user, pk)
         managed = can_manage_conversation(request.user, conversation)
+        members = conversation_members_for_profile(request.user, conversation)
         return Response({
-            "members": conversation_members_for_profile(request.user, conversation),
+            "members": members,
             "collectives": conversation_collectives_for_manager(
                 request.user, conversation,
             ) if managed else [],
             "can_manage": managed,
-            "can_leave": ConversationParticipation.objects.filter(
-                conversation=conversation, profile=request.user,
-                status="active",
-            ).exists(),
+            "can_leave": members["self_participation"] is not None,
         })
 
 
@@ -236,10 +234,21 @@ class ConversationSelfEntryAPIView(PrivateNoStoreMixin, views.APIView):
             else:
                 if not can_view_conversation(request.user, conversation):
                     raise PermissionDenied("Conversation inaccessible.")
-                outcome = leave_conversation(actor=request.user, conversation=conversation)
+                outcome = leave_conversation(
+                    actor=request.user, conversation=conversation,
+                    expected_participation_id=request.data.get("participation_id"),
+                    expected_joined_at=request.data.get("joined_at"),
+                )
         except (ValidationError, PermissionDenied) as exc:
             return _error(exc)
-        return Response({"id": str(outcome.pk), "status": outcome.status})
+        result = {"id": str(outcome.pk), "status": outcome.status}
+        if decision == "leave":
+            result.update({
+                "conversation_id": str(conversation.pk),
+                "joined_at": outcome.joined_at.isoformat(),
+                "access_remaining": can_view_conversation(request.user, conversation),
+            })
+        return Response(result)
 
 
 class ConversationWithdrawJoinRequestAPIView(PrivateNoStoreMixin, views.APIView):

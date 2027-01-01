@@ -41,10 +41,8 @@ class ConversationParticipantsWebView(LoginRequiredMixin, TemplateView):
         conversation = self.get_conversation()
         managing = can_manage_conversation(self.request.user, conversation)
         eligible = context_base_eligible(self.request.user, conversation.context)
-        active = ConversationParticipation.objects.filter(
-            conversation=conversation, profile=self.request.user,
-            status=ConversationParticipationStatus.ACTIVE,
-        ).exists()
+        members = conversation_members_for_profile(self.request.user, conversation)
+        active = members["self_participation"] is not None
         requested = ConversationJoinRequest.objects.filter(
             conversation=conversation, requester=self.request.user,
             status="pending",
@@ -73,14 +71,9 @@ class ConversationParticipantsWebView(LoginRequiredMixin, TemplateView):
             ),
             "entry_request_pending": requested,
             "conversation": conversation,
-            "members": conversation_members_for_profile(
-                self.request.user, conversation,
-            ),
+            "members": members,
             "can_manage": managing,
-            "can_leave": ConversationParticipation.objects.filter(
-                conversation=conversation, profile=self.request.user,
-                status=ConversationParticipationStatus.ACTIVE,
-            ).exists(),
+            "can_leave": active,
             "join_requests": join_requests,
         })
         return context
@@ -146,8 +139,12 @@ class ConversationParticipantsWebView(LoginRequiredMixin, TemplateView):
                     raise ValidationError("Cette demande a changé. Actualisez son état.")
                 messages.success(request, "Demande traitée.")
             elif action == "leave":
-                leave_conversation(actor=request.user, conversation=conversation)
-                messages.success(request, "Participation explicite quittée.")
+                leave_conversation(
+                    actor=request.user, conversation=conversation,
+                    expected_participation_id=request.POST.get("participation_id"),
+                    expected_joined_at=request.POST.get("joined_at"),
+                )
+                messages.success(request, "Participation explicite retirée. Vos autres accès restent régis par leurs propres règles.")
             elif action == "join":
                 join_conversation(actor=request.user, conversation=conversation)
                 messages.success(request, "Conversation rejointe.")

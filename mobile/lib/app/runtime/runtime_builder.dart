@@ -155,6 +155,7 @@ Future<AppRuntime> buildAppRuntime({
     store: store,
     profileId: profileId,
     sync: sync,
+    tokens: tokens,
   );
   final preparation = buildPreparationAssembly(
     database: database,

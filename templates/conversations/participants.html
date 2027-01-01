@@ -100,9 +100,12 @@
       </div>
     {% endif %}
     {% if can_leave %}
-      <form method="post" class="mt-4">{% csrf_token %}
+      <form method="post" class="mt-4 space-y-2">{% csrf_token %}
+        <input type="hidden" name="participation_id" value="{{ members.self_participation.id }}">
+        <input type="hidden" name="joined_at" value="{{ members.self_participation.joined_at }}">
+        <p class="text-sm" style="color:var(--mk-muted)">Seule votre participation explicite à cette conversation sera retirée. Un accès lié à un Groupe, une Activity ou une responsabilité peut subsister.</p>
         <button type="submit" class="mk-action-button" data-variant="secondary"
-                name="action" value="leave">Quitter ma participation</button>
+                name="action" value="leave">Retirer ma participation explicite</button>
       </form>
     {% endif %}
   </section>

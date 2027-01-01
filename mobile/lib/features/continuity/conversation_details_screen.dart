@@ -17,6 +17,7 @@ class ConversationDetailsScreen extends StatefulWidget {
     required this.conversationId,
     this.onOpenHistory,
     this.onOpenConversation,
+    this.onAccessEnded,
     this.onOpenSubject,
     this.shareGateway = const SystemShareGateway(),
   });
@@ -25,6 +26,7 @@ class ConversationDetailsScreen extends StatefulWidget {
   final String conversationId;
   final VoidCallback? onOpenHistory;
   final VoidCallback? onOpenConversation;
+  final VoidCallback? onAccessEnded;
   final ValueChanged<String>? onOpenSubject;
   final ShareGateway shareGateway;
 
@@ -36,6 +38,9 @@ class ConversationDetailsScreen extends StatefulWidget {
 class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
   String? _busy;
   String? _error;
+  bool _leaveUncertain = false;
+  bool? _accessAfterLeave;
+  Map<String, dynamic>? _removedParticipation;
 
   @override
   void initState() {
@@ -43,11 +48,117 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
     unawaited(_refresh());
   }
 
+  @override
+  void didUpdateWidget(covariant ConversationDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repository != widget.repository ||
+        oldWidget.conversationId != widget.conversationId) {
+      _busy = null;
+      _error = null;
+      _leaveUncertain = false;
+      _accessAfterLeave = null;
+      _removedParticipation = null;
+      unawaited(_refresh());
+    }
+  }
+
   Future<void> _refresh() async {
+    final repository = widget.repository;
+    final id = widget.conversationId;
     try {
-      await widget.repository.refreshDetail(widget.conversationId);
+      if (_leaveUncertain) {
+        await repository.verifyParticipationDetail(id);
+        if (mounted &&
+            repository == widget.repository &&
+            id == widget.conversationId) {
+          setState(() {
+            _leaveUncertain = false;
+            _error = null;
+          });
+        }
+      } else {
+        await repository.refreshDetail(id);
+      }
     } on Object {
-      // A network incident never hides a known local Conversation.
+      // An unconfirmed owner action remains uncertain until a real read.
+    }
+  }
+
+  Future<void> _leaveExplicit(Map<String, dynamic> participation) async {
+    if (_busy != null || _leaveUncertain) return;
+    final repository = widget.repository;
+    final conversationId = widget.conversationId;
+    final id = participation['id'];
+    final joinedAt = participation['joined_at'];
+    if (id is! String || id.isEmpty || joinedAt is! String || joinedAt.isEmpty) {
+      return;
+    }
+    setState(() {
+      _busy = 'leave';
+      _error = null;
+    });
+    bool current() => mounted &&
+        repository == widget.repository &&
+        conversationId == widget.conversationId;
+    var attempted = false;
+    try {
+      final session = await repository.tokens?.readSession();
+      if (!current()) return;
+      if (session == null || session.profileId != repository.profileId) {
+        throw StateError('Compte non disponible');
+      }
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Retirer votre participation explicite ?'),
+          content: const Text(
+            'Cette action retire uniquement votre participation à cette '
+            'conversation. Vos accès liés à un Groupe, une Activity ou une '
+            'responsabilité restent régis par leurs propres règles.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Retirer'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !current()) return;
+      if (!session.sameLineage(await repository.tokens?.readSession()) ||
+          !current()) {
+        throw StateError('Compte modifié');
+      }
+      attempted = true;
+      final remains = await repository.conversationSelfEntry(
+        conversationId: conversationId,
+        action: 'leave',
+        expectedParticipationId: id,
+        expectedJoinedAt: joinedAt,
+        expectedSession: session,
+      );
+      if (!current()) return;
+      if (remains == null) throw const FormatException('Retrait non confirmé');
+      setState(() {
+        _removedParticipation = {'id': id, 'joined_at': joinedAt};
+        _accessAfterLeave = remains;
+      });
+      if (!remains) widget.onAccessEnded?.call();
+    } on Object {
+      if (current()) {
+        setState(() {
+          _leaveUncertain = attempted;
+          _error = attempted
+              ? 'Retrait non confirmé. Actualisez avant de réessayer.'
+              : 'Votre compte doit être vérifié pour retirer la participation.';
+        });
+      }
+    } finally {
+      if (current()) setState(() => _busy = null);
     }
   }
 
@@ -564,6 +675,7 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
     final invitations = _maps(members['invitations']);
     final collectives = _maps(members['collectives']);
     final derived = _map(members['derived']);
+    final selfParticipation = _map(members['self_participation']);
     final manage = members['can_manage'] == true;
     final canInvite = manage && members['can_invite'] == true;
     final restricted = members['scope'] == 'restricted';
@@ -712,34 +824,25 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
                   : null,
             ),
         ],
-        if (people.any(
-          (item) => item['is_me'] == true && item['participation_id'] != null,
-        )) ...[
+        if (selfParticipation['id'] is String &&
+            selfParticipation['joined_at'] is String) ...[
           const SizedBox(height: 18),
           OutlinedButton(
-            onPressed: _busy != null
+            onPressed: _busy != null || _leaveUncertain
                 ? null
-                : () async {
-                    setState(() => _busy = 'leave');
-                    try {
-                      await widget.repository.conversationSelfEntry(
-                        conversationId: widget.conversationId,
-                        action: 'leave',
-                      );
-                    } on Object {
-                      if (mounted) {
-                        setState(
-                          () => _error =
-                              'Sortie non confirmée. Vérifiez votre accès.',
-                        );
-                      }
-                    } finally {
-                      if (mounted) setState(() => _busy = null);
-                    }
-                  },
-            child: const Text('Quitter ma participation'),
+                : () => _leaveExplicit(selfParticipation),
+            child: const Text('Retirer ma participation explicite'),
           ),
         ],
+        if (_leaveUncertain)
+          TextButton(
+            onPressed: _busy == null ? _refresh : null,
+            child: const Text('Actualiser ma participation'),
+          ),
+        if (_accessAfterLeave == true)
+          const Text(
+            'Participation explicite retirée. Vos autres accès restent distincts.',
+          ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -1034,14 +1137,43 @@ class _ConversationDetailsScreenState extends State<ConversationDetailsScreen> {
       builder: (context, snapshot) {
         final projection = snapshot.data;
         final data = projection?.payload;
-        if (data == null) {
+        final currentParticipation = _map(
+          _map(data?['members'])['self_participation'],
+        );
+        final oldActivationStillShown = _removedParticipation != null &&
+            currentParticipation['id'] == _removedParticipation!['id'] &&
+            currentParticipation['joined_at'] ==
+                _removedParticipation!['joined_at'];
+        if (_accessAfterLeave == false) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Conversation')),
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Participation explicite retirée.'),
+                  TextButton(
+                    onPressed: widget.onAccessEnded ??
+                        () => Navigator.of(context).maybePop(),
+                    child: const Text('Retour aux conversations'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        if (data == null || oldActivationStillShown) {
           return Scaffold(
             appBar: AppBar(title: const Text('Conversation')),
             body: Center(
               child: TextButton.icon(
                 onPressed: _refresh,
                 icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Détails indisponibles · Réessayer'),
+                label: Text(
+                  _accessAfterLeave == true
+                      ? 'Participation retirée · Actualiser les détails'
+                      : 'Détails indisponibles · Réessayer',
+                ),
               ),
             ),
           );

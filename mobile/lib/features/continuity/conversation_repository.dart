@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import '../../platform/files/native_directories.dart';
+import '../../auth/token_store.dart';
 
 import 'conversation_local_delivery.dart';
 
@@ -25,6 +26,7 @@ class ConversationRepository {
     required this.store,
     required this.profileId,
     this.sync,
+    this.tokens,
   });
 
   static const listProjectionKind = 'conversation.list';
@@ -80,6 +82,7 @@ class ConversationRepository {
   final ProfileStore store;
   final String profileId;
   final SyncEngine? sync;
+  final TokenStore? tokens;
 
   // Injected by the authenticated runtime; no second domain store.
   ConversationLocalDelivery? delivery;
@@ -1684,18 +1687,60 @@ class ConversationRepository {
         : const [];
   }
 
-  Future<void> conversationSelfEntry({
+  /// Verify an owner read explicitly, not the passive refresh wrapper
+  /// which preserves a local projection after a transport failure.
+  Future<void> verifyParticipationDetail(String conversationId) async {
+    final engine = sync;
+    final session = await tokens?.readSession();
+    if (engine == null || !engine.isActive || session == null ||
+        session.profileId != profileId) {
+      throw StateError('Connexion requise.');
+    }
+    final source = detailSource(conversationId);
+    await engine.invalidate(source);
+    await engine.pullSource(source);
+    final state = await readDetailSource(conversationId);
+    if (!engine.isActive || !session.sameLineage(await tokens?.readSession()) ||
+        state.invalidated || state.lastSuccessAt == null ||
+        state.lastErrorCode != null || await readDetail(conversationId) == null) {
+      throw StateError('Participation non vérifiée.');
+    }
+  }
+
+  Future<bool?> conversationSelfEntry({
     required String conversationId,
     required String action,
+    String? expectedParticipationId,
+    String? expectedJoinedAt,
+    AuthSession? expectedSession,
   }) async {
     final engine = sync;
     if (engine == null) {
       throw StateError('Connexion requise pour changer de participation.');
     }
-    final response = await engine.api.post(
-      'api/v1/conversations/$conversationId/entry/',
-      body: {'action': action},
-    );
+    final leaving = action == 'leave';
+    final path = 'api/v1/conversations/$conversationId/entry/';
+    final body = {
+      'action': action,
+      if (leaving && expectedParticipationId != null)
+        'participation_id': expectedParticipationId,
+      if (leaving && expectedJoinedAt != null) 'joined_at': expectedJoinedAt,
+    };
+    if (leaving &&
+        (expectedParticipationId?.isNotEmpty != true ||
+            expectedJoinedAt?.isNotEmpty != true ||
+            expectedSession == null ||
+            expectedSession.profileId != profileId ||
+            !expectedSession.sameLineage(await tokens?.readSession()))) {
+      throw StateError('Cette participation doit être vérifiée avant retrait.');
+    }
+    final response = leaving
+        ? await engine.api.postForSession(
+            path,
+            expectedSession: expectedSession!,
+            body: body,
+          )
+        : await engine.api.post(path, body: body);
     final payload = response.jsonObject();
     final expected = switch (action) {
       'join' => 'active',
@@ -1704,8 +1749,70 @@ class ConversationRepository {
       _ => throw ArgumentError.value(action, 'action'),
     };
     if (payload['id']?.toString().isEmpty != false ||
-        payload['status'] != expected) {
+        payload['status'] != expected ||
+        (leaving &&
+            (payload['id'] != expectedParticipationId ||
+                payload['conversation_id'] != conversationId ||
+                payload['joined_at'] != expectedJoinedAt ||
+                payload['access_remaining'] is! bool))) {
       throw const FormatException('État de participation non confirmé.');
+    }
+    if (leaving) {
+      final remains = payload['access_remaining'] as bool;
+      // Even if a derived Conversation entitlement remains, a Point audience
+      // based on explicit participation may have changed. Reacquire the
+      // detail, not just the membership row. No drafts or other Profile
+      // data are erased by this owner ACK.
+      try {
+        await engine.invalidate(detailSource(conversationId));
+        await engine.invalidate(listSource());
+        await engine.invalidate(archivedSource());
+        await database.transaction(() async {
+          await store.deleteProjection(
+            detailProjectionKind,
+            resourceKey: conversationId,
+          );
+          await forgetPointDepth(conversationId);
+          if (!remains) {
+            for (final kind in [listProjectionKind, archivedProjectionKind]) {
+              final prior = await store.readProjection(kind);
+              final rows = prior?.payload['results'];
+              if (prior == null || rows is! List) continue;
+              final retained = rows
+                  .where((row) => row is! Map || row['id'] != conversationId)
+                  .toList(growable: false);
+              if (retained.length == rows.length) continue;
+              final count = prior.payload['count'];
+              await store.putProjection(
+                kind: kind,
+                schemaVersion: prior.schemaVersion,
+                payload: {
+                  ...prior.payload,
+                  'results': retained,
+                  if (count is num)
+                    'count': max(0, count - (rows.length - retained.length)),
+                },
+                receivedAt: prior.receivedAt,
+                sourceGeneratedAt: prior.sourceGeneratedAt,
+                sourceUpdatedAt: prior.sourceUpdatedAt,
+                lastVerifiedOnlineAt: prior.lastVerifiedOnlineAt,
+                freshUntil: prior.freshUntil,
+                expiresAt: prior.expiresAt,
+                freshnessPolicyId: prior.freshnessPolicyId,
+              );
+            }
+          }
+        });
+        if (expectedSession!.sameLineage(await tokens?.readSession())) {
+          if (remains) await refreshDetail(conversationId);
+          await refreshList();
+          await refreshArchived();
+        }
+      } on Object {
+        // The exact owner ACK remains true. Never retry the mutation.
+        // The details UI does not present the old activation as current.
+      }
+      return remains;
     }
     try {
       await refreshInvitations();
@@ -1715,8 +1822,9 @@ class ConversationRepository {
     try {
       await refreshDetail(conversationId);
     } on Object {
-      // Leaving can legitimately revoke the current viewer's detail.
+      // The owner has confirmed the entry action; refresh is optional.
     }
+    return null;
   }
 
   Future<String?> respondToInvitation({
