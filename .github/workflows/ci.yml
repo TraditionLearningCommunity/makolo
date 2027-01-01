@@ -245,6 +245,7 @@ jobs:
           python manage.py test
           opportunities.tests
           core.test_platform_curation_source_preparation
+          core.test_platform_curation_source_history
           core.test_platform_curation_initial_preparation
           core.test_platform_curation_queue
           services.test_task32_opportunities
@@ -397,6 +398,7 @@ jobs:
           operations.test_platform_review_registers
           core.test_platform_space_verification_handoff
           core.test_platform_investigation_continuation
+          core.test_platform_system_failure_register
           interoperability.test_platform_connection_configuration
           analytics_app.test_canonical_metrics
       - name: Run operational readiness PostgreSQL tests
