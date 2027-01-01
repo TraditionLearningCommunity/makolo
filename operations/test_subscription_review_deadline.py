@@ -44,7 +44,8 @@ class SubscriptionReviewDeadlineTests(TestCase):
         self.hub = reverse("platform_web:subscriptions")
         self.action = reverse("operations:subscription-review-decide", args=[self.assessment.pk])
         self.payload = {"state": RequirementAssessmentState.SATISFIED, "reason_code": "subscription.review.fixture",
-                        "note": "Examen de recette"}
+                        "note": "Examen de recette", "confirmed": "yes",
+                        "expected_revision": self.client.get(self.queue).context["page_obj"][0].review_revision}
 
     def test_deadline_equality_closes_review_without_mutating_read_or_history(self):
         history = SubscriptionRequirementAssessmentEvent.objects.filter(assessment=self.assessment).count()
@@ -88,7 +89,7 @@ class SubscriptionReviewDeadlineTests(TestCase):
         history = SubscriptionRequirementAssessmentEvent.objects.filter(assessment=self.assessment).count()
         with patch("django.utils.timezone.now", return_value=self.deadline+timedelta(seconds=1)):
             with self.assertRaises(ValidationError):
-                review_subscription_requirement(actor=self.operator, assessment_id=self.assessment.pk, **self.payload)
+                review_subscription_requirement(actor=self.operator, assessment_id=self.assessment.pk, **{k: v for k, v in self.payload.items() if k != "confirmed"})
             self.assertEqual(evaluate_transition_readiness(transition=self.transition).status, "expired")
         self.assessment.refresh_from_db()
         self.assertEqual(self.assessment.state, RequirementAssessmentState.SATISFIED)

@@ -93,6 +93,8 @@ class PlatformSubscriptionReviewHandoffTests(TestCase):
         self.client.force_login(self.reviewer)
         self.assertNotContains(self.client.get(self.queue_url), self.detail_url)
         self.assertEqual(self.client.get(self.detail_url).status_code, 403)
+        review = self.client.get(self.queue_url).context["page_obj"][0]
+        self.payload.update(confirmed="yes", expected_revision=review.review_revision)
         response = self.client.post(self.decision_url, self.payload)
         self.assertRedirects(response, self.queue_url)
         self.assert_review_recorded()
@@ -104,6 +106,8 @@ class PlatformSubscriptionReviewHandoffTests(TestCase):
         self.assertTrue(can(self.reviewer, PermissionCode.PLATFORM_SUBSCRIPTIONS_VIEW))
         self.client.force_login(self.reviewer)
         self.assertContains(self.client.get(self.queue_url), self.detail_url)
+        review = self.client.get(self.queue_url).context["page_obj"][0]
+        self.payload.update(confirmed="yes", expected_revision=review.review_revision)
         response = self.client.post(self.decision_url, self.payload)
         self.assertRedirects(response, self.detail_url)
         self.assert_review_recorded()

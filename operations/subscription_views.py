@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from urllib.parse import urlencode
+from uuid import UUID
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -32,7 +33,8 @@ from subscriptions.eligibility_models import EntitlementRequirement, PlanRequire
 from subscriptions.billing_models import SubscriptionBillingObligation
 from subscriptions.models import FeatureDefinition, PlanBenefit, PlanEntitlement, PlanVersion, SubscriptionPlan
 from subscriptions.product_read import billing_terms_display, build_offer_preparation_preview, build_subscription_product_view
-from subscriptions.review_services import pending_platform_reviews, review_subscription_requirement, review_decisions_for_subscription
+from subscriptions.review_services import (pending_platform_reviews, platform_review_revision,
+    review_subscription_requirement, review_decisions_for_subscription)
 from subscriptions.runtime_models import EntitlementGrant, Subscription
 from subscriptions.security_services import (
     cancel_subscription_transition_for_actor,
@@ -780,6 +782,9 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
             transition.can_complete_review = can_manage and transition.status == SubscriptionTransitionStatus.READY
             transition.can_cancel_review = can_manage and transition.status in OPEN_TRANSITION_STATUSES
         reviews_page = Paginator(pending_reviews, 20).get_page(params.get("reviews_page"))
+        for assessment in reviews_page:
+            assessment.decision_form = SubscriptionReviewForm(auto_id=f"review_{assessment.pk}_%s")
+            assessment.review_revision = platform_review_revision(actor=self.request.user, assessment=assessment)
         grants_page = Paginator(grants, 20).get_page(params.get("grants_page"))
         context.update(
             {
@@ -797,7 +802,6 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
                 "review_history": review_history,
                 "grant_form": EntitlementGrantForm(subscription=subscription),
                 "grant_revision": grant_attribution_review(actor=self.request.user, subscription_id=subscription.pk) if can_grants else None,
-                "review_form": SubscriptionReviewForm(),
             }
         )
         return context
@@ -862,10 +866,22 @@ class OperationsSubscriptionReviewQueueView(SubscriptionOperationsPermissionMixi
             )
             .order_by("created_at", "pk")
         )
+        raw_focus = self.request.GET.get("assessment")
+        focused_assessment = None
+        if raw_focus:
+            try:
+                focused_assessment = UUID(raw_focus)
+            except (ValueError, TypeError) as exc:
+                raise Http404 from exc
+            get_object_or_404(queryset, pk=focused_assessment)
+            queryset = queryset.filter(pk=focused_assessment)
         paginator = Paginator(queryset, 30)
         page = paginator.get_page(self.request.GET.get("page"))
+        for assessment in page:
+            assessment.decision_form = SubscriptionReviewForm(auto_id=f"review_{assessment.pk}_%s")
+            assessment.review_revision = platform_review_revision(actor=self.request.user, assessment=assessment)
         context["page_obj"] = page
-        context["review_form"] = SubscriptionReviewForm()
+        context["focused_assessment"] = focused_assessment
         context["support_visible_subscription_ids"] = set()
         if any(can(self.request.user, code) for code in SUPPORT_VIEW_PERMISSIONS):
             visible = subscriptions_visible_to_actor(self.request.user)
@@ -880,7 +896,7 @@ class OperationsSubscriptionReviewDecisionView(SubscriptionOperationsPermissionM
 
     def post(self, request, assessment_id):
         form = SubscriptionReviewForm(request.POST)
-        if form.is_valid():
+        if form.is_valid() and request.POST.get("confirmed") == "yes" and request.POST.get("expected_revision"):
             try:
                 transition = review_subscription_requirement(
                     actor=request.user,
@@ -888,7 +904,10 @@ class OperationsSubscriptionReviewDecisionView(SubscriptionOperationsPermissionM
                     state=form.cleaned_data["state"],
                     reason_code=form.cleaned_data["reason_code"],
                     note=form.cleaned_data["note"],
+                    expected_revision=request.POST["expected_revision"],
                 )
+            except SubscriptionRequirementAssessment.DoesNotExist as exc:
+                raise Http404 from exc
             except ValidationError as exc:
                 messages.error(request, "; ".join(exc.messages))
             else:
@@ -905,7 +924,9 @@ class OperationsSubscriptionReviewDecisionView(SubscriptionOperationsPermissionM
                     )
                 return redirect("operations:subscription-reviews")
         else:
-            messages.error(request, "La décision de review est invalide.")
+            messages.error(request, "Relisez cet examen et confirmez la décision avant de l’enregistrer.")
+        if pending_platform_reviews(actor=request.user).filter(pk=assessment_id).exists():
+            return redirect(f"{reverse('operations:subscription-reviews')}?assessment={assessment_id}")
         return redirect("operations:subscription-reviews")
 
 

@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import json
+
+from django.core.serializers.json import DjangoJSONEncoder
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
@@ -57,8 +61,19 @@ def review_decisions_for_subscription(*, actor, subscription_id):
     ).order_by("-occurred_at", "-pk")
 
 
+def platform_review_revision(*, actor, assessment, transition=None):
+    """Fingerprint the precise pending assessment and its owner transition."""
+    transition = transition or assessment.transition
+    payload = [actor.pk, assessment.pk, assessment.state, assessment.updated_at.isoformat(),
+               assessment.plan_requirement_id, transition.pk, transition.status,
+               transition.updated_at.isoformat(), transition.expires_at.isoformat() if transition.expires_at else None,
+               transition.target_plan_version_id,
+               transition.subscription_id]
+    return hashlib.sha256(json.dumps(payload, cls=DjangoJSONEncoder).encode()).hexdigest()
+
+
 @transaction.atomic
-def review_subscription_requirement(*, actor, assessment_id, state, reason_code, note=""):
+def review_subscription_requirement(*, actor, assessment_id, state, reason_code, note="", expected_revision=None):
     """Record a platform-authorized human review with serialization.
 
     Only pending/unassessed review-mode assessments can receive a decision. The row
@@ -83,6 +98,11 @@ def review_subscription_requirement(*, actor, assessment_id, state, reason_code,
         raise ValidationError("Cet Assessment n'est pas une review humaine.")
     if assessment.state not in {RequirementAssessmentState.UNASSESSED, RequirementAssessmentState.PENDING}:
         raise ValidationError("Cette review a déjà reçu une décision terminale.")
+    if expected_revision is not None and (
+        not expected_revision or expected_revision != platform_review_revision(actor=actor,
+            assessment=assessment, transition=transition)
+    ):
+        raise ValidationError("Cet examen ou sa demande a changé. Relisez la situation avant de décider.")
     if state not in {
         RequirementAssessmentState.SATISFIED,
         RequirementAssessmentState.UNSATISFIED,

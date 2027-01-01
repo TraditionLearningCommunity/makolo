@@ -114,7 +114,8 @@ class SubscriptionReviewHistoryTests(TestCase):
         action = reverse("operations:subscription-review-decide", args=[assessment.pk])
         detail = reverse("operations:subscription-detail", args=[subscription.pk])
         payload = {"state": RequirementAssessmentState.UNSATISFIED,
-                   "reason_code": "synthetic.sensitive.reference", "note": "Note privée de recette jamais projetée"}
+                   "reason_code": "synthetic.sensitive.reference", "note": "Note privée de recette jamais projetée",
+                   "confirmed":"yes", "expected_revision": self.client.get(detail).context["pending_reviews"][0].review_revision}
         self.assertRedirects(self.client.post(action, payload), detail)
         response = self.client.get(detail)
         event = response.context["review_history"][0]
