@@ -118,14 +118,48 @@ def create_opportunity_revision(*, opportunity, actor, title, issuer_name, summa
 
 
 @transaction.atomic
-def add_opportunity_zone(*, revision, zone, role, actor):
-    _ensure_curator(actor)
-    revision = OpportunityRevision.objects.select_for_update(of=("self",)).order_by().get(pk=revision.pk)
-    if revision.published_at is not None:
-        raise ValidationError("Une révision publiée est immuable.")
+def add_opportunity_zone(*, revision, zone, role, actor, expected_opportunity_version=None):
+    # One lock order with publication; a composition change invalidates the
+    # operator's previous review of the parent dossier.
+    opportunity, revision = _editable_requirement_revision(
+        revision=revision, actor=actor, expected_opportunity_version=expected_opportunity_version,
+    )
+    if expected_opportunity_version is not None:
+        from geography.selectors import active_administrative_zones
+
+        # The Platform catalogue has only established administrative zones.
+        # Radius zones may refer to private Places and require a separate contract.
+        zone = active_administrative_zones().select_for_update().filter(pk=zone.pk).first()
+        if zone is None:
+            raise ValidationError("Cette zone n’est plus disponible dans le référentiel administratif.")
     relation = OpportunityZone(revision=revision, zone=zone, role=role)
-    relation.save()
+    try:
+        with transaction.atomic():
+            relation.save()
+    except IntegrityError as exc:
+        raise ValidationError("Ce rattachement existe déjà.") from exc
+    opportunity.save(update_fields=["updated_at"])
     return relation
+
+
+@transaction.atomic
+def remove_opportunity_zone(*, revision, relation, actor, expected_opportunity_version):
+    if not expected_opportunity_version:
+        raise ValidationError("Relisez le dossier avant de retirer ce rattachement.")
+    opportunity, revision = _editable_requirement_revision(
+        revision=revision, actor=actor, expected_opportunity_version=expected_opportunity_version,
+    )
+    from geography.models import ZoneType
+
+    relation = OpportunityZone.objects.select_for_update(of=("self",)).filter(
+        pk=relation.pk, revision=revision, zone__zone_type=ZoneType.ADMINISTRATIVE,
+    ).first()
+    if relation is None:
+        raise ValidationError("Ce rattachement ne correspond plus à cette révision.")
+    # The owner model permits deletion only from an unpublished revision.
+    # This removes the relation, not the Geography object.
+    relation.delete()
+    opportunity.save(update_fields=["updated_at"])
 
 
 def _editable_requirement_revision(*, revision, actor, expected_opportunity_version=None):

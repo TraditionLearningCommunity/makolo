@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .zone_workshop import OpportunityStaffRevisionZonesView
 from .staff_views import (
     OpportunityStaffCreateView,
     OpportunityStaffDashboardView,
@@ -34,6 +35,7 @@ urlpatterns = [
     path("staff/<uuid:pk>/", OpportunityStaffDetailView.as_view(), name="staff-detail"),
     path("staff/<uuid:pk>/revisions/new/", OpportunityStaffRevisionCreateView.as_view(), name="staff-revision-create"),
     path("staff/<uuid:pk>/revisions/<uuid:revision_pk>/publish/", OpportunityStaffPublishRevisionView.as_view(), name="staff-revision-publish"),
+    path("staff/<uuid:pk>/revisions/<uuid:revision_pk>/zones/", OpportunityStaffRevisionZonesView.as_view(), name="staff-revision-zones"),
     path("staff/<uuid:pk>/revisions/<uuid:revision_pk>/requirements/", OpportunityStaffRevisionRequirementsView.as_view(), name="staff-revision-requirements"),
     path("staff/<uuid:pk>/revisions/<uuid:revision_pk>/requirements/<uuid:requirement_pk>/", OpportunityStaffRevisionRequirementsView.as_view(), name="staff-revision-requirement-edit"),
     path("staff/<uuid:pk>/sources/new/", OpportunityStaffSourceCreateView.as_view(), name="staff-source-create"),

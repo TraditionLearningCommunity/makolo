@@ -51,6 +51,7 @@ def install_opportunity_authorization_policy():
         "create_opportunity",
         "create_opportunity_revision",
         "add_opportunity_zone",
+        "remove_opportunity_zone",
         "add_requirement",
         "update_requirement",
         "remove_requirement",
