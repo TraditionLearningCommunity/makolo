@@ -106,7 +106,7 @@ class PlatformCurationQueueTests(TestCase):
     def test_owner_create_revision_source_publish_and_public_read_same_record(self):
         self.client.force_login(self.curator)
         response = self.client.get(reverse("platform_web:curation"))
-        create_url = reverse("opportunities:staff-create")
+        create_url = reverse("platform_web:curation-create")
         self.assertContains(response, create_url)
         old_ids = set(Opportunity.objects.values_list("pk", flat=True))
         create = self.client.post(create_url, {"kind": OpportunityKind.SCHOLARSHIP})
@@ -115,18 +115,27 @@ class PlatformCurationQueueTests(TestCase):
         platform_detail = reverse("platform_web:curation-detail", args=[op.pk])
         public_detail = reverse("opportunities:detail", args=[op.pk])
         self.assertEqual(self.client.get(public_detail).status_code, 404)
+        self.assertRedirects(create, platform_detail)
         editor = self.client.get(create["Location"])
-        self.assertContains(editor, platform_detail)
+        self.assertIn("private, no-store", editor["Cache-Control"])
+        decision = reverse("platform_web:curation-decision", args=[op.pk])
         self.assertEqual(self.client.post(
-            reverse("opportunities:staff-revision-create", args=[op.pk]),
-            {"title": "Bourse de recette F4", "issuer_name": "Fondation synthétique",
+            decision,
+            {"action": "create_revision", "expected_state": op.publication_status,
+             "expected_version": editor.context["version_token"], "reason": "Préparation synthétique",
+             "confirm": "1", "title": "Bourse de recette F4", "issuer_name": "Fondation synthétique",
              "timezone_name": "Africa/Lubumbashi", "remote_allowed": "unknown"},
         ).status_code, 302)
+        op.refresh_from_db()
         self.assertEqual(self.client.post(
-            reverse("opportunities:staff-source-create", args=[op.pk]),
-            {"source_type": "official", "source_name": "Source fictive",
+            decision,
+            {"action": "create_source", "expected_state": op.publication_status,
+             "expected_version": self.client.get(platform_detail).context["version_token"],
+             "reason": "Déclaration de source synthétique", "confirm": "1",
+             "source_type": "official", "source_name": "Source fictive",
              "url": "https://example.test/recette-f4", "is_primary": "on"},
         ).status_code, 302)
+        self.assertEqual(self.client.get(public_detail).status_code, 404)
         op.refresh_from_db()
         revision = op.revisions.get()
         detail = self.client.get(platform_detail)

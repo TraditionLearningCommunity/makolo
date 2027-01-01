@@ -5,7 +5,7 @@ from .platform_authority_views import PlatformOwnAuthorityView
 from .platform_official_templates import PlatformOfficialTemplateListView, PlatformOfficialTemplateDetailView, PlatformOfficialTemplatePreviewView
 from .platform_recognition_prepare_views import PlatformRecognitionPrepareView
 from .platform_recognition_edit_views import PlatformRecognitionEditView, PlatformRecognitionRuleCopyView
-from .platform_curation_views import PlatformCurationDecisionView, PlatformCurationDetailView, PlatformSubmissionReviewView
+from .platform_curation_views import PlatformCurationCreateView, PlatformCurationDecisionView, PlatformCurationDetailView, PlatformSubmissionReviewView
 
 from .platform_web_views import (
     PlatformAuditView, PlatformHomeView, PlatformInteroperabilityView,
@@ -35,6 +35,7 @@ urlpatterns = [
     path("trust/", PlatformTrustView.as_view(), name="trust"),
     path("trust/<str:case_type>/<uuid:pk>/", PlatformTrustCaseView.as_view(), name="trust-case"),
     path("curation/", PlatformCurationView.as_view(), name="curation"),
+    path("curation/new/", PlatformCurationCreateView.as_view(), name="curation-create"),
     path("curation/submissions/<uuid:pk>/", PlatformSubmissionReviewView.as_view(), name="submission-review"),
     path("curation/<uuid:pk>/", PlatformCurationDetailView.as_view(), name="curation-detail"),
     path("curation/<uuid:pk>/decide/", PlatformCurationDecisionView.as_view(), name="curation-decision"),

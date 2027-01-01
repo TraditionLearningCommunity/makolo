@@ -15,10 +15,12 @@ from core.platform_presentation import platform_modules_for
 from operations.services import audit_action
 from opportunities.models import Opportunity, OpportunityRevision, OpportunitySource
 from opportunities.services import (
-    archive_opportunity, create_opportunity_revision, create_opportunity_source, publish_opportunity_revision, record_source_check,
+    archive_opportunity, create_opportunity, create_opportunity_revision, create_opportunity_source, publish_opportunity_revision, record_source_check,
     withdraw_opportunity,
 )
-from opportunities.staff_forms import OpportunityRevisionForm, OpportunitySourceCheckForm, OpportunitySourceForm
+from opportunities.staff_forms import OpportunityCreateForm, OpportunityRevisionForm, OpportunitySourceCheckForm, OpportunitySourceForm
+
+from .platform_web_views import PlatformCurationView
 
 
 class CurationSourcePreparationForm(OpportunitySourceForm):
@@ -41,6 +43,43 @@ class CurationDecisionForm(forms.Form):
     source_result = forms.CharField(max_length=20, required=False)
     reason = forms.CharField(min_length=5, max_length=2000)
     confirm = forms.BooleanField()
+
+
+class PlatformCurationCreateView(PlatformCurationView):
+    """Keep initial preparation inside the authorized Platform workbench."""
+    http_method_names = ["post", "options"]
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
+        if not can(request.user, PermissionCode.OPPORTUNITIES_MANAGE):
+            raise PermissionDenied("Autorité de gestion Opportunity requise.")
+        return super().dispatch(request, *args, **kwargs)
+
+    def _invalid(self, form, message):
+        context = self.get_context_data()
+        context.update(curation_create_form=form, curation_create_error=message)
+        return self.render_to_response(context, status=400)
+
+    @transaction.atomic
+    def post(self, request, *args, **kwargs):
+        form = OpportunityCreateForm(request.POST)
+        if set(request.POST) - {"kind", "csrfmiddlewaretoken"} or not form.is_valid():
+            return self._invalid(form, "Choisissez un type d’opportunité valide.")
+        try:
+            # The runtime owner already enforces OPPORTUNITIES_MANAGE. No new
+            # service or authorization branch is introduced for the workbench.
+            opportunity = create_opportunity(actor=request.user, kind=form.cleaned_data["kind"])
+        except ValidationError as exc:
+            return self._invalid(form, "; ".join(exc.messages))
+        audit_action(
+            actor=request.user, action="platform.opportunity.create",
+            target_type="opportunity", target_id=opportunity.pk,
+            summary="Brouillon d’opportunité créé",
+            after={"state": opportunity.publication_status, "kind": opportunity.kind},
+        )
+        messages.success(request, "Brouillon créé. Préparez sa révision et ses sources avant une décision de publication.")
+        return redirect("platform_web:curation-detail", pk=opportunity.pk)
 
 
 class PlatformCurationDetailView(LoginRequiredMixin, TemplateView):
