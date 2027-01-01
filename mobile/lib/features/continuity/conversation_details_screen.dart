@@ -1298,10 +1298,13 @@ class _ConversationInvitationSheetState
   String? selectedLabel;
   bool exactIdentifier = false;
 
-  bool get canSend => !sending && input.text.trim().isNotEmpty &&
+  bool get canSend =>
+      !sending &&
+      input.text.trim().isNotEmpty &&
       (selectedIdentifier != null || exactIdentifier);
 
-  bool _allowedKind(Object? value) => value == 'profile' ||
+  bool _allowedKind(Object? value) =>
+      value == 'profile' ||
       (widget.allowCollectives && (value == 'space' || value == 'group'));
 
   String _kindLabel(String value) => switch (value) {
@@ -1343,8 +1346,13 @@ class _ConversationInvitationSheetState
       );
       if (_visible && request == generation) {
         setState(() {
-          candidates = results.where((row) => _allowedKind(row['kind']) &&
-              (row['identifier']?.toString().trim().isNotEmpty ?? false)).toList();
+          candidates = results
+              .where(
+                (row) =>
+                    _allowedKind(row['kind']) &&
+                    (row['identifier']?.toString().trim().isNotEmpty ?? false),
+              )
+              .toList();
           searching = false;
         });
       }
@@ -1413,7 +1421,10 @@ class _ConversationInvitationSheetState
         if (error != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            child: Text(
+              error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ),
         if (selectedIdentifier != null)
           ListTile(
@@ -1425,46 +1436,69 @@ class _ConversationInvitationSheetState
         else ...[
           for (final candidate in candidates)
             ListTile(
-              title: Text(candidate['label']?.toString() ?? candidate['identifier'].toString()),
-              subtitle: Text('${_kindLabel(candidate['kind'].toString())} · @${candidate['identifier']}'),
-              onTap: sending ? null : () {
-                ++generation;
-                setState(() {
-                  kind = candidate['kind'].toString();
-                  selectedIdentifier = candidate['identifier'].toString();
-                  final label = candidate['label']?.toString().trim();
-                  selectedLabel = label == null || label.isEmpty ? null : label;
-                  input.text = selectedLabel ?? selectedIdentifier!;
-                  candidates = [];
-                  exactIdentifier = false;
-                  searching = false;
-                  error = null;
-                });
-              },
+              title: Text(
+                candidate['label']?.toString() ??
+                    candidate['identifier'].toString(),
+              ),
+              subtitle: Text(
+                '${_kindLabel(candidate['kind'].toString())} · @${candidate['identifier']}',
+              ),
+              onTap: sending
+                  ? null
+                  : () {
+                      ++generation;
+                      setState(() {
+                        kind = candidate['kind'].toString();
+                        selectedIdentifier = candidate['identifier'].toString();
+                        final label = candidate['label']?.toString().trim();
+                        selectedLabel = label == null || label.isEmpty
+                            ? null
+                            : label;
+                        input.text = selectedLabel ?? selectedIdentifier!;
+                        candidates = [];
+                        exactIdentifier = false;
+                        searching = false;
+                        error = null;
+                      });
+                    },
             ),
           if (!searching && candidates.isEmpty && input.text.trim().isEmpty)
-            const Text('Recherchez une personne ou saisissez un identifiant Makolo connu.'),
+            const Text(
+              'Recherchez une personne ou saisissez un identifiant Makolo connu.',
+            ),
           if (input.text.trim().isNotEmpty) ...[
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               key: const Key('conversation-invite-exact'),
               title: const Text('Utiliser cet identifiant exact'),
-              subtitle: const Text('Si vous connaissez son identifiant, choisissez cette option.'),
+              subtitle: const Text(
+                'Si vous connaissez son identifiant, choisissez cette option.',
+              ),
               value: exactIdentifier,
-              onChanged: sending ? null : (value) => setState(() {
-                exactIdentifier = value ?? false;
-                if (!exactIdentifier) kind = 'profile';
-              }),
+              onChanged: sending
+                  ? null
+                  : (value) => setState(() {
+                      exactIdentifier = value ?? false;
+                      if (!exactIdentifier) kind = 'profile';
+                    }),
             ),
             if (exactIdentifier && widget.allowCollectives)
               DropdownButtonFormField<String>(
                 initialValue: kind,
-                decoration: const InputDecoration(labelText:'Type de destinataire',border:OutlineInputBorder()),
+                decoration: const InputDecoration(
+                  labelText: 'Type de destinataire',
+                  border: OutlineInputBorder(),
+                ),
                 items: [
-                  for (final value in ['profile','space','group'])
-                    DropdownMenuItem(value:value,child:Text(_kindLabel(value))),
+                  for (final value in ['profile', 'space', 'group'])
+                    DropdownMenuItem(
+                      value: value,
+                      child: Text(_kindLabel(value)),
+                    ),
                 ],
-                onChanged: sending ? null : (value) => setState(() => kind = value ?? 'profile'),
+                onChanged: sending
+                    ? null
+                    : (value) => setState(() => kind = value ?? 'profile'),
               ),
           ],
         ],
