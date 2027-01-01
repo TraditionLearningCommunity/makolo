@@ -84,6 +84,42 @@ class SubscriptionCatalogCreationTests(TestCase):
         self.client.force_login(self.holder)
         self.assertNotContains(self.client.get(reverse("subscriptions:home")), version.name)
 
+    def test_private_staff_offer_web_contract_matches_browser_scenario(self):
+        catalog = self.client.get(reverse("operations:subscription-catalog"))
+        self.assertContains(catalog, "Créer une offre")
+        self.assertTrue(catalog.context["plan_form"].fields["reason"].required)
+        payload = {**self.plan_data(), "plan_type": "base"}
+        response = self.client.post(self.plan_url(), {k: v for k, v in payload.items() if k != "reason"})
+        self.assertRedirects(response, reverse("operations:subscription-catalog"))
+        self.assertFalse(SubscriptionPlan.objects.filter(code=payload["code"]).exists())
+        self.client.post(self.plan_url(), payload)
+        plan = SubscriptionPlan.objects.get(code=payload["code"])
+        page = self.client.get(reverse("operations:subscription-plan", args=[plan.pk]))
+        self.assertContains(page, "Nouvelle version v1")
+        self.assertContains(page, "Créer le brouillon")
+        self.assertTrue(page.context["version_form"].fields["reason"].required)
+        data = {**self.version_data(page.context["version_creation_revision"]),
+                "catalog_visibility": "internal", "acquisition_mode": "staff_only", "display_order": 90}
+        response = self.client.post(self.version_url(plan), {k: v for k, v in data.items() if k != "reason"})
+        self.assertRedirects(response, reverse("operations:subscription-plan", args=[plan.pk]))
+        self.assertFalse(plan.versions.exists())
+        self.client.post(self.version_url(plan), data)
+        version = plan.versions.get()
+        detail = self.client.get(reverse("operations:subscription-version", args=[version.pk]))
+        self.assertContains(detail, "Cette version n’est pas proposée au catalogue public actuellement.")
+        private = "Les réglages actuels ne permettent pas une présence dans le catalogue public en libre-service."
+        self.assertContains(detail, private)
+        self.client.post(reverse("operations:subscription-version-publish", args=[version.pk]), {
+            "confirmed": "yes", "reason": "Publication synthétique", "expected_revision": detail.context["publication_revision"],
+        })
+        version.refresh_from_db()
+        self.assertEqual(version.status, "published")
+        self.assertEqual(version.catalog_visibility, "internal")
+        self.assertEqual(version.acquisition_mode, "staff_only")
+        self.assertContains(self.client.get(reverse("operations:subscription-version", args=[version.pk])), private)
+        self.client.force_login(self.holder)
+        self.assertNotContains(self.client.get(reverse("subscriptions:home")), version.name)
+
     def test_replay_rejected_and_new_review_allows_next_empty_draft(self):
         plan = self.create_plan()
         data = self.version_data(self.review(plan))

@@ -82,16 +82,23 @@ test('Platform Mandate can create a private Staff Plan draft and publish through
   await createPlan.locator('select[name="plan_type"]').selectOption('base');
   await createPlan.locator('select[name="subject_type"]').selectOption('profile');
   await createPlan.locator('input[name="is_active"]').check();
+  const planReason = createPlan.getByLabel('Motif de préparation', { exact: true });
+  await expect(planReason).toHaveJSProperty('required', true);
+  await planReason.fill('Préparation synthétique de l’offre E2E');
   await createPlan.getByRole('button', { name: 'Créer l’offre' }).click();
 
   await expect(page.getByRole('heading', { name: code })).toBeVisible();
-  const draftForm = page.getByRole('heading', { name: 'Nouvelle version draft' }).locator('..');
+  const draftForm = page.getByRole('heading', { name: 'Nouvelle version v1', exact: true }).locator('..');
   await draftForm.locator('input[name="name"]').fill('Plan interne E2E Staff');
   await draftForm.locator('input[name="short_description"]').fill('Plan navigateur réservé à la release gate.');
   await draftForm.locator('select[name="catalog_visibility"]').selectOption('internal');
   await draftForm.locator('select[name="acquisition_mode"]').selectOption('staff_only');
   await draftForm.locator('input[name="display_order"]').fill('90');
-  await draftForm.getByRole('button', { name: 'Créer le draft' }).click();
+  const draftReason = draftForm.getByLabel('Motif de préparation', { exact: true });
+  await expect(draftReason).toHaveJSProperty('required', true);
+  await draftReason.fill('Préparation synthétique de la version E2E');
+  await expect(draftForm.locator('input[name="expected_revision"]')).toHaveValue(/^[0-9a-f]{64}$/);
+  await draftForm.getByRole('button', { name: 'Créer le brouillon', exact: true }).click();
 
   // The workshop title identifies the managed version; the nested catalogue
   // preview intentionally repeats its title, as the actual holder card will.
