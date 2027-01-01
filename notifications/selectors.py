@@ -6,7 +6,9 @@ from .models import DeliveryStatus, Notification, NotificationDelivery
 def get_notifications_for_user(user):
     if not getattr(user, "is_authenticated", False):
         return Notification.objects.none()
-    return Notification.objects.filter(recipient=user).prefetch_related("deliveries")
+    # Inbox projections only consume Notification facts. Delivery attempts
+    # belong to the transport, and are read separately by its owner.
+    return Notification.objects.filter(recipient=user)
 
 
 def has_unread_notifications(user) -> bool:
