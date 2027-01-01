@@ -1,8 +1,11 @@
 from datetime import timedelta
+import threading
+import unittest
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
-from django.test import TestCase
+from django.db import close_old_connections, connection, connections
+from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
 from activities.models import Activity, Occurrence
@@ -13,8 +16,8 @@ from events.models import Event, EventStatus, EventVisibility
 from organizations.models import Organization
 from scanner.models import ScannerAssignment
 
-from .incident_services import create_incident, update_incident
-from .models import IncidentCategory, IncidentSeverity, IncidentStatus
+from .incident_services import IncidentReviewConflict, create_incident, update_incident
+from .models import IncidentCategory, IncidentSeverity, IncidentStatus, OperationsAuditLog, OperationsIncident
 
 
 User = get_user_model()
@@ -119,3 +122,50 @@ class CanonicalOperationsScopeTests(TestCase):
         self.assertEqual(incident.activity_id, event.activity_id)
         self.assertEqual(incident.occurrence_id, occurrence.pk)
         self.assertEqual(incident.organization_id, self.space.pk)
+
+
+@unittest.skipUnless(connection.vendor == "postgresql", "Incident review locks require PostgreSQL")
+class IncidentReviewConcurrencyTests(TransactionTestCase):
+    def test_two_reviewed_updates_on_same_version_have_one_winner(self):
+        first = User.objects.create_user(username="f20-concurrency-first", is_superuser=True)
+        second = User.objects.create_user(username="f20-concurrency-second", is_superuser=True)
+        incident = create_incident(actor=first, title="Concurrent synthetic incident", category=IncidentCategory.SUPPORT,
+            severity=IncidentSeverity.MEDIUM, description="Synthetic incident review")
+        version = incident.updated_at.isoformat()
+        barrier = threading.Barrier(2)
+        results, errors = {}, []
+
+        def decide(actor_id, status, resolution):
+            close_old_connections()
+            try:
+                actor = User.objects.get(pk=actor_id)
+                target = OperationsIncident.objects.get(pk=incident.pk)
+                barrier.wait(timeout=10)
+                try:
+                    result = update_incident(incident=target, actor=actor, status=status,
+                        resolution=resolution, expected_version=version)
+                except IncidentReviewConflict:
+                    results[status] = False
+                else:
+                    results[status] = result.status == status
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                connections.close_all()
+
+        workers = [threading.Thread(target=decide, args=(first.pk, IncidentStatus.RESOLVED, "Resolved by first")),
+                   threading.Thread(target=decide, args=(second.pk, IncidentStatus.MONITORING, "Monitored by second"))]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=30)
+        self.assertFalse(any(worker.is_alive() for worker in workers))
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(results.values()), [False, True])
+        incident.refresh_from_db()
+        winner = next(status for status, succeeded in results.items() if succeeded)
+        self.assertEqual(incident.status, winner)
+        self.assertEqual(incident.resolution, "Resolved by first" if winner == IncidentStatus.RESOLVED else "Monitored by second")
+        self.assertEqual(bool(incident.resolved_at), winner == IncidentStatus.RESOLVED)
+        audit = OperationsAuditLog.objects.get(action="incident.updated", target_id=str(incident.pk))
+        self.assertEqual(audit.after["status"], winner)

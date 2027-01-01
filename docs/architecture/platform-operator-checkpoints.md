@@ -341,3 +341,7 @@ La [preuve F16](platform-f5-recognition-gouvernance.md) sur la base `a043b4cbcbb
 ### Complément F09/F23 — préparation des sources et revue de publication
 
 [Tranche F09](platform-operator-f4-curation-referentiels-2026-12-31.md), base `73789d5626467d6206ceccdda2c1b4107ad66fee` : ajout de provenance via dossier Platform et service owner existant, version du dossier invalidée également lors de l'ancien chemin de création, confirmation périmée refusée. Sources déclarées distinctes de vérification et publication. Historique, portes owner et ancienne autorité historique préservés. R/P : 79 PASS + 2 skips PG (dont nouveau test concurrence source/publication), aucun appel réseau. À qualifier par PostgreSQL et navigateur. CI a043b4c encore active lors du contrôle ; aucun ref, aucune fusion/déploiement.
+
+### Complément F20/F22/F23 — décision d'incident revue
+
+[Tranche F6](platform-f6-incidents-operations-2026-12-31.md) sur la base `391513a93e92796c700a49c2f38707fbbb1c740b` : deux pertes possibles d'état opérateur vraiment reproduites et un affichage de statut non enregistré. Version exacte de revue vérifiée sous verrou, conflit 409 avec état persistant et note proposée distincte, nouvelle revue pour décider. 43 PASS + 1 PG ignoré, zéro échec ; collision PG préparée dans partition existante mais non exécutée. API historique et transitions owner inchangées. F20/F22/F23 R/P, navigateur et recette encore nécessaires. Aucun nouveau ticket ou autorité, aucune ref ni déploiement.

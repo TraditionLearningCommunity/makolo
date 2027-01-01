@@ -17,7 +17,7 @@ from .forms import (
     OperationsIncidentUpdateForm,
     OrganizationReviewForm,
 )
-from .incident_services import create_incident, update_incident
+from .incident_services import IncidentReviewConflict, create_incident, update_incident
 from .models import IncidentCategory, IncidentSeverity, IncidentStatus, ModerationStatus, ModerationTarget
 from .permissions import user_can_access_operations
 from .product_overview import (
@@ -249,17 +249,28 @@ class OperationsIncidentDetailView(StaffOperationsMixin, TemplateView):
         incident = self._incident()
         form = OperationsIncidentUpdateForm(request.POST, instance=incident)
         if form.is_valid():
-            update_incident(
-                incident=incident,
-                actor=request.user,
-                status=form.cleaned_data["status"],
-                severity=form.cleaned_data["severity"],
-                assigned_to=form.cleaned_data["assigned_to"],
-                resolution=form.cleaned_data["resolution"],
-            )
+            try:
+                update_incident(
+                    incident=incident,
+                    actor=request.user,
+                    status=form.cleaned_data["status"],
+                    severity=form.cleaned_data["severity"],
+                    assigned_to=form.cleaned_data["assigned_to"],
+                    resolution=form.cleaned_data["resolution"],
+                    expected_version=form.cleaned_data["expected_version"],
+                )
+            except IncidentReviewConflict as exc:
+                # Display the latest persisted record and a new, unbound review
+                # form. Keep the operator's proposed note separate from it.
+                context = self.get_context_data()
+                context.update(review_conflict="; ".join(exc.messages),
+                               attempted_resolution=form.cleaned_data["resolution"])
+                return self.render_to_response(context, status=409)
             messages.success(request, "Incident Operations mis à jour.")
             return redirect("operations:incident-detail", pk=incident.pk)
-        return self.render_to_response({"incident": incident, "form": form}, status=400)
+        # ModelForm validation changes its instance in memory. This is input,
+        # not the persisted incident state displayed beside the form.
+        return self.render_to_response({"incident": self._incident(), "form": form}, status=400)
 
 
 @method_decorator(never_cache, name="dispatch")

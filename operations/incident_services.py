@@ -11,6 +11,10 @@ TERMINAL_INCIDENT_STATUSES = {IncidentStatus.RESOLVED, IncidentStatus.DISMISSED}
 _UNSET = object()
 
 
+class IncidentReviewConflict(ValidationError):
+    """A reviewed incident changed before the operator's decision."""
+
+
 def _require_incident_manage(actor, incident):
     if not user_can_manage_incident(actor, incident):
         raise PermissionDenied("Vous n’avez pas l’autorité Operations requise dans ce contexte.")
@@ -72,7 +76,8 @@ def create_incident(*, actor, **data):
 
 @transaction.atomic
 def update_incident(
-    *, incident, actor, status=None, severity=None, assigned_to=_UNSET, resolution=None
+    *, incident, actor, status=None, severity=None, assigned_to=_UNSET, resolution=None,
+    expected_version=None,
 ):
     incident = (
         OperationsIncident.objects.select_for_update(of=("self",))
@@ -81,6 +86,8 @@ def update_incident(
         .get(pk=incident.pk)
     )
     _require_incident_manage(actor, incident)
+    if expected_version is not None and incident.updated_at.isoformat() != expected_version:
+        raise IncidentReviewConflict("L’incident a changé depuis votre lecture. Examinez son état actuel avant de décider.")
     before = {
         "status": incident.status,
         "severity": incident.severity,
