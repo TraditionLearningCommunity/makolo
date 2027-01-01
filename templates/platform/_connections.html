@@ -1,12 +1,16 @@
 <section class="section" aria-labelledby="platform-connections-heading">
   <h2 id="platform-connections-heading">Connexions administratives</h2>
-  <p class="subtle">Connexions globales déjà enregistrées. Leur état ne règle pas, à lui seul, l'accès des utilisateurs aux services.</p>
+  <p class="subtle">Connexions globales déjà enregistrées. La configuration locale, le dernier état enregistré et l’accès des utilisateurs aux services sont distincts. Aucun contrôle à distance n’est exécuté ici.</p>
   <div class="tablebox" role="region" aria-label="Tableau des connexions Platform" tabindex="0">
     <table>
-      <thead><tr><th scope="col">Service raccordé</th><th scope="col">État</th><th scope="col">Fonctions configurées</th></tr></thead>
+      <thead><tr><th scope="col">Service raccordé</th><th scope="col">Configuration locale</th><th scope="col">Dernier état enregistré</th><th scope="col">Fonctions déclarées</th></tr></thead>
       <tbody>
-        {% for connection in connections %}<tr><th scope="row">{{ connection.display_name }}</th><td>{{ connection.status_label }}</td><td>{% if connection.capability_labels %}{{ connection.capability_labels|join:', ' }}{% else %}Aucune capacité active{% endif %}</td></tr>
-        {% empty %}<tr><td colspan="3">Aucune connexion Platform configurée.</td></tr>{% endfor %}
+        {% for connection in connections %}<tr><th scope="row">{{ connection.display_name }}</th>
+        <td><strong>{{ connection.configuration_label }}</strong>{% for detail in connection.configuration_details %}<p class="subtle">{{ detail }}</p>{% endfor %}</td>
+        <td>{{ connection.status_label }}<p class="subtle">{% if connection.last_checked_label %}Contrôle enregistré le {{ connection.last_checked_label }}{% else %}État non daté{% endif %}</p><p class="subtle">{{ connection.verification_label }}</p></td>
+        <td>{% if connection.capability_labels %}{{ connection.capability_labels|join:', ' }}{% else %}Aucune capacité active{% endif %}
+        {% if connection.compatible_capability_labels %}<p class="subtle">Compatibles localement : {{ connection.compatible_capability_labels|join:', ' }}</p>{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="4">Aucune connexion Platform configurée.</td></tr>{% endfor %}
       </tbody>
     </table>
   </div>

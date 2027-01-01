@@ -14,7 +14,7 @@ from authorization.constants import PermissionCode
 from authorization.services import can
 from intelligence.interoperability import (
     platform_provider_connections,
-    project_provider_connection,
+    project_platform_provider_connection,
 )
 
 from payments.providers import payment_provider_observations
@@ -62,7 +62,7 @@ def build_platform_interoperability_payload(actor, *, request=None) -> dict:
     if not getattr(actor, "is_authenticated", False) or not can(actor, PermissionCode.PLATFORM_MANAGE):
         raise PermissionDenied("Autorité Platform requise.")
     connections = [
-        project_provider_connection(connection, manageable=True)
+        project_platform_provider_connection(connection, manageable=True)
         for connection in platform_provider_connections()
     ]
     payload = build_interoperability_payload(
