@@ -3,7 +3,7 @@ from __future__ import annotations
 from urllib.parse import urlencode
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -18,7 +18,7 @@ from authorization.selectors import (
 )
 from commerce.models import CommerceOrder, CommerceOrderStatus, Offer, OfferStatus
 from capacity.selectors import capacity_availability_many
-from journeys.collaboration_models import JourneyBlockerStatus
+from journeys.collaboration_models import JourneyBlocker, JourneyBlockerStatus
 from journeys.models import (
     Journey, JourneyRequest, JourneyStatus, RequestStatus, WorkflowKind,
 )
@@ -415,8 +415,7 @@ def _journey_item(journey, caps, *, operator_case_url=None, space_slug=None):
         "identity": f"journey:{journey.pk}",
         "blockers": [
             {"source": "journey_blocker", "id": str(blocker.pk)}
-            for blocker in journey.blockers.all()
-            if blocker.status == JourneyBlockerStatus.ACTIVE
+            for blocker in journey.work_active_blockers
         ],
         # Never imply an executable transition without a verified owner action.
         "next": [],
@@ -615,8 +614,20 @@ def space_activity_work_scope_available(*, profile, space, responsibility_key=No
     return bool(allowed if lens_ids is None else allowed & lens_ids)
 
 
+def _work_blockers():
+    # Work only displays active blocker identities. Use a dedicated projection
+    # attribute so the complete owner relation remains unchanged elsewhere.
+    return Prefetch(
+        "blockers",
+        queryset=JourneyBlocker.objects.filter(
+            status=JourneyBlockerStatus.ACTIVE,
+        ).only("id", "journey_id"),
+        to_attr="work_active_blockers",
+    )
+
+
 def _journey_section(journey):
-    if journey.blockers.filter(status=JourneyBlockerStatus.ACTIVE).exists():
+    if journey.work_active_blockers:
         return "blocked"
     if journey.status in {
         JourneyStatus.DRAFT,
@@ -828,7 +839,7 @@ def build_space_work_projection(
                 workflow=WorkflowKind.REGISTRATION,
             )
             .select_related("activity")
-            .prefetch_related("blockers")
+            .prefetch_related(_work_blockers())
             .order_by("-created_at", "pk")
         )
         for journey in _selected(journeys, "journey", source_kind, source_id):
@@ -897,7 +908,7 @@ def build_space_work_projection(
             service_journeys_visible_to(profile)
             .filter(activity_id__in=service_ids)
             .select_related("activity", "service_context")
-            .prefetch_related("blockers")
+            .prefetch_related(_work_blockers())
         )
         for journey in _selected(journeys, "journey", source_kind, source_id):
             if (
