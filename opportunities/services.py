@@ -5,7 +5,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone
 
-from authorization.services import has_platform_authority
+from authorization.constants import PermissionCode
+from authorization.services import can, has_platform_authority
 from domain_events.contracts import DomainEventType
 from domain_events.services import emit_domain_event
 
@@ -113,15 +114,83 @@ def add_opportunity_zone(*, revision, zone, role, actor):
     return relation
 
 
-@transaction.atomic
-def add_requirement(*, revision, actor, kind, title, description="", is_mandatory=True, position=0):
-    _ensure_curator(actor)
-    revision = OpportunityRevision.objects.select_for_update(of=("self",)).order_by().get(pk=revision.pk)
+def _editable_requirement_revision(*, revision, actor, expected_opportunity_version=None):
+    # The parent is locked first, just as during publication and lifecycle changes.
+    if not can(actor, PermissionCode.OPPORTUNITIES_MANAGE):
+        raise PermissionDenied("Une autorité de gestion Opportunity est requise.")
+    opportunity = Opportunity.objects.select_for_update(of=("self",)).order_by().get(pk=revision.opportunity_id)
+    revision = OpportunityRevision.objects.select_for_update(of=("self",)).order_by().get(
+        pk=revision.pk, opportunity=opportunity,
+    )
+    if not can(actor, PermissionCode.OPPORTUNITIES_MANAGE):
+        raise PermissionDenied("L’autorité de gestion Opportunity a changé.")
+    if opportunity.publication_status == OpportunityPublicationStatus.MERGED:
+        raise ValidationError("Les conditions d’une Opportunity fusionnée ne peuvent pas être modifiées.")
     if revision.published_at is not None:
         raise ValidationError("Une révision publiée est immuable.")
-    requirement = OpportunityRequirement(revision=revision, kind=kind, title=(title or "").strip(), description=description or "", is_mandatory=is_mandatory, position=position)
+    if expected_opportunity_version is not None and opportunity.updated_at.isoformat() != expected_opportunity_version:
+        raise ValidationError("Le dossier a changé depuis votre lecture. Relisez ses conditions.")
+    return opportunity, revision
+
+
+@transaction.atomic
+def add_requirement(*, revision, actor, kind, title, description="", is_mandatory=True, position=0,
+                    expected_opportunity_version=None):
+    opportunity, revision = _editable_requirement_revision(
+        revision=revision, actor=actor, expected_opportunity_version=expected_opportunity_version,
+    )
+    requirement = OpportunityRequirement(
+        revision=revision, kind=kind, title=(title or "").strip(), description=description or "",
+        is_mandatory=is_mandatory, position=position,
+    )
     requirement.save()
+    # The existing reviewed publication token is invalidated by a composition edit.
+    opportunity.save(update_fields=["updated_at"])
     return requirement
+
+
+def _reviewed_requirement(*, revision, requirement, actor, expected_opportunity_version,
+                          expected_requirement_version):
+    if not expected_opportunity_version or not expected_requirement_version:
+        raise ValidationError("Relisez le dossier et la condition avant modification.")
+    opportunity, revision = _editable_requirement_revision(
+        revision=revision, actor=actor, expected_opportunity_version=expected_opportunity_version,
+    )
+    requirement = OpportunityRequirement.objects.select_for_update(of=("self",)).order_by().filter(
+        pk=requirement.pk, revision=revision,
+    ).first()
+    if requirement is None or requirement.updated_at.isoformat() != expected_requirement_version:
+        raise ValidationError("Cette condition a changé ou n'appartient plus à cette révision.")
+    return opportunity, requirement
+
+
+@transaction.atomic
+def update_requirement(*, revision, requirement, actor, kind, title, description="", is_mandatory=True,
+                       position=0, expected_opportunity_version, expected_requirement_version):
+    opportunity, requirement = _reviewed_requirement(
+        revision=revision, requirement=requirement, actor=actor,
+        expected_opportunity_version=expected_opportunity_version,
+        expected_requirement_version=expected_requirement_version,
+    )
+    requirement.kind = kind
+    requirement.title = (title or "").strip()
+    requirement.description = description or ""
+    requirement.is_mandatory = is_mandatory
+    requirement.position = position
+    requirement.save()
+    opportunity.save(update_fields=["updated_at"])
+    return requirement
+
+
+@transaction.atomic
+def remove_requirement(*, revision, requirement, actor, expected_opportunity_version, expected_requirement_version):
+    opportunity, requirement = _reviewed_requirement(
+        revision=revision, requirement=requirement, actor=actor,
+        expected_opportunity_version=expected_opportunity_version,
+        expected_requirement_version=expected_requirement_version,
+    )
+    requirement.delete()
+    opportunity.save(update_fields=["updated_at"])
 
 
 @transaction.atomic

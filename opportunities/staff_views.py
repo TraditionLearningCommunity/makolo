@@ -4,6 +4,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from django.views import View
 from django.views.generic import TemplateView
 
@@ -19,6 +21,7 @@ from .models import (
     OpportunitySubmissionStatus,
 )
 from .services import (
+    add_requirement,
     archive_opportunity,
     create_opportunity,
     create_opportunity_revision,
@@ -27,12 +30,15 @@ from .services import (
     merge_opportunities,
     publish_opportunity_revision,
     record_source_check,
+    remove_requirement,
     start_submission_review,
+    update_requirement,
     withdraw_opportunity,
 )
 from .staff_forms import (
     OpportunityCreateForm,
     OpportunityMergeForm,
+    OpportunityRequirementForm,
     OpportunityRevisionForm,
     OpportunitySourceCheckForm,
     OpportunitySourceForm,
@@ -163,6 +169,96 @@ class OpportunityStaffRevisionCreateView(LoginRequiredMixin, View):
         else:
             messages.error(request, "La révision contient des données invalides.")
         return redirect("opportunities:staff-detail", pk=opportunity.pk)
+
+
+@method_decorator(never_cache, name="dispatch")
+class OpportunityStaffRevisionRequirementsView(LoginRequiredMixin, TemplateView):
+    template_name = "opportunities/staff_revision_requirements.html"
+    login_url = "core:login"
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
+        if not can(request.user, PermissionCode.OPPORTUNITIES_MANAGE):
+            raise PermissionDenied("Une autorité de gestion Opportunity est requise.")
+        return super().dispatch(request, *args, **kwargs)
+
+    def _objects(self):
+        opportunity = get_object_or_404(Opportunity, pk=self.kwargs["pk"])
+        revision = get_object_or_404(opportunity.revisions, pk=self.kwargs["revision_pk"])
+        requirement = None
+        if self.kwargs.get("requirement_pk"):
+            requirement = get_object_or_404(revision.requirements, pk=self.kwargs["requirement_pk"])
+        return opportunity, revision, requirement
+
+    def get_context_data(self, **kwargs):
+        from core.platform_presentation import platform_modules_for
+
+        context = super().get_context_data(**kwargs)
+        opportunity, revision, requirement = self._objects()
+        initial = {}
+        if requirement is not None:
+            initial = {
+                field: getattr(requirement, field)
+                for field in OpportunityRequirementForm.base_fields
+            }
+        context.update(
+            platform_modules=platform_modules_for(self.request.user),
+            platform_page="curation",
+            platform_heading="Conditions de l’opportunité",
+            opportunity=opportunity, revision=revision, selected=requirement,
+            editable=revision.published_at is None and opportunity.publication_status != OpportunityPublicationStatus.MERGED,
+            page_obj=Paginator(revision.requirements.order_by("position", "created_at", "pk"), PAGE_SIZE).get_page(
+                self.request.GET.get("page"),
+            ),
+            requirement_form=kwargs.get("requirement_form", OpportunityRequirementForm(initial=initial)),
+            error_message=kwargs.get("error_message"),
+        )
+        return context
+
+    def post(self, request, *args, **kwargs):
+        opportunity, revision, requirement = self._objects()
+        action = request.POST.get("action")
+        expected_opportunity_version = (request.POST.get("expected_opportunity_version") or "").strip()
+        expected_requirement_version = (request.POST.get("expected_requirement_version") or "").strip()
+        if not expected_opportunity_version or (requirement is not None and not expected_requirement_version):
+            return self.render_to_response(self.get_context_data(
+                error_message="Relisez le dossier avant de modifier ses conditions.",
+            ), status=400)
+        if action not in {"save", "remove"} or (action == "remove" and (
+            requirement is None or request.POST.get("confirmed") != "yes"
+        )):
+            return self.render_to_response(self.get_context_data(
+                error_message="Confirmez l’action sur cette condition.",
+            ), status=400)
+        form = OpportunityRequirementForm(request.POST)
+        if action == "save" and not form.is_valid():
+            return self.render_to_response(self.get_context_data(requirement_form=form), status=400)
+        try:
+            if action == "remove":
+                remove_requirement(
+                    revision=revision, requirement=requirement, actor=request.user,
+                    expected_opportunity_version=expected_opportunity_version,
+                    expected_requirement_version=expected_requirement_version,
+                )
+                message = "Condition du brouillon retirée."
+            elif requirement is None:
+                add_requirement(
+                    revision=revision, actor=request.user,
+                    expected_opportunity_version=expected_opportunity_version, **form.cleaned_data,
+                )
+                message = "Condition ajoutée au brouillon."
+            else:
+                update_requirement(
+                    revision=revision, requirement=requirement, actor=request.user,
+                    expected_opportunity_version=expected_opportunity_version,
+                    expected_requirement_version=expected_requirement_version, **form.cleaned_data,
+                )
+                message = "Condition du brouillon mise à jour."
+        except ValidationError as exc:
+            return self.render_to_response(self.get_context_data(error_message=_error_message(exc)), status=409)
+        messages.success(request, message)
+        return redirect("opportunities:staff-revision-requirements", pk=opportunity.pk, revision_pk=revision.pk)
 
 
 class OpportunityStaffPublishRevisionView(LoginRequiredMixin, View):

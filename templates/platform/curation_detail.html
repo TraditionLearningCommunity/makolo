@@ -17,6 +17,7 @@
 <div class="module"><div><strong>{{ row.item.title }} — v{{ row.item.version }}</strong>
 <p class="muted">{{ row.item.issuer_name }} · {% if row.item.published_at %}Publiée le {{ row.item.published_at|date:'d/m/Y H:i' }}{% else %}Brouillon{% endif %}</p>
 {% if row.item.change_summary %}<p>{{ row.item.change_summary }}</p>{% endif %}</div>
+{% if can_manage %}<a class="link secondary" href="{% url 'opportunities:staff-revision-requirements' opportunity.pk row.item.pk %}">{% if row.item.published_at %}Consulter les conditions{% else %}Préparer les conditions{% endif %}</a>{% endif %}
 {% if can_manage and not row.item.published_at and opportunity.publication_status != 'merged' %}
 <form method="post" action="{% url 'platform_web:curation-decision' opportunity.pk %}">
 {% csrf_token %}

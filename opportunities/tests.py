@@ -1,8 +1,12 @@
 from datetime import timedelta
+import threading
+import unittest
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.test import TestCase
+from django.db import close_old_connections, connection, connections
+from django.test import Client, TestCase, TransactionTestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from domain_events.models import DomainEventOutbox
@@ -184,3 +188,76 @@ class OpportunityDomainTests(TestCase):
         opportunity.refresh_from_db()
         self.assertEqual(opportunity.publication_status, OpportunityPublicationStatus.ARCHIVED)
         self.assertTrue(opportunity.revisions.filter(pk=revision.pk).exists())
+
+
+
+@unittest.skipUnless(connection.vendor == "postgresql", "Opportunity publication locks require PostgreSQL")
+class OpportunityRequirementPublicationConcurrencyTests(TransactionTestCase):
+    def test_requirement_edit_and_reviewed_publication_cannot_both_win(self):
+        from .models import Opportunity, OpportunityRevision
+
+        actor = User.objects.create_user(username="opp-requirement-concurrency", is_staff=True, is_superuser=True)
+        op = create_opportunity(actor=actor, kind=OpportunityKind.JOB)
+        revision = create_opportunity_revision(opportunity=op, actor=actor, title="Fixture concurrent", issuer_name="Fixture issuer")
+        create_opportunity_source(opportunity=op, actor=actor, source_type=OpportunitySourceType.OFFICIAL,
+            source_name="Fixture source", url="https://example.test/concurrency", is_primary=True)
+        op.refresh_from_db()
+        reviewed_version = op.updated_at.isoformat()
+        barrier = threading.Barrier(2)
+        results, errors = {}, []
+
+        def edit():
+            close_old_connections()
+            try:
+                user = User.objects.get(pk=actor.pk)
+                target = OpportunityRevision.objects.get(pk=revision.pk)
+                barrier.wait(timeout=10)
+                try:
+                    add_requirement(revision=target, actor=user, kind=OpportunityRequirementKind.DOCUMENT,
+                        title="Fixture condition", expected_opportunity_version=reviewed_version)
+                except ValidationError:
+                    results["edit"] = False
+                else:
+                    results["edit"] = True
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                connections.close_all()
+
+        def publish():
+            close_old_connections()
+            try:
+                client = Client()
+                client.force_login(User.objects.get(pk=actor.pk))
+                barrier.wait(timeout=10)
+                response = client.post(reverse("platform_web:curation-decision", args=[op.pk]), {
+                    "action": "publish_revision", "expected_state": "draft", "expected_version": reviewed_version,
+                    "target_id": revision.pk, "target_version": revision.created_at.isoformat(),
+                    "reason": "Fixture publication concurrently reviewed", "confirm": "1",
+                })
+                if response.status_code not in (302, 409):
+                    raise AssertionError(f"Unexpected status {response.status_code}")
+                results["publish"] = response.status_code == 302
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                connections.close_all()
+
+        workers = [threading.Thread(target=edit), threading.Thread(target=publish)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=30)
+        self.assertFalse(any(worker.is_alive() for worker in workers))
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(results.values()), [False, True])
+        op = Opportunity.objects.get(pk=op.pk)
+        revision = OpportunityRevision.objects.get(pk=revision.pk)
+        if results["edit"]:
+            self.assertEqual(op.publication_status, OpportunityPublicationStatus.DRAFT)
+            self.assertIsNone(revision.published_at)
+            self.assertEqual(revision.requirements.count(), 1)
+        else:
+            self.assertEqual(op.publication_status, OpportunityPublicationStatus.PUBLISHED)
+            self.assertEqual(op.current_revision_id, revision.pk)
+            self.assertEqual(revision.requirements.count(), 0)
