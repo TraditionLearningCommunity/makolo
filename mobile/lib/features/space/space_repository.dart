@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/actor_context_controller.dart';
+import '../../auth/token_store.dart';
 import '../../data/local/makolo_database.dart';
 import '../../data/local/profile_store.dart';
 import '../../network/api_error.dart';
@@ -746,10 +747,15 @@ final class WorkspaceContextRepository {
   Future<SpaceActorIdentity> createSpace({
     required String name,
     required bool publicProfile,
+    required AuthSession expectedSession,
   }) async {
     final engine = _requireSync();
-    final response = await engine.api.post(
+    if (!engine.isActive || expectedSession.profileId != profileId) {
+      throw const MakoloRequestCancelled();
+    }
+    final response = await engine.api.postForSession(
       'api/v1/organizations/workspaces/',
+      expectedSession: expectedSession,
       body: {'name': name.trim(), 'public_profile': publicProfile},
     );
     final space = _requiredMap(response.jsonObject(), 'space');
