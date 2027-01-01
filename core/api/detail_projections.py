@@ -584,7 +584,7 @@ def build_access_detail(*, access, profile):
         }
 
     from django.utils import timezone
-    from presentations.access_right import access_right_presentation
+    from access.right_facts import access_right_presentation
     from tickets.selectors import ticket_transfer_web_path_for_access
 
     ticket_transfer_web = ticket_transfer_web_path_for_access(access=access, profile=profile)

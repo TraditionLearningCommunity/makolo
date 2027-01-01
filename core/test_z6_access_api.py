@@ -301,8 +301,13 @@ class Z6PersonalAccessAPIContractTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
     def test_right_presentation_distinguishes_declared_window_from_validation(self):
+        from access.right_facts import access_right_presentation as owner_right_facts
         from presentations.access_right import access_right_presentation
+        from presentations.product_language import ACCESS_STATUS_LABELS
 
+        self.assertIs(access_right_presentation, owner_right_facts)
+        self.assertEqual(ACCESS_STATUS_LABELS, dict(AccessStatus.choices))
+        self.assertEqual(ACCESS_STATUS_LABELS[AccessStatus.VALID], "Valide")
         self.mine.valid_from = self.now + timedelta(hours=1)
         self.mine.valid_until = self.now + timedelta(hours=2)
         self.mine.save(update_fields=["valid_from", "valid_until", "updated_at"])

@@ -77,7 +77,8 @@ test('visitor resumes paid Event after auth, then Discovery exposes canonical Ac
   await expect(discoveryAccess).toBeVisible();
   await discoveryAccess.click();
   await expect(page).toHaveURL(/\/me\/accesses\//);
-  await expect(page.getByText('Valide', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Droit accordé', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/Dans la période prévue.*Le contrôle de l’accès détermine son utilisation/)).toBeVisible();
   const accessUrl = page.url();
 
   await page.goto('/notifications/');

@@ -5,7 +5,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from access.models import AccessCredential, AccessStatus, CredentialStatus
-from presentations.access_right import access_right_presentation
+from access.right_facts import access_right_presentation
 from access.selectors import access_credential_is_presentable_to
 from core.participant_selectors import (
     participant_access_search,
