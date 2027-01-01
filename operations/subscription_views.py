@@ -25,6 +25,7 @@ from subscriptions.catalog_addition import (BENEFIT_FIELDS, REQUIREMENT_FIELDS, 
 from subscriptions.catalog_draft_edit import edit_catalog_draft_billing, edit_catalog_draft_metadata
 from subscriptions.catalog_usage import catalog_version_usage
 from subscriptions.staff_transition import can_request_staff_offer
+from subscriptions.ongoing_selectors import operator_ongoing_observation
 from subscriptions.grant_review import grant_attribution_review, create_reviewed_grant
 from subscriptions.catalog_removal import draft_content_removal_review, remove_draft_catalog_content
 from subscriptions.authorization import get_subscription_for_actor, subscriptions_visible_to_actor
@@ -787,6 +788,8 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
             assessment.decision_form = SubscriptionReviewForm(auto_id=f"review_{assessment.pk}_%s")
             assessment.review_revision = platform_review_revision(actor=self.request.user, assessment=assessment)
         grants_page = Paginator(grants, 20).get_page(params.get("grants_page"))
+        context.update(operator_ongoing_observation(actor=self.request.user, subscription_id=subscription.pk,
+            page=params.get("ongoing_page")))
         context.update(
             {
                 "subscription": subscription,
