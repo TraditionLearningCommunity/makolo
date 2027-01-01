@@ -68,7 +68,8 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
       widget.runtime.actorContext?.addListener(_actorChanged);
     }
     if (oldWidget.runtime != widget.runtime ||
-        oldWidget.slug != widget.slug || oldWidget.kind != widget.kind) {
+        oldWidget.slug != widget.slug ||
+        oldWidget.kind != widget.kind) {
       _scopeEpoch++;
       _refreshing = false;
       _loadingMore = false;
@@ -86,7 +87,10 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
   void _actorChanged() {
     if (!mounted) return;
     _scopeEpoch++;
-    setState(() { _refreshing = false; _loadingMore = false; });
+    setState(() {
+      _refreshing = false;
+      _loadingMore = false;
+    });
     unawaited(_ensure());
   }
 
@@ -133,8 +137,13 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
   Future<void> _loadMore() async {
     final actor = _actor;
     final repository = widget.runtime.space;
-    if (_loadingMore || _refreshing || actor == null ||
-        repository == null || repository.sync == null) return;
+    if (_loadingMore ||
+        _refreshing ||
+        actor == null ||
+        repository == null ||
+        repository.sync == null) {
+      return;
+    }
     final epoch = _scopeEpoch;
     setState(() => _loadingMore = true);
     try {
@@ -142,7 +151,9 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
     } on Object {
       // Owner source records the failure; retain only its usable projection.
     } finally {
-      if (mounted && epoch == _scopeEpoch && _actor?.space.id == actor.space.id) {
+      if (mounted &&
+          epoch == _scopeEpoch &&
+          _actor?.space.id == actor.space.id) {
         setState(() => _loadingMore = false);
       }
     }
@@ -177,8 +188,11 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
           stream: repository.watchResourceFamily(actor.space, widget.kind),
           builder: (context, projectionSnapshot) {
             final observed = projectionSnapshot.data?.payload;
-            final payload = observed?['space_id'] == actor.space.id &&
-                observed?['kind'] == widget.kind ? observed : null;
+            final payload =
+                observed?['space_id'] == actor.space.id &&
+                    observed?['kind'] == widget.kind
+                ? observed
+                : null;
             final rows = _rows(payload?['items']);
             final count = payload?['count'] is num
                 ? (payload!['count'] as num).toInt()
@@ -204,13 +218,23 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
             final children = <Widget>[
               if (payload == null)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: MakoloSpacing.xl),
-                  child: Center(child: state.lastErrorCode == null &&
-                      repository.sync != null && (_refreshing || state.lastSuccessAt == null)
-                    ? const CircularProgressIndicator.adaptive()
-                    : const Text('Cette collection n’a pas encore pu être consultée.')),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: MakoloSpacing.xl,
+                  ),
+                  child: Center(
+                    child:
+                        state.lastErrorCode == null &&
+                            repository.sync != null &&
+                            (_refreshing || state.lastSuccessAt == null)
+                        ? const CircularProgressIndicator.adaptive()
+                        : const Text(
+                            'Cette collection n’a pas encore pu être consultée.',
+                          ),
+                  ),
                 )
-              else if (rows.isEmpty && count == 0 && payload['has_more'] != true)
+              else if (rows.isEmpty &&
+                  count == 0 &&
+                  payload['has_more'] != true)
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     vertical: MakoloSpacing.xl,
@@ -268,18 +292,25 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
                 const ListTile(title: Text('La sélection reste à compléter.')),
               if (payload?['has_more'] == true)
                 TextButton(
-                  onPressed: _loadingMore || _refreshing || repository.sync == null
-                      ? null : _loadMore,
+                  onPressed:
+                      _loadingMore || _refreshing || repository.sync == null
+                      ? null
+                      : _loadMore,
                   child: Text(_loadingMore ? 'Chargement…' : 'Voir la suite'),
                 ),
               if (state.lastErrorCode != null && payload != null)
-                const Text('Les dernières informations disponibles sont conservées.'),
-
+                const Text(
+                  'Les dernières informations disponibles sont conservées.',
+                ),
             ];
 
             return _scaffold(
               title: descriptor.$1,
-              count: state.lastErrorCode == null && payload?['_offset_traversal'] != true ? count : null,
+              count:
+                  state.lastErrorCode == null &&
+                      payload?['_offset_traversal'] != true
+                  ? count
+                  : null,
               children: children,
             );
           },

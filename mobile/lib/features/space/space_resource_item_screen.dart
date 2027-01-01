@@ -57,7 +57,8 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
       widget.runtime.actorContext?.addListener(_actorChanged);
     }
     if (oldWidget.runtime != widget.runtime ||
-        oldWidget.slug != widget.slug || oldWidget.kind != widget.kind ||
+        oldWidget.slug != widget.slug ||
+        oldWidget.kind != widget.kind ||
         oldWidget.id != widget.id) {
       _scopeEpoch++;
       _refreshing = false;
@@ -128,8 +129,11 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
           stream: repository.watchResourceFamily(actor.space, widget.kind),
           builder: (context, projectionSnapshot) {
             final observed = projectionSnapshot.data?.payload;
-            final payload = observed?['space_id'] == actor.space.id &&
-                observed?['kind'] == widget.kind ? observed : null;
+            final payload =
+                observed?['space_id'] == actor.space.id &&
+                    observed?['kind'] == widget.kind
+                ? observed
+                : null;
             final item = _findItem(payload?['items'], widget.id);
             final title = _text(item?['title']) ?? _titleFor(widget.kind);
             final detail = _text(item?['detail']);
@@ -163,7 +167,11 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
                       ),
                     )
                   : item == null
-                  ? const Center(child: Text('Cette ressource n’est pas dans la sélection actuelle. Revenez à la collection.'))
+                  ? const Center(
+                      child: Text(
+                        'Cette ressource n’est pas dans la sélection actuelle. Revenez à la collection.',
+                      ),
+                    )
                   : widget.kind == 'asset'
                   ? _MediaResourceBody(
                       api: widget.runtime.api,

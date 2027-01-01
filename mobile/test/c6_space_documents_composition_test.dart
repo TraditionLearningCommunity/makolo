@@ -590,21 +590,30 @@ void main() {
     addTearDown(database.close);
     final store = ProfileStore(database, 'profile-a');
     final actor = await ActorContextController.restore(
-      profileId: 'profile-a', store: _LocalActorStore(),
+      profileId: 'profile-a',
+      store: _LocalActorStore(),
     );
     addTearDown(actor.dispose);
     final space = SpaceActorIdentity(id: 'space-a', slug: 'atelier');
     await actor.selectSpace(space);
-    final tokens = MemoryTokenStore(session: const AuthSession(
-      accessToken: 'access', refreshToken: 'refresh', profileId: 'profile-a',
-    ));
+    final tokens = MemoryTokenStore(
+      session: const AuthSession(
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        profileId: 'profile-a',
+      ),
+    );
     var failure = 0;
     var count = 21;
     final requests = <int>[];
     final api = MakoloApiClient(
-      baseUri: Uri.parse('https://makolo.invalid/'), tokenStore: tokens,
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: tokens,
       dio: MockClient((request) async {
-        expect(request.url.path, '/api/v1/organizations/workspaces/atelier/us/resources/');
+        expect(
+          request.url.path,
+          '/api/v1/organizations/workspaces/atelier/us/resources/',
+        );
         final offset = int.parse(request.url.queryParameters['offset']!);
         expect(request.url.queryParameters['kind'], 'template');
         requests.add(offset);
@@ -612,24 +621,50 @@ void main() {
           return MockResponse('{"detail":"owner unavailable"}', failure);
         }
         final items = [
-          for (var index = offset; index < count && index < offset + 20; index++)
+          for (
+            var index = offset;
+            index < count && index < offset + 20;
+            index++
+          )
             {'id': 'row-$index', 'kind': 'template', 'title': 'Modèle $index'},
         ];
-        return MockResponse(jsonEncode({
-          'space_id': 'space-a', 'kind': 'template', 'visibility': 'visible',
-          'counts': {'template': count}, 'count': count, 'total_count': count,
-          'items': items, 'has_more': offset + items.length < count,
-          'next_offset': offset + items.length,
-        }), 200);
+        return MockResponse(
+          jsonEncode({
+            'space_id': 'space-a',
+            'kind': 'template',
+            'visibility': 'visible',
+            'counts': {'template': count},
+            'count': count,
+            'total_count': count,
+            'items': items,
+            'has_more': offset + items.length < count,
+            'next_offset': offset + items.length,
+          }),
+          200,
+        );
       }).dio,
     );
     addTearDown(api.close);
-    final sync = SyncEngine(api: api, store: store, database: database, profileId: 'profile-a');
+    final sync = SyncEngine(
+      api: api,
+      store: store,
+      database: database,
+      profileId: 'profile-a',
+    );
     final repository = WorkspaceContextRepository(
-      database: database, store: store, profileId: 'profile-a', actorContext: actor, sync: sync,
+      database: database,
+      store: store,
+      profileId: 'profile-a',
+      actorContext: actor,
+      sync: sync,
     );
     final source = repository.resourceFamilySource(space, 'template');
-    Future<List> rows() async => (await repository.readResourceFamily(space, 'template'))!.payload['items'] as List;
+    Future<List> rows() async =>
+        (await repository.readResourceFamily(
+              space,
+              'template',
+            ))!.payload['items']
+            as List;
     await repository.refreshResourceFamily(space, 'template');
     expect(await rows(), hasLength(20));
     failure = 503;
@@ -658,135 +693,260 @@ void main() {
     expect((await repository.readSource(source)).invalidated, isTrue);
   });
 
-  testWidgets('Space resource continuation opens the acquired owner detail and clears changed context', (tester) async {
-    final database = MakoloDatabase.memory();
-    addTearDown(database.close);
-    final store = ProfileStore(database, 'profile-a');
-    final actor = await ActorContextController.restore(
-      profileId: 'profile-a', store: _LocalActorStore(),
-    );
-    addTearDown(actor.dispose);
-    final space = SpaceActorIdentity(id: 'space-a', slug: 'atelier');
-    await actor.selectSpace(space);
-    const session = AuthSession(
-      accessToken: 'access', refreshToken: 'refresh', profileId: 'profile-a',
-    );
-    final tokens = MemoryTokenStore(session: session);
-    final requested = <int>[];
-    final api = MakoloApiClient(
-      baseUri: Uri.parse('https://makolo.invalid/'), tokenStore: tokens,
-      dio: MockClient((request) async {
-        expect(request.url.path, '/api/v1/organizations/workspaces/atelier/us/resources/');
-        expect(request.url.queryParameters['kind'], 'template');
-        final offset = int.parse(request.url.queryParameters['offset']!);
-        requested.add(offset);
-        final items = [
-          for (var index = offset; index < 21 && index < offset + 20; index++)
-            {'id': 'item-$index', 'kind': 'template', 'title': 'Modèle $index',
-              'owner': 'presentations', 'metadata': {'version_number': 1}},
-        ];
-        return MockResponse(jsonEncode({
-          'space_id': 'space-a', 'kind': 'template', 'visibility': 'visible',
-          'counts': {'template': 21}, 'count': 21, 'total_count': 21,
-          'items': items, 'has_more': offset + items.length < 21,
-          'next_offset': offset + items.length,
-        }), 200);
-      }).dio,
-    );
-    addTearDown(api.close);
-    final sync = SyncEngine(api: api, store: store, database: database, profileId: 'profile-a');
-    final repository = WorkspaceContextRepository(
-      database: database, store: store, profileId: 'profile-a',
-      actorContext: actor, sync: sync,
-    );
-    await repository.refreshResourceFamily(space, 'template');
-    final runtime = AppRuntime(tokens: tokens, session: session,
-      recovery: SessionRecoveryController(), actorContext: actor, api: api,
-      database: database, store: store, sync: sync, space: repository);
-    final router = GoRouter(
-      initialLocation: '/space/atelier/us/resources/template',
-      routes: [
-        GoRoute(path: '/space/atelier/us/resources/template', builder: (_, _) =>
-          SpaceResourceFamilyScreen(runtime: runtime, slug: 'atelier', kind: 'template')),
-        GoRoute(path: '/space/atelier/us/resources/template/:id', builder: (_, state) =>
-          SpaceResourceItemScreen(runtime: runtime, slug: 'atelier', kind: 'template',
-            id: state.pathParameters['id']!)),
-      ],
-    );
-    addTearDown(router.dispose);
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Voir la suite'), 400);
-    await tester.tap(find.text('Voir la suite'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Modèle 20'), 250);
-    expect(requested, [0, 20]);
-    expect(find.text('Voir la suite'), findsNothing);
-    await tester.tap(find.text('Modèle 20'));
-    await tester.pumpAndSettle();
-    expect(router.routeInformationProvider.value.uri.path, endsWith('/item-20'));
-    expect(find.text('Modèle 20'), findsOneWidget);
-    expect(requested, [0, 20]);
-    await actor.selectSpace(SpaceActorIdentity(id: 'space-b', slug: 'ailleurs'));
-    await tester.pumpAndSettle();
-    expect(find.text('Modèle 20'), findsNothing);
-    expect(find.text('Cette ressource n’est plus disponible.'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-  });
-
-  testWidgets('same slug and resource id under a different runtime never retains old Profile snapshot', (tester) async {
-    final database = MakoloDatabase.memory();
-    addTearDown(database.close);
-    final space = SpaceActorIdentity(id: 'same-space', slug: 'atelier');
-    Future<AppRuntime> runtime(String profile, String title) async {
-      final store = ProfileStore(database, profile);
-      final actor = await ActorContextController.restore(profileId: profile, store: _LocalActorStore());
+  testWidgets(
+    'Space resource continuation opens the acquired owner detail and clears changed context',
+    (tester) async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, 'profile-a');
+      final actor = await ActorContextController.restore(
+        profileId: 'profile-a',
+        store: _LocalActorStore(),
+      );
       addTearDown(actor.dispose);
+      final space = SpaceActorIdentity(id: 'space-a', slug: 'atelier');
       await actor.selectSpace(space);
+      const session = AuthSession(
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        profileId: 'profile-a',
+      );
+      final tokens = MemoryTokenStore(session: session);
+      final requested = <int>[];
+      final api = MakoloApiClient(
+        baseUri: Uri.parse('https://makolo.invalid/'),
+        tokenStore: tokens,
+        dio: MockClient((request) async {
+          expect(
+            request.url.path,
+            '/api/v1/organizations/workspaces/atelier/us/resources/',
+          );
+          expect(request.url.queryParameters['kind'], 'template');
+          final offset = int.parse(request.url.queryParameters['offset']!);
+          requested.add(offset);
+          final items = [
+            for (var index = offset; index < 21 && index < offset + 20; index++)
+              {
+                'id': 'item-$index',
+                'kind': 'template',
+                'title': 'Modèle $index',
+                'owner': 'presentations',
+                'metadata': {'version_number': 1},
+              },
+          ];
+          return MockResponse(
+            jsonEncode({
+              'space_id': 'space-a',
+              'kind': 'template',
+              'visibility': 'visible',
+              'counts': {'template': 21},
+              'count': 21,
+              'total_count': 21,
+              'items': items,
+              'has_more': offset + items.length < 21,
+              'next_offset': offset + items.length,
+            }),
+            200,
+          );
+        }).dio,
+      );
+      addTearDown(api.close);
+      final sync = SyncEngine(
+        api: api,
+        store: store,
+        database: database,
+        profileId: 'profile-a',
+      );
       final repository = WorkspaceContextRepository(
-        database: database, store: store, profileId: profile, actorContext: actor,
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+        actorContext: actor,
+        sync: sync,
       );
-      await store.putProjection(
-        kind: SpaceSyncKeys.resourceFamilyProjectionKind,
-        resourceKey: SpaceSyncKeys.resourceFamilyResourceKey(space.id, 'template'),
-        schemaVersion: 1,
-        payload: {
-          'space_id': space.id, 'kind': 'template', 'visibility': 'visible',
-          'count': 1, 'counts': {'template': 1}, 'total_count': 1,
-          'items': [{'id': 'same-item', 'kind': 'template', 'title': title,
-            'owner': 'presentations', 'metadata': {'version_number': 1}}],
-          'has_more': false, 'next_offset': 1,
-        },
+      await tester.runAsync(
+        () => repository.refreshResourceFamily(space, 'template'),
       );
-      final session = AuthSession(accessToken: 'access-$profile',
-        refreshToken: 'refresh-$profile', profileId: profile);
-      return AppRuntime(tokens: MemoryTokenStore(session: session), session: session,
-        recovery: SessionRecoveryController(), actorContext: actor,
-        database: database, store: store, space: repository);
-    }
-    final before = await runtime('profile-a', 'Seulement A');
-    final after = await runtime('profile-b', 'Seulement B');
-    Widget family(AppRuntime r) => MaterialApp(home: SpaceResourceFamilyScreen(
-      runtime: r, slug: 'atelier', kind: 'template'));
-    Widget detail(AppRuntime r) => MaterialApp(home: SpaceResourceItemScreen(
-      runtime: r, slug: 'atelier', kind: 'template', id: 'same-item'));
-    await tester.pumpWidget(family(before));
-    await tester.pumpAndSettle();
-    expect(find.text('Seulement A'), findsOneWidget);
-    await tester.pumpWidget(family(after));
-    expect(find.text('Seulement A'), findsNothing);
-    await tester.pumpAndSettle();
-    expect(find.text('Seulement B'), findsOneWidget);
-    await tester.pumpWidget(detail(before));
-    await tester.pumpAndSettle();
-    expect(find.text('Seulement A'), findsOneWidget);
-    await tester.pumpWidget(detail(after));
-    expect(find.text('Seulement A'), findsNothing);
-    await tester.pumpAndSettle();
-    expect(find.text('Seulement B'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-  });
+      final runtime = AppRuntime(
+        tokens: tokens,
+        session: session,
+        recovery: SessionRecoveryController(),
+        actorContext: actor,
+        api: api,
+        database: database,
+        store: store,
+        sync: sync,
+        space: repository,
+      );
+      final router = GoRouter(
+        initialLocation: '/space/atelier/us/resources/template',
+        routes: [
+          GoRoute(
+            path: '/space/atelier/us/resources/template',
+            builder: (_, _) => SpaceResourceFamilyScreen(
+              runtime: runtime,
+              slug: 'atelier',
+              kind: 'template',
+            ),
+          ),
+          GoRoute(
+            path: '/space/atelier/us/resources/template/:id',
+            builder: (_, state) => SpaceResourceItemScreen(
+              runtime: runtime,
+              slug: 'atelier',
+              kind: 'template',
+              id: state.pathParameters['id']!,
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Voir la suite'), 400);
+      await tester.runAsync(() => tester.tap(find.text('Voir la suite')));
+      var observed = 0;
+      for (var frame = 0; frame < 120; frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 25));
+        observed =
+            await tester.runAsync(() async {
+              final page = await repository.readResourceFamily(
+                space,
+                'template',
+              );
+              return (page?.payload['items'] as List?)?.length ?? 0;
+            }) ??
+            0;
+        if (observed == 21) break;
+      }
+      expect(observed, 21);
+      await tester.scrollUntilVisible(find.text('Modèle 20'), 250);
+      expect(requested, [0, 20]);
+      expect(find.text('Voir la suite'), findsNothing);
+      await tester.tap(find.text('Modèle 20'));
+      await tester.pumpAndSettle();
+      // Imperative GoRouter pushes may preserve the browser URL. Verify the
+      // real route builder and the exact path parameter from the pushed page.
+      final detail = find.byType(SpaceResourceItemScreen);
+      expect(detail, findsOneWidget);
+      expect(tester.widget<SpaceResourceItemScreen>(detail).id, 'item-20');
+      expect(find.text('Modèle 20'), findsOneWidget);
+      expect(requested, [0, 20]);
+      await tester.runAsync(
+        () => actor.selectSpace(
+          SpaceActorIdentity(id: 'space-b', slug: 'ailleurs'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Modèle 20'), findsNothing);
+      expect(
+        find.text('Cette ressource n’est plus disponible.'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
 
+  testWidgets(
+    'same slug and resource id under a different runtime never retains old Profile snapshot',
+    (tester) async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final space = SpaceActorIdentity(id: 'same-space', slug: 'atelier');
+      Future<AppRuntime> runtime(String profile, String title) async {
+        final store = ProfileStore(database, profile);
+        final actor = await ActorContextController.restore(
+          profileId: profile,
+          store: _LocalActorStore(),
+        );
+        addTearDown(actor.dispose);
+        await actor.selectSpace(space);
+        final repository = WorkspaceContextRepository(
+          database: database,
+          store: store,
+          profileId: profile,
+          actorContext: actor,
+        );
+        await store.putProjection(
+          kind: SpaceSyncKeys.resourceFamilyProjectionKind,
+          resourceKey: SpaceSyncKeys.resourceFamilyResourceKey(
+            space.id,
+            'template',
+          ),
+          schemaVersion: 1,
+          payload: {
+            'space_id': space.id,
+            'kind': 'template',
+            'visibility': 'visible',
+            'count': 1,
+            'counts': {'template': 1},
+            'total_count': 1,
+            'items': [
+              {
+                'id': 'same-item',
+                'kind': 'template',
+                'title': title,
+                'owner': 'presentations',
+                'metadata': {'version_number': 1},
+              },
+            ],
+            'has_more': false,
+            'next_offset': 1,
+          },
+        );
+        final session = AuthSession(
+          accessToken: 'access-$profile',
+          refreshToken: 'refresh-$profile',
+          profileId: profile,
+        );
+        return AppRuntime(
+          tokens: MemoryTokenStore(session: session),
+          session: session,
+          recovery: SessionRecoveryController(),
+          actorContext: actor,
+          database: database,
+          store: store,
+          space: repository,
+        );
+      }
+
+      final before = await runtime('profile-a', 'Seulement A');
+      final after = await runtime('profile-b', 'Seulement B');
+      Widget family(AppRuntime r) => MaterialApp(
+        home: SpaceResourceFamilyScreen(
+          runtime: r,
+          slug: 'atelier',
+          kind: 'template',
+        ),
+      );
+      Widget detail(AppRuntime r) => MaterialApp(
+        home: SpaceResourceItemScreen(
+          runtime: r,
+          slug: 'atelier',
+          kind: 'template',
+          id: 'same-item',
+        ),
+      );
+      await tester.pumpWidget(family(before));
+      await tester.pumpAndSettle();
+      expect(find.text('Seulement A'), findsOneWidget);
+      await tester.pumpWidget(family(after));
+      expect(find.text('Seulement A'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('Seulement B'), findsOneWidget);
+      await tester.pumpWidget(detail(before));
+      await tester.pumpAndSettle();
+      expect(find.text('Seulement A'), findsOneWidget);
+      await tester.pumpWidget(detail(after));
+      expect(find.text('Seulement A'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('Seulement B'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
 }
