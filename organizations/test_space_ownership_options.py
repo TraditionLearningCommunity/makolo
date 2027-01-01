@@ -14,6 +14,7 @@ from django.utils import timezone
 from authorization.constants import PermissionCode, SystemRoleCode
 from authorization.models import Mandate, MandateStatus
 from authorization.services import can, grant_space_role
+from operations.models import OperationsAuditLog
 from organizations.models import TeamMembership, TeamMembershipStatus
 from organizations.services import add_or_update_member, create_organization
 from organizations.team_responsibilities import transfer_space_ownership
@@ -108,6 +109,63 @@ class OwnershipOptionsTests(TestCase):
         self.assertTrue(can(self.member, PermissionCode.FINANCE_VIEW, self.space))
         self.assertTrue(can(self.owner, PermissionCode.FINANCE_VIEW, self.space))
         self.assertEqual(self.send(target_owner=True, relinquish=True).status_code, 403)
+
+    def test_legacy_appointment_replay_does_not_create_a_second_effect(self):
+        audit = OperationsAuditLog.objects.filter(
+            target_id=str(self.space.pk), action="organization.ownership_transferred",
+        )
+        before = audit.count()
+        data = {
+            "target_membership_id": str(self.target.pk),
+            "relinquish_current_owner": False,
+        }
+        first = self.client.post(self.url, data, content_type="application/json")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["ownership_change"]["kind"], "coowner_added")
+        self.assertEqual(self.client.post(
+            self.url, data, content_type="application/json",
+        ).status_code, 400)
+        self.assertEqual(audit.count(), before + 1)
+        self.assertEqual(Mandate.objects.filter(
+            space=self.space, profile=self.member, role__code=SystemRoleCode.SPACE_OWNER,
+            status=MandateStatus.ACTIVE,
+        ).count(), 1)
+
+    def test_expired_actor_admin_preserves_owner_and_rejects_whole_transmission(self):
+        expired = grant_space_role(
+            profile=self.owner, space=self.space, role=SystemRoleCode.SPACE_ADMIN,
+            granted_by=self.owner,
+        )
+        expired.valid_until = timezone.now() - timedelta(seconds=1)
+        expired.save(update_fields=["valid_until", "updated_at"])
+        audit = OperationsAuditLog.objects.filter(
+            target_id=str(self.space.pk), action="organization.ownership_transferred",
+        )
+        before = audit.count()
+        rows = self.client.get(self.url).json()["candidates"]
+        candidate = next(row for row in rows if row["membership_id"] == str(self.target.pk))
+        self.assertTrue(candidate["can_add_coowner"])
+        self.assertFalse(candidate["can_transmit"])
+        response = self.send(relinquish=True)
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn("ownership_change", response.json())
+        self.assertTrue(can(self.owner, PermissionCode.SPACE_OWNERSHIP_MANAGE, self.space))
+        self.assertFalse(can(self.member, PermissionCode.SPACE_OWNERSHIP_MANAGE, self.space))
+        self.assertFalse(Mandate.objects.filter(
+            space=self.space, profile=self.member, role__code=SystemRoleCode.SPACE_OWNER,
+        ).exists())
+        self.assertEqual(audit.count(), before)
+
+        # The distinct appointment remains legitimate and does not renew Admin.
+        self.assertEqual(self.send().status_code, 200)
+        self.assertEqual(self.send(target_owner=True, relinquish=True).status_code, 400)
+        self.assertTrue(can(self.owner, PermissionCode.SPACE_OWNERSHIP_MANAGE, self.space))
+        self.assertTrue(can(self.member, PermissionCode.SPACE_OWNERSHIP_MANAGE, self.space))
+        self.assertEqual(audit.count(), before + 1)
+        expired.refresh_from_db()
+        self.assertFalse(expired.is_current())
+        self.assertEqual(expired.status, MandateStatus.ACTIVE)
+        self.assertIsNotNone(expired.valid_until)
 
     def test_crossed_target_self_and_inactive_after_selection_do_not_mutate(self):
         owner_row = TeamMembership.objects.get(

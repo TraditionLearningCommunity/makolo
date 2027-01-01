@@ -267,6 +267,17 @@ def space_ownership_options(*, actor, space, membership_id=None):
         team__organization=space, team__is_default=True,
         user=actor, status=TeamMembershipStatus.ACTIVE,
     ).exists()
+    # The existing transmission also promises continuing administration.
+    # An ACTIVE but non-current Admin mandate cannot be renewed implicitly.
+    admin_role = get_system_role(SystemRoleCode.SPACE_ADMIN, scope_type=AuthorityScope.SPACE)
+    actor_admin_active = Mandate.objects.filter(
+        profile=actor, space=space, scope_type=AuthorityScope.SPACE,
+        role=admin_role, status=MandateStatus.ACTIVE,
+    ).exists()
+    actor_admin_current = current_mandates().filter(
+        profile=actor, space=space, scope_type=AuthorityScope.SPACE, role=admin_role,
+    ).exists()
+    can_transmit = actor_active and (not actor_admin_active or actor_admin_current)
     current = set(current_mandates().filter(
         space=space, scope_type=AuthorityScope.SPACE, role=role,
     ).values_list("profile_id", flat=True))
@@ -294,7 +305,6 @@ def space_ownership_options(*, actor, space, membership_id=None):
     for membership in memberships:
         already_owner = membership.user_id in current
         can_add = not already_owner
-        can_transmit = actor_active
         if not (can_add or can_transmit):
             continue
         candidates.append({
@@ -394,13 +404,15 @@ def transfer_space_ownership(*, membership, actor, relinquish_current_owner=True
         if owner_mandate is None:
             raise ValidationError("Le mandat Owner courant n'est plus actif.")
         revoke_mandate(mandate=owner_mandate, actor=actor)
-        grant_standard_space_role(
+        actor_admin = grant_standard_space_role(
             profile=actor,
             space=space,
             role_code=SystemRoleCode.SPACE_ADMIN,
             granted_by=actor,
             source="space-ownership-transfer",
         )
+        if not actor_admin.is_current():
+            raise ValidationError("Votre mandat Admin n'est pas en cours de validité. Vérifiez-le avant la transmission.")
         _sync_legacy_space_role(
             membership=actor_membership,
             space=space,

@@ -17,3 +17,10 @@ Syntaxe AST Python vérifiée ; aucun runtime Django/Flutter exécuté par l'aut
 
 ## Réserves
 La sélection reste une observation non mutante : le service décide et verrouille au POST, les canaux Web/API existants et la révocation concurrente restent propriétaires. La qualification du formulaire général d'attribution Owner, de tous les cycles de délégation et de l'ensemble de GOV n'est pas assimilée à ce lot. Recette Samsung et navigateur, CI et concurrence PostgreSQL à qualifier. Le refus de réutiliser un état ancien ne constitue pas une politique d'identité ou une décision sur la personne humaine.
+
+
+### Contre-revue : continuité d'administration après transmission
+
+Le service propriétaire existant réutilise un mandat de rôle `ACTIVE` même si sa fenêtre est expirée. Un ancien mandat Admin du transmetteur à fenêtre fermée ne garantit donc pas l'administration promise. La sélection owner n'annonce plus cette transmission lorsque le mandat Admin actif n'est pas courant, et le service revalide le mandat retourné sous transaction avant ACK. Si la continuité d'administration n'est pas établie, la transaction entière est annulée, y compris le grant destinataire et la révocation Owner. L'ajout distinct d'un copropriétaire reste possible dans ses conditions ordinaires. Aucun renouvellement, réactivation ni prolongation implicite : la situation du mandat expiré relève des autorités et procédures existantes, ou d'un arbitrage métier si celles-ci restent insuffisantes.
+
+Le rejeu de l'ancien POST sans `expected_*` ne crée ni nouvelle nomination ni audit fictif : premier effet confirmé, doublon refusé explicitement. Un reçu ancien n'est pas inventé. Tests supplémentaires préparés pour le rejeu legacy et le rollback avec Admin expiré, y compris nomination distincte et transmission à un copropriétaire existant. Leur exécution applicative doit être attestée par la coordination sur le SHA intégré.
