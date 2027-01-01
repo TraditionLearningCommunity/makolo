@@ -245,6 +245,8 @@ jobs:
           python manage.py test
           opportunities.tests
           core.test_platform_curation_source_preparation
+          core.test_platform_curation_initial_preparation
+          core.test_platform_curation_queue
           services.test_task32_opportunities
           services.test_task32_concurrency
       - name: Run Payments and Services T33 PostgreSQL tests
@@ -252,6 +254,7 @@ jobs:
         run: >-
           python manage.py test
           payments.test_task33_obligations
+          payments.test_provider_configuration
           payments.test_task33_concurrency
           services.test_task33_external_flows
           services.test_task33_concurrency
