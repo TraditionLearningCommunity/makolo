@@ -1,14 +1,19 @@
+from uuid import UUID
+
+from django.core import signing
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import permissions, serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.api.privacy import PrivateNoStoreMixin
 from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
 from organizations.models import Organization
@@ -353,6 +358,8 @@ class OrganizationProgramAPIView(APIView):
                 if allowed_to_manage else {}
             ),
         }
+        if scoped and has_direct_space_permission(request.user, organization, PermissionCode.LOYALTY_VIEW):
+            payload["memberships_url"] = f"/api/v1/loyalty/organizations/{organization.slug}/programs/{program.pk}/memberships/"
         if request.user.is_authenticated and not scoped:
             account = LoyaltyAccount.objects.filter(
                 program=program,
@@ -377,6 +384,63 @@ class OrganizationProgramAPIView(APIView):
         if request.user.is_authenticated:
             response["Cache-Control"] = "private, no-store"
         return response
+
+
+class SpaceMembershipsAPIView(PrivateNoStoreMixin, APIView):
+    """Read the existing Loyalty workspace history, never member-only codes."""
+    permission_classes = [permissions.IsAuthenticated]
+    page_size = 50
+    cursor_salt = "loyalty.space.memberships.v1"
+
+    def get(self, request, slug, program_pk):
+        organization = get_object_or_404(Organization, slug=slug)
+        if not has_direct_space_permission(request.user, organization, PermissionCode.LOYALTY_VIEW):
+            raise NotFound()
+        program = get_object_or_404(LoyaltyProgram, pk=program_pk, organization=organization)
+        rows = get_subscriptions_visible_to(request.user).filter(program=program)
+        scope = [str(request.user.pk), str(organization.pk), str(program.pk)]
+        cursor = request.query_params.get("cursor")
+        if cursor:
+            try:
+                data = signing.loads(cursor, salt=self.cursor_salt, max_age=3600)
+                if data["scope"] != scope:
+                    raise ValueError()
+                stamp = parse_datetime(data["requested_at"])
+                identifier = UUID(data["id"])
+                if stamp is None or timezone.is_naive(stamp):
+                    raise ValueError()
+            except (signing.BadSignature, ValueError, TypeError, KeyError, AttributeError):
+                raise ValidationError({"cursor": "Reprenez la liste des adhésions."})
+            rows = rows.filter(Q(requested_at__lt=stamp) | Q(requested_at=stamp, pk__lt=identifier))
+        page = list(rows.order_by("-requested_at", "-pk")[: self.page_size + 1])
+        more = len(page) > self.page_size
+        page = page[: self.page_size]
+        results = [
+            {
+                "id": str(row.pk),
+                "member_name": row.user.full_name or row.user.username,
+                "plan_name": row.plan.name,
+                "status": row.status,
+                "requested_at": row.requested_at,
+                "starts_at": row.starts_at,
+                "ends_at": row.ends_at,
+            }
+            for row in page
+        ]
+        next_cursor = None
+        if more:
+            last = page[-1]
+            next_cursor = signing.dumps({
+                "scope": scope,
+                "requested_at": last.requested_at.isoformat(),
+                "id": str(last.pk),
+            }, salt=self.cursor_salt)
+        return Response({
+            "organization_id": str(organization.pk),
+            "program_id": str(program.pk),
+            "results": results,
+            "next_cursor": next_cursor,
+        })
 
 
 class MembershipJoinAPIView(APIView):

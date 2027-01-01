@@ -146,6 +146,7 @@ class AppuisDashboard extends StatefulWidget {
     required this.busy,
     required this.onAction,
     required this.onReadProgram,
+    this.onReadSpaceMemberships,
     required this.onCreateSpaceItem,
     required this.canMutate,
     required this.canSpendRecognition,
@@ -165,6 +166,7 @@ class AppuisDashboard extends StatefulWidget {
   final bool busy;
   final AppuisAction onAction;
   final AppuisProgramReader onReadProgram;
+  final Future<Map<String, dynamic>> Function(String, String, String?)? onReadSpaceMemberships;
   final AppuisSpaceCreator onCreateSpaceItem;
   final bool canMutate;
   final bool Function() canSpendRecognition;
@@ -753,6 +755,9 @@ class _AppuisDashboardState extends State<AppuisDashboard> {
           loyalty: loyalty,
           space: widget.space,
           onReadProgram: widget.onReadProgram,
+          onReadSpaceMemberships: widget.onReadSpaceMemberships,
+          actorChanges: widget.actorChanges,
+          actorIsCurrent: widget.actorIsCurrent,
           onAction: widget.onAction,
           allowed: widget.allowed,
           onCreateSpaceItem: widget.onCreateSpaceItem,
