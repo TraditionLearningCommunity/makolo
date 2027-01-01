@@ -89,6 +89,7 @@ class LoadedContextSearchBar extends StatelessWidget {
     this.additionalChoices = const {},
     this.selectedChoice,
     this.onChoice,
+    this.allChoicesLabel = 'Toutes les réponses',
   });
 
   final LoadedContextSearch criteria;
@@ -100,6 +101,7 @@ class LoadedContextSearchBar extends StatelessWidget {
   final Map<String, String> additionalChoices;
   final String? selectedChoice;
   final ValueChanged<String?>? onChoice;
+  final String allChoicesLabel;
 
   Widget _searchInput() => TextField(
     key: ValueKey('$surfaceKey-search-input'),
@@ -151,7 +153,7 @@ class LoadedContextSearchBar extends StatelessWidget {
             CheckedPopupMenuItem(
               value: '__all__',
               checked: selectedChoice == null,
-              child: const Text('Toutes les réponses'),
+              child: Text(allChoicesLabel),
             ),
             for (final choice in additionalChoices.entries)
               CheckedPopupMenuItem(

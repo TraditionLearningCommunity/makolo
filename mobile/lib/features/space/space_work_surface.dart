@@ -8,18 +8,97 @@ import '../../design/behavior_states.dart';
 import '../../design/makolo_components.dart';
 import '../../design/makolo_theme.dart';
 import '../../presentation/contracts/space_presentation.dart';
+import '../../presentation/fields/contextual_loaded_search.dart';
 
-class SpaceWorkSurface extends StatelessWidget {
+class SpaceWorkSurface extends StatefulWidget {
   const SpaceWorkSurface({
     super.key,
     required this.payload,
     this.onLoadMore,
     this.mediaBaseUri,
+    this.profileId,
+    this.initialQuery = '',
+    this.initialTitleOnly = false,
   });
 
   final Map<String, dynamic> payload;
   final void Function(String section)? onLoadMore;
   final Uri? mediaBaseUri;
+  final String? profileId;
+  final String initialQuery;
+  final bool initialTitleOnly;
+
+  @override
+  State<SpaceWorkSurface> createState() => _SpaceWorkSurfaceState();
+}
+
+class _SpaceWorkSurfaceState extends State<SpaceWorkSurface> {
+  final LoadedContextSearch _search = LoadedContextSearch();
+  String? _selectedSection;
+  Map<String, dynamic> get payload => widget.payload;
+  void Function(String)? get onLoadMore => widget.onLoadMore;
+  Uri? get mediaBaseUri => widget.mediaBaseUri;
+
+  Object _scope(SpaceWorkSurface value) => (
+    value.profileId,
+    _map(value.payload['space'])?['id'] ??
+        _map(value.payload['space'])?['slug'],
+    value.payload['responsibility'],
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _search.input.text = widget.initialQuery;
+    _search.setTitleOnly(widget.initialTitleOnly);
+    _search.addListener(_searchChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant SpaceWorkSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final scopeChanged = _scope(oldWidget) != _scope(widget);
+    final routeChanged =
+        oldWidget.initialQuery != widget.initialQuery ||
+        oldWidget.initialTitleOnly != widget.initialTitleOnly;
+    if (scopeChanged || routeChanged) {
+      _selectedSection = null;
+      _search.clear();
+      if (!scopeChanged || routeChanged) {
+        _search.input.text = widget.initialQuery;
+        _search.setTitleOnly(widget.initialTitleOnly);
+      }
+    } else if (_selectedSection != null &&
+        !(_map(payload['sections'])?.containsKey(_selectedSection) ?? false)) {
+      _selectedSection = null;
+    }
+  }
+
+  void _searchChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _search.removeListener(_searchChanged);
+    _search.dispose();
+    super.dispose();
+  }
+
+  List<Map<String, dynamic>> _matchingItems(Map<String, dynamic> section) =>
+      (section['items'] is List ? section['items'] as List : const [])
+          .whereType<Map>()
+          .map(_copyMap)
+          .where((item) {
+            final context = _map(item['context']);
+            return _search.matches(_string(item['title']) ?? '', [
+              _string(item['summary']),
+              _string(context?['work_label']),
+              _string(context?['owner_state_label']),
+              _string(_map(context?['activity'])?['title']),
+            ]);
+          })
+          .toList(growable: false);
 
   @override
   Widget build(BuildContext context) {
@@ -63,6 +142,25 @@ class SpaceWorkSurface extends StatelessWidget {
     // Server composition owns the reading order and eight métier chapters.
     // Never rank/reorder by local timestamps, amounts or UI popularity.
     final visible = _composeSections(sections, presentation);
+    final filtered = _search.active || _selectedSection != null;
+    final complete =
+        payload['coverage_state'] == 'established' &&
+        payload['composition_state'] != 'partial' &&
+        !visible.any((section) => section.hasMore);
+    final resultCount = visible.fold<int>(
+      0,
+      (count, section) => count + section.items.length,
+    );
+    final sectionChoices = <String, String>{
+      for (final entry in sections.entries)
+        if (_string(_map(entry.value)?['representation'])
+            case final String label)
+          if (_map(entry.value)?['items'] is List &&
+              ((_map(entry.value)!['items'] as List).isNotEmpty ||
+                  _map(entry.value)?['has_more'] == true ||
+                  entry.key == _selectedSection))
+            entry.key: label,
+    };
 
     return ListView(
       key: const Key('space-work-projection'),
@@ -147,7 +245,7 @@ class SpaceWorkSurface extends StatelessWidget {
             MakoloActionButton(
               appearance: MakoloActionAppearance.secondary,
               icon: Icons.search,
-              label: 'Rechercher',
+              label: 'Recherche générale',
               onPressed: () => context.push('/space/search'),
             ),
             MakoloActionButton(
@@ -159,7 +257,21 @@ class SpaceWorkSurface extends StatelessWidget {
           ],
         ),
         const SizedBox(height: MakoloSpacing.md),
-        if (visible.isEmpty)
+        LoadedContextSearchBar(
+          criteria: _search,
+          surfaceKey: 'space-work',
+          compactFilters: true,
+          allChoicesLabel: 'Toutes les sections',
+          additionalChoices:
+              sectionChoices.length > 1 || _selectedSection != null
+              ? sectionChoices
+              : const {},
+          selectedChoice: _selectedSection,
+          onChoice: (choice) => setState(() => _selectedSection = choice),
+        ),
+        if (filtered)
+          Text(loadedContextSearchSummary(resultCount, complete: complete)),
+        if (visible.isEmpty && !filtered)
           Text(
             payload['coverage_state'] == 'partial' ||
                     payload['composition_state'] == 'partial'
@@ -193,7 +305,7 @@ class SpaceWorkSurface extends StatelessWidget {
             ),
           ),
           const SizedBox(height: MakoloSpacing.sm),
-          if (section.items.isEmpty)
+          if (section.items.isEmpty && !filtered)
             const Text('Aucun élément dans cet aperçu.'),
           for (final item in section.items) _item(context, item, section.key),
           if (section.hasMore) ...[
@@ -208,7 +320,17 @@ class SpaceWorkSurface extends StatelessWidget {
                   } else {
                     final slug = _string(_map(payload['space'])?['slug'])!;
                     context.push(
-                      '/space/${Uri.encodeComponent(slug)}/work/${Uri.encodeComponent(section.key)}',
+                      Uri(
+                        path:
+                            '/space/${Uri.encodeComponent(slug)}/work/${Uri.encodeComponent(section.key)}',
+                        queryParameters: _search.active || _search.titleOnly
+                            ? {
+                                if (_search.active)
+                                  'q': _search.input.text.trim(),
+                                if (_search.titleOnly) 'title_only': '1',
+                              }
+                            : null,
+                      ).toString(),
                     );
                   }
                 },
@@ -539,10 +661,12 @@ class SpaceWorkSurface extends StatelessWidget {
           final key = _string(candidate);
           if (key == null || chapters.containsKey(key)) continue;
           final section = _map(sections[key]);
-          if (section == null) continue;
-          final rows = section['items'];
-          if ((rows is List && rows.isNotEmpty) ||
-              section['has_more'] == true) {
+          if (section == null ||
+              (_selectedSection != null && key != _selectedSection)) {
+            continue;
+          }
+          final rows = _matchingItems(section);
+          if (rows.isNotEmpty || section['has_more'] == true) {
             chapters[key] = title;
             break;
           }
@@ -552,16 +676,19 @@ class SpaceWorkSurface extends StatelessWidget {
     final result = <_WorkSection>[];
     for (final key in keys) {
       final section = _map(sections[key]);
-      if (section == null) continue;
-      final items = section['items'];
-      if (items is! List) continue;
+      if (section == null ||
+          (_selectedSection != null && key != _selectedSection)) {
+        continue;
+      }
+      if (section['items'] is! List) continue;
+      final items = _matchingItems(section);
       if (items.isEmpty && section['has_more'] != true) continue;
       result.add(
         _WorkSection(
           key: key,
           label: _string(section['representation']) ?? key,
           chapterTitle: chapters[key],
-          items: items.whereType<Map>().map(_copyMap).toList(growable: false),
+          items: items,
           hasMore: section['has_more'] == true,
         ),
       );

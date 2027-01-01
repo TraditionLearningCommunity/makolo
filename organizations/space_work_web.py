@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from django.http import Http404
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit, urlunsplit
+import unicodedata
 from django.urls import reverse
 
 from authorization.constants import PermissionCode
@@ -156,7 +157,44 @@ def _activity_owner_url(space, item, *, profile=None, responsibility="all", sect
     )
 
 
-def _compose_sections(space, projection, *, profile=None, origin_page=None):
+def _loaded_work_terms(text):
+    """Presentation-only matching, same vocabulary as loaded mobile search."""
+    value = unicodedata.normalize("NFKD", text.casefold().replace("œ", "oe"))
+    return "".join(char for char in value if not unicodedata.combining(char)).split()
+
+
+def _loaded_work_match(item, terms, title_only):
+    context = item.get("context") or {}
+    values = [item.get("title")]
+    if not title_only:
+        values += [
+            item.get("summary"), context.get("work_label"),
+            context.get("owner_state_label"),
+            (context.get("activity") or {}).get("title"),
+        ]
+    haystack = " ".join(_loaded_work_terms(" ".join(
+        value for value in values if isinstance(value, str)
+    )))
+    return all(term in haystack for term in terms)
+
+
+def _loaded_work_query(request):
+    return (request.GET.get("q") or "").strip()[:120], request.GET.get("title_only") == "1"
+
+
+def _loaded_work_query_params(query, title_only):
+    return {**({"q": query} if query else {}), **({"title_only": "1"} if title_only else {})}
+
+
+def _with_work_query(url, query, title_only):
+    fields = _loaded_work_query_params(query, title_only)
+    if not fields:
+        return url
+    parts = urlsplit(url)
+    return urlunsplit(parts._replace(query="&".join(filter(None, [parts.query, urlencode(fields)]))))
+
+
+def _compose_sections(space, projection, *, profile=None, origin_page=None, query="", title_only=False):
     sections = projection.get("sections") or {}
     section_order = (
         (projection.get("presentation") or {}).get("section_order")
@@ -168,10 +206,13 @@ def _compose_sections(space, projection, *, profile=None, origin_page=None):
     for group in (projection.get("business_world") or {}).get("reading_groups", ()):
         for index, key in enumerate(group.get("section_keys", ())):
             chapters[key] = group.get("representation") if index == 0 else None
+    terms = _loaded_work_terms(query)
     composed = []
     for key in section_order:
         section = sections.get(key) or {}
         raw_items = section.get("items") or ()
+        if terms:
+            raw_items = [item for item in raw_items if _loaded_work_match(item, terms, title_only)]
         if not raw_items and not section.get("has_more"):
             continue
         label = section.get("representation") or key.replace("_", " ").title()
@@ -296,6 +337,7 @@ def _compose_sections(space, projection, *, profile=None, origin_page=None):
                     ) + "?" + urlencode({
                         "responsibility": projection.get("responsibility", "all"),
                         "page": (origin_page + 1) if origin_page is not None else 2,
+                        **_loaded_work_query_params(query, title_only),
                     })
                 ) if (
                     section.get("has_more")
@@ -330,13 +372,18 @@ class SpaceWorkView(SpaceWebMixin):
         if projection is None:
             raise Http404
 
+        query, title_only = _loaded_work_query(self.request)
         sections = _compose_sections(
-            self.space, projection, profile=self.request.user
+            self.space, projection, profile=self.request.user,
+            query=query, title_only=title_only,
         )
         context.update(
             {
                 "projection": projection,
                 "work_sections": sections,
+                "work_query": query,
+                "work_title_only": title_only,
+                "work_match_count": sum(len(section["items"]) for section in sections),
                 "work_has_items": any(
                     section["items"] or section["has_more"] for section in sections
                 ),
@@ -430,8 +477,10 @@ class SpaceWorkCollectionView(SpaceWebMixin):
         )
         if projection is None:
             raise Http404
+        query, title_only = _loaded_work_query(self.request)
         sections = _compose_sections(
             self.space, projection, profile=self.request.user, origin_page=page,
+            query=query, title_only=title_only,
         )
         section = (projection.get("sections") or {}).get(section_key) or {}
         section_label = section.get("representation") or "Métier"
@@ -443,11 +492,15 @@ class SpaceWorkCollectionView(SpaceWebMixin):
         def page_url(number):
             return base + "?" + urlencode({
                 "responsibility": responsibility, "page": number,
+                **_loaded_work_query_params(query, title_only),
             })
 
         context.update({
             "projection": projection,
             "work_sections": sections,
+            "work_query": query,
+            "work_title_only": title_only,
+            "work_match_count": sum(len(section["items"]) for section in sections),
             "work_has_items": any(
                 s["items"] or s["has_more"] for s in sections
             ),
@@ -464,10 +517,10 @@ class SpaceWorkCollectionView(SpaceWebMixin):
                 "Aucun autre élément dans cette page."
                 if page > 1 else section.get("empty_message")
             ),
-            "work_root_url": work_back_url(
+            "work_root_url": _with_work_query(work_back_url(
                 space=self.space, responsibility=responsibility,
                 section=section_key,
-            ),
+            ), query, title_only),
             "work_previous_url": page_url(page - 1) if page > 1 else None,
             "work_next_url": page_url(page + 1)
             if section.get("has_more") and page < MAX_WORK_PAGE else None,

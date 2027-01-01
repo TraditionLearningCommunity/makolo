@@ -192,11 +192,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Œuvre déjà connue'), findsOneWidget);
       expect(find.text('Réessayer la liste'), findsNothing);
+      final search = find.byKey(const ValueKey('space-work-search-input'));
+      await tester.enterText(search, 'actuelle');
+      await tester.pumpAndSettle();
+      expect(find.text('Œuvre déjà connue'), findsNothing);
+      expect(
+        find.textContaining('La sélection peut être incomplète'),
+        findsOneWidget,
+      );
       offline = false;
       await tester.tap(find.text('Afficher la suite'));
       await tester.pumpAndSettle();
       expect(find.text('Œuvre déjà connue'), findsNothing);
       expect(find.text('Œuvre actuelle'), findsOneWidget);
+      expect(tester.widget<TextField>(search).controller!.text, 'actuelle');
 
       await actors.selectPersonal();
       await tester.pumpAndSettle();

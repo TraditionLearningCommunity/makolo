@@ -377,6 +377,7 @@ class _SpaceProjectionBody extends StatelessWidget {
       ),
       SpaceShellSurface.work => SpaceWorkSurface(
         payload: payload,
+        profileId: profileId,
         mediaBaseUri: mediaBaseUri,
       ),
       SpaceShellSurface.us => _usBody(context, payload),

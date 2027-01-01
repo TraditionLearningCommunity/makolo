@@ -689,6 +689,8 @@ GoRouter createMakoloRouter(
             runtime: runtime,
             actor: actor,
             section: state.pathParameters['section']!,
+            initialQuery: state.uri.queryParameters['q'] ?? '',
+            initialTitleOnly: state.uri.queryParameters['title_only'] == '1',
           );
         },
       ),

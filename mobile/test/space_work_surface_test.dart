@@ -1,8 +1,152 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:makolo_mobile/features/space/space_work_surface.dart';
 
 void main() {
+  testWidgets(
+    'Métier reuses contextual loaded search, preserves partial owner continuation and resets scope',
+    (tester) async {
+      var more = 0;
+      Future<void> render({
+        String space = 'space-a',
+        String profile = 'profile-a',
+        bool expanded = false,
+      }) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SpaceWorkSurface(
+              profileId: profile,
+              payload: {
+                'primary_business_label': 'Activités',
+                'archetype': 'generic',
+                'responsibility': 'all',
+                'space': {'id': space, 'slug': space},
+                'coverage_state': expanded ? 'established' : 'partial',
+                'sections': {
+                  'activities': {
+                    'representation': 'Activités',
+                    'has_more': !expanded,
+                    'items': [
+                      {
+                        'title': 'Atelier connu',
+                        'summary': 'Première étape',
+                        'source': {'kind': 'activity', 'id': 'a'},
+                        'capabilities': ['view'],
+                      },
+                      if (expanded)
+                        {
+                          'title': 'École suivante',
+                          'summary': 'Second lot',
+                          'source': {'kind': 'activity', 'id': 'b'},
+                          'capabilities': ['view'],
+                        },
+                    ],
+                  },
+                },
+              },
+              onLoadMore: (section) {
+                expect(section, 'activities');
+                more++;
+              },
+            ),
+          ),
+        ),
+      );
+      await render();
+      final search = find.byKey(const ValueKey('space-work-search-input'));
+      expect(search, findsOneWidget);
+      await tester.enterText(search, 'ecole');
+      await tester.pumpAndSettle();
+      expect(find.text('Atelier connu'), findsNothing);
+      expect(
+        find.textContaining('La sélection peut être incomplète'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.text('Afficher la suite'));
+      await tester.tap(find.text('Afficher la suite'));
+      expect(more, 1);
+      await render(expanded: true);
+      expect(find.text('École suivante'), findsOneWidget);
+      expect(find.text('Atelier connu'), findsNothing);
+      expect(tester.widget<TextField>(search).controller!.text, 'ecole');
+      await render(profile: 'profile-b', expanded: true);
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+      await tester.enterText(search, 'ecole');
+      await tester.pumpAndSettle();
+      await render(space: 'space-b', profile: 'profile-b', expanded: true);
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+      expect(find.text('Atelier connu'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Métier continuation carries search and title filter, then returns to the same local state',
+    (tester) async {
+      final router = GoRouter(
+        initialLocation: '/space/work',
+        routes: [
+          GoRoute(
+            path: '/space/work',
+            builder: (_, _) => const Scaffold(
+              body: SpaceWorkSurface(
+                payload: {
+                  'primary_business_label': 'Métier',
+                  'archetype': 'generic',
+                  'responsibility': 'all',
+                  'space': {'id': 'space-a', 'slug': 'atelier'},
+                  'coverage_state': 'partial',
+                  'sections': {
+                    'activities': {
+                      'representation': 'Activités',
+                      'has_more': true,
+                      'items': [
+                        {
+                          'title': 'Atelier connu',
+                          'summary': 'École',
+                          'source': {'kind': 'activity', 'id': 'a'},
+                          'capabilities': ['view'],
+                        },
+                      ],
+                    },
+                  },
+                },
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/space/:slug/work/:section',
+            builder: (_, state) => Scaffold(body: Text(state.uri.toString())),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      final search = find.byKey(const ValueKey('space-work-search-input'));
+      await tester.enterText(search, 'ecole');
+      await tester.pumpAndSettle();
+      expect(find.text('Atelier connu'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('space-work-filter-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Uniquement dans les intitulés'));
+      await tester.pumpAndSettle();
+      expect(find.text('Atelier connu'), findsNothing);
+      await tester.ensureVisible(find.text('Afficher la suite'));
+      await tester.tap(find.text('Afficher la suite'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('/space/atelier/work/activities?q=ecole&title_only=1'),
+        findsOneWidget,
+      );
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(search).controller!.text, 'ecole');
+      expect(find.text('Atelier connu'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets(
     'Commerce preparation is visible only with direct owner capability and all lens',
     (tester) async {

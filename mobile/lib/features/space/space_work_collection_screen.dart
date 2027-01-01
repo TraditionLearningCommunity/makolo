@@ -19,10 +19,14 @@ class SpaceWorkCollectionScreen extends StatefulWidget {
     required this.runtime,
     required this.actor,
     required this.section,
+    this.initialQuery = '',
+    this.initialTitleOnly = false,
   });
   final AppRuntime runtime;
   final SpaceActorContext actor;
   final String section;
+  final String initialQuery;
+  final bool initialTitleOnly;
   @override
   State<SpaceWorkCollectionScreen> createState() =>
       _SpaceWorkCollectionScreenState();
@@ -155,7 +159,12 @@ class _SpaceWorkCollectionScreenState extends State<SpaceWorkCollectionScreen> {
           if (!actor.perspective.isAll) 'responsibility': actor.perspective.id!,
         },
       ).toString();
-      final data = (await api.get(path)).jsonObject();
+      final data = (await api.get(
+        path,
+        expectedProfileId:
+            widget.runtime.session?.profileId ??
+            widget.runtime.store?.profileId,
+      )).jsonObject();
       if (!mounted || currentVersion != version || !actorValid) return;
       final sections = spaceMap(data['sections']);
       final section = spaceMap(sections?[widget.section]);
@@ -197,7 +206,7 @@ class _SpaceWorkCollectionScreenState extends State<SpaceWorkCollectionScreen> {
         denied = false;
       });
     } on Object catch (error) {
-      if (!mounted || currentVersion != version) return;
+      if (!mounted || currentVersion != version || !actorValid) return;
       setState(() {
         denied =
             error is MakoloApiError &&
@@ -236,6 +245,11 @@ class _SpaceWorkCollectionScreenState extends State<SpaceWorkCollectionScreen> {
                             )
                     : SpaceWorkSurface(
                         payload: payload!,
+                        profileId:
+                            widget.runtime.session?.profileId ??
+                            widget.runtime.store?.profileId,
+                        initialQuery: widget.initialQuery,
+                        initialTitleOnly: widget.initialTitleOnly,
                         mediaBaseUri: widget.runtime.api?.baseUri,
                         onLoadMore: (_) {
                           if (!loading && !pageFailed) {

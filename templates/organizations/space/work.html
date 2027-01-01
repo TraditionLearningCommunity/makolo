@@ -28,13 +28,25 @@
         {% if work_g3_transport_url %}
         <a class="mk-action-button" data-variant="secondary" href="{{ work_g3_transport_url }}">Planifier un départ, une route ou un véhicule</a>
         {% endif %}
-        {% if work_search_url %}<a class="mk-action-button" data-variant="secondary" href="{{ work_search_url }}">Rechercher</a>{% endif %}
+        {% if work_search_url %}<a class="mk-action-button" data-variant="secondary" href="{{ work_search_url }}">Recherche générale</a>{% endif %}
         {% if work_history_url %}<a class="mk-action-button" data-variant="secondary" href="{{ work_history_url }}">Historique</a>{% endif %}
       </div>
     </div>
   </header>
 
-  {% if not work_is_collection and projection.presentation.today_departures %}
+  <form method="get" class="flex flex-wrap gap-3 items-end" aria-label="Recherche dans Métier">
+    <input type="hidden" name="responsibility" value="{{ projection.responsibility }}">
+    {% if work_is_collection %}<input type="hidden" name="page" value="{{ work_collection_page }}">{% endif %}
+    <div><label for="work-query" class="block text-sm font-semibold">Rechercher ici</label>
+      <input type="search" class="mk-input" id="work-query" name="q" value="{{ work_query }}" maxlength="120" placeholder="Dans les éléments affichés"></div>
+    <label class="flex items-center gap-2"><input type="checkbox" name="title_only" value="1"{% if work_title_only %} checked{% endif %}>Uniquement dans les intitulés</label>
+    <button type="submit" class="mk-action-button" data-variant="secondary">Rechercher</button>
+  </form>
+  {% if work_query %}
+  <p role="status" class="text-sm">{% if work_match_count %}{{ work_match_count }} résultat{{ work_match_count|pluralize }} dans les éléments affichés.{% else %}Aucun résultat dans les éléments affichés.{% endif %}{% if projection.coverage_state != "established" %} La sélection peut être incomplète.{% endif %}</p>
+  {% endif %}
+
+  {% if not work_query and not work_is_collection and projection.presentation.today_departures %}
   <section class="mk-panel p-4 sm:p-5" aria-label="Départs aujourd'hui">
     <h3 class="text-base font-extrabold">Aujourd’hui · Départs réels</h3>
     <div class="mt-3 flex flex-wrap gap-2">
@@ -56,7 +68,7 @@
   </nav>
   {% endif %}
 
-  {% if not work_has_items %}
+  {% if not work_has_items and not work_query %}
   <section class="mk-panel p-6" role="status" aria-labelledby="work-empty-title">
     <h3 id="work-empty-title" class="text-xl font-extrabold">{% if work_is_collection %}{{ work_collection_empty }}{% elif projection.coverage_state == "partial" %}Aucun élément à afficher dans cette sélection.{% else %}{{ projection.presentation.empty_message }}{% endif %}</h3>
     {% if projection.coverage_state == "partial" %}<p class="mt-2 text-sm" style="color:var(--mk-muted)">Cette sélection ne décrit pas l’ensemble du travail de l’Espace.</p>{% endif %}

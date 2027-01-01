@@ -1,4 +1,5 @@
 from datetime import timedelta
+from urllib.parse import urlsplit, parse_qs
 
 from django.test import TestCase
 from django.urls import reverse
@@ -78,6 +79,31 @@ class WS3SpaceWorkWebTests(TestCase):
         )
         self.client.force_login(self.platform)
         self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_work_search_filters_loaded_owner_facts_and_preserves_continuation(self):
+        self.space.archetype = SpaceArchetype.GENERIC
+        self.space.save(update_fields=["archetype", "updated_at"])
+        for index in range(20):
+            self._activity(f"Atelier {index:02d}", ActivityStatus.PUBLISHED)
+        target = self._activity("École suivante", ActivityStatus.PUBLISHED)
+        self.client.force_login(self.owner)
+        response = self.client.get(self.url, {"q": "ecole", "title_only": "1"})
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Atelier 00")
+        self.assertContains(response, "La sélection peut être incomplète")
+        section = next(row for row in response.context["work_sections"] if row["key"] == "activities")
+        self.assertEqual(section["items"], [])
+        self.assertTrue(section["has_more"])
+        url = section["continuation_url"]
+        self.assertEqual(parse_qs(urlsplit(url).query)["q"], ["ecole"])
+        self.assertEqual(parse_qs(urlsplit(url).query)["title_only"], ["1"])
+        result = self.client.get(url)
+        self.assertContains(result, "École suivante")
+        self.assertEqual(result.context["work_sections"][0]["items"][0]["source"]["id"], str(target.pk))
+        self.assertContains(result, 'value="ecole"')
+        previous = result.context["work_previous_url"]
+        self.assertEqual(parse_qs(urlsplit(previous).query)["q"], ["ecole"])
+        self.assertEqual(parse_qs(urlsplit(result.context["work_root_url"]).query)["q"], ["ecole"])
 
     def test_archetype_language_is_consumed_from_server_projection(self):
         expected = {
@@ -294,6 +320,11 @@ class WS3SpaceWorkWebTests(TestCase):
         rendered = response.content.decode()
         self.assertIn("Programme autorisé", rendered)
         self.assertNotIn("Programme caché", rendered)
+        filtered = self.client.get(self.url, {"responsibility": f"mandate:{mandate.pk}", "q": "cache"})
+        self.assertEqual(filtered.status_code, 200)
+        self.assertNotContains(filtered, "Programme caché")
+        self.assertContains(filtered, "La sélection peut être incomplète")
+        self.assertEqual(filtered.context["work_match_count"], 0)
 
         self.assertEqual(
             self.client.get(
@@ -307,7 +338,7 @@ class WS3SpaceWorkWebTests(TestCase):
         self.assertEqual(
             self.client.get(
                 self.url,
-                {"responsibility": f"mandate:{mandate.pk}"},
+                {"responsibility": f"mandate:{mandate.pk}", "q": "autorise"},
             ).status_code,
             404,
         )
