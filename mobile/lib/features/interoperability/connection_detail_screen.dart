@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -11,22 +13,28 @@ class ConnectionDetailScreen extends StatefulWidget {
     super.key,
     required Map<String, dynamic> this.offer,
     required this.onConnect,
+    this.isOwnerCurrent,
+    this.isOwnerSessionCurrent,
+    this.ownerChanges,
     this.mutationsEnabled = true,
   }) : connection = null,
-       onManage = null,
-       isOwnerCurrent = null;
+       onManage = null;
 
   const ConnectionDetailScreen.connected({
     super.key,
     required InteroperabilityConnectionProjection this.connection,
     required this.onManage,
     required this.isOwnerCurrent,
+    this.isOwnerSessionCurrent,
+    this.ownerChanges,
     this.mutationsEnabled = true,
   }) : offer = null,
        onConnect = null;
 
   final bool mutationsEnabled;
   final bool Function()? isOwnerCurrent;
+  final Future<bool> Function()? isOwnerSessionCurrent;
+  final Listenable? ownerChanges;
   final Map<String, dynamic>? offer;
   final InteroperabilityConnectionProjection? connection;
   final Future<bool> Function(Map<String, dynamic>)? onConnect;
@@ -44,13 +52,14 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
   bool _consent = false;
   bool _busy = false;
   bool _rotating = false;
+  bool _ownerInvalid = false;
   String? _error;
 
   bool get _isOffer => widget.offer != null;
   bool get _canConnect =>
-      widget.offer?['can_connect'] == true && widget.mutationsEnabled;
+      !_ownerInvalid && widget.offer?['can_connect'] == true && widget.mutationsEnabled;
   bool get _canManage =>
-      widget.connection?.manageable == true &&
+      !_ownerInvalid && widget.connection?.manageable == true &&
       widget.connection?.owner == 'intelligence' &&
       widget.mutationsEnabled;
 
@@ -59,7 +68,7 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
   // still rechecks authority for an explicit research action.
   bool get _canExplore {
     final connection = widget.connection;
-    return connection != null &&
+    return !_ownerInvalid && connection != null &&
         connection.scope == 'profile' &&
         connection.owner == 'intelligence' &&
         connection.manageable &&
@@ -89,10 +98,50 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
   void initState() {
     super.initState();
     _name = TextEditingController(text: _title);
+    widget.ownerChanges?.addListener(_ownerChanged);
+    if (widget.isOwnerSessionCurrent != null) unawaited(_verifyOwner());
+  }
+
+  void _ownerChanged() {
+    if (widget.isOwnerCurrent?.call() == false) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _invalidateOwner());
+    }
+  }
+
+  void _invalidateOwner() {
+    if (!mounted || _ownerInvalid) return;
+    _secret.clear();
+    setState(() {
+      _ownerInvalid = true;
+      _consent = false;
+      _rotating = false;
+      _busy = false;
+      _error = 'Le contexte a changé. Fermez ce formulaire et reprenez depuis Connexions.';
+    });
+  }
+
+  Future<bool> _verifyOwner() async {
+    if (!mounted || _ownerInvalid || widget.isOwnerCurrent?.call() == false) {
+      _invalidateOwner();
+      return false;
+    }
+    try {
+      final check = widget.isOwnerSessionCurrent;
+      if ((check == null || await check()) &&
+          mounted && !_ownerInvalid && widget.isOwnerCurrent?.call() != false) {
+        return true;
+      }
+    } on Object {
+      // A session that cannot be confirmed never receives a secret.
+    }
+    _invalidateOwner();
+    return false;
   }
 
   @override
   void dispose() {
+    widget.ownerChanges?.removeListener(_ownerChanged);
+    _secret.clear();
     _name.dispose();
     _model.dispose();
     _secret.dispose();
@@ -112,6 +161,7 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
     });
     var confirmed = false;
     try {
+      if (!await _verifyOwner()) return;
       confirmed = await widget.onConnect!({
         'name': _name.text.trim(),
         'model': _model.text.trim(),
@@ -120,7 +170,8 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
     } on Object {
       // Owner error is displayed without reflecting secrets.
     }
-    if (!mounted) return;
+    if (!await _verifyOwner() || !mounted) return;
+    if (confirmed) _secret.clear();
     setState(() {
       _busy = false;
       if (!confirmed) _error = 'La connexion n’a pas été confirmée.';
@@ -139,6 +190,7 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
     });
     var confirmed = false;
     try {
+      if (!await _verifyOwner()) return;
       confirmed = await widget.onManage!(
         action,
         action == 'rotate' ? _secret.text.trim() : null,
@@ -146,7 +198,8 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
     } on Object {
       // Owner remains the authority for each mutation.
     }
-    if (!mounted) return;
+    if (!await _verifyOwner() || !mounted) return;
+    if (confirmed) _secret.clear();
     setState(() {
       _busy = false;
       if (!confirmed) _error = 'La modification n’a pas été confirmée.';
@@ -155,6 +208,7 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
   }
 
   Future<void> _remove() async {
+    if (!await _verifyOwner() || !mounted || _busy || !_canManage) return;
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -325,8 +379,8 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
     padding: const EdgeInsets.only(top: 24),
     child: OutlinedButton.icon(
       key: Key('discover-from-connection-${widget.connection!.id}'),
-      onPressed: () {
-        if (widget.isOwnerCurrent?.call() != true) return;
+      onPressed: () async {
+        if (widget.isOwnerCurrent?.call() != true || !await _verifyOwner() || !context.mounted) return;
         context.push('/discover');
       },
       icon: const Icon(Icons.explore_outlined),
@@ -438,12 +492,14 @@ class _ConnectionDetailScreenState extends State<ConnectionDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _intro(context),
-                  if (_isOffer)
-                    _connectForm(context)
-                  else ...[
-                    if (_canExplore) _discoverContinuation(context),
-                    _manageActions(context),
+                  if (!_ownerInvalid) ...[
+                    _intro(context),
+                    if (_isOffer)
+                      _connectForm(context)
+                    else ...[
+                      if (_canExplore) _discoverContinuation(context),
+                      _manageActions(context),
+                    ],
                   ],
                   if (_error != null) ...[
                     const SizedBox(height: 12),

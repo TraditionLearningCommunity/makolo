@@ -88,9 +88,14 @@ class _SpaceConnectionsScreenState extends State<SpaceConnectionsScreen> {
 
   Future<void> _refreshAndConfirm() async {
     final expected = actor?.space.id;
-    if (expected == null) throw StateError('Autorité Space indisponible.');
+    final runtime = widget.runtime;
+    final session = runtime.session;
+    if (expected == null || session == null) throw StateError('Autorité Space indisponible.');
     await _load();
-    if (!authorized || loadedId != expected || actor?.space.id != expected) {
+    if (!mounted || !identical(widget.runtime, runtime) ||
+        !session.sameLineage(await runtime.tokens.readSession()) ||
+        !mounted || !identical(widget.runtime, runtime) ||
+        !authorized || loadedId != expected || actor?.space.id != expected) {
       throw StateError('Autorité Space non confirmée après actualisation.');
     }
   }
@@ -98,8 +103,10 @@ class _SpaceConnectionsScreenState extends State<SpaceConnectionsScreen> {
   Future<void> _load() async {
     final version = ++generation;
     final current = actor;
-    final api = widget.runtime.api;
-    if (current == null || api == null) {
+    final runtime = widget.runtime;
+    final session = runtime.session;
+    final api = runtime.api;
+    if (current == null || api == null || session == null || session.profileId == null) {
       if (mounted) {
         setState(() {
           authorized = false;
@@ -109,6 +116,11 @@ class _SpaceConnectionsScreenState extends State<SpaceConnectionsScreen> {
       return;
     }
     final id = current.space.id;
+    final path = '${root}interoperability/';
+    bool relevant() => mounted && generation == version &&
+        identical(widget.runtime, runtime) && !runtime.isClosed && actor?.space.id == id;
+    Future<bool> currentSession() async => relevant() &&
+        session.sameLineage(await runtime.tokens.readSession()) && relevant();
     setState(() {
       authorized = false;
       loading = true;
@@ -117,7 +129,8 @@ class _SpaceConnectionsScreenState extends State<SpaceConnectionsScreen> {
       domainIntegrations = const [];
     });
     try {
-      final payload = (await api.get('${root}interoperability/')).jsonObject();
+      if (!await currentSession()) throw StateError('Session indisponible');
+      final payload = (await api.getForSession(path, expectedSession: session)).jsonObject();
       if (payload['schema_version'] != 'z16.v1' ||
           payload['context'] != 'space') {
         throw const FormatException('Unexpected Space interop projection');
@@ -128,7 +141,11 @@ class _SpaceConnectionsScreenState extends State<SpaceConnectionsScreen> {
       if (ownerRows != null && ownerRows is! List) {
         throw const FormatException('Domain owner integrations invalid');
       }
-      if (!mounted || generation != version || actor?.space.id != id) return;
+      if (!await currentSession()) {
+        if (relevant()) throw StateError('Session modifiée');
+        return;
+      }
+      if (!relevant()) return;
       setState(() {
         connections = rows
             .whereType<Map<String, dynamic>>()
@@ -149,7 +166,7 @@ class _SpaceConnectionsScreenState extends State<SpaceConnectionsScreen> {
         loading = false;
       });
     } on Object {
-      if (!mounted || generation != version || actor?.space.id != id) return;
+      if (!relevant()) return;
       setState(() {
         authorized = false;
         connections = const [];

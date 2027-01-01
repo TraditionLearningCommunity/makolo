@@ -8,6 +8,7 @@ import 'package:makolo_mobile/app/session_recovery.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/features/interoperability/intelligence_connection_controls.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
+import 'package:makolo_mobile/network/api_error.dart';
 
 import 'dio_testing.dart';
 import 'fakes.dart';
@@ -156,31 +157,88 @@ void main() {
       final detail = find.byKey(const Key('connection-n3'));
       expect(detail, findsOneWidget);
       expect(find.text('Relier ce service'), findsOneWidget);
-      currentPath.value =
-          'api/v1/organizations/workspaces/new/intelligence/connections/';
-      await tester.pump();
-      final fields = find.descendant(
-        of: detail,
-        matching: find.byType(TextField),
-      );
+      final fields = find.descendant(of: detail, matching: find.byType(TextField));
       expect(fields, findsNWidgets(2));
-      expect(tester.widget<TextField>(fields.last).obscureText, isTrue);
-      await tester.enterText(fields.last, 'SECRET-OLD-OWNER');
+      final secret = tester.widget<TextField>(fields.last).controller!;
+      await tester.enterText(fields.last, 'SYNTHETIC-OLD-OWNER');
       await tester.pumpAndSettle();
       final consent = find.byType(CheckboxListTile);
       await tester.ensureVisible(consent);
-      await tester.pumpAndSettle();
-      expect(consent.hitTestable(), findsOneWidget);
       await tester.tap(consent);
       await tester.pump();
-      expect(tester.widget<CheckboxListTile>(consent).value, isTrue);
-      final connect = find.widgetWithText(FilledButton, 'Connecter');
-      expect(tester.widget<FilledButton>(connect).onPressed, isNotNull);
-      await tester.tap(connect);
+      expect(secret.text, 'SYNTHETIC-OLD-OWNER');
+      currentPath.value =
+          'api/v1/organizations/workspaces/new/intelligence/connections/';
+      await tester.pump();
       await tester.pumpAndSettle();
-      expect(find.text('La connexion n’a pas été confirmée.'), findsOneWidget);
+      expect(secret.text, isEmpty);
+      expect(find.byType(TextFormField), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Connecter'), findsNothing);
+      expect(find.textContaining('Le contexte a changé'), findsOneWidget);
       expect(posted, false);
-      expect(find.widgetWithText(Text, 'SECRET-OLD-OWNER'), findsNothing);
+      expect(find.widgetWithText(Text, 'SYNTHETIC-OLD-OWNER'), findsNothing);
     },
   );
+  testWidgets('replacement login of same Profile clears transient key before submit', (tester) async {
+    var posts = 0;
+    final original = const AuthSession(
+      accessToken: 'token', refreshToken: 'refresh', profileId: 'p1', localSessionId: 'one',
+    );
+    final tokens = MemoryTokenStore(session: original);
+    final api = MakoloApiClient(baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: tokens, dio: MockClient((request) async {
+        if (request.method != 'GET') {
+          posts++;
+          throw StateError('Former form must not transmit');
+        }
+        return MockResponse(jsonEncode({'offers': [offer('tavily')]}), 200);
+      }).dio,
+    );
+    addTearDown(api.close);
+    final runtime = AppRuntime(tokens: tokens, session: original,
+      recovery: SessionRecoveryController(), api: api);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: IntelligenceConnectionControls(
+      runtime: runtime, path: 'api/v1/me/intelligence/connections/',
+      connections: const [], onChanged: () async {},
+    ))));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.tap(find.text('Ancien propriétaire'));
+    await tester.pumpAndSettle();
+    final detail = find.byKey(const Key('connection-n3'));
+    final fields = find.descendant(of: detail, matching: find.byType(TextField));
+    final secret = tester.widget<TextField>(fields.last).controller!;
+    await tester.enterText(fields.last, 'SYNTHETIC-SESSION-KEY');
+    await tester.pumpAndSettle();
+    final consent = find.byType(CheckboxListTile);
+    await tester.ensureVisible(consent);
+    await tester.tap(consent);
+    await tester.pump();
+    tokens.session = original.copyWith(localSessionId: 'two');
+    await tester.tap(find.widgetWithText(FilledButton, 'Connecter'));
+    await tester.pumpAndSettle();
+    expect(posts, 0);
+    expect(secret.text, isEmpty);
+    expect(find.textContaining('Le contexte a changé'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Connecter'), findsNothing);
+  });
+
+  test('DELETE bound to original session refuses replacement login', () async {
+    final original = const AuthSession(
+      accessToken: 'token', refreshToken: 'refresh', profileId: 'p1', localSessionId: 'one',
+    );
+    final tokens = MemoryTokenStore(session: original.copyWith(localSessionId: 'two'));
+    var dispatched = 0;
+    final api = MakoloApiClient(baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: tokens, dio: MockClient((request) async {
+        dispatched++;
+        return const MockResponse('{}', 200);
+      }).dio,
+    );
+    addTearDown(api.close);
+    await expectLater(api.deleteForSession(
+      'api/v1/me/intelligence/connections/test/', expectedSession: original,
+    ), throwsA(isA<MakoloRequestCancelled>()));
+    expect(dispatched, 0);
+  });
 }

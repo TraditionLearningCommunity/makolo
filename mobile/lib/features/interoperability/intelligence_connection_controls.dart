@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/providers.dart';
+import '../../app/runtime/actor_context.dart';
+import '../../auth/token_store.dart';
 import '../../repositories/interoperability_repository.dart';
 import 'connection_detail_screen.dart';
 import 'interoperability_presentation.dart';
@@ -32,8 +34,22 @@ class IntelligenceConnectionControls extends StatefulWidget {
       _IntelligenceConnectionControlsState();
 }
 
+class _ConnectionOwner {
+  const _ConnectionOwner({
+    required this.path, required this.runtime, required this.session,
+    required this.actor, required this.epoch, required this.collective,
+  });
+  final String path;
+  final AppRuntime runtime;
+  final AuthSession session;
+  final ActorContext? actor;
+  final int epoch;
+  final bool collective;
+}
+
 class _IntelligenceConnectionControlsState
     extends State<IntelligenceConnectionControls> {
+  final _ownerRevision = ValueNotifier(0);
   List<Map<String, dynamic>> _offers = const [];
   bool _busy = false;
   bool _catalogLoading = true;
@@ -47,44 +63,97 @@ class _IntelligenceConnectionControlsState
   @override
   void initState() {
     super.initState();
+    widget.runtime.actorContext?.addListener(_actorChanged);
     if (widget.runtime.api == null && widget.connections.isNotEmpty) {
       _view = 'manage';
     }
     unawaited(_loadCatalog());
   }
 
+  void _invalidateOwner() {
+    _ownerRevision.value++;
+    _catalogGeneration++;
+    _mutationGeneration++;
+    _busy = false;
+    _offers = const [];
+    _catalogLoading = true;
+    _catalogError = null;
+    _view = 'discover';
+    _query = '';
+    _capabilityFilter = '';
+  }
+
+  void _actorChanged() {
+    if (!mounted) return;
+    setState(_invalidateOwner);
+    unawaited(_loadCatalog());
+  }
+
   @override
   void didUpdateWidget(covariant IntelligenceConnectionControls oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.runtime, widget.runtime)) {
+      oldWidget.runtime.actorContext?.removeListener(_actorChanged);
+      widget.runtime.actorContext?.addListener(_actorChanged);
+    }
     if (oldWidget.path != widget.path ||
+        oldWidget.collective != widget.collective ||
         !identical(oldWidget.runtime, widget.runtime)) {
-      // New actor/scope: never carry a provider offer from another owner.
-      _catalogGeneration++;
-      _mutationGeneration++;
-      _busy = false;
-      _offers = const [];
-      _catalogLoading = true;
-      _catalogError = null;
-      _view = 'discover';
-      _query = '';
-      _capabilityFilter = '';
+      _invalidateOwner();
       unawaited(_loadCatalog());
     }
   }
 
-  bool _scopeUnchanged(String path, AppRuntime runtime) =>
-      mounted && widget.path == path && identical(widget.runtime, runtime);
+  @override
+  void dispose() {
+    widget.runtime.actorContext?.removeListener(_actorChanged);
+    _ownerRevision.value++;
+    _ownerRevision.dispose();
+    super.dispose();
+  }
 
-  bool _sameOwner(String path, AppRuntime runtime) =>
-      _scopeUnchanged(path, runtime) && widget.mutationsEnabled;
+  _ConnectionOwner? _capture() {
+    final runtime = widget.runtime;
+    final session = runtime.session;
+    if (session == null || session.profileId == null) return null;
+    final owner = _ConnectionOwner(
+      path: widget.path, runtime: runtime, session: session,
+      actor: runtime.actorContext?.value, epoch: _ownerRevision.value,
+      collective: widget.collective,
+    );
+    return _scopeUnchanged(owner) ? owner : null;
+  }
+
+  bool _scopeUnchanged(_ConnectionOwner owner) {
+    if (!mounted || owner.runtime.isClosed ||
+        owner.epoch != _ownerRevision.value ||
+        owner.path != widget.path || owner.collective != widget.collective ||
+        !identical(widget.runtime, owner.runtime) ||
+        !owner.session.sameLineage(widget.runtime.session) ||
+        widget.runtime.actorContext?.value != owner.actor) return false;
+    if (!owner.collective) return true;
+    final actor = owner.actor;
+    return actor is SpaceActorContext &&
+        owner.path == 'api/v1/organizations/workspaces/${Uri.encodeComponent(actor.space.slug)}/intelligence/connections/';
+  }
+
+  Future<bool> _current(_ConnectionOwner owner) async {
+    if (!_scopeUnchanged(owner)) return false;
+    try {
+      return owner.session.sameLineage(await owner.runtime.tokens.readSession()) &&
+          _scopeUnchanged(owner);
+    } on Object {
+      return false;
+    }
+  }
 
   Future<void> _loadCatalog() async {
     final generation = ++_catalogGeneration;
-    final path = widget.path;
-    final runtime = widget.runtime;
-    final api = runtime.api;
-    if (api == null) {
-      if (mounted && generation == _catalogGeneration) {
+    final owner = _capture();
+    final api = widget.runtime.api;
+    bool relevant() => mounted && generation == _catalogGeneration;
+    if (api == null || owner == null) {
+      if (relevant()) {
         setState(() {
           _offers = const [];
           _catalogLoading = false;
@@ -94,35 +163,31 @@ class _IntelligenceConnectionControlsState
       return;
     }
     try {
-      final result = (await api.get(path)).jsonObject();
+      if (!await _current(owner)) throw StateError('Session indisponible');
+      final result = (await api.getForSession(owner.path, expectedSession: owner.session)).jsonObject();
+      if (!relevant() || !await _current(owner) || !relevant()) return;
       final offers = result['offers'];
-      if (!mounted ||
-          generation != _catalogGeneration ||
-          path != widget.path ||
-          !identical(runtime, widget.runtime)) {
-        return;
-      }
       if (offers is! List) throw const FormatException('Invalid owner catalog');
       setState(() {
-        _offers = offers.whereType<Map<String, dynamic>>().toList(
-          growable: false,
-        );
+        _offers = offers.whereType<Map<String, dynamic>>().toList(growable: false);
         _catalogLoading = false;
         _catalogError = null;
       });
     } on Object {
-      if (!mounted ||
-          generation != _catalogGeneration ||
-          path != widget.path ||
-          !identical(runtime, widget.runtime)) {
-        return;
-      }
+      if (!relevant() || !_scopeUnchanged(owner)) return;
       setState(() {
         _offers = const [];
         _catalogLoading = false;
-        _catalogError =
-            'Catalogue indisponible. Vérifiez votre connexion ou vos droits.';
+        _catalogError = 'Catalogue indisponible. Vérifiez votre connexion ou vos droits.';
       });
+    } finally {
+      if (relevant() && _scopeUnchanged(owner) && _catalogLoading) {
+        setState(() {
+          _offers = const [];
+          _catalogLoading = false;
+          _catalogError = 'Catalogue indisponible. Vérifiez votre connexion ou vos droits.';
+        });
+      }
     }
   }
 
@@ -133,27 +198,32 @@ class _IntelligenceConnectionControlsState
   }
 
   Future<bool> _submit({
+    required _ConnectionOwner owner,
     String? id,
     required String method,
     required Map<String, dynamic> body,
   }) async {
-    if (_busy || !widget.mutationsEnabled || widget.runtime.api == null) {
-      return false;
-    }
-    final ownerPath = widget.path;
-    final ownerRuntime = widget.runtime;
+    if (_busy || !_scopeUnchanged(owner) || !widget.mutationsEnabled ||
+        owner.runtime.api == null) return false;
     final mutationVersion = ++_mutationGeneration;
     setState(() => _busy = true);
+    if (!await _current(owner) || !widget.mutationsEnabled ||
+        mutationVersion != _mutationGeneration) {
+      if (_scopeUnchanged(owner) && mutationVersion == _mutationGeneration) {
+        setState(() => _busy = false);
+      }
+      return false;
+    }
     var committed = false;
     try {
-      final api = ownerRuntime.api!;
-      final path = id == null ? ownerPath : '$ownerPath$id/';
+      final api = owner.runtime.api!;
+      final path = id == null ? owner.path : '${owner.path}${Uri.encodeComponent(id)}/';
       if (method == 'POST') {
-        await api.post(path, body: body);
+        await api.postForSession(path, expectedSession: owner.session, body: body);
       } else if (method == 'PATCH') {
-        await api.patch(path, body: body);
+        await api.patch(path, expectedSession: owner.session, body: body);
       } else {
-        await api.delete(path);
+        await api.deleteForSession(path, expectedSession: owner.session);
       }
       committed = true;
     } on Object {
@@ -162,50 +232,49 @@ class _IntelligenceConnectionControlsState
 
     var refreshed = false;
     try {
-      if (_scopeUnchanged(ownerPath, ownerRuntime)) {
+      if (await _current(owner) && mutationVersion == _mutationGeneration) {
         await widget.onChanged();
         refreshed = true;
       }
     } on Object {
       // Server commit and local projection refresh are separate outcomes.
     }
-    if (!_scopeUnchanged(ownerPath, ownerRuntime) ||
-        mutationVersion != _mutationGeneration) {
+    if (!await _current(owner) || mutationVersion != _mutationGeneration) {
+      if (_scopeUnchanged(owner) && mutationVersion == _mutationGeneration) {
+        setState(() => _busy = false);
+      }
       return false;
     }
     if (!committed) {
-      _notice(
-        'Opération non confirmée par le serveur. Vérifiez votre autorité.',
-      );
+      _notice('Opération non confirmée par le serveur. Vérifiez votre autorité.');
     } else if (!refreshed) {
-      _notice(
-        'Modification enregistrée sur le serveur, mais '
-        'l’actualisation de cet écran est indisponible.',
-      );
+      _notice('Modification enregistrée sur le serveur, mais l’actualisation de cet écran est indisponible.');
     } else {
-      _notice(
-        method == 'DELETE'
-            ? 'Connexion retirée de Makolo. Révoquez aussi la clé chez le fournisseur.'
-            : 'Connexion enregistrée sur le serveur.',
-      );
+      _notice(method == 'DELETE'
+          ? 'Connexion retirée de Makolo. Révoquez aussi la clé chez le fournisseur.'
+          : 'Connexion enregistrée sur le serveur.');
     }
-    if (mounted && mutationVersion == _mutationGeneration) {
+    if (_scopeUnchanged(owner) && mutationVersion == _mutationGeneration) {
       setState(() => _busy = false);
     }
     return committed;
   }
 
   Future<void> _openOffer(Map<String, dynamic> offer) async {
-    final ownerPath = widget.path;
-    final ownerRuntime = widget.runtime;
+    final owner = _capture();
+    if (owner == null) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ConnectionDetailScreen.offer(
           offer: offer,
           mutationsEnabled: widget.mutationsEnabled,
+          ownerChanges: _ownerRevision,
+          isOwnerCurrent: () => _scopeUnchanged(owner),
+          isOwnerSessionCurrent: () => _current(owner),
           onConnect: (fields) async {
-            if (!_sameOwner(ownerPath, ownerRuntime)) return false;
+            if (!_scopeUnchanged(owner) || !widget.mutationsEnabled) return false;
             return _submit(
+              owner: owner,
               method: 'POST',
               body: {
                 'provider': offer['code'],
@@ -221,39 +290,31 @@ class _IntelligenceConnectionControlsState
     );
   }
 
-  Future<void> _openConnection(
-    InteroperabilityConnectionProjection connection,
-  ) async {
-    final ownerPath = widget.path;
-    final ownerRuntime = widget.runtime;
+  Future<void> _openConnection(InteroperabilityConnectionProjection connection) async {
+    final owner = _capture();
+    // Cached read-only details remain available without an API; no mutation
+    // or provider continuation is granted by a missing owner session.
+    final enabled = owner != null && owner.runtime.api != null && widget.mutationsEnabled;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ConnectionDetailScreen.connected(
           connection: connection,
-          isOwnerCurrent: () => _scopeUnchanged(ownerPath, ownerRuntime),
-          mutationsEnabled: widget.mutationsEnabled,
+          ownerChanges: _ownerRevision,
+          isOwnerCurrent: () => owner != null && _scopeUnchanged(owner),
+          isOwnerSessionCurrent: owner == null ? null : () => _current(owner),
+          mutationsEnabled: enabled,
           onManage: (action, secret) async {
-            if (!_sameOwner(ownerPath, ownerRuntime)) return false;
+            if (owner == null || !_scopeUnchanged(owner) || !widget.mutationsEnabled) return false;
             if (action == 'rotate') {
               if (secret == null || secret.trim().isEmpty) return false;
-              return _submit(
-                id: connection.id,
-                method: 'PATCH',
-                body: {'api_key': secret.trim()},
-              );
+              return _submit(owner: owner, id: connection.id, method: 'PATCH',
+                body: {'api_key': secret.trim()});
             }
             if (action == 'disconnect') {
-              return _submit(
-                id: connection.id,
-                method: 'DELETE',
-                body: const {},
-              );
+              return _submit(owner: owner, id: connection.id, method: 'DELETE', body: const {});
             }
-            return _submit(
-              id: connection.id,
-              method: 'PATCH',
-              body: {'enabled': action == 'enable'},
-            );
+            return _submit(owner: owner, id: connection.id, method: 'PATCH',
+              body: {'enabled': action == 'enable'});
           },
         ),
       ),
