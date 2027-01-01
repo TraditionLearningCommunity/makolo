@@ -1,7 +1,7 @@
 from django.db.models import Count
 
 from events.models import Event
-from organizations.models import Organization
+from organizations.models import Organization, OrganizationVerificationStatus
 
 from .models import ModerationCase, OperationsAuditLog, OperationsIncident, WorkerHeartbeat
 from .permissions import user_can_access_operations, user_can_view_activity_operations
@@ -45,6 +45,13 @@ def get_operations_audit_logs(user):
 
 def get_worker_heartbeats(user):
     return _staff_queryset(user, WorkerHeartbeat.objects.all())
+
+
+def pending_organization_verifications(queryset):
+    # Verification is distinct from operational lifecycle.
+    return queryset.filter(verification_status__in=[
+        OrganizationVerificationStatus.NEW, OrganizationVerificationStatus.PENDING,
+    ])
 
 
 def get_operations_organizations(user):

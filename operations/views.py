@@ -9,6 +9,8 @@ from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.utils.http import urlencode
+from events.models import EventStatus
+from organizations.models import OrganizationVerificationStatus, SpaceLifecycle
 from django.views import View
 from django.views.decorators.cache import never_cache
 from django.views.generic import FormView, TemplateView
@@ -29,7 +31,7 @@ from .selectors import (
     get_moderation_cases,
     get_operations_events,
     get_operations_incidents,
-    get_operations_organizations,
+    get_operations_organizations, pending_organization_verifications,
 )
 from .services import change_organization_lifecycle, moderate_event
 
@@ -56,22 +58,75 @@ class OperationsDashboardView(StaffOperationsMixin, TemplateView):
         return context
 
 
-class OperationsOrganizationsView(StaffOperationsMixin, TemplateView):
+class OperationsReviewRegisterMixin:
+    """Shared bounded presentation; admitted querysets are constructed by Operations."""
+    page_size = 30
+    population_choices = [("operational", "Hors démonstration"), ("demo", "Démonstration")]
+
+    def register_context(self, queryset, *, choices, search_fields, demo_prefix, extra=None):
+        status = (self.request.GET.get("status") or "").strip()
+        query = (self.request.GET.get("q") or "").strip()
+        population = (self.request.GET.get("population") or "").strip()
+        extra = extra or {}
+        invalid = (
+            (status and status not in dict(choices))
+            or (population and population not in dict(self.population_choices))
+            or len(query) > 100
+            or extra.get("invalid", False)
+        )
+        if invalid:
+            queryset = queryset.none()
+        else:
+            if status:
+                queryset = queryset.filter(**{self.status_field: status})
+            if population == "operational":
+                queryset = _without_demo_seed(queryset, demo_prefix)
+            elif population == "demo":
+                queryset = queryset.filter(**{f"{demo_prefix}__seed": DEMO_SEED})
+            if query:
+                criterion = Q()
+                for field in search_fields:
+                    criterion |= Q(**{f"{field}__icontains": query})
+                queryset = queryset.filter(criterion)
+        queryset = queryset.annotate(
+            demo_record=Case(When(**{f"{demo_prefix}__seed": DEMO_SEED}, then=Value(True)),
+                             default=Value(False), output_field=BooleanField()),
+        ).order_by(*self.register_order)
+        page = Paginator(queryset, self.page_size).get_page(self.request.GET.get("page"))
+        filters = {"status": status, "population": population, "q": query, **extra.get("filters", {})}
+        return {
+            "page_obj": page, "status_choices": choices, "selected_status": status,
+            "population_choices": self.population_choices, "selected_population": population,
+            "query": query[:100], "invalid_filter": bool(invalid),
+            "filter_query": urlencode({key: value for key, value in filters.items() if value}) if not invalid else "",
+        }
+
+
+@method_decorator(never_cache, name="dispatch")
+class OperationsOrganizationsView(StaffOperationsMixin, OperationsReviewRegisterMixin, TemplateView):
     template_name = "operations/organizations.html"
+    status_field = "lifecycle"
+    register_order = ("lifecycle", "verification_status", "-created_at", "id")
+    verification_choices = [("to_review", "À vérifier"), *OrganizationVerificationStatus.choices]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         queryset = get_operations_organizations(self.request.user)
-        status = (self.request.GET.get("status") or "").strip()
-        query = (self.request.GET.get("q") or "").strip()
-        if status:
-            queryset = queryset.filter(lifecycle=status)
-        if query:
-            queryset = queryset.filter(Q(name__icontains=query) | Q(slug__icontains=query))
-        context["organizations"] = queryset[:100]
-        context["selected_status"] = status
-        context["query"] = query
-        context["review_form"] = OrganizationReviewForm()
+        verification = (self.request.GET.get("verification") or "").strip()
+        invalid = verification and verification not in dict(self.verification_choices)
+        if verification == "to_review":
+            queryset = pending_organization_verifications(queryset)
+        elif verification and not invalid:
+            queryset = queryset.filter(verification_status=verification)
+        context.update(self.register_context(
+            queryset, choices=SpaceLifecycle.choices, search_fields=("name", "slug"),
+            demo_prefix="created_by__metadata",
+            extra={"invalid": invalid, "filters": {"verification": verification}},
+        ))
+        context.update(organizations=context["page_obj"].object_list,
+                       verification_choices=self.verification_choices,
+                       selected_verification=verification,
+                       review_form=OrganizationReviewForm())
         return context
 
 
@@ -92,26 +147,21 @@ class OrganizationReviewView(StaffOperationsMixin, View):
         return redirect("operations:organizations")
 
 
-class OperationsEventsView(StaffOperationsMixin, TemplateView):
+@method_decorator(never_cache, name="dispatch")
+class OperationsEventsView(StaffOperationsMixin, OperationsReviewRegisterMixin, TemplateView):
     template_name = "operations/events.html"
+    status_field = "status"
+    register_order = ("-created_at", "id")
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         queryset = get_operations_events(self.request.user)
-        status = (self.request.GET.get("status") or "").strip()
-        query = (self.request.GET.get("q") or "").strip()
-        if status:
-            queryset = queryset.filter(status=status)
-        if query:
-            queryset = queryset.filter(
-                Q(title__icontains=query)
-                | Q(slug__icontains=query)
-                | Q(organization__name__icontains=query)
-            )
-        context["events"] = queryset[:100]
-        context["selected_status"] = status
-        context["query"] = query
-        context["moderation_form"] = EventModerationForm()
+        context.update(self.register_context(
+            queryset, choices=EventStatus.choices,
+            search_fields=("title", "slug", "organization__name"),
+            demo_prefix="metadata",
+        ))
+        context.update(events=context["page_obj"].object_list, moderation_form=EventModerationForm())
         return context
 
 

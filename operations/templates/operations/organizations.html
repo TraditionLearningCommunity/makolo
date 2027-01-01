@@ -2,23 +2,21 @@
 {% block title %}Organisations — Operations{% endblock %}
 {% block content %}
 <div class="mx-auto max-w-7xl space-y-6">
-    <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between"><div><p class="text-sm font-semibold uppercase tracking-[0.2em] text-rose-500">Operations</p><h1 class="mt-2 text-3xl font-black">Organisations & cycle de vie</h1><p class="mt-2 text-zinc-500">Le cycle de vie opérationnel est distinct de la vérification Trust. Suspendre un Espace le retire des surfaces publiques sans supprimer ses faits métier.</p></div><a href="{% url 'operations:dashboard' %}" class="rounded-xl border border-zinc-300 px-4 py-2 dark:border-zinc-700">Retour au cockpit</a></div>
+    <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between"><div><p class="text-sm font-semibold uppercase tracking-[0.2em] text-rose-500">Operations</p><h1 class="mt-2 text-3xl font-black">Organisations & cycle de vie</h1><p class="mt-2 text-zinc-500">Le cycle de vie opérationnel est distinct de la vérification Trust. Suspendre un Espace le retire des surfaces publiques sans supprimer ses faits métier.</p></div><a href="{% url 'platform_web:operations' %}" class="rounded-xl border border-zinc-300 px-4 py-2 dark:border-zinc-700">Retour à Opérations Platform</a></div>
 
-    <form method="get" class="grid gap-3 rounded-2xl bg-white p-4 shadow-sm dark:bg-zinc-950 md:grid-cols-[1fr_220px_auto]">
-        <input name="q" value="{{ query }}" placeholder="Nom ou slug" class="rounded-xl border border-zinc-300 bg-transparent px-4 py-3 dark:border-zinc-700">
-        <select name="status" class="rounded-xl border border-zinc-300 bg-transparent px-4 py-3 dark:border-zinc-700"><option value="">Tous les cycles</option><option value="active" {% if selected_status == 'active' %}selected{% endif %}>Actif</option><option value="suspended" {% if selected_status == 'suspended' %}selected{% endif %}>Suspendu</option><option value="archived" {% if selected_status == 'archived' %}selected{% endif %}>Archivé</option></select>
-        <button class="rounded-xl bg-zinc-900 px-5 py-3 font-semibold text-white dark:bg-white dark:text-zinc-900">Filtrer</button>
-    </form>
+    {% include "operations/_review_register_filters.html" with search_placeholder="Nom ou slug" %}
+    {% if invalid_filter %}<p role="alert">Filtre non reconnu. Corrigez les critères.</p>{% else %}<p>{{ page_obj.paginator.count }} résultat{{ page_obj.paginator.count|pluralize }}</p>{% endif %}
 
     <div class="space-y-4">
         {% for organization in organizations %}
             <article class="rounded-3xl bg-white p-5 shadow-sm dark:bg-zinc-950">
                 <div class="grid gap-5 xl:grid-cols-[1fr_460px]">
-                    <div><div class="flex flex-wrap items-center gap-2"><h2 class="text-xl font-black">{{ organization.name }}</h2><span class="rounded-full bg-zinc-100 px-3 py-1 text-xs font-bold dark:bg-zinc-800">lifecycle: {{ organization.lifecycle }}</span><span class="rounded-full bg-zinc-100 px-3 py-1 text-xs font-bold dark:bg-zinc-800">Trust: {{ organization.verification_status }}</span></div><p class="mt-1 text-sm text-zinc-500">{{ organization.slug }} · {{ organization.city|default:'—' }} / {{ organization.country|default:'—' }}</p><div class="mt-4 flex flex-wrap gap-4 text-sm"><span><strong>{{ organization.event_count }}</strong> événements</span><span><strong>{{ organization.member_count }}</strong> membres</span><span>Créée {{ organization.created_at|date:'d/m/Y' }}</span></div></div>
+                    <div><div class="flex flex-wrap items-center gap-2"><h2 class="text-xl font-black">{{ organization.name }}</h2>{% if organization.demo_record %}<span>Démonstration</span>{% endif %}<span class="rounded-full bg-zinc-100 px-3 py-1 text-xs font-bold dark:bg-zinc-800">{{ organization.get_lifecycle_display }}</span><span class="rounded-full bg-zinc-100 px-3 py-1 text-xs font-bold dark:bg-zinc-800">Vérification : {{ organization.get_verification_status_display }}</span></div><p class="mt-1 text-sm text-zinc-500">{{ organization.slug }} · {{ organization.city|default:'—' }} / {{ organization.country|default:'—' }}</p><div class="mt-4 flex flex-wrap gap-4 text-sm"><span><strong>{{ organization.event_count }}</strong> événements</span><span><strong>{{ organization.member_count }}</strong> membres</span><span>Créée {{ organization.created_at|date:'d/m/Y' }}</span></div></div>
                     <a href="{% url 'platform_web:space-decision' organization.pk %}" class="rounded-xl border border-violet-600 px-4 py-3 font-semibold">Examiner la décision dans Makolo Platform</a>
                 </div>
             </article>
         {% empty %}<div class="rounded-2xl bg-white p-6 text-zinc-500 dark:bg-zinc-950">Aucune organisation ne correspond au filtre.</div>{% endfor %}
     </div>
+    {% include "operations/_review_register_pagination.html" %}
 </div>
 {% endblock %}

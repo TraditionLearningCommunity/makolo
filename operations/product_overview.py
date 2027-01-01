@@ -14,7 +14,7 @@ from events.models import Event, EventStatus
 from core.demo_markers import DEMO_SEED, without_demo_seed as _without_demo_seed
 from notifications.models import NotificationDelivery
 from notifications.selectors import operator_delivery_observation
-from organizations.models import Organization, OrganizationVerificationStatus, SpaceLifecycle
+from organizations.models import Organization, SpaceLifecycle
 from payments.models import Payment, PaymentEvent, PaymentStatus, Refund, RefundStatus
 from scanner.models import ScanLog, ScanResult
 
@@ -27,6 +27,7 @@ from .models import (
     WorkerState,
 )
 from .permissions import user_can_access_operations
+from .selectors import pending_organization_verifications
 
 
 TERMINAL_INCIDENT_STATUSES = {IncidentStatus.RESOLVED, IncidentStatus.DISMISSED}
@@ -77,12 +78,7 @@ def build_product_operations_overview(user):
     critical_incidents = open_incidents.filter(severity=IncidentSeverity.CRITICAL).count()
 
     organizations = _without_demo_seed(Organization.objects.all(), "created_by__metadata")
-    pending_orgs = organizations.filter(
-        verification_status__in=[
-            OrganizationVerificationStatus.NEW,
-            OrganizationVerificationStatus.PENDING,
-        ]
-    )
+    pending_orgs = pending_organization_verifications(organizations)
     suspended_orgs = organizations.filter(
         lifecycle=SpaceLifecycle.SUSPENDED
     ).count()
@@ -189,7 +185,7 @@ def build_product_operations_overview(user):
     if stale_worker_count:
         signals.append(_signal("stale_workers", "critical", "workers", "Worker sans heartbeat", "Un worker déclaré actif n'a plus émis de heartbeat depuis plus de 2 minutes.", stale_worker_count, "/operations/"))
     if pending_orgs.exists():
-        signals.append(_signal("verification_queue", "medium", "moderation", "Organisations à vérifier", "La file de vérification contient des organisations réelles nouvelles ou en attente.", pending_orgs.count(), "/operations/organizations/"))
+        signals.append(_signal("verification_queue", "medium", "moderation", "Organisations à vérifier", "La file de vérification contient des organisations réelles nouvelles ou en attente.", pending_orgs.count(), "/operations/organizations/?verification=to_review&population=operational"))
 
     severity_rank = {"critical": 4, "high": 3, "medium": 2, "low": 1}
     signals.sort(key=lambda row: (-severity_rank[row["severity"]], row["domain"], row["code"]))

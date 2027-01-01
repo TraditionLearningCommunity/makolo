@@ -22,7 +22,7 @@
   </div>
 </section>
 <section class="section" aria-labelledby="organizations-heading">
-  <div class="section-heading"><h2 id="organizations-heading">Organisations à vérifier</h2><a class="link secondary" href="{% url 'operations:organizations' %}">File des organisations</a></div>
+  <div class="section-heading"><h2 id="organizations-heading">Organisations à vérifier</h2><a class="link secondary" href="{% url 'operations:organizations' %}?verification=to_review&amp;population=operational">File des organisations</a></div>
   <div class="tablebox" role="region" aria-label="Organisations à vérifier" tabindex="0">
     <table class="work-table"><thead><tr><th scope="col">Organisation</th><th scope="col">Vérification</th><th scope="col">Depuis</th><th scope="col">Suite</th></tr></thead><tbody>
     {% for space in overview.organization_queue %}
