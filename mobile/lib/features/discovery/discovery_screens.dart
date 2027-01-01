@@ -1802,6 +1802,9 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
   bool _refreshing = false;
   DiscoveryQuery? _refreshingQuery;
   int _spatialGeneration = 0;
+
+  bool _currentScope(DiscoveryRepository repository, DiscoveryQuery query) =>
+      mounted && identical(repository, widget.repository) && identical(query, _query);
   String? _selectedCandidateKey;
   String? _restoredSelectedCandidateKey;
   int _detailReturnRevision = 0;
@@ -1857,17 +1860,18 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
 
   Future<void> _acquire() async {
     final current = _query;
+    final repository = widget.repository;
     try {
-      final local = await widget.repository.readSpatial(current);
+      final local = await repository.readSpatial(current);
       // Cached map points render while owner validity is rechecked.
       // This also protects a fresh-looking snapshot after a cold start.
       if (local != null && local.payload['results'] is! List) {
         throw const FormatException('Invalid cached spatial presentation');
       }
-      if (mounted && identical(current, _query)) await _refresh();
+      if (_currentScope(repository, current)) await _refresh();
     } on Object {
       // A missing field is a recoverable source failure, not an empty map.
-      if (mounted && identical(current, _query)) await _refresh();
+      if (_currentScope(repository, current)) await _refresh();
     }
   }
 
@@ -1905,6 +1909,7 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
     DiscoveryItemPresentation candidate,
   ) async {
     final current = _query;
+    final repository = widget.repository;
     // A Space map cannot acquire a personal N3 authority as a shortcut.
     // Its published N1/map facts remain visible without this owner fetch.
     if (current.isSpace) return null;
@@ -1912,37 +1917,39 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
     try {
       // A fully projected item from N1 or another Carte view is already
       // available. Merely selecting it is not a fresh authority operation.
-      if (await widget.repository.hasReusableItem(
+      if (await repository.hasReusableItem(
         candidate.family,
         candidate.id,
       )) {
-        final cached = await widget.repository.readItem(
+        if (!_currentScope(repository, current)) return null;
+        final cached = await repository.readItem(
           candidate.family,
           candidate.id,
         );
         final local = _selector.detail(cached);
-        if (mounted &&
-            identical(current, _query) &&
+        if (_currentScope(repository, current) &&
             local?.candidateKey == candidate.candidateKey) {
           return local;
         }
       }
-      await widget.repository.refreshItem(candidate.family, candidate.id);
-      final source = await widget.repository.readSource(
-        widget.repository.itemSource(candidate.family, candidate.id),
+      if (!_currentScope(repository, current)) return null;
+      await repository.refreshItem(candidate.family, candidate.id);
+      if (!_currentScope(repository, current)) return null;
+      final source = await repository.readSource(
+        repository.itemSource(candidate.family, candidate.id),
       );
       if (source.lastErrorCode != null ||
           source.lastSuccessAt == null ||
           source.lastSuccessAt!.isBefore(startedAt) ||
           source.invalidated ||
-          !mounted ||
-          !identical(current, _query)) {
+          !_currentScope(repository, current)) {
         return null;
       }
-      final snapshot = await widget.repository.readItem(
+      final snapshot = await repository.readItem(
         candidate.family,
         candidate.id,
       );
+      if (!_currentScope(repository, current)) return null;
       final detail = _selector.detail(snapshot);
       return detail?.candidateKey == candidate.candidateKey ? detail : null;
     } on Object {
@@ -1953,6 +1960,8 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
 
   Future<void> _searchPlaceOnMap() async {
     final gateway = widget.geoSearch;
+    final repository = widget.repository;
+    final openingQuery = _query;
     if (gateway == null) {
       // Existing generic search remains available without a geo provider.
       if (mounted) {
@@ -1961,7 +1970,7 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
       return;
     }
     final place = await chooseDiscoveryMapPlace(context, gateway: gateway);
-    if (!mounted || place == null) return;
+    if (!_currentScope(repository, openingQuery) || gateway != widget.geoSearch || place == null) return;
     if (!place.latitude.isFinite ||
         !place.longitude.isFinite ||
         place.latitude < -90 ||
@@ -1973,7 +1982,7 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
     // A selected geocoder location is an ephemeral search center, not a
     // canonical Makolo Place. Reuse the same Discovery query and spatial
     // projection, constrained to opportunities in its vicinity.
-    final query = _query
+    final query = openingQuery
         .copyWith(clearLocation: true)
         .copyWith(
           place: '',
@@ -1995,13 +2004,13 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
       return;
     }
     final query = _query;
+    final repository = widget.repository;
     try {
       await open(item.family, item.id);
     } finally {
       // Returning from any owner depth leaves the map's viewport and spatial
       // collection intact. Reconcile only the selected item's owner actions.
-      if (mounted &&
-          identical(_query, query) &&
+      if (_currentScope(repository, query) &&
           _selectedCandidateKey == item.candidateKey) {
         setState(() => ++_detailReturnRevision);
       }
@@ -2010,19 +2019,29 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final repository = widget.repository;
+    final query = _query;
+    final visit = _visit;
+    final scopeKey = ValueKey((repository, query.mapFingerprint));
+    bool current() => _currentScope(repository, query);
     return Scaffold(
       body: Stack(
         fit: StackFit.expand,
         children: [
           StreamBuilder<StoredProjection?>(
+            key: scopeKey,
             stream: _spatialStream,
             builder: (context, snapshot) {
               return StreamBuilder<DiscoverySourceState>(
+                key: scopeKey,
                 stream: _sourceStream,
                 initialData: DiscoverySourceState.unknown,
                 builder: (context, sourceSnapshot) {
                   final source =
                       sourceSnapshot.data ?? DiscoverySourceState.unknown;
+                  if (source.ownerUnavailable) {
+                    return const Center(child: Text('Cette sélection n’est plus disponible.'));
+                  }
                   if (!_refreshing &&
                       snapshot.connectionState != ConnectionState.waiting &&
                       snapshot.data == null &&
@@ -2072,9 +2091,7 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
                         : MakoloFailureCue.none,
                   );
                   return DiscoverySpatialView(
-                    key: ValueKey(
-                      'discover-map-field-${_query.mapFingerprint}',
-                    ),
+                    key: scopeKey,
                     selection: selection,
                     mapConfig: widget.mapConfig,
                     location: widget.location,
@@ -2096,29 +2113,29 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
                     detailRefreshRevision: _detailReturnRevision,
                     restoredViewport: _visit.viewport,
                     onViewportChanged: (viewport) {
-                      _visit.viewport = viewport;
+                      if (current()) visit.viewport = viewport;
                     },
                     spatialRevision: snapshot.data?.receivedAt,
                     onSelectionChanged: (key) {
+                      if (!current()) return;
                       _selectedCandidateKey = key;
-                      _visit.selectedCandidateKey = key;
+                      visit.selectedCandidateKey = key;
                       if (key == null ||
-                          _visit.focusedAnchor?.candidateKey != key) {
-                        _visit.focusedAnchor = null;
+                          visit.focusedAnchor?.candidateKey != key) {
+                        visit.focusedAnchor = null;
                       }
                     },
                     onFocusedAnchorChanged: (anchor) {
-                      _visit.focusedAnchor = anchor;
+                      if (current()) visit.focusedAnchor = anchor;
                     },
-                    resolveItem: _verifiedMapDetail,
+                    resolveItem: (item) async => current() ? _verifiedMapDetail(item) : null,
                     // Same Save owner flow as Découvrir N1. An admitted location
                     // never creates its own saved state or mutation path.
                     onSave: widget.authenticated && !_query.isSpace
-                        ? (item) => _saveDiscoveryPossibility(
-                            widget.repository,
-                            item,
-                            _query,
-                          )
+                        ? (item) async {
+                            if (!current()) return;
+                            await _saveDiscoveryPossibility(repository, item, query);
+                          }
                         : null,
                     collectiveReadOnly: _query.isSpace,
                     allowOwnerActions:
@@ -2131,7 +2148,7 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
                     shareApi: _query.isSpace ? null : widget.repository.api,
                     shareAuthenticated: widget.authenticated && !_query.isSpace,
                     onRetry: () => unawaited(_refresh(force: true)),
-                    onOpen: (item) => unawaited(_openDetail(item)),
+                    onOpen: (item) { if (current()) unawaited(_openDetail(item)); },
                   );
                 },
               );
