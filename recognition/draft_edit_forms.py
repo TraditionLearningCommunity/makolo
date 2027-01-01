@@ -37,3 +37,8 @@ class DraftRuleForm(forms.ModelForm):
             except ValidationError as exc:
                 self.add_error("constant_value", exc)
         return cleaned
+
+
+class DraftRuleCopyForm(forms.Form):
+    code = forms.SlugField(label="Code distinct de la nouvelle règle", max_length=100)
+    name = forms.CharField(label="Nom de la nouvelle règle", max_length=180)

@@ -47,6 +47,13 @@ def _reason(value):
     return result
 
 
+RULE_CONFIGURATION_FIELDS = (
+    "code", "name", "signal_kind", "channel", "scope", "conditions", "measure",
+    "normalization", "temporal_profile", "aggregation", "curve", "modulators",
+    "outcome_identity", "attribution", "combination", "priority", "enabled",
+)
+
+
 def policy_configuration_fingerprint(policy):
     """Identify the exact owner configuration used by the existing simulation."""
     policy_fields = (
@@ -256,14 +263,9 @@ def prepare_policy_draft(*, actor, source_id, confirmation, reason):
                 description=source.description, parameters=deepcopy(source.parameters),
                 standard_window_hours=source.standard_window_hours, status=PolicyStatus.DRAFT,
             )
-            fields = (
-                "code", "name", "signal_kind", "channel", "scope", "conditions", "measure",
-                "normalization", "temporal_profile", "aggregation", "curve", "modulators",
-                "outcome_identity", "attribution", "combination", "priority", "enabled",
-            )
             for rule in source.rules.all():
                 RecognitionRule.objects.create(policy=draft, **{
-                    field: deepcopy(getattr(rule, field)) for field in fields
+                    field: deepcopy(getattr(rule, field)) for field in RULE_CONFIGURATION_FIELDS
                 })
     except IntegrityError as exc:
         raise ValidationError("Le numéro de version a changé. Réexaminez le brouillon.") from exc

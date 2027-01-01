@@ -259,3 +259,51 @@ class PolicyDraftPreparationConcurrencyTests(TransactionTestCase):
             results = [future.result(timeout=20) for future in futures]
         self.assertCountEqual(results, ["prepared", "stale"])
         self.assertEqual(RecognitionPolicy.objects.filter(code=source.code, status=PolicyStatus.DRAFT).count(), 1)
+
+    def test_single_rule_review_copies_only_once_under_parallel_confirmation(self):
+        from authorization.constants import PermissionCode, SystemRoleCode
+        from authorization.models import AuthorityScope, Permission, Role, RolePermission
+        from authorization.platform_services import grant_platform_role
+        from .draft_edit_services import rule_copy_confirmation, copy_draft_rule
+        from .governance_services import prepare_policy_draft, policy_draft_preparation_review
+        from .test_policy_draft_preparation import make_reference
+
+        role, _ = Role.objects.get_or_create(code=SystemRoleCode.PLATFORM_ADMIN, is_system=True,
+            defaults={"name": "Plateforme", "scope_type": AuthorityScope.PLATFORM})
+        permission, _ = Permission.objects.get_or_create(code=PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE,
+            defaults={"name": "Préparer Recognition", "domain": "recognition",
+                      "scope_type": AuthorityScope.PLATFORM})
+        RolePermission.objects.get_or_create(role=role, permission=permission)
+        actor = User.objects.create_user(username="rule-copy-parallel")
+        grant_platform_role(profile=actor, role=role)
+        source = make_reference()
+        review = policy_draft_preparation_review(actor=actor, source=source)
+        draft = prepare_policy_draft(actor=actor, source_id=source.pk,
+                                     confirmation=review["confirmation"], reason="Recette concurrence")
+        rule = draft.rules.get()
+        confirmation = rule_copy_confirmation(actor=actor, policy=draft, rule=rule)
+        barrier = Barrier(2)
+
+        def clone(code):
+            close_old_connections()
+            try:
+                operator = User.objects.get(pk=actor.pk)
+                barrier.wait(timeout=10)
+                try:
+                    copy_draft_rule(actor=operator, policy_id=draft.pk, source_rule_id=rule.pk,
+                                    code=code, name="Copie de recette", confirmation=confirmation,
+                                    reason="Recette concurrence")
+                    return "copied"
+                except ValidationError as exc:
+                    if "Le brouillon a changé" not in str(exc):
+                        raise
+                    return "stale"
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = [future.result(timeout=20) for future in
+                       [pool.submit(clone, "copy-one"), pool.submit(clone, "copy-two")]]
+        self.assertCountEqual(results, ["copied", "stale"])
+        self.assertEqual(draft.rules.count(), 2)
+        self.assertEqual(draft.rules.filter(enabled=False).count(), 1)

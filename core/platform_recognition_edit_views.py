@@ -6,8 +6,8 @@ from django.shortcuts import get_object_or_404, redirect
 
 from authorization.constants import PermissionCode
 from authorization.services import can
-from recognition.draft_edit_forms import DraftPolicyForm, DraftRuleForm
-from recognition.draft_edit_services import draft_edit_confirmation, edit_policy_draft
+from recognition.draft_edit_forms import DraftPolicyForm, DraftRuleForm, DraftRuleCopyForm
+from recognition.draft_edit_services import draft_edit_confirmation, edit_policy_draft, copy_draft_rule, rule_copy_confirmation
 from recognition.models import PolicyStatus, RecognitionPolicy
 
 from .platform_web_views import PlatformView
@@ -71,3 +71,32 @@ class PlatformRecognitionEditView(PlatformView):
                                            status=409)
         messages.success(request, "Brouillon modifié. Une simulation et une décision séparées restent nécessaires.")
         return redirect("platform_web:recognition-edit", pk=edited.pk)
+
+class PlatformRecognitionRuleCopyView(PlatformRecognitionEditView):
+    heading = "Préparer une règle à partir d’une règle du brouillon"
+    template_name = "platform/recognition_rule_copy.html"
+
+    def get_context_data(self, **kwargs):
+        context = PlatformView.get_context_data(self, **kwargs)
+        policy, source = self._targets()
+        context.update(policy=policy, rule=source,
+                       form=kwargs.get("form") or DraftRuleCopyForm(initial={"name": source.name}),
+                       confirmation=rule_copy_confirmation(actor=self.request.user, policy=policy, rule=source))
+        return context
+
+    def post(self, request, *args, **kwargs):
+        policy, source = self._targets()
+        form = DraftRuleCopyForm(request.POST)
+        permitted = set(form.fields) | {"csrfmiddlewaretoken", "confirm", "reason", "confirmation"}
+        if (set(request.POST) - permitted or request.POST.get("confirm") != "1" or not form.is_valid()):
+            return self.render_to_response(self.get_context_data(form=form,
+                error_message="Vérifiez les champs et la confirmation."), status=400)
+        try:
+            copy = copy_draft_rule(actor=request.user, policy_id=policy.pk, source_rule_id=source.pk,
+                                   **form.cleaned_data, confirmation=request.POST.get("confirmation", ""),
+                                   reason=request.POST.get("reason", ""))
+        except ValidationError as exc:
+            return self.render_to_response(self.get_context_data(form=form, error_message="; ".join(exc.messages)),
+                                           status=409)
+        messages.success(request, "Règle préparée et désactivée. Vérifiez-la avant toute activation, simulation ou publication.")
+        return redirect("platform_web:recognition-rule-edit", pk=policy.pk, rule_pk=copy.pk)

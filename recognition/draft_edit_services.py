@@ -9,7 +9,7 @@ from django.db import transaction
 from authorization.constants import PermissionCode
 from operations.services import audit_action
 
-from .governance_services import _reason, _require, policy_configuration_fingerprint
+from .governance_services import RULE_CONFIGURATION_FIELDS, _reason, _require, policy_configuration_fingerprint
 from .models import PolicyStatus, RecognitionPolicy, RecognitionRule
 from .policy_dsl import decimal_value
 from .signal_contracts import NUMBER, NUMERIC_TYPES
@@ -82,3 +82,36 @@ def edit_policy_draft(*, actor, policy_id, rule_id=None, values, confirmation, r
         metadata={"reason": reason, "rule_id": str(rule.pk) if rule else None},
     )
     return policy
+
+def rule_copy_confirmation(*, actor, policy, rule):
+    """Separate review purpose; an edit confirmation cannot authorize a copy."""
+    reviewed = draft_edit_confirmation(actor=actor, policy=policy, rule=rule)
+    return sha256(f"rule-copy:{reviewed}".encode()).hexdigest()
+
+
+@transaction.atomic
+def copy_draft_rule(*, actor, policy_id, source_rule_id, code, name, confirmation, reason):
+    _require(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE)
+    reason = _reason(reason)
+    policy = RecognitionPolicy.objects.select_for_update().get(pk=policy_id)
+    source = policy.rules.filter(pk=source_rule_id).first()
+    if source is None:
+        raise ValidationError("La règle ne fait pas partie du brouillon.")
+    reviewed = rule_copy_confirmation(actor=actor, policy=policy, rule=source)
+    if reviewed != confirmation:
+        raise ValidationError("Le brouillon a changé depuis son ouverture. Réexaminez-le.")
+    before = policy_configuration_fingerprint(policy)
+    fields = {field: deepcopy(getattr(source, field)) for field in RULE_CONFIGURATION_FIELDS}
+    fields.update(code=code, name=name, enabled=False)
+    copy = RecognitionRule(policy=policy, **fields)
+    # Canonical model and closed DSL validation including code uniqueness.
+    copy.save()
+    audit_action(
+        actor=actor, action="recognition.policy_rule_copied",
+        target_type="recognition_policy", target_id=policy.pk,
+        summary=f"Règle désactivée préparée dans {policy.version_key}",
+        before={"configuration": before},
+        after={"configuration": policy_configuration_fingerprint(policy), "enabled": False},
+        metadata={"reason": reason, "source_rule_id": str(source.pk), "copied_rule_id": str(copy.pk)},
+    )
+    return copy
