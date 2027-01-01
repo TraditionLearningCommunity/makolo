@@ -32,7 +32,23 @@
 <button type="submit">Publier la révision v{{ row.item.version }}</button>
 </form>
 {% endif %}</div>
-{% empty %}<p>Aucune révision. Utiliser l’éditeur des révisions et sources.</p>{% endfor %}
+{% empty %}<p>Aucune révision.</p>{% endfor %}
+{% if can_manage and opportunity.publication_status != 'merged' %}
+<details{% if revision_create_form.is_bound %} open{% endif %}>
+<summary>Préparer une nouvelle révision</summary>
+<p class="muted">Cette révision sera un brouillon. La version publique, si elle existe, reste inchangée. Les conditions, les sources et la publication restent des étapes distinctes.</p>
+<form method="post" action="{% url 'platform_web:curation-decision' opportunity.pk %}">
+{% csrf_token %}
+<input type="hidden" name="action" value="create_revision">
+<input type="hidden" name="expected_state" value="{{ opportunity.publication_status }}">
+<input type="hidden" name="expected_version" value="{{ version_token }}">
+{{ revision_create_form.as_p }}
+<p><label>Motif de la préparation <input name="reason" required minlength="5" maxlength="2000"></label></p>
+<p><label><input type="checkbox" name="confirm" value="1" required style="width:auto;min-width:auto"> Je confirme la préparation, sans publier.</label></p>
+<button type="submit">Créer la révision brouillon</button>
+</form>
+</details>
+{% endif %}
 {% if revision_page.has_other_pages %}
 <nav aria-label="Pages des versions">
 {% if revision_page.has_previous %}<a class="link secondary" href="?revisions_page={{ revision_page.previous_page_number }}&amp;sources_page={{ source_page.number }}#revisions">Précédente</a>{% endif %}

@@ -76,9 +76,20 @@ def create_opportunity(*, actor, kind):
 
 
 @transaction.atomic
-def create_opportunity_revision(*, opportunity, actor, title, issuer_name, summary="", opens_at=None, deadline_at=None, timezone_name="Africa/Lubumbashi", application_instructions="", remote_allowed=None, change_summary=""):
-    _ensure_curator(actor)
+def create_opportunity_revision(*, opportunity, actor, title, issuer_name, summary="", opens_at=None, deadline_at=None, timezone_name="Africa/Lubumbashi", application_instructions="", remote_allowed=None, change_summary="", expected_opportunity_version=None):
+    # Reviewed Platform preparation uses the exact management capability;
+    # existing callers without a review retain the historical owner contract.
+    def require_authority():
+        if expected_opportunity_version is None:
+            _ensure_curator(actor)
+        elif not can(actor, PermissionCode.OPPORTUNITIES_MANAGE):
+            raise PermissionDenied("Une autorité de gestion Opportunity est requise.")
+
+    require_authority()
     opportunity = Opportunity.objects.select_for_update(of=("self",)).order_by().get(pk=opportunity.pk)
+    require_authority()
+    if expected_opportunity_version is not None and opportunity.updated_at.isoformat() != expected_opportunity_version:
+        raise ValidationError("Le dossier a changé depuis votre lecture. Relisez ses révisions.")
     if opportunity.publication_status == OpportunityPublicationStatus.MERGED:
         raise ValidationError("Créez les nouvelles révisions sur l’Opportunity canonique.")
     latest = opportunity.revisions.aggregate(value=Max("version"))["value"] or 0
@@ -100,6 +111,9 @@ def create_opportunity_revision(*, opportunity, actor, title, issuer_name, summa
         revision.save()
     except IntegrityError as exc:
         raise ValidationError("Conflit concurrent lors de la création de la révision Opportunity.") from exc
+    # New editorial material changes the dossier reviewed for publication.
+    # This also applies to preparation through the historical editor.
+    opportunity.save(update_fields=["updated_at"])
     return revision
 
 

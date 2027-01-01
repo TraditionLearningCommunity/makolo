@@ -15,10 +15,10 @@ from core.platform_presentation import platform_modules_for
 from operations.services import audit_action
 from opportunities.models import Opportunity, OpportunityRevision, OpportunitySource
 from opportunities.services import (
-    archive_opportunity, create_opportunity_source, publish_opportunity_revision, record_source_check,
+    archive_opportunity, create_opportunity_revision, create_opportunity_source, publish_opportunity_revision, record_source_check,
     withdraw_opportunity,
 )
-from opportunities.staff_forms import OpportunitySourceCheckForm, OpportunitySourceForm
+from opportunities.staff_forms import OpportunityRevisionForm, OpportunitySourceCheckForm, OpportunitySourceForm
 
 
 class CurationSourcePreparationForm(OpportunitySourceForm):
@@ -32,6 +32,7 @@ class CurationDecisionForm(forms.Form):
         ("publish_revision", "Publier une révision"),
         ("check_source", "Enregistrer un contrôle de source"),
         ("create_source", "Ajouter une source"),
+        ("create_revision", "Préparer une révision"),
     ))
     expected_state = forms.CharField(max_length=20)
     expected_version = forms.CharField(max_length=100)
@@ -86,6 +87,7 @@ class PlatformCurationDetailView(LoginRequiredMixin, TemplateView):
             can_merge=can(self.request.user, PermissionCode.OPPORTUNITIES_MERGE),
             source_check_choices=OpportunitySourceCheckForm().fields["result"].choices,
             source_create_form=kwargs.get("source_create_form", CurationSourcePreparationForm()),
+            revision_create_form=kwargs.get("revision_create_form", OpportunityRevisionForm()),
             version_token=opportunity.updated_at.isoformat(),
             error_message=kwargs.get("error_message", ""),
         )
@@ -112,6 +114,13 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
                 error_message="Choisissez une source ou révision actuellement visible."
             ), status=400)
         source_form = None
+        revision_form = None
+        if action == "create_revision":
+            revision_form = OpportunityRevisionForm(request.POST)
+            if not revision_form.is_valid():
+                return self.render_to_response(self.get_context_data(
+                    revision_create_form=revision_form, error_message="La révision est invalide."
+                ), status=400)
         if action == "create_source":
             source_form = CurationSourcePreparationForm(request.POST)
             if not source_form.is_valid():
@@ -127,7 +136,8 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
             if (op.publication_status != data["expected_state"]
                     or op.updated_at.isoformat() != data["expected_version"]):
                 return self.render_to_response(self.get_context_data(
-                    error_message="L'Opportunity a changé depuis votre lecture."
+                    error_message="L'Opportunity a changé depuis votre lecture.",
+                    **({"revision_create_form": revision_form} if revision_form is not None else {}),
                 ), status=409)
             before = op.publication_status
             target = None
@@ -169,6 +179,11 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
                     archive_opportunity(opportunity=op, actor=request.user)
                 elif action == "publish_revision":
                     publish_opportunity_revision(opportunity=op, revision=target, actor=request.user)
+                elif action == "create_revision":
+                    target = create_opportunity_revision(
+                        opportunity=op, actor=request.user, expected_opportunity_version=data["expected_version"],
+                        **revision_form.cleaned_data,
+                    )
                 elif action == "create_source":
                     target = create_opportunity_source(
                         opportunity=op, actor=request.user, expected_opportunity_version=data["expected_version"],
@@ -184,6 +199,7 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
                 return self.render_to_response(self.get_context_data(
                     error_message=str(detail),
                     **({"source_create_form": source_form} if source_form is not None else {}),
+                    **({"revision_create_form": revision_form} if revision_form is not None else {}),
                 ), status=409)
             op.refresh_from_db()
             audit_action(
