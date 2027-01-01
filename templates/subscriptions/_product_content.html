@@ -1,3 +1,4 @@
+{% load l10n %}
 <section class="mk-panel p-5 sm:p-6" aria-labelledby="subscription-status-title">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -75,12 +76,13 @@
     <div class="mt-5 grid gap-3 md:grid-cols-2">
         {% for capability in product.capabilities %}
         <article class="rounded-2xl border p-4" style="border-color:var(--mk-border)">
-            <div class="flex items-start justify-between gap-3"><div><h3 class="text-sm font-extrabold">{{ capability.name }}</h3>{% if capability.description %}<p class="mt-1 text-xs leading-5" style="color:var(--mk-muted)">{{ capability.description }}</p>{% endif %}</div><span class="mk-badge {% if capability.allowed %}mk-badge-success{% else %}mk-badge-warning{% endif %}">{% if capability.allowed %}Disponible{% else %}Limitée{% endif %}</span></div>
+            <div class="flex items-start justify-between gap-3"><div><h3 class="text-sm font-extrabold">{{ capability.name }}</h3>{% if capability.description %}<p class="mt-1 text-xs leading-5" style="color:var(--mk-muted)">{{ capability.description }}</p>{% endif %}</div><span class="mk-badge {% if capability.allowed %}mk-badge-success{% else %}mk-badge-warning{% endif %}">{{ capability.availability_label }}</span></div>
             <p class="mt-3 text-sm font-bold">{{ capability.value_label }}</p>
             {% if capability.usage_label %}
                 <p class="mt-2 text-xs" style="color:var(--mk-muted)">{{ capability.usage_label }}{% if capability.remaining is not None %} · {{ capability.remaining }} disponibles{% endif %}</p>
-                {% if capability.effective_value %}<progress class="mt-2 h-2 w-full" value="{{ capability.usage }}" max="{{ capability.effective_value }}" aria-label="{{ capability.usage_label }}"></progress>{% endif %}
+                {% if capability.progress_max is not None %}<progress class="mt-2 h-2 w-full" value="{{ capability.usage|unlocalize }}" max="{{ capability.progress_max|unlocalize }}" aria-label="{{ capability.usage_label }}"></progress>{% endif %}
             {% endif %}
+            {% include "subscriptions/_capability_condition.html" with capability=capability only %}
             {% if capability.over_limit %}<p class="mt-2 text-xs font-bold" role="status">Limite dépassée : l’existant est conservé, de nouvelles opérations peuvent être bloquées.</p>{% endif %}
         </article>
         {% endfor %}

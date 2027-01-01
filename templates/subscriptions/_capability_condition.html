@@ -1,0 +1,6 @@
+{% if capability.condition_label %}
+<div class="mt-2 text-sm" style="color:var(--mk-muted)">
+    <p class="font-bold">{{ capability.condition_label }}</p>
+    {% if capability.condition_detail %}<p class="mt-1">{{ capability.condition_detail }}</p>{% endif %}
+</div>
+{% endif %}

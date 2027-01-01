@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from requirements.contracts import RequirementAssessmentState
@@ -157,8 +158,18 @@ def _capability_rows(subscription, *, include_sources=False):
         else:
             value_label = str(result.effective_value)
         usage_label = None
+        progress_max = None
         if result.usage is not None:
             usage_label = f"{result.usage} utilisés sur {result.effective_value}"
+            if Decimal(str(result.effective_value)) > 0:
+                progress_max = result.effective_value
+        availability = {
+            "feature_disabled": "Non incluse",
+            "limit_reached": "Limite atteinte",
+            "over_limit": "Limite dépassée",
+            "subscription_suspended": "Suspendue",
+            "requirement_unsatisfied": "Condition à remplir" if result.condition_label else "Indisponible",
+        }.get(result.reason_code, "Limitée")
         rows.append(
             {
                 "code": code,
@@ -169,6 +180,10 @@ def _capability_rows(subscription, *, include_sources=False):
                 "usage": result.usage,
                 "remaining": result.remaining,
                 "usage_label": usage_label,
+                "progress_max": progress_max,
+                "availability_label": "Disponible" if result.allowed else availability,
+                "condition_label": result.condition_label,
+                "condition_detail": result.condition_detail,
                 "allowed": result.allowed,
                 "over_limit": result.over_limit,
                 "reason_code": result.reason_code,

@@ -196,7 +196,14 @@ def evaluate_subscription_requirements(subscription, *, phase=RequirementPhase.O
     return tuple((requirement, _evaluate_requirement(requirement, subject)) for requirement in requirements)
 
 
-def entitlement_requirement_blocks(subject, feature_codes, *, at=None, subscription=None):
+@dataclass(frozen=True)
+class EntitlementRequirementBlock:
+    reason_code: str
+    public_label: str | None
+    public_detail: str | None
+
+
+def entitlement_requirement_block_details(subject, feature_codes, *, at=None, subscription=None):
     """Return the first unsatisfied mandatory EntitlementRequirement per Feature.
 
     The lookup is deliberately batched so a product page does not execute a fresh
@@ -233,8 +240,19 @@ def entitlement_requirement_blocks(subject, feature_codes, *, at=None, subscript
             RequirementAssessmentState.SATISFIED,
             RequirementAssessmentState.NOT_APPLICABLE,
         }:
-            blocked[code] = result.reason_code
+            label, detail = requirement_public_description(requirement)
+            blocked[code] = EntitlementRequirementBlock(result.reason_code, label, detail)
     return blocked
+
+
+def entitlement_requirement_blocks(subject, feature_codes, *, at=None, subscription=None):
+    """Preserve the existing internal reason-code lookup contract."""
+    return {
+        code: block.reason_code
+        for code, block in entitlement_requirement_block_details(
+            subject, feature_codes, at=at, subscription=subscription,
+        ).items()
+    }
 
 
 def entitlement_requirement_block(subject, feature_code, *, at=None):
