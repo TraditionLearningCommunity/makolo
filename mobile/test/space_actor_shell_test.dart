@@ -139,9 +139,10 @@ Future<_Harness> _harness({
         'verified': true,
         'claims': [
           {
+            // Canonical public claim from workspace.verification.
             'claim_type': 'organization_identity',
-            'status': 'active',
-            'valid_until': '2027-01-01',
+            'status': 'verified',
+            'valid_until': '2030-01-01T00:00:00Z',
           },
         ],
       },
@@ -368,8 +369,22 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('organization_identity'), findsOneWidget);
-    expect(find.text('État : active'), findsOneWidget);
+    expect(find.text('Vérifications publiques'), findsOneWidget);
+    expect(find.text('Identité de l’Espace'), findsOneWidget);
+    expect(find.text('Vérifiée'), findsOneWidget);
+    expect(
+      find.text('Fin de validité annoncée : 2030-01-01T00:00:00Z'),
+      findsOneWidget,
+    );
+    expect(find.text('organization_identity'), findsNothing);
+    expect(find.text('État : active'), findsNothing);
+    // No operator route was granted in this fixture: public proof is not
+    // authority to inspect private verification decisions.
+    expect(
+      find.text('Le suivi des vérifications est indisponible pour le moment.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Décision :'), findsNothing);
     expect(find.textContaining('score global'), findsNothing);
     expect(
       find.textContaining('Consultation uniquement pour le moment'),
