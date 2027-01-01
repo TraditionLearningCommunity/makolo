@@ -224,6 +224,7 @@ jobs:
           groups.test_account_continuity
           geography.tests
           activities.tests
+          core.test_history_window_cost
           discovery.tests
           discovery.test_manual_access_grants
           events.test_activity_bridge
@@ -274,6 +275,7 @@ jobs:
           python manage.py test
           capacity.tests
           capacity.test_access_bridge
+          core.test_capacity_projection_bounds
           capacity.test_concurrency
           commerce.tests
           commerce.test_offer_price_facts
@@ -339,6 +341,7 @@ jobs:
           core.test_domain_events
           core.test_domain_event_concurrency
           notifications.test_domain_events
+          notifications.test_inbox_read_cost
           notifications.test_manual_access_grants
           automation.test_domain_events
           automation.test_domain_event_concurrency
