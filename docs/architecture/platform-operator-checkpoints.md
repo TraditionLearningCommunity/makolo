@@ -297,3 +297,39 @@ F0 : matrice rapprochée, non clôturée. F1/F3/F4/F5/F6/F7 restent R/P ou arbit
 ### Complément F17/F23/F24 — revue des pièces Trust
 
 Sur la référence précédente `8cabd535da00b0255973009c54bb96c3da89c9a3`, la tranche [F17](platform-operator-f17-proof-workshop-2026-12-31.md) raccorde la continuité de toutes les pièces déjà autorisées à la revue versionnée et aux décisions propriétaires. Les décisions périmées par nouvel attachement, y compris sur le signalement lié à un litige, sont refusées. Qualification ciblée SQLite 33 PASS + 1 skip PG : aucune nouvelle autorité ni politique de recours, preuve PostgreSQL/concurrence à exécuter. F17/F23/F24 demeurent R/P, pas de réception globale.
+
+### Qualification de convergence Platform — 1er janvier 2027
+
+Référence candidate vérifiée : `7cd05f5b92231247baea66859933f85149e78542` (arbre `8937245341781b539841902866b4946d2363f2e2`). Comparaison GitHub avec `d0d273c4e7fee37487fddd6ddb4323930328f2fd` : +8 commits, 0 retard, 48 chemins dont 41 exécutables/templates/tests et 7 documents. Les 41 blobs hors documentation du diff ont été comparés individuellement au dossier source de qualification : 41/41 identiques. Le dossier n'est pas un clone Git complet; cette preuve ne certifie pas chaque blob inchangé du dépôt.
+
+#### Exécution locale consolidée
+
+Python 3.12 / Django 5.2, base synthétique SQLite isolée et réutilisée exclusivement pour les tests; `DATABASE_URL` retirée, Firebase désactivé. Aucun service réel, aucune donnée utilisateur, aucun fournisseur contacté.
+
+```sh
+python manage.py test notifications subscriptions opportunities trust operations $(ls core/test_platform*.py | sed 's|/|.|;s/.py$//') --noinput --keepdb
+```
+
+463 tests nominaux : **453 réussis, 10 ignorés, aucun échec ni erreur**, 313,520 s, exit 0. Ce résultat englobe les modules propriétaire et les 17 modules core.test_platform*, sans additionner les campagnes précédentes. Journal local SHA-256 `a31f34add5e270de04bd5a88d9193a931fbd723d5b1291296909841c1b2d7e5a`. Contrôle système sans anomalie, `makemigrations --check --dry-run` : no changes detected. `python scripts/check_frontend_runtime_deps.py` réussi. Build frontend interrompu à `tailwindcss: not found` (les dépendances locales précédentes ne sont plus installées dans cet environnement); ni build réussi, ni recette navigateur revendiqués.
+
+#### CI de la référence distante précédente
+
+[CI d0d273c](https://github.com/TraditionLearningCommunity/makolo/actions/runs/53114068313), terminée rouge. [Seul job rouge central](https://github.com/TraditionLearningCommunity/makolo/actions/runs/53114068313/job/164474228692) `postgresql-ops-commerce`, étape 8 `Run Subscription S1/S2 PostgreSQL regressions`: 40 tests, 1 échec, `test_replacement_preparation_concurrency_keeps_unique_next_draft`, deux `ValidationError` « La version de référence a changé ». Même défaut que [Subscriptions](https://github.com/TraditionLearningCommunity/makolo/actions/runs/53114068295). Le service réexamine l'empreinte actuelle : reproduction locale sur blob exact d0 prouve que la référence issue de publication conservait le plan associé non rafraîchi, à la différence d'une revue GET réelle. La fixture a été corrigée dans `001585040fe704b8740e29092e89cd50689cd983` pour relire le plan/état serveur sans modifier l'assertion de concurrence ni son prédicat. PG réel doit encore confirmer cette réparation sur le candidat. Les autres jobs de CI centrale, notamment Django, E2E, les cinq autres partitions PostgreSQL, pr-fast et spec-kit, sont verts sur d0 uniquement. Les workflows indépendants totalisent 9/12 réussis; CI centrale et Subscriptions rouges par le même test; Security supply chain Pillow reste rouge, non contourné. Aucune de ces réussites n'est transférable automatiquement à 7cd05f5.
+
+#### Conditions de qualification à lever
+
+Sur le SHA exact après vérification de branche et dans un serveur PG de test isolé (pas Neon ou base réelle), reprendre les variables `DJANGO_ENV`, `DJANGO_DATABASE_ENGINE=postgresql` et `DJANGO_DATABASE_*` du workflow CI, une base dédiée et le Python 3.13 du workflow. Exécuter `python manage.py check`, `python manage.py migrate --noinput`, puis :
+
+```sh
+python manage.py test subscriptions.tests subscriptions.test_s2_runtime subscriptions.test_s2_grant_regressions subscriptions.test_s2_concurrency
+python manage.py test operations.test_subscription_billing_terms_removal operations.test_subscription_capability_conditions opportunities.tests opportunities.test_platform_revision_requirements trust.tests core.test_platform_trust_evidence_review
+python manage.py test notifications.test_push core.test_platform_notification_observation operations.test_moderation_queue core.test_platform_curation_queue
+```
+
+Les nouveaux tests de concurrence PG sont présents dans les modules S2, Opportunity et Trust; le run SQLite ne les exécute pas. Aucun serveur PG local n'est disponible. La CI distante est l'infrastructure adéquate; les tests PG ajoutés doivent effectivement être inclus dans ses suites, ou exécutés explicitement avant réception.
+
+Navigateur : utiliser l'environnement E2E isolé prescrit dans `.github/workflows/ci.yml` et `scripts/e2e-env.sh`/`prepare-e2e.sh`; `npm ci`, `npm run build`, vérifier la dérive des artefacts, `npm run check:runtime-deps`, puis `npx playwright install --with-deps chromium firefox`, `bash scripts/prepare-e2e.sh`, `E2E_SKIP_PREP=1 npm run test:e2e`. Le Chromium local est incomplet; ne pas déclarer ces commandes exécutées ici. Exécuter les parcours opérateur (modération au-delà de 100, publication des conditions publiques et historique, retrait Terms et offre nouvelle acquise, état Feature/condition titulaire, revue des pièces Trust et litige, supervision Notification sans identification d'individus), les tailles desktop/820/compact et Axe selon specs dédiées, plus la non-régression Personnel/Espace. Préparer recette physique représentative et vérification des périmètres/mandats révoqués; aucune intervention réelle ni appel Firebase.
+
+#### Matrice et prochaine priorité
+
+La matrice normative F01–F27 est tenue dans `docs/architecture/platform-operator-checkpoints.md` au candidat. Les tranches F04/F05/F06/F07/F09/F12/F13/F17/F18/F20/F22/F23/F24 progressent réellement mais demeurent partielles. Priorité suivante proposée : vérifier le parcours titulaire F16 déjà prévu (pause/reprise d'une récompense depuis opérateur vers catalogue/rédemption propriétaire, sans toucher aux droits/livraisons historiques), puis corriger seulement une rupture effectivement reproduite. Les arbitrages F01/F03/F08/F10/F11/F14/F15/F19/F20/F21/F25 restent séparés, sans invention de nouvelle politique. F26 technique hors périmètre; F27 IA reportée. F9 ouvert, PostgreSQL/CI exacte, build/navigateur, Pillow, recette et convergence #522 indispensables. Aucun déplacement de ref, aucune fusion main, aucun déploiement.
