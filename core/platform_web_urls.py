@@ -4,6 +4,7 @@ from .platform_community_views import PlatformCommunityQueueView, PlatformCommun
 from .platform_authority_views import PlatformOwnAuthorityView
 from .platform_official_templates import PlatformOfficialTemplateListView, PlatformOfficialTemplateDetailView, PlatformOfficialTemplatePreviewView
 from .platform_recognition_prepare_views import PlatformRecognitionPrepareView
+from .platform_recognition_reward_prepare import PlatformRecognitionRewardPrepareView
 from .platform_recognition_edit_views import PlatformRecognitionEditView, PlatformRecognitionRuleCopyView
 from .platform_curation_views import PlatformCurationCreateView, PlatformCurationDecisionView, PlatformCurationDetailView, PlatformSubmissionReviewView
 
@@ -43,6 +44,7 @@ urlpatterns = [
     path("subscriptions/", PlatformSubscriptionsView.as_view(), name="subscriptions"),
     path("interoperability/", PlatformInteroperabilityView.as_view(), name="interoperability"),
     path("recognition/", PlatformRecognitionView.as_view(), name="recognition"),
+    path("recognition/rewards/<uuid:pk>/prepare/", PlatformRecognitionRewardPrepareView.as_view(), name="recognition-reward-prepare"),
     path("recognition/definitions/<str:kind>/<uuid:pk>/", PlatformRecognitionAvailabilityView.as_view(), name="recognition-availability"),
     path("recognition/<uuid:pk>/simulation/", PlatformRecognitionSimulationView.as_view(), name="recognition-simulation"),
     path("recognition/<uuid:pk>/prepare/", PlatformRecognitionPrepareView.as_view(), name="recognition-prepare"),

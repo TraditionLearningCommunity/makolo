@@ -307,3 +307,58 @@ class PolicyDraftPreparationConcurrencyTests(TransactionTestCase):
         self.assertCountEqual(results, ["copied", "stale"])
         self.assertEqual(draft.rules.count(), 2)
         self.assertEqual(draft.rules.filter(enabled=False).count(), 1)
+
+
+@skipUnless(connection.vendor == "postgresql", "Ce test exerce le verrouillage PostgreSQL réel.")
+class RewardVersionPreparationConcurrencyTests(TransactionTestCase):
+    def test_family_review_from_two_versions_has_one_new_inactive_version(self):
+        from authorization.constants import PermissionCode, SystemRoleCode
+        from authorization.models import AuthorityScope, Permission, Role, RolePermission
+        from authorization.platform_services import grant_platform_role
+        from operations.models import OperationsAuditLog
+        from .models import RewardDefinition, RewardKind
+        from .reward_preparation import prepare_reward_version, reward_preparation_review
+
+        role, _ = Role.objects.get_or_create(code=SystemRoleCode.PLATFORM_ADMIN, is_system=True,
+            defaults={"name": "Plateforme", "scope_type": AuthorityScope.PLATFORM})
+        permission, _ = Permission.objects.get_or_create(code=PermissionCode.PLATFORM_RECOGNITION_ECONOMY_MANAGE,
+            defaults={"name": "Économie de reconnaissance", "domain": "recognition",
+                      "scope_type": AuthorityScope.PLATFORM})
+        RolePermission.objects.get_or_create(role=role, permission=permission)
+        actor = User.objects.create_user(username="reward-prepare-parallel")
+        grant_platform_role(profile=actor, role=role)
+        sources = [RewardDefinition.objects.create(
+            code="parallel-reward-version", version=version, name="Synthetic reward",
+            kind=RewardKind.OTHER, points_cost=1, fulfillment={"owner_domain": "fixture"},
+        ) for version in (1, 2)]
+        reviews = [reward_preparation_review(actor=actor, source=source) for source in sources]
+        self.assertEqual([r["next_version"] for r in reviews], [3, 3])
+        barrier = Barrier(2)
+
+        def prepare(source_id, confirmation):
+            close_old_connections()
+            try:
+                operator = User.objects.get(pk=actor.pk)
+                barrier.wait(timeout=10)
+                try:
+                    prepare_reward_version(actor=operator, source_id=source_id,
+                        values={"points_cost": 2, "stock": 2, "valid_from": None, "valid_until": None},
+                        confirmation=confirmation, reason="Recette concurrence")
+                    return "prepared"
+                except ValidationError as exc:
+                    if "ont changé" not in str(exc):
+                        raise
+                    return "stale"
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(prepare, source.pk, review["confirmation"])
+                       for source, review in zip(sources, reviews)]
+            results = [future.result(timeout=20) for future in futures]
+        self.assertCountEqual(results, ["prepared", "stale"])
+        self.assertEqual(RewardDefinition.objects.filter(code=sources[0].code).count(), 3)
+        new = RewardDefinition.objects.get(code=sources[0].code, version=3)
+        self.assertFalse(new.is_active)
+        self.assertEqual(OperationsAuditLog.objects.filter(action="recognition.reward_version_prepared",
+                                                           target_id=str(new.pk)).count(), 1)

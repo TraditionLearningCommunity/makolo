@@ -8,6 +8,8 @@
 <p class="notice">Mettre en pause retire cette définition des nouvelles utilisations selon les règles Recognition. Cela ne rembourse aucun Payment, n'annule aucun Ledger historique et ne supprime aucune attribution passée.</p>
 {% if kind == 'reward' %}
 <p>Coût Recognition : {{ definition.points_cost }} crédits ; une Reward n'est pas un remboursement.</p>
+<p>Version : {{ definition.code }}:v{{ definition.version }} · Stock : {% if definition.stock is None %}sans plafond{% else %}{{ definition.stock }}{% endif %}. {% if definition.valid_from %}À partir du {{ definition.valid_from|date:"SHORT_DATETIME_FORMAT" }}.{% endif %} {% if definition.valid_until %}Jusqu’au {{ definition.valid_until|date:"SHORT_DATETIME_FORMAT" }}.{% endif %}</p>
+{% if definition.version > 1 %}<p class="notice">Le catalogue du titulaire retient la version active la plus récente dans sa période. Le stock et les quotas sont évalués par version. Une mise à disposition ne transfère ni les droits, ni les utilisations passées, ni le stock restant et ne retire pas automatiquement les autres versions.</p>{% endif %}
 {% else %}
 <p>Un Achievement est distinct du solde de crédits et de son historique de Grants.</p>
 {% endif %}

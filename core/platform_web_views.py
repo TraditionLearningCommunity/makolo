@@ -594,12 +594,16 @@ class PlatformRecognitionView(PlatformView):
         if status not in ("active", "inactive"):
             status = ""
         if query:
-            matches = Q(name__icontains=query) | Q(code__icontains=query)
-            if versioned:
-                code, separator, version = query.rpartition(":v")
-                if separator and code and version.isascii() and version.isdigit() and len(version) <= 9:
-                    matches |= Q(code=code, version=int(version))
-            definitions = definitions.filter(matches)
+            reference = _exact_reference(query) if versioned else None
+            if reference is not None:
+                definitions = definitions.filter(pk=reference)
+            else:
+                matches = Q(name__icontains=query) | Q(code__icontains=query)
+                if versioned:
+                    code, separator, version = query.rpartition(":v")
+                    if separator and code and version.isascii() and version.isdigit() and len(version) <= 9:
+                        matches |= Q(code=code, version=int(version))
+                definitions = definitions.filter(matches)
         if status:
             definitions = definitions.filter(is_active=status == "active")
         return {
