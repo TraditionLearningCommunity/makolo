@@ -390,6 +390,8 @@ jobs:
           python manage.py test
           scanner.test_canonical_scope
           operations.test_canonical_scope
+          operations.test_product_observation
+          operations.test_platform_review_registers
           analytics_app.test_canonical_metrics
       - name: Run operational readiness PostgreSQL tests
         run: >-
