@@ -7,6 +7,7 @@ import '../../design/action_controls.dart';
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/actor_context_controller.dart';
 import '../../data/local/profile_store.dart';
+import '../../auth/token_store.dart';
 import '../../network/makolo_api_client.dart';
 import '../../sync/freshness.dart';
 import '../../sync/owner_source_state.dart';
@@ -64,6 +65,8 @@ class ProjectWorkspaceScreen extends StatefulWidget {
     this.conversations,
     this.onOpenConversation,
     this.actorContext,
+    this.session,
+    this.tokens,
   });
   final String id;
   final ObjectiveRepository repository;
@@ -74,6 +77,8 @@ class ProjectWorkspaceScreen extends StatefulWidget {
   final ConversationRepository? conversations;
   final ValueChanged<String>? onOpenConversation;
   final ActorContextController? actorContext;
+  final AuthSession? session;
+  final TokenStore? tokens;
 
   @override
   State<ProjectWorkspaceScreen> createState() => _ProjectWorkspaceScreenState();
@@ -90,6 +95,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
   String _readinessFilter = 'all';
   String? _spaceSlug;
   int _contextRevision = 0;
+  ActorContext? _lastActor;
   final _search = TextEditingController();
 
   String? get _selectedSpaceSlug {
@@ -98,8 +104,10 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
   }
 
   void _actorChanged() {
+    final current = widget.actorContext?.value;
     final next = _selectedSpaceSlug;
-    if (!mounted || next == _spaceSlug) return;
+    if (!mounted || current == _lastActor) return;
+    _lastActor = current;
     _search.clear();
     setState(() {
       _contextRevision++;
@@ -130,6 +138,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
   void initState() {
     super.initState();
     _spaceSlug = _selectedSpaceSlug;
+    _lastActor = widget.actorContext?.value;
     widget.actorContext?.addListener(_actorChanged);
     _bind();
     _search.addListener(_changed);
@@ -162,16 +171,25 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
         previous.repository != widget.repository ||
         previous.actorContext != widget.actorContext ||
         previous.api != widget.api ||
+        previous.session != widget.session ||
+        previous.tokens != widget.tokens ||
+        widget.actorContext?.value != _lastActor ||
         selected != _spaceSlug) {
       _contextRevision++;
+      _lastActor = widget.actorContext?.value;
       _spaceSlug = selected;
       _bind();
       _mode = _ProjectMode.summary;
+      _search.clear();
+      _stateFilter = 'all';
+      _readinessFilter = 'all';
+      _time = _ProjectTime.all;
       _lastOffset = null;
       _ignoreOlderPages = true;
       _refreshing = false;
       _loadingMore = false;
       _busy = false;
+      _failed = false;
       unawaited(_acquire());
     }
   }
@@ -282,61 +300,100 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
     String endpoint,
     Map<String, dynamic> body, {
     bool patch = false,
+    int? openingRevision,
   }) async {
-    if (!_enabled) return false;
+    if (!_enabled ||
+        (openingRevision != null &&
+            !_lifecycleContextCurrent(openingRevision))) {
+      return false;
+    }
     final revision = _contextRevision;
     final spaceSlug = _spaceSlug;
+    final api = widget.api!;
+    final repo = widget.repository;
+    final id = widget.id;
+    final session = widget.session;
+    final tokens = widget.tokens;
+    if (session != null && session.profileId != repo.profileId) return false;
     final destination =
         '$endpoint${ObjectiveRepository.contextQuery(spaceSlug)}';
+    bool current() =>
+        mounted &&
+        revision == _contextRevision &&
+        identical(api, widget.api) &&
+        identical(repo, widget.repository) &&
+        id == widget.id &&
+        session == widget.session &&
+        tokens == widget.tokens;
+    Future<bool> currentSession() async {
+      if (!current()) return false;
+      if (session == null || tokens == null) return true;
+      try {
+        return session.sameLineage(await tokens.readSession()) && current();
+      } on Object {
+        return false;
+      }
+    }
+
     setState(() => _busy = true);
     try {
-      if (revision != _contextRevision) return false;
+      if (!await currentSession()) return false;
       if (patch) {
-        await widget.api!.patch(destination, body: body);
+        await api.patch(
+          destination,
+          body: body,
+          expectedProfileId: repo.profileId,
+          expectedSession: session,
+        );
+      } else if (session != null) {
+        await api.postForSession(
+          destination,
+          body: body,
+          expectedSession: session,
+        );
       } else {
-        await widget.api!.post(destination, body: body);
+        // Existing non-runtime callers still bind the original Profile.
+        await api.postForProfile(
+          destination,
+          body: body,
+          expectedProfileId: repo.profileId,
+        );
       }
-      if (revision != _contextRevision) return false;
+      if (!await currentSession()) return false;
       _ignoreOlderPages = true;
       _lastOffset = null;
       try {
-        await widget.repository.refresh(
-          ObjectiveDepth.project,
-          widget.id,
-          spaceSlug: spaceSlug,
-        );
-        await widget.repository.refreshOrganizerPage(0, spaceSlug: spaceSlug);
-        if (spaceSlug != null) {
+        await repo.refresh(ObjectiveDepth.project, id, spaceSlug: spaceSlug);
+        if (!await currentSession()) return false;
+        await repo.refreshOrganizerPage(0, spaceSlug: spaceSlug);
+        if (spaceSlug != null && await currentSession()) {
           try {
-            await widget.repository.refreshOrganizerPage(0);
+            await repo.refreshOrganizerPage(0);
           } on Object {
             // The server-confirmed Project is fresh in its selected Space.
           }
         }
-        if (revision != _contextRevision) return true;
+        if (!await currentSession()) return false;
       } on Object {
-        if (mounted && revision == _contextRevision) {
+        if (await currentSession()) {
           _notice(
             'Action enregistrée. Actualisez les données lorsque le réseau est disponible.',
           );
         }
-        return true;
+        return await currentSession();
       }
-      if (mounted && revision == _contextRevision) {
-        _notice('Modification enregistrée.');
-      }
+      if (!await currentSession()) return false;
+      _notice('Modification enregistrée.');
       return true;
     } on Object {
-      if (mounted && revision == _contextRevision) {
+      if (await currentSession()) {
         _notice(
           'Action non confirmée. Vérifiez les permissions et la connexion.',
         );
       }
       return false;
     } finally {
-      if (mounted && revision == _contextRevision) {
-        setState(() => _busy = false);
-      }
+      if (current()) setState(() => _busy = false);
     }
   }
 
@@ -367,9 +424,10 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
       false;
 
   Future<void> _create() async {
+    final revision = _contextRevision;
+    if (!_lifecycleContextCurrent(revision)) return;
     final form = GlobalKey<FormState>();
-    final title = TextEditingController(),
-        description = TextEditingController();
+    var title = '', description = '';
     DateTime? deadline;
     final data = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -390,7 +448,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
                     ),
                     const SizedBox(height: 15),
                     TextFormField(
-                      controller: title,
+                      onChanged: (value) => title = value,
                       maxLength: 220,
                       decoration: const InputDecoration(
                         labelText: 'Objectif',
@@ -402,7 +460,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
                     ),
                     const SizedBox(height: 10),
                     TextFormField(
-                      controller: description,
+                      onChanged: (value) => description = value,
                       maxLines: 3,
                       decoration: const InputDecoration(
                         labelText: 'Description',
@@ -449,8 +507,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
                 if (!(form.currentState?.validate() ?? false)) return;
                 Navigator.pop(dialog, <String, dynamic>{
                   'action': 'create',
-                  'title': title.text.trim(),
-                  'description': description.text.trim(),
+                  'title': title.trim(),
+                  'description': description.trim(),
                   if (deadline != null) 'deadline': _iso(deadline),
                 });
               },
@@ -460,12 +518,13 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
         ),
       ),
     );
-    title.dispose();
-    description.dispose();
-    if (data != null && mounted) await _send('${_base}dossiers/', data);
+    if (data != null && _lifecycleContextCurrent(revision)) {
+      await _send('${_base}dossiers/', data, openingRevision: revision);
+    }
   }
 
-  Future<void> _link(Map<String, dynamic> project) async {
+  Future<void> _link(Map<String, dynamic> project, int revision) async {
+    if (!_lifecycleContextCurrent(revision)) return;
     final candidates = _list(project['link_candidates']);
     if (candidates.isEmpty) {
       _notice('Aucun Dossier indépendant disponible dans cette liste.');
@@ -501,8 +560,11 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
         ),
       ),
     );
-    if (id != null && mounted) {
-      await _send('${_base}dossiers/', {'action': 'link', 'dossier_id': id});
+    if (id != null && _lifecycleContextCurrent(revision)) {
+      await _send('${_base}dossiers/', {
+        'action': 'link',
+        'dossier_id': id,
+      }, openingRevision: revision);
     }
   }
 
@@ -510,16 +572,21 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
     Map<String, dynamic> row,
     Map<String, dynamic> project,
     String action,
+    int revision,
   ) async {
     final id = _text(row['id']);
-    if (id.isEmpty || !_enabled) return;
+    if (id.isEmpty || !_lifecycleContextCurrent(revision)) return;
     if (action == 'unlink') {
       final yes = await _confirm(
         'Détacher ce dossier ?',
         'Il restera disponible indépendamment, sans suppression.',
         'Détacher',
       );
-      if (yes) await _send('${_base}dossiers/$id/', {'action': 'unlink'});
+      if (yes && _lifecycleContextCurrent(revision)) {
+        await _send('${_base}dossiers/$id/', {
+          'action': 'unlink',
+        }, openingRevision: revision);
+      }
     } else {
       final targets = _list(project['move_targets']);
       if (targets.isEmpty) {
@@ -543,17 +610,17 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
           ),
         ),
       );
-      if (selected == null || !mounted) return;
+      if (selected == null || !_lifecycleContextCurrent(revision)) return;
       final yes = await _confirm(
         'Déplacer ce dossier ?',
         'Le Dossier quittera son Projet actuel mais conservera ses démarches.',
         'Déplacer',
       );
-      if (yes) {
+      if (yes && _lifecycleContextCurrent(revision)) {
         await _send('${_base}dossiers/$id/', {
           'action': 'move',
           'target_project_id': selected,
-        });
+        }, openingRevision: revision);
       }
     }
   }
@@ -599,16 +666,17 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
       'Confirmer',
     );
     if (yes && _lifecycleContextCurrent(revision)) {
-      await _send('${_base}lifecycle/', {'lifecycle': chosen});
+      await _send('${_base}lifecycle/', {
+        'lifecycle': chosen,
+      }, openingRevision: revision);
     }
   }
 
-  Future<void> _edit(Map<String, dynamic> project) async {
+  Future<void> _edit(Map<String, dynamic> project, int revision) async {
+    if (!_lifecycleContextCurrent(revision)) return;
     final horizon = _map(project['horizon']);
-    final title = TextEditingController(text: _text(horizon['title']));
-    final description = TextEditingController(
-      text: _text(horizon['description']),
-    );
+    var title = _text(horizon['title']);
+    var description = _text(horizon['description']);
     final form = GlobalKey<FormState>();
     DateTime? start = _dateFrom(horizon['starts_on']);
     DateTime? end = _dateFrom(horizon['ends_on']);
@@ -626,7 +694,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     TextFormField(
-                      controller: title,
+                      initialValue: title,
+                      onChanged: (value) => title = value,
                       maxLength: 220,
                       decoration: const InputDecoration(
                         labelText: 'Titre',
@@ -636,7 +705,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
                           s == null || s.trim().isEmpty ? 'Titre requis' : null,
                     ),
                     TextFormField(
-                      controller: description,
+                      initialValue: description,
+                      onChanged: (value) => description = value,
                       maxLines: 3,
                       decoration: const InputDecoration(
                         labelText: 'Description',
@@ -712,8 +782,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
                   return;
                 }
                 Navigator.pop(dialog, <String, dynamic>{
-                  'title': title.text.trim(),
-                  'description': description.text.trim(),
+                  'title': title.trim(),
+                  'description': description.trim(),
                   'starts_on': _iso(start),
                   'ends_on': _iso(end),
                 });
@@ -724,9 +794,9 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
         ),
       ),
     );
-    title.dispose();
-    description.dispose();
-    if (values != null && mounted) await _send(_base, values, patch: true);
+    if (values != null && _lifecycleContextCurrent(revision)) {
+      await _send(_base, values, patch: true, openingRevision: revision);
+    }
   }
 
   Future<void> _more(int offset) async {
@@ -852,6 +922,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
   }
 
   Future<void> _grantProjectAccess(Map<String, dynamic> project) async {
+    final revision = _contextRevision;
     if (!_enabled || widget.api == null) return;
     final collaboration = _map(project['collaboration']);
     final invited = await showModalBottomSheet<bool>(
@@ -867,7 +938,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
         candidates: _list(collaboration['candidate_profiles']),
       ),
     );
-    if (invited == true && mounted) {
+    if (invited == true && _lifecycleContextCurrent(revision)) {
       _notice('Invitation envoyée.');
       // The Project is refreshed for the sender; no Mandate is synthesized.
       unawaited(_refresh());
@@ -875,6 +946,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
   }
 
   Future<void> _projectAccess(Map<String, dynamic> project) async {
+    final revision = _contextRevision;
     final owner = _map(project['owner']);
     final collaboration = _map(project['collaboration']);
     final members = _list(collaboration['members']);
@@ -945,9 +1017,10 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
                         tooltip: 'Gérer le rôle',
                         enabled: _enabled,
                         onSelected: (value) async {
+                          if (!_lifecycleContextCurrent(revision)) return;
                           Navigator.pop(sheet);
                           if (value == 'replace') {
-                            await _changeProjectRole(project, member);
+                            await _changeProjectRole(project, member, revision);
                             return;
                           }
                           final yes = await _confirm(
@@ -955,11 +1028,11 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
                             'Ce mandat Projet sera révoqué.',
                             'Révoquer',
                           );
-                          if (yes && mounted) {
+                          if (yes && _lifecycleContextCurrent(revision)) {
                             await _send('${_base}authority/', {
                               'action': 'revoke',
                               'mandate_id': _text(member['id']),
-                            });
+                            }, openingRevision: revision);
                           }
                         },
                         itemBuilder: (_) => const [
@@ -990,12 +1063,15 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
                     icon: const Icon(Icons.close_rounded),
                     onPressed: _enabled
                         ? () async {
+                            if (!_lifecycleContextCurrent(revision)) return;
                             final confirmed = await _confirm(
                               'Annuler l’invitation ?',
                               'La personne ne pourra plus l’accepter.',
                               'Annuler l’invitation',
                             );
-                            if (!confirmed || !mounted || !sheet.mounted) {
+                            if (!confirmed ||
+                                !_lifecycleContextCurrent(revision) ||
+                                !sheet.mounted) {
                               return;
                             }
                             Navigator.of(sheet).pop();
@@ -1003,6 +1079,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
                               'api/v1/objectives/projects/invitations/'
                               '${_text(invitation['id'])}/cancel/',
                               {},
+                              openingRevision: revision,
                             );
                           }
                         : null,
@@ -1039,6 +1116,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
                   label: const Text('Inviter'),
                   onPressed: _enabled
                       ? () {
+                          if (!_lifecycleContextCurrent(revision)) return;
                           Navigator.pop(sheet);
                           _grantProjectAccess(project);
                         }
@@ -1122,7 +1200,9 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
   Future<void> _changeProjectRole(
     Map<String, dynamic> project,
     Map<String, dynamic> member,
+    int revision,
   ) async {
+    if (!_lifecycleContextCurrent(revision)) return;
     final roles = _list(_map(project['collaboration'])['roles']);
     if (roles.isEmpty) return;
     final selected = await showModalBottomSheet<String>(
@@ -1146,7 +1226,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
         ),
       ),
     );
-    if (!mounted ||
+    if (!_lifecycleContextCurrent(revision) ||
         selected == null ||
         selected == _text(member['role_code'])) {
       return;
@@ -1155,7 +1235,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
       'action': 'replace',
       'mandate_id': _text(member['id']),
       'role_code': selected,
-    });
+    }, openingRevision: revision);
   }
 
   String _initials(String label) {
@@ -1258,9 +1338,9 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
       onSelected: (choice) {
         switch (choice) {
           case 'link':
-            _link(project);
+            _link(project, revision);
           case 'edit':
-            _edit(project);
+            _edit(project, revision);
           case 'lifecycle':
             _lifecycle(project, revision);
         }
@@ -1414,6 +1494,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
   );
 
   Widget _dossierCard(Map<String, dynamic> row, Map<String, dynamic> project) {
+    final revision = _contextRevision;
     final readiness = _map(row['readiness']);
     final date = _dateFrom(row['deadline']);
     final scheme = Theme.of(context).colorScheme;
@@ -1481,7 +1562,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
                       _list(project['move_targets']).isNotEmpty)
                     const PopupMenuItem(value: 'move', child: Text('Déplacer')),
                 ],
-                onSelected: (value) => _manageDossier(row, project, value),
+                onSelected: (value) =>
+                    _manageDossier(row, project, value, revision),
               )
             else
               const Icon(Icons.chevron_right_rounded, size: 19),
@@ -1976,6 +2058,12 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
           icon: Icons.refresh_rounded,
         ),
         StreamBuilder<OwnerSourceState>(
+          key: ValueKey((
+            widget.repository,
+            widget.id,
+            _spaceSlug,
+            _contextRevision,
+          )),
           stream: _source,
           initialData: OwnerSourceState.unknown,
           builder: (context, sourceSnapshot) {
@@ -1983,6 +2071,12 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
               return const SizedBox.shrink();
             }
             return StreamBuilder<StoredProjection?>(
+              key: ValueKey((
+                widget.repository,
+                widget.id,
+                _spaceSlug,
+                _contextRevision,
+              )),
               stream: _detail,
               builder: (context, snapshot) {
                 final project = snapshot.data?.payload;
@@ -1996,17 +2090,23 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
       ],
     ),
     body: StreamBuilder<OwnerSourceState>(
-      key: ValueKey<String>(
-        'project-owner:${widget.id}:${_spaceSlug ?? 'personal'}',
-      ),
+      key: ValueKey((
+        widget.repository,
+        widget.id,
+        _spaceSlug,
+        _contextRevision,
+      )),
       stream: _source,
       initialData: OwnerSourceState.unknown,
       builder: (context, sourceSnapshot) {
         final source = sourceSnapshot.data ?? OwnerSourceState.unknown;
         return StreamBuilder<StoredProjection?>(
-          key: ValueKey<String>(
-            'project-detail:${widget.id}:${_spaceSlug ?? 'personal'}',
-          ),
+          key: ValueKey((
+            widget.repository,
+            widget.id,
+            _spaceSlug,
+            _contextRevision,
+          )),
           stream: _detail,
           builder: (context, detailSnapshot) {
             if (source.invalidated) {
@@ -2055,9 +2155,12 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
                   child: RefreshIndicator(
                     onRefresh: _refresh,
                     child: ListView(
-                      key: PageStorageKey<String>(
-                        'project-workspace-scroll:${_spaceSlug ?? 'personal'}',
-                      ),
+                      key: PageStorageKey((
+                        'project-workspace-scroll',
+                        widget.repository.profileId,
+                        widget.id,
+                        widget.actorContext?.value,
+                      )),
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
                       children: [

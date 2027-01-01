@@ -112,7 +112,7 @@ class _SpaceUsTrustFactsState extends State<SpaceUsTrustFacts> {
       _loading = true;
     });
     try {
-      final response = await api.get(
+      final response = await api.getForSession(
         _expectedPath.substring(1),
         expectedSession: session,
       );

@@ -360,6 +360,8 @@ List<RouteBase> continuityRoutes(AppRuntime runtime) => [
       return ProjectWorkspaceScreen(
         id: state.pathParameters['id']!,
         repository: repository,
+        session: runtime.session,
+        tokens: runtime.tokens,
         actorContext: runtime.actorContext,
         api: runtime.api,
         conversations: runtime.conversations,

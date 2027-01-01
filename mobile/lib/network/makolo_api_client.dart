@@ -186,7 +186,6 @@ class MakoloApiClient {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
     String? expectedProfileId,
-    AuthSession? expectedSession,
   }) {
     return _authorized(
       'GET',
@@ -194,9 +193,22 @@ class MakoloApiClient {
       extraHeaders: headers,
       cancel: cancel,
       expectedProfileId: expectedProfileId,
-      expectedSession: expectedSession,
     );
   }
+
+  /// A session-scoped read cannot borrow a later login.
+  Future<ApiResponse> getForSession(
+    String path, {
+    required AuthSession expectedSession,
+    Map<String, String>? headers,
+    MakoloCancelHandle? cancel,
+  }) => _authorized(
+    'GET',
+    path,
+    extraHeaders: headers,
+    cancel: cancel,
+    expectedSession: expectedSession,
+  );
 
   Future<ApiResponse> post(
     String path, {
