@@ -164,3 +164,37 @@ class PlatformCurationSourcePreparationTests(TestCase):
         self.assertContains(self.client.get(self.detail), 'value="create_source"')
         self.assertRedirects(self.client.post(self.decision, self._source_payload()), self.detail)
         self.assertEqual(self.op.sources.count(), 1)
+
+    def test_legacy_source_check_refreshes_dossier_before_publication(self):
+        primary = create_opportunity_source(opportunity=self.op, actor=self.curator, source_type="official",
+            source_name="Source à relire", url="https://example.test/f09-review", is_primary=True)
+        previous_review = self._publish_payload()
+        result = self.client.post(reverse("opportunities:staff-source-check", args=[self.op.pk, primary.pk]),
+            {"result": "unchanged", "note": "Observation synthétique"})
+        self.assertEqual(result.status_code, 302)
+        self.assertEqual(primary.checks.count(), 1)
+        self.op.refresh_from_db()
+        self.assertNotEqual(self.op.updated_at.isoformat(), previous_review["expected_version"])
+        self.assertEqual(self.client.post(self.decision, previous_review).status_code, 409)
+        self.rev.refresh_from_db()
+        self.assertIsNone(self.rev.published_at)
+        self.assertRedirects(self.client.post(self.decision, self._publish_payload()), self.detail)
+
+    def test_owner_background_observation_updates_only_its_dossier(self):
+        primary = create_opportunity_source(opportunity=self.op, actor=self.curator, source_type="official",
+            source_name="Source publique", url="https://example.test/f09-background", is_primary=True)
+        self.assertRedirects(self.client.post(self.decision, self._publish_payload()), self.detail)
+        self.op.refresh_from_db()
+        before = (self.op.updated_at, self.op.publication_status, self.op.current_revision_id)
+        other = create_opportunity(actor=self.curator, kind=OpportunityKind.SCHOLARSHIP)
+        other_version = other.updated_at
+        check = record_source_check(source=primary, result="changed", note="Constat de recette")
+        self.op.refresh_from_db()
+        other.refresh_from_db()
+        primary.refresh_from_db()
+        self.assertNotEqual(self.op.updated_at, before[0])
+        self.assertEqual((self.op.publication_status, self.op.current_revision_id), before[1:])
+        self.assertEqual(other.updated_at, other_version)
+        self.assertEqual(primary.status, "changed")
+        self.assertIsNone(check.checked_by_id)
+        self.assertEqual(primary.checks.count(), 1)

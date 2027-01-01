@@ -284,7 +284,13 @@ def publish_opportunity_revision(*, opportunity, revision, actor):
 def record_source_check(*, source, result, checked_by=None, fingerprint="", note=""):
     if checked_by is not None:
         _ensure_curator(checked_by)
-    source = OpportunitySource.objects.select_for_update(of=("self",)).select_related("opportunity").order_by().get(pk=source.pk)
+    # The editorial review concerns the whole dossier, including source checks.
+    # Keep the same parent-before-child lock order as its publication workflow.
+    opportunity_id = OpportunitySource.objects.values_list("opportunity_id", flat=True).get(pk=source.pk)
+    opportunity = Opportunity.objects.select_for_update(of=("self",)).order_by().get(pk=opportunity_id)
+    source = OpportunitySource.objects.select_for_update(of=("self",)).order_by().get(
+        pk=source.pk, opportunity=opportunity,
+    )
     checked_at = timezone.now()
     check = OpportunitySourceCheck.objects.create(source=source, result=result, checked_at=checked_at, checked_by=checked_by, fingerprint=(fingerprint or "").strip(), note=note or "")
     status_map = {
@@ -297,6 +303,7 @@ def record_source_check(*, source, result, checked_by=None, fingerprint="", note
     source.last_checked_at = checked_at
     source._allow_status_transition = True
     source.save(update_fields=["status", "last_checked_at", "updated_at"])
+    opportunity.save(update_fields=["updated_at"])
     if result == OpportunitySourceCheckResult.CHANGED:
         _emit(DomainEventType.OPPORTUNITY_SOURCE_CHANGED, source_type="opportunity_source_check", source_id=check.pk, suffix="changed", payload={"opportunity_id": str(source.opportunity_id), "source_id": str(source.pk), "check_id": str(check.pk)})
     return check
