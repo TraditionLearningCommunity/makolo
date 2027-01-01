@@ -20,3 +20,13 @@ Ce lot ne prétend pas couvrir les révocations initiées dans une autre session
 
 ### Complément : coalescence contextuelle
 La clé d'une lecture delta en cours inclut désormais le Point ET la Conversation attendue (époque vérifiée). Une lecture temps réel sans contexte explicite ou une lecture de même Point avec autre Conversation ne satisfait pas la validation de contexte d'un autre appel. Test concurrent préparé : deux appels légitimes identiques partagent le même Future, l'appel d'un autre contexte effectue sa propre lecture et refuse la réponse owner discordante. Le test vérifie deux transports, l'association légitime seule et l'absence de contenu importé. À qualifier sur runtime, non exécuté dans le profil lecture seule.
+
+
+### Qualification effectuée par la coordination
+
+Code exact : `982c5d8a6fa0be9962f0a170bb172b1c04dfb4f7`, arbre `8bb0bf25e8bd9eeb9f50f118c070635c0d3ac8cc`. Les quatre fichiers Dart ont été formatés, puis deux blocs de contrôle ont reçu des accolades ; aucun changement métier supplémentaire. Le manifest du précédent assemblage a montré 5060/5068 blobs inchangés, huit modifications attendues et zéro absence. Les nouveaux blobs ont été vérifiés individuellement.
+
+- SQLite Django : `conversations.test_exchange_stream conversations.test_explicit_leave_receipt conversations.test_j3_points conversations.test_contact_start_api` : 42 nominaux, 40 réussis, 2 réservés PostgreSQL, zéro erreur/échec (12.158 s de tests), exit 0, system check propre. SHA256 du journal : `876de228746fc0c16489dc80e9d32779d8fa61c7c2fc381f367d66c575c10c9d`.
+- Flutter : `conversation_explicit_leave_test.dart conversation_exchange_stream_test.dart conversation_mature_repository_test.dart conversation_local_delivery_test.dart conversation_point_ux_test.dart conversation_person_context_test.dart conversation_contact_start_test.dart` : 75/75 réussis en 13 s, exit 0. SHA256 journal : `31a85abbf96138e6c2e6565afaf2b759b8c3fef2a05e2c7e24b77efceb8eefa5`.
+- Flutter analyze des quatre fichiers : aucun problème. Format appliqué. Aucun test PostgreSQL, navigateur, Samsung ou retrait concurrent hors session exécuté sur ce SHA.
+- Matrice des deux recettes : 513 lignes conservées ; les deux occurrences de CONV-47 restent partielles, avec ces preuves ciblées et reliquats explicites. Aucune fermeture de lot.
