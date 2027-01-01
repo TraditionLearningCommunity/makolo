@@ -22,10 +22,15 @@ Map<String, dynamic> _invitation(String id, String project, String title) => {
 MockResponse _list(List<Map<String, dynamic>> rows) =>
     MockResponse(jsonEncode({'results': rows}), 200);
 
-MockResponse _page(List<Map<String,dynamic>> rows, String? cursor) =>
-    MockResponse(jsonEncode({
-      'results':rows, 'next_cursor':cursor, 'has_more':cursor != null,
-    }),200);
+MockResponse _page(List<Map<String, dynamic>> rows, String? cursor) =>
+    MockResponse(
+      jsonEncode({
+        'results': rows,
+        'next_cursor': cursor,
+        'has_more': cursor != null,
+      }),
+      200,
+    );
 
 MockResponse _ack(String invitation, String? project, {required bool accept}) =>
     MockResponse(
@@ -290,111 +295,172 @@ void main() {
     },
   );
 
-  testWidgets('owner continuation appends distinct invitations and restarts after exact decline', (tester) async {
-    var firstReads=0;
-    final more=Completer<MockResponse>();
-    final f=_Fixture('a','one',(request) async {
-      if(request.method=='POST') {
-        expect(request.url.path,'/api/v1/objectives/projects/invitations/invite-b/respond/');
-        expect(jsonDecode(request.body),{'action':'decline'});
-        return _ack('invite-b',null,accept:false);
-      }
-      final cursor=request.url.queryParameters['cursor'];
-      if(cursor != null) {
-        expect(cursor,'cursor+/=');
-        return more.future;
-      }
-      firstReads++;
-      return _page([_invitation('invite-a','project-a','Projet A')],
-        firstReads==1 ? 'cursor+/=' : null);
-    });
-    await _mount(tester,f,(_)=>fail('Decline does not open a project'));
-    await _until(tester,()=>_shown('Invitations suivantes'));
-    await tester.tap(find.text('Invitations suivantes'));
-    await _until(tester,()=>f.gets==2);
-    expect(find.text('Projet A'),findsOneWidget);
-    expect(find.text('Projet B'),findsNothing);
-    expect(tester.widget<OutlinedButton>(
-      find.widgetWithText(OutlinedButton,'Lecture en cours…')).onPressed,isNull);
-    more.complete(_page([_invitation('invite-b','project-b','Projet B')],null));
-    await _until(tester,()=>_shown('Projet B'));
-    expect(find.text('Projet A'),findsOneWidget);
-    expect(find.text('Invitations suivantes'),findsNothing);
-    expect(find.text('Premières invitations reçues. D’autres peuvent rester à consulter.'),findsNothing);
-    await tester.tap(find.widgetWithText(TextButton,'Décliner').last);
-    await _until(tester,()=>firstReads==2 && !_shown('Projet B'));
-    expect(find.text('Projet A'),findsOneWidget);
-    expect(f.posts,1);
-    expect(find.text('Aucune invitation en attente.'),findsNothing);
-  });
+  testWidgets(
+    'owner continuation appends distinct invitations and restarts after exact decline',
+    (tester) async {
+      var firstReads = 0;
+      final more = Completer<MockResponse>();
+      final f = _Fixture('a', 'one', (request) async {
+        if (request.method == 'POST') {
+          expect(
+            request.url.path,
+            '/api/v1/objectives/projects/invitations/invite-b/respond/',
+          );
+          expect(jsonDecode(request.body), {'action': 'decline'});
+          return _ack('invite-b', null, accept: false);
+        }
+        final cursor = request.url.queryParameters['cursor'];
+        if (cursor != null) {
+          expect(cursor, 'cursor+/=');
+          return more.future;
+        }
+        firstReads++;
+        return _page([
+          _invitation('invite-a', 'project-a', 'Projet A'),
+        ], firstReads == 1 ? 'cursor+/=' : null);
+      });
+      await _mount(tester, f, (_) => fail('Decline does not open a project'));
+      await _until(tester, () => _shown('Invitations suivantes'));
+      await tester.tap(find.text('Invitations suivantes'));
+      await _until(tester, () => f.gets == 2);
+      expect(find.text('Projet A'), findsOneWidget);
+      expect(find.text('Projet B'), findsNothing);
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Lecture en cours…'),
+            )
+            .onPressed,
+        isNull,
+      );
+      more.complete(
+        _page([_invitation('invite-b', 'project-b', 'Projet B')], null),
+      );
+      await _until(tester, () => _shown('Projet B'));
+      expect(find.text('Projet A'), findsOneWidget);
+      expect(find.text('Invitations suivantes'), findsNothing);
+      expect(
+        find.text(
+          'Premières invitations reçues. D’autres peuvent rester à consulter.',
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.widgetWithText(TextButton, 'Décliner').last);
+      await _until(tester, () => firstReads == 2 && !_shown('Projet B'));
+      expect(find.text('Projet A'), findsOneWidget);
+      expect(f.posts, 1);
+      expect(find.text('Aucune invitation en attente.'), findsNothing);
+    },
+  );
 
-  testWidgets('temporary continuation failure preserves acquired rows and permits exact retry', (tester) async {
-    var continuationReads=0;
-    final f=_Fixture('a','one',(request) async {
-      if(request.url.queryParameters['cursor']!=null) {
-        continuationReads++;
-        if(continuationReads==1) return const MockResponse('{"detail":"unavailable"}',503);
-        return _page([_invitation('invite-b','project-b','Projet B')],null);
-      }
-      return _page([_invitation('invite-a','project-a','Projet A')],'next');
-    });
-    await _mount(tester,f,(_)=>fail('No mutation'));
-    await _until(tester,()=>_shown('Invitations suivantes'));
-    await tester.tap(find.text('Invitations suivantes'));
-    await _until(tester,()=>_shown('Impossible de charger la suite des invitations.'));
-    expect(find.text('Projet A'),findsOneWidget);
-    expect(find.text('Aucune invitation en attente.'),findsNothing);
-    await tester.tap(find.text('Invitations suivantes'));
-    await _until(tester,()=>_shown('Projet B'));
-    expect(continuationReads,2);
-    expect(f.posts,0);
-  });
+  testWidgets(
+    'temporary continuation failure preserves acquired rows and permits exact retry',
+    (tester) async {
+      var continuationReads = 0;
+      final f = _Fixture('a', 'one', (request) async {
+        if (request.url.queryParameters['cursor'] != null) {
+          continuationReads++;
+          if (continuationReads == 1) {
+            return const MockResponse('{"detail":"unavailable"}', 503);
+          }
+          return _page([
+            _invitation('invite-b', 'project-b', 'Projet B'),
+          ], null);
+        }
+        return _page([
+          _invitation('invite-a', 'project-a', 'Projet A'),
+        ], 'next');
+      });
+      await _mount(tester, f, (_) => fail('No mutation'));
+      await _until(tester, () => _shown('Invitations suivantes'));
+      await tester.tap(find.text('Invitations suivantes'));
+      await _until(
+        tester,
+        () => _shown('Impossible de charger la suite des invitations.'),
+      );
+      expect(find.text('Projet A'), findsOneWidget);
+      expect(find.text('Aucune invitation en attente.'), findsNothing);
+      await tester.tap(find.text('Invitations suivantes'));
+      await _until(tester, () => _shown('Projet B'));
+      expect(continuationReads, 2);
+      expect(f.posts, 0);
+    },
+  );
 
-  testWidgets('repeated or invalid continuation requires root refresh, never a false empty', (tester) async {
-    var roots=0;
-    final f=_Fixture('a','one',(request) async {
-      if(request.url.queryParameters['cursor']!=null) {
-        return _page([_invitation('invite-b','project-b','Projet B')],'next');
-      }
-      roots++;
-      return _page([_invitation('invite-a','project-a','Projet A')],roots==1?'next':null);
-    });
-    await _mount(tester,f,(_)=>fail('No mutation'));
-    await _until(tester,()=>_shown('Invitations suivantes'));
-    await tester.tap(find.text('Invitations suivantes'));
-    await _until(tester,()=>_shown('La lecture a changé. Actualisez pour reprendre.'));
-    expect(find.text('Projet A'),findsOneWidget);
-    expect(find.text('Projet B'),findsNothing);
-    expect(find.text('Invitations suivantes'),findsNothing);
-    await tester.tap(find.byTooltip('Actualiser les invitations'));
-    await _until(tester,()=>roots==2 && !_shown('La lecture a changé. Actualisez pour reprendre.'));
-    expect(find.text('Projet A'),findsOneWidget);
-    expect(f.posts,0);
-  });
+  testWidgets(
+    'repeated or invalid continuation requires root refresh, never a false empty',
+    (tester) async {
+      var roots = 0;
+      final f = _Fixture('a', 'one', (request) async {
+        if (request.url.queryParameters['cursor'] != null) {
+          return _page([
+            _invitation('invite-b', 'project-b', 'Projet B'),
+          ], 'next');
+        }
+        roots++;
+        return _page([
+          _invitation('invite-a', 'project-a', 'Projet A'),
+        ], roots == 1 ? 'next' : null);
+      });
+      await _mount(tester, f, (_) => fail('No mutation'));
+      await _until(tester, () => _shown('Invitations suivantes'));
+      await tester.tap(find.text('Invitations suivantes'));
+      await _until(
+        tester,
+        () => _shown('La lecture a changé. Actualisez pour reprendre.'),
+      );
+      expect(find.text('Projet A'), findsOneWidget);
+      expect(find.text('Projet B'), findsNothing);
+      expect(find.text('Invitations suivantes'), findsNothing);
+      await tester.tap(find.byTooltip('Actualiser les invitations'));
+      await _until(
+        tester,
+        () =>
+            roots == 2 &&
+            !_shown('La lecture a changé. Actualisez pour reprendre.'),
+      );
+      expect(find.text('Projet A'), findsOneWidget);
+      expect(f.posts, 0);
+    },
+  );
 
-  testWidgets('continuation from old Profile cannot append to current inbox', (tester) async {
-    final pending=Completer<MockResponse>();
-    final a=_Fixture('a','one',(request) async {
-      if(request.url.queryParameters['cursor']!=null) return pending.future;
-      return _page([_invitation('invite-a','project-a','Projet A')],'next-a');
+  testWidgets('continuation from old Profile cannot append to current inbox', (
+    tester,
+  ) async {
+    final pending = Completer<MockResponse>();
+    final a = _Fixture('a', 'one', (request) async {
+      if (request.url.queryParameters['cursor'] != null) return pending.future;
+      return _page([
+        _invitation('invite-a', 'project-a', 'Projet A'),
+      ], 'next-a');
     });
-    final b=_Fixture('b','two',(_) async=>_page([
-      _invitation('invite-b','project-b','Projet B'),
-    ],null));
-    await _mount(tester,a,(_)=>fail('No mutation'));
-    await _until(tester,()=>_shown('Invitations suivantes'));
+    final b = _Fixture(
+      'b',
+      'two',
+      (_) async =>
+          _page([_invitation('invite-b', 'project-b', 'Projet B')], null),
+    );
+    await _mount(tester, a, (_) => fail('No mutation'));
+    await _until(tester, () => _shown('Invitations suivantes'));
     await tester.tap(find.text('Invitations suivantes'));
-    await _until(tester,()=>a.gets==2);
-    await _mount(tester,b,(_)=>fail('No mutation'));
-    await _until(tester,()=>_shown('Projet B'));
-    pending.complete(_page([_invitation('old-a','old-project-a','Projet A tardif')],null));
-    await tester.runAsync(()=>Future<void>.delayed(const Duration(milliseconds:40)));
-    await tester.pump();
-    expect(find.text('Projet A tardif'),findsNothing);
-    expect(find.text('Projet A'),findsNothing);
-    expect(find.text('Projet B'),findsOneWidget);
-    expect(find.text('Invitations suivantes'),findsNothing);
-    expect(a.posts+b.posts,0);
+    await _until(tester, () => a.gets == 2);
+    await _mount(tester, b, (_) => fail('No mutation'));
+    await _until(tester, () => _shown('Projet B'));
+    pending.complete(
+      _page([_invitation('old-a', 'old-project-a', 'Projet A tardif')], null),
+    );
+    // Drain the delayed Dio response and its asynchronous interceptor before
+    // asserting that the former runtime cannot alter the current inbox.
+    for (var i = 0; i < 8; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(find.text('Projet A tardif'), findsNothing);
+    expect(find.text('Projet A'), findsNothing);
+    expect(find.text('Projet B'), findsOneWidget);
+    expect(find.text('Invitations suivantes'), findsNothing);
+    expect(a.posts + b.posts, 0);
   });
-
 }
