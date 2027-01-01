@@ -47,6 +47,24 @@ def _failure_row(row):
     }
 
 
+def operator_failure_reference(actor, *, event_reference, consumer, lock=False):
+    """Exact safe failure reference, with optional lock for an owner write transaction."""
+    _require_system_authority(actor)
+    try:
+        event_id = UUID(event_reference)
+    except (ValueError, TypeError, AttributeError):
+        return None
+    if (str(event_id) != event_reference.lower() or not consumer or len(consumer) > 100
+            or any(ord(char) < 32 for char in consumer)):
+        return None
+    queryset = _failed_consumptions().filter(event_id=event_id, consumer=consumer)
+    if lock:
+        # Lock only the matching consumption, not its immutable event.
+        queryset = queryset.select_for_update(of=("self",))
+    row = _safe_failure_values(queryset).first()
+    return _failure_row(row) if row else None
+
+
 def operator_failed_event_page(actor, *, event_reference="", consumer="", page=None):
     """Read the same failures as the overview, paginated and strictly narrowed."""
     _require_system_authority(actor)

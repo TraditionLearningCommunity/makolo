@@ -16,7 +16,7 @@
 <div class="tablebox" role="region" aria-label="Échecs enregistrés" tabindex="0">
 <table><thead><tr><th scope="col">Situation</th><th scope="col">Essais</th><th scope="col">Dernière modification</th></tr></thead><tbody>
 {% for failure in failure_page %}
-<tr><th scope="row"><strong>Traitement en échec</strong><details><summary>Détails techniques</summary><dl><dt>Référence du message</dt><dd>{{ failure.event_id }}</dd><dt>Type de message</dt><dd>{{ failure.event_type }}</dd><dt>Service destinataire</dt><dd>{{ failure.consumer }}</dd></dl></details></th><td>{{ failure.attempts }} / {{ failure.max_attempts }}</td><td>{{ failure.last_changed|date:'d/m/Y H:i' }}</td></tr>
+<tr><th scope="row"><strong>Traitement en échec</strong><details><summary>Détails techniques</summary><dl><dt>Référence du message</dt><dd>{{ failure.event_id }}</dd><dt>Type de message</dt><dd>{{ failure.event_type }}</dd><dt>Service destinataire</dt><dd>{{ failure.consumer }}</dd></dl></details></th><td>{{ failure.attempts }} / {{ failure.max_attempts }}</td><td>{{ failure.last_changed|date:'d/m/Y H:i' }}<p><a class="link secondary" href="{% url 'operations:incident-new' %}?failure_event={{ failure.event_id|urlencode }}&amp;failure_consumer={{ failure.consumer|urlencode }}">Préparer un incident</a></p></td></tr>
 {% empty %}<tr><td colspan="3">Aucun échec enregistré correspondant aux critères.</td></tr>{% endfor %}
 </tbody></table>
 </div>

@@ -75,6 +75,28 @@ def create_incident(*, actor, **data):
 
 
 @transaction.atomic
+def create_incident_from_failure(*, actor, event_reference, consumer, expected_version, **data):
+    """Document an explicitly reviewed owner failure; never mutate its delivery."""
+    from core.platform_system_projection import operator_failure_reference
+
+    failure = operator_failure_reference(actor, event_reference=event_reference, consumer=consumer, lock=True)
+    if failure is None or failure["last_changed"].isoformat() != expected_version:
+        raise IncidentReviewConflict("Le traitement a changé depuis votre lecture. Réexaminez la situation.")
+    description = (data.get("description") or "").strip()
+    if not description:
+        raise ValidationError("Décrivez la situation nécessitant un suivi.")
+    # The description records the exact observation at incident creation, not
+    # a live status or a new formal relationship. No metadata/payload is copied.
+    data["description"] = (
+        f"Traitement observé en échec lors de la création de cet incident : "
+        f"message {failure['event_id']}, destinataire {failure['consumer']}, "
+        f"dernière modification {failure['last_changed'].isoformat()}.\n\n"
+        + description
+    )
+    return create_incident(actor=actor, **data)
+
+
+@transaction.atomic
 def update_incident(
     *, incident, actor, status=None, severity=None, assigned_to=_UNSET, resolution=None,
     expected_version=None,

@@ -6,6 +6,7 @@ from django.core.paginator import Paginator
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db.models import BooleanField, Case, Q, Value, When
 from django.shortcuts import get_object_or_404, redirect
+from django.http import Http404
 from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.utils.http import urlencode
@@ -24,7 +25,7 @@ from .forms import (
     OperationsIncidentUpdateForm,
     OrganizationReviewForm,
 )
-from .incident_services import IncidentReviewConflict, create_incident, update_incident
+from .incident_services import IncidentReviewConflict, create_incident, create_incident_from_failure, update_incident
 from .models import IncidentCategory, IncidentSeverity, IncidentStatus, ModerationStatus, ModerationTarget
 from .permissions import user_can_access_operations
 from .product_overview import (
@@ -296,15 +297,71 @@ class OperationsIncidentCreateView(StaffOperationsMixin, FormView):
     template_name = "operations/incident_form.html"
     form_class = OperationsIncidentCreateForm
 
+    failure_reference = None
+
+    def _read_failure(self):
+        from core.platform_system_projection import operator_failure_reference
+
+        params = self.request.GET
+        if "failure_event" not in params and "failure_consumer" not in params:
+            return False, None
+        return True, operator_failure_reference(
+            self.request.user, event_reference=params.get("failure_event", ""),
+            consumer=params.get("failure_consumer", ""),
+        )
+
+    def get(self, request, *args, **kwargs):
+        contextual, self.failure_reference = self._read_failure()
+        if contextual and self.failure_reference is None:
+            raise Http404("Ce traitement en échec n’est plus disponible.")
+        return super().get(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        contextual, self.failure_reference = self._read_failure()
+        if ((contextual and self.failure_reference is None)
+                or (not contextual and "expected_failure_version" in request.POST)):
+            return self._failure_conflict(self.get_form())
+        return super().post(request, *args, **kwargs)
+
     def get_initial(self):
         initial = super().get_initial()
         category = self.request.GET.get("category")
-        if category in IncidentCategory.values:
+        if self.failure_reference is not None:
+            initial["category"] = IncidentCategory.AUTOMATION
+        elif category in IncidentCategory.values:
             initial["category"] = category
         return initial
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["failure_reference"] = self.failure_reference
+        if self.failure_reference is not None:
+            context["expected_failure_version"] = (
+                self.request.POST.get("expected_failure_version", "")
+                if self.request.method == "POST"
+                else self.failure_reference["last_changed"].isoformat()
+            )
+        return context
+
+    def _failure_conflict(self, form):
+        context = self.get_context_data(form=form)
+        context["failure_conflict"] = True
+        return self.render_to_response(context, status=409)
+
     def form_valid(self, form):
-        incident = create_incident(actor=self.request.user, **form.cleaned_data)
+        if self.failure_reference is not None:
+            try:
+                incident = create_incident_from_failure(
+                    actor=self.request.user,
+                    event_reference=self.failure_reference["event_id"],
+                    consumer=self.failure_reference["consumer"],
+                    expected_version=self.request.POST.get("expected_failure_version", ""),
+                    **form.cleaned_data,
+                )
+            except IncidentReviewConflict:
+                return self._failure_conflict(form)
+        else:
+            incident = create_incident(actor=self.request.user, **form.cleaned_data)
         messages.success(self.request, "Incident Operations créé.")
         return redirect("operations:incident-detail", pk=incident.pk)
 
