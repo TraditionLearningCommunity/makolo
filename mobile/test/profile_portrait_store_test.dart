@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/navigation/profile_portrait_store.dart';
 
@@ -38,4 +41,26 @@ void main() {
       isNull,
     );
   });
+  testWidgets('Portrait storage uses the same injective Profile path as removal', (tester) async {
+    final root = Directory.systemTemp.createTempSync('portrait-paths-');
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(paths, (_) async => root.path);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(paths,null);
+      if(root.existsSync()) root.deleteSync(recursive:true);
+    });
+    await tester.runAsync(() async {
+      final a = ProfilePortraitStore('owner:a');
+      final b = ProfilePortraitStore('owner_a');
+      await a.save(Uint8List.fromList([1]));
+      await b.save(Uint8List.fromList([2]));
+      expect(await a.read(),[1]);
+      expect(await b.read(),[2]);
+      await a.clear();
+      expect(await a.read(),isNull);
+      expect(await b.read(),[2]);
+    });
+  });
+
 }
