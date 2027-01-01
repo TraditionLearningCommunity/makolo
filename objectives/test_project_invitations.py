@@ -1,14 +1,17 @@
 """Consent-based Project invitation: pending intent must not become Mandate."""
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import UserProfile
 from authorization.constants import PermissionCode, SystemRoleCode
 from authorization.models import AuthorityScope, Mandate
-from authorization.services import can
-from objectives.models import ProjectInvitation, ProjectInvitationStatus
+from authorization.services import can, get_system_role
+from objectives.models import Project, ProjectInvitation, ProjectInvitationStatus
 from objectives.services import create_project
 
 User = get_user_model()
@@ -49,6 +52,85 @@ class ProjectInvitationTests(TestCase):
             {"action": action},
             format="json",
         )
+
+    def test_inbox_continuation_preserves_pending_scope_and_survives_earlier_removal(self):
+        from objectives.project_invitation_inbox import pending_project_invitation_page
+
+        role = get_system_role(SystemRoleCode.PROJECT_VIEWER, scope_type=AuthorityScope.PROJECT)
+        projects = Project.objects.bulk_create([
+            Project(title=f"Projet de lecture {index}", created_by=self.owner, owner_profile=self.owner)
+            for index in range(105)
+        ])
+        # Synthetic pending facts only; no grants are created by these fixtures.
+        rows = ProjectInvitation.objects.bulk_create([
+            ProjectInvitation(project=project, invitee=self.guest, invited_by=self.owner, role=role)
+            for project in projects
+        ])
+        # Deliberately equal timestamps exercise the stable UUID tie-break.
+        same_time = timezone.now() - timedelta(seconds=1)
+        ProjectInvitation.objects.filter(pk__in=[row.pk for row in rows]).update(created_at=same_time)
+        ordered = sorted(str(row.pk) for row in rows)
+        with self.assertNumQueries(1):
+            direct = pending_project_invitation_page(self.guest)
+        self.assertEqual([str(row.pk) for row in direct["results"]], ordered[:100])
+        self.client.force_authenticate(user=self.guest)
+        url = reverse("objectives_api:project-invitations")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        first = response.data
+        self.assertEqual([row["id"] for row in first["results"]], ordered[:100])
+        self.assertTrue(first["has_more"])
+        cursor = first["next_cursor"]
+        self.assertIsInstance(cursor, str)
+        for actor, token in ((self.other, cursor), (self.guest, cursor + "bad")):
+            self.client.force_authenticate(user=actor)
+            denied = self.client.get(url, {"cursor": token})
+            self.assertEqual(denied.status_code, 400)
+            self.assertEqual(denied["Cache-Control"], "private, no-store")
+            self.assertNotIn("results", denied.data)
+
+        # Remove one earlier and one later row through the canonical response.
+        # No offset shift may lose a still-pending later invitation.
+        for target in (ordered[0], ordered[100]):
+            declined = self.respond(self.guest, target, "decline")
+            self.assertEqual(declined.status_code, 200)
+            self.assertEqual(declined.data["status"], "declined")
+            self.assertIsNone(declined.data["project_id"])
+            self.assertEqual(declined["Cache-Control"], "private, no-store")
+        newer_project = Project.objects.create(
+            title="Nouvelle invitation après le curseur", created_by=self.owner, owner_profile=self.owner,
+        )
+        newer = ProjectInvitation.objects.create(
+            project=newer_project, invitee=self.guest, invited_by=self.owner, role=role,
+        )
+        second = self.client.get(url, {"cursor": cursor})
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual([row["id"] for row in second.data["results"]], ordered[101:])
+        self.assertFalse(second.data["has_more"])
+        self.assertIsNone(second.data["next_cursor"])
+        self.assertNotIn(str(newer.pk), [row["id"] for row in second.data["results"]])
+        self.assertFalse(Mandate.objects.filter(
+            scope_type=AuthorityScope.PROJECT, profile=self.guest, project__in=projects,
+        ).exists())
+
+        # The same owner cursor works in Web; malformed scope cannot display
+        # a collection as empty or expose another Profile's invitations.
+        self.client.force_authenticate(user=None)
+        self.client.force_login(self.guest)
+        web_url = reverse("objectives:project-invitations")
+        web_first = self.client.get(web_url)
+        self.assertContains(web_first, newer_project.title)
+        self.assertContains(web_first, "Invitations suivantes")
+        web_second = self.client.get(web_url, {"cursor": cursor})
+        self.assertEqual(web_second.status_code, 200)
+        self.assertEqual(web_second["Cache-Control"], "private, no-store")
+        self.assertEqual([str(row.pk) for row in web_second.context["invitations"]], ordered[101:])
+        self.assertContains(web_second, "Revenir au début")
+        self.client.force_login(self.other)
+        invalid = self.client.get(web_url, {"cursor": cursor})
+        self.assertContains(invalid, "Cette lecture a changé", status_code=400)
+        self.assertNotContains(invalid, "Aucune invitation en attente.", status_code=400)
 
     def test_pending_invitation_is_not_project_access(self):
         response = self.invite()

@@ -27,6 +27,8 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
   bool _loading = false;
   bool _verified = false;
   bool _partial = false;
+  String? _nextCursor;
+  final _consumedCursors = <String>{};
   String? _error;
   String? _responding;
   int _scopeEpoch = 0;
@@ -48,6 +50,8 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
       _loading = false;
       _verified = false;
       _partial = false;
+      _nextCursor = null;
+      _consumedCursors.clear();
       _error = null;
       _responding = null;
       unawaited(_load());
@@ -74,6 +78,8 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
       _invitations = null;
       _verified = false;
       _partial = false;
+      _nextCursor = null;
+      _consumedCursors.clear();
       _error = 'Reconnectez-vous pour consulter vos invitations.';
     });
   }
@@ -100,8 +106,11 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
     return rows;
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool append = false}) async {
     if (_loading || _responding != null) return;
+    final cursor = append ? _nextCursor : null;
+    if (append && (cursor == null || !_verified)) return;
+    final previousVerified = _verified;
     final runtime = widget.runtime;
     final api = runtime.api;
     final profileId = runtime.session?.profileId;
@@ -121,7 +130,8 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
       }
       if (!current()) return;
       final payload = (await api.get(
-        'api/v1/objectives/projects/invitations/',
+        cursor == null ? 'api/v1/objectives/projects/invitations/' :
+          'api/v1/objectives/projects/invitations/?cursor=${Uri.encodeQueryComponent(cursor)}',
         expectedProfileId: profileId,
       )).jsonObject();
       if (!current()) return;
@@ -131,10 +141,37 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
       }
       if (!current()) return;
       final rows = _parseRows(payload);
+      final hasPagination = payload.containsKey('next_cursor') || payload.containsKey('has_more');
+      final next = payload['next_cursor'];
+      final hasMore = payload['has_more'];
+      if (hasPagination && (!payload.containsKey('next_cursor') ||
+          hasMore is! bool || (next != null && (next is! String || next.isEmpty || next.length > 4096)) ||
+          hasMore != (next != null) || (hasMore == true && rows.isEmpty))) {
+        throw const FormatException('Invalid invitation continuation');
+      }
+      final nextCursor = next is String ? next : null;
+      if (append) {
+        if (!hasPagination || nextCursor == cursor ||
+            (nextCursor != null && _consumedCursors.contains(nextCursor))) {
+          throw const FormatException('Invalid repeated invitation continuation');
+        }
+        final ids = (_invitations ?? const <Map<String,dynamic>>[])
+          .map((row) => row['id']).toSet();
+        if (rows.any((row) => ids.contains(row['id']))) {
+          throw const FormatException('Duplicate invitation continuation');
+        }
+      }
       setState(() {
-        _invitations = rows;
+        if (append) {
+          _invitations = [...?_invitations, ...rows];
+          _consumedCursors.add(cursor!);
+        } else {
+          _invitations = rows;
+          _consumedCursors.clear();
+        }
         _verified = true;
-        _partial = rows.length >= 100;
+        _partial = hasPagination ? hasMore == true : rows.length >= 100;
+        _nextCursor = nextCursor;
       });
     } on MakoloRequestCancelled {
       if (current()) _forgetOldSession(runtime, epoch);
@@ -143,22 +180,41 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
         setState(() {
           _invitations = null;
           _partial = false;
+          _nextCursor = null;
+          _consumedCursors.clear();
           _error = 'Invitations indisponibles.';
         });
       } else if (current()) {
         if (!await _sessionIsCurrent(runtime, epoch)) {
           if (current()) _forgetOldSession(runtime, epoch);
         } else if (current()) {
-          setState(() => _error = 'Invitations indisponibles.');
+          setState(() {
+            _verified = append && previousVerified;
+            if (append && error.statusCode == 400) {
+              _nextCursor = null;
+              _partial = true;
+              _error = 'La lecture a changé. Actualisez pour reprendre.';
+            } else {
+              _error = append ? 'Impossible de charger la suite des invitations.' : 'Invitations indisponibles.';
+            }
+          });
         }
       }
-    } on Object {
+    } on Object catch (error) {
       if (current()) {
-        // A failed local or remote read cannot certify a current empty inbox.
         if (!await _sessionIsCurrent(runtime, epoch)) {
           if (current()) _forgetOldSession(runtime, epoch);
         } else if (current()) {
-          setState(() => _error = 'Invitations indisponibles.');
+          setState(() {
+            _verified = append && previousVerified;
+            if (append && error is FormatException) {
+              _nextCursor = null;
+              _partial = true;
+              _error = 'La lecture a changé. Actualisez pour reprendre.';
+            } else {
+              _error = append ? 'Impossible de charger la suite des invitations.' : 'Invitations indisponibles.';
+            }
+          });
         }
       }
     } finally {
@@ -293,89 +349,89 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
             )
           : RefreshIndicator(
               onRefresh: _load,
-              child: ListView(
+              child: ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(
-                  vertical: 8,
-                  horizontal: 16,
-                ),
-                children: [
-                  if (rows.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Center(
-                        child: Text(
-                          _verified
-                              ? 'Aucune invitation en attente.'
-                              : _loading
-                              ? 'Vérification des invitations…'
-                              : 'Les invitations ne sont pas actualisées.',
-                        ),
-                      ),
-                    ),
-                  if (rows.isNotEmpty &&
-                      !_verified &&
-                      !_loading &&
-                      _responding == null)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        'Dernières invitations connues. Actualisez avant de répondre.',
-                      ),
-                    ),
-                  // The existing owner API returns at most 100 pending rows.
-                  // Do not claim an exhaustive collection at that boundary.
-                  if (_partial)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        'Premières invitations reçues. D’autres peuvent rester à consulter.',
-                      ),
-                    ),
-                  for (final row in rows) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            row['project_title']?.toString() ?? 'Projet',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                padding: const EdgeInsets.symmetric(vertical:8,horizontal:16),
+                itemCount: rows.length + 2,
+                itemBuilder: (context,index) {
+                  if(index == 0) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children:[
+                        if (rows.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical:24),
+                            child: Center(child:Text(
+                              _verified ? 'Aucune invitation en attente.'
+                                : _loading ? 'Vérification des invitations…'
+                                : 'Les invitations ne sont pas actualisées.',
+                            )),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            '${row['invited_by'] ?? ''} · ${row['role'] ?? ''}',
-                            style: Theme.of(context).textTheme.bodySmall,
+                        if (rows.isNotEmpty && !_verified && !_loading && _responding == null)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical:8),
+                            child:Text('Dernières invitations connues. Actualisez avant de répondre.'),
                           ),
-                          const SizedBox(height: 7),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: Wrap(
-                              spacing: 7,
-                              runSpacing: 7,
-                              children: [
-                                TextButton(
-                                  onPressed: canRespond
-                                      ? () => _respond(row, false)
-                                      : null,
-                                  child: const Text('Décliner'),
-                                ),
-                                FilledButton(
-                                  onPressed: canRespond
-                                      ? () => _respond(row, true)
-                                      : null,
-                                  child: const Text('Accepter'),
-                                ),
-                              ],
+                        if (_partial)
+                          const Padding(
+                            padding:EdgeInsets.symmetric(vertical:8),
+                            child:Text('Premières invitations reçues. D’autres peuvent rester à consulter.'),
+                          ),
+                      ],
+                    );
+                  }
+                  if(index == rows.length + 1) {
+                    return Padding(
+                      padding:const EdgeInsets.symmetric(vertical:12),
+                      child:Column(
+                        children:[
+                          if (_error != null && _verified)
+                            Text(_error!),
+                          if (_nextCursor != null)
+                            OutlinedButton(
+                              onPressed:canRespond ? () => unawaited(_load(append:true)) : null,
+                              child:Text(_loading ? 'Lecture en cours…' : 'Invitations suivantes'),
                             ),
-                          ),
                         ],
                       ),
-                    ),
-                    const Divider(height: 1),
-                  ],
-                ],
+                    );
+                  }
+                  final row = rows[index - 1];
+                  return Column(
+                    key:ValueKey(row['id']),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children:[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical:8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children:[
+                            Text(
+                              row['project_title']?.toString() ?? 'Projet',
+                              style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w700),
+                            ),
+                            const SizedBox(height:3),
+                            Text(
+                              '${row['invited_by'] ?? ''} · ${row['role'] ?? ''}',
+                              style:Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height:7),
+                            Align(
+                              alignment:Alignment.centerRight,
+                              child:Wrap(spacing:7,runSpacing:7,children:[
+                                TextButton(onPressed:canRespond ? () => _respond(row,false) : null,
+                                  child:const Text('Décliner')),
+                                FilledButton(onPressed:canRespond ? () => _respond(row,true) : null,
+                                  child:const Text('Accepter')),
+                              ]),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height:1),
+                    ],
+                  );
+                },
               ),
             ),
     );

@@ -187,12 +187,23 @@ def project_detail(request, project_id):
 
 @login_required
 def project_invitations(request):
-    invitations = ProjectInvitation.objects.filter(
-        invitee=request.user, status=ProjectInvitationStatus.PENDING,
-    ).select_related("project", "role", "invited_by").order_by("-created_at", "pk")[:100]
-    return render(request, "objectives/project_invitations.html", {
-        "invitations": invitations,
-    })
+    from .project_invitation_inbox import pending_project_invitation_page
+
+    cursor = request.GET.get("cursor")
+    try:
+        page = pending_project_invitation_page(request.user, cursor=cursor)
+    except ValidationError:
+        response = render(request, "objectives/project_invitations.html", {
+            "pagination_error": True,
+        }, status=400)
+    else:
+        response = render(request, "objectives/project_invitations.html", {
+            "invitations": page["results"],
+            "next_cursor": page["next_cursor"],
+            "continued": cursor is not None,
+        })
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @login_required
