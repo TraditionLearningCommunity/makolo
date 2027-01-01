@@ -27,6 +27,7 @@ from django.utils import timezone
 
 from activities.models import Occurrence
 from activities.services import create_activity
+from authorization.models import Role
 from journeys.models import Journey, JourneyStatus, WorkflowKind
 from journeys.storage import PrivateArtifactStorage
 from personal_assets.models import PersonalAssetVersion
@@ -38,6 +39,7 @@ from personal_assets.services import (
 from preparation.models import ActivityResource, ResourceKind, ResourceVisibility
 from preparation.services import create_resource, publish_resource, retire_resource
 from preparation.storage import PrivateResourceStorage
+from test_support.authorization_catalog import restore_test_authority_catalog
 
 
 def _upload(label):
@@ -136,6 +138,11 @@ class AssociatedRestoreTests(TransactionTestCase):
     def test_associated_private_owner_files_restore_with_database(self):
         self.assertTrue(settings.IS_TEST)
         self.assertTrue(str(connection.settings_dict["NAME"]).startswith("file:memorydb_"))
+        # Earlier TransactionTestCase flushes retain migration history but
+        # remove migration-seeded reference rows. Restore only the canonical
+        # test catalogue on the still-empty fixture DB, as in prepare_e2e.
+        if not Role.objects.exists():
+            restore_test_authority_catalog()
         with tempfile.TemporaryDirectory(prefix="makolo-mc3-") as directory:
             root = Path(directory).resolve()
             source, backup, target = (root / name for name in ("source", "backup", "restored"))
