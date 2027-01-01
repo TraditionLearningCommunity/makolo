@@ -405,3 +405,8 @@ Rappel des tranches depuis a043b4c : F16 (couverture titulaire Recognition et ef
 ### Complément F13/F14/F20 — historique d'incidents lié à la cible canonique
 
 [Tranche F6](platform-f6-incidents-operations-2026-12-31.md), base `5ed0575c1def0726c5fba6583c385c04e6d80d3f` : continuité Activity/Occurrence réellement liés dans dossier/registre, scope exact et pagination du registre propriétaire, liens Space/Event depuis investigation, aucune résolution de cible privée extérieure. 55 PASS + 1 PG skip, build 10/10 inchangé, aucune migration. PG/navigateur et recette non exécutés, aucun nouveau pouvoir ni action terrain. F13/F14/F20 R/P, aucun ref ni déploiement.
+
+
+### Complément F09 — préparation de révision revue
+
+[Tranche F4](platform-operator-f4-curation-referentiels-2026-12-31.md) sur 520da54, code `d4065c487667bdc163324b710eece7123d243565` : révision préparée dans dossier Platform sur formulaire/service owner, version parent revue et nouvelles révisions legacy invalidant confirmation périmée, publication séparée et précédente version préservée. Reprise après interruption ordinateur : runtime réhydraté par OID, nouvelle base de test 237 migrations. 47 PASS + 5 skips PG sur 52, build canonique 10/10 exacts, aucune migration manquante ; PG/navigateur du candidat non exécutés. Qualification générale de la chaîne reste ouverte après reprise des logiciels, actuellement suspendus pour prioriser recherches. F09/F23 R/P ; aucun déplacement de ref, aucune fusion, aucun déploiement.
