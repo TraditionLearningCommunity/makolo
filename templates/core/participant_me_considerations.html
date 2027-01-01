@@ -86,13 +86,13 @@
         <h2>Mes suivis</h2>
       </div>
       <div class="mk-me-n1-panel">
-        {% for row in choices.followed_spaces.items %}
-          <div class="mk-me-n1-person-row"><span class="mk-me-n1-row-copy"><strong>{{ row.space.name }}</strong></span></div>
-        {% endfor %}
-        {% for row in choices.followed_profiles.items %}
-          <div class="mk-me-n1-person-row"><span class="mk-me-n1-row-copy"><strong>{{ row.profile.display_name }}</strong></span></div>
-        {% endfor %}
-        {% if not choices.followed_spaces.items and not choices.followed_profiles.items %}
+        {% if choices.followed_spaces.count %}
+          <a class="mk-me-n1-see-all mk-action-button" data-variant="link" href="{% url 'organizations:following' %}">Espaces suivis ({{ choices.followed_spaces.count }}) ›</a>
+        {% endif %}
+        {% if choices.followed_profiles.count %}
+          <a class="mk-me-n1-see-all mk-action-button" data-variant="link" href="{% url 'organizer_public:profile-following' %}">Personnes suivies ({{ choices.followed_profiles.count }}) ›</a>
+        {% endif %}
+        {% if not choices.followed_spaces.count and not choices.followed_profiles.count %}
           <p class="mk-me-n1-empty">Aucun suivi pour le moment.</p>
         {% endif %}
       </div>

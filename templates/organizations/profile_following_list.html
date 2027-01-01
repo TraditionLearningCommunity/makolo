@@ -6,8 +6,8 @@
   <section class="mk-panel overflow-hidden">
     {% for follow in follows %}
       <article class="flex flex-col gap-4 border-b px-5 py-5 last:border-b-0 sm:flex-row sm:items-center sm:justify-between" style="border-color:var(--mk-border)">
-        <div><p class="font-extrabold">{{ follow.organizer_profile.full_name|default:follow.organizer_profile.username }}</p><p class="mt-1 text-sm" style="color:var(--mk-muted)">Suivi depuis {{ follow.followed_at|date:'d/m/Y' }}</p></div>
-        <a class="mk-action-button" data-variant="secondary" href="{% url 'organizer_public:profile-follow' follow.organizer_profile_id %}">Gérer le suivi</a>
+        <div><p class="font-extrabold">{{ follow.display_label }}</p><p class="mt-1 text-sm" style="color:var(--mk-muted)">Suivi depuis {{ follow.followed_at|date:'d/m/Y' }}</p></div>
+        <form method="post">{% csrf_token %}<input type="hidden" name="follow_id" value="{{ follow.pk }}"><button class="mk-action-button" data-variant="secondary" type="submit">Ne plus suivre</button></form>
       </article>
     {% empty %}
       <div class="px-6 py-10 text-center"><p class="font-semibold">Vous ne suivez encore aucun organisateur personnel.</p><p class="mt-1 text-sm" style="color:var(--mk-muted)">Vous pouvez suivre un Profile public depuis une Activity personnelle qu’il organise.</p></div>

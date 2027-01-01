@@ -142,14 +142,28 @@ class FollowTargetAPIView(APIView):
         return Response({"followed": True})
 
     def delete(self, request, kind, target_id):
-        target = self._target(request, kind, target_id)
-        follow = self._follow(request, kind, target)
+        # Removing one's existing private relation is not a new consultation of
+        # the target. Do not resolve the public subject or disclose its state.
+        if kind == "space":
+            follows = OrganizationFollow.objects.filter(
+                user=request.user, organization_id=target_id,
+            )
+            remove = unfollow_organization
+        elif kind == "profile":
+            follows = ProfileFollow.objects.filter(
+                user=request.user, organizer_profile_id=target_id,
+            )
+            remove = unfollow_profile
+        else:
+            from rest_framework.exceptions import NotFound
+            raise NotFound()
+        follow = follows.first()
         if follow is not None:
             try:
-                if kind == "space":
-                    unfollow_organization(follow=follow, user=request.user)
-                else:
-                    unfollow_profile(follow=follow, user=request.user)
+                remove(follow=follow, user=request.user)
+            except follows.model.DoesNotExist:
+                # Another removal has already completed.
+                pass
             except (DjangoPermissionDenied, DjangoValidationError) as exc:
                 _raise_service_error(exc)
         return Response({"followed": False})

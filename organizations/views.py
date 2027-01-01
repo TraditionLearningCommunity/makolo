@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -40,6 +42,32 @@ class FollowingListView(LoginRequiredMixin, ListView):
 
     def get_queryset(self):
         return OrganizationFollow.objects.filter(user=self.request.user).select_related("organization")
+
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        for follow in context["follows"]:
+            space = follow.organization
+            follow.subject_public = (
+                space.public_profile and space.searchable
+                and space.lifecycle == SpaceLifecycle.ACTIVE
+                and space.verification_status != OrganizationVerificationStatus.SUSPENDED
+            )
+            follow.display_label = space.name if follow.subject_public else "Espace suivi"
+        return context
+
+    def post(self, request):
+        try:
+            follow_id = UUID(request.POST.get("follow_id", ""))
+        except (ValueError, TypeError):
+            return redirect("organizations:following")
+        follow = OrganizationFollow.objects.filter(pk=follow_id, user=request.user).first()
+        if follow is not None:
+            try:
+                unfollow_organization(follow=follow, user=request.user)
+            except OrganizationFollow.DoesNotExist:
+                pass
+        return redirect("organizations:following")
 
 
 class OrganizationCreateView(LoginRequiredMixin, CreateView):

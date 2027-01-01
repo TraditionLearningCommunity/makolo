@@ -83,6 +83,96 @@ class DirectFollowAPITests(TestCase):
         self.space.save(update_fields=["searchable"])
         self.assertEqual(self.client.post(self.space_url).status_code, 404)
 
+    def test_unfollow_remains_available_after_subject_stops_being_public(self):
+        self.client.force_login(self.viewer)
+        for url in (self.profile_url, self.space_url):
+            self.assertEqual(self.client.post(url).status_code, 200)
+        self.publisher.profile.public_profile = False
+        self.publisher.profile.save(update_fields=["public_profile"])
+        self.space.searchable = False
+        self.space.save(update_fields=["searchable"])
+
+        for url in (self.profile_url, self.space_url):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+                self.assertEqual(self.client.post(url).status_code, 404)
+                for _ in range(2):
+                    response = self.client.delete(url)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.json(), {"followed": False})
+        self.assertFalse(ProfileFollow.objects.filter(user=self.viewer).exists())
+        self.assertFalse(OrganizationFollow.objects.filter(user=self.viewer).exists())
+
+    def test_unfollow_does_not_change_another_persons_follow(self):
+        self.client.force_login(self.viewer)
+        for url in (self.profile_url, self.space_url):
+            self.assertEqual(self.client.post(url).status_code, 200)
+        self.publisher.profile.public_profile = False
+        self.publisher.profile.save(update_fields=["public_profile"])
+        self.space.searchable = False
+        self.space.save(update_fields=["searchable"])
+
+        self.client.force_login(self.publisher)
+        for url in (self.profile_url, self.space_url):
+            response = self.client.delete(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {"followed": False})
+        self.assertEqual(ProfileFollow.objects.filter(user=self.viewer).count(), 1)
+        self.assertEqual(OrganizationFollow.objects.filter(user=self.viewer).count(), 1)
+
+    def test_owned_web_follow_list_can_stop_following_without_opening_subject(self):
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.post(self.profile_url).status_code, 200)
+        self.assertEqual(self.client.post(self.space_url).status_code, 200)
+        profile_follow = ProfileFollow.objects.get(user=self.viewer)
+        space_follow = OrganizationFollow.objects.get(user=self.viewer)
+
+        self.publisher.profile.public_profile = False
+        self.publisher.profile.save(update_fields=["public_profile"])
+        self.space.searchable = False
+        self.space.save(update_fields=["searchable"])
+        choices = self.client.get(reverse("core:participant-me-choices"))
+        profile_list = reverse("organizer_public:profile-following")
+        space_list = reverse("organizations:following")
+        self.assertContains(choices, profile_list)
+        self.assertContains(choices, space_list)
+        self.assertNotContains(choices, self.publisher.username)
+        self.assertNotContains(choices, self.space.name)
+        for list_url, follow, hidden_label in (
+            (profile_list, profile_follow, self.publisher.username),
+            (space_list, space_follow, self.space.name),
+        ):
+            with self.subTest(list_url=list_url):
+                collection = self.client.get(list_url)
+                self.assertContains(collection, "Ne plus suivre")
+                self.assertNotContains(collection, hidden_label)
+                self.assertNotContains(collection, self.publisher.email)
+                self.assertNotContains(collection, self.space.slug)
+                self.client.force_login(self.publisher)
+                self.assertRedirects(self.client.post(list_url, {"follow_id": follow.pk}), list_url, fetch_redirect_response=False)
+                self.assertTrue(type(follow).objects.filter(pk=follow.pk).exists())
+                self.client.force_login(self.viewer)
+                for _ in range(2):
+                    self.assertRedirects(self.client.post(list_url, {"follow_id": follow.pk}), list_url, fetch_redirect_response=False)
+                self.assertFalse(type(follow).objects.filter(pk=follow.pk).exists())
+
+    def test_web_follow_label_respects_name_visibility_while_public(self):
+        from accounts.models import ProfileVisibilityPolicy, ProfileVisibilityTargetKind
+        self.publisher.first_name = "Nom public de recette"
+        self.publisher.save(update_fields=["first_name"])
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.post(self.profile_url).status_code, 200)
+        url = reverse("organizer_public:profile-following")
+        self.assertContains(self.client.get(url), self.publisher.full_name)
+        ProfileVisibilityPolicy.objects.create(
+            owner=self.publisher, target_kind=ProfileVisibilityTargetKind.FIELD,
+            field_key="name",
+        )
+        response = self.client.get(url)
+        self.assertNotContains(response, self.publisher.full_name)
+        self.assertContains(response, "Personne suivie")
+        self.assertContains(response, "Ne plus suivre")
+
     def test_discovery_projects_only_the_viewers_follow_state(self):
         profile_activity = Activity.objects.create(
             created_by=self.publisher,
