@@ -2,6 +2,7 @@ import '../../data/local/profile_store.dart';
 import '../../selectors/projection_selector.dart';
 import '../../sync/freshness.dart';
 import 'journey_repository.dart';
+import '../preparation/preparation_resource.dart';
 
 class JourneyReadinessItem {
   const JourneyReadinessItem({
@@ -137,28 +138,18 @@ class JourneyResourcePreview {
   static List<JourneyResourcePreview> fromProjection(
     StoredProjection? projection,
   ) {
-    final raw = projection?.payload['items'];
-    if (raw is! List) return const [];
-    final rows = <JourneyResourcePreview>[];
-    for (final item in raw) {
-      if (item is! Map) continue;
-      final id = item['id']?.toString().trim() ?? '';
-      final title = item['title']?.toString().trim() ?? '';
-      if (id.isEmpty || title.isEmpty) continue;
-      final kind = item['kind']?.toString() ?? '';
-      final description = item['description']?.toString().trim();
-      rows.add(
-        JourneyResourcePreview(
-          id: id,
-          title: title,
-          kind: kind,
-          description: description?.isNotEmpty == true ? description : null,
-          mimeType: item['mime_type']?.toString(),
-        ),
-      );
-    }
-    return List.unmodifiable(rows);
+    return fromResources(PreparationResourceProjection.decode(projection).items);
   }
+
+  static List<JourneyResourcePreview> fromResources(
+    List<PreparationResource> resources,
+  ) => List.unmodifiable([
+    for (final resource in resources)
+      JourneyResourcePreview(
+        id: resource.id, title: resource.title, kind: resource.kind,
+        description: resource.description, mimeType: resource.mimeType,
+      ),
+  ]);
 }
 
 /// A JourneyStep is an owner fact, never a locally invented task or percentage.
