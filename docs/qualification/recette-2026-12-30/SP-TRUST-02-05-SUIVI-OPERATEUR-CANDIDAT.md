@@ -15,3 +15,6 @@ Source convergente `66fc036a1eacef744bb50ca6736881ecceb8cd46`, arbre `a6b2474e01
 - Contre-revue indépendante : le refus 404 n'invalide pas la session ; GET exige lien propriétaire et contexte exact, réponse valide le sujet et la session, contenu privé non persisté. La route absente/incohérente ne provoque ni GET ni fausse collection vide.
 
 Portée : états et raccordement en lecture, preuves publiques distinctes, 50 + témoin de continuation. Pas d'accès complet à toutes les pièces ni de nouvel acte métier, pas de recette Samsung ni de PostgreSQL à ce stade ; les références SP-TRUST-02/03/04/05 restent partielles jusqu'à la qualification de la couverture et des autres actions. Tester rôle direct et révocation, changement de Profile/Space et réponse tardive, vérification publique et privée, demandes en attente/expirées/révoquées, plus de 50 demandes.
+
+### Reprise de compatibilité réseau
+Le client partagé `get` conserve sa signature d'origine pour les autres consommateurs. Le GET propriétaire Trust utilise `getForSession` : mêmes gardes et même transport autorisé lié à la lignée, sans modifier les droits. Source convergente `f2ce769cd7dba86ca1a7c1c8176690655fd08a5f` : analyse mobile intégrale verte et rejeu de 145 tests (24 suites, incluant Trust et doubles historiques), voir PRO-05-08-CONTEXTE-ACTIONS-PROJET-CANDIDAT.md.
