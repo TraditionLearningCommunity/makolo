@@ -8,6 +8,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models.fields.json import KeyTextTransform
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import TemplateView
@@ -15,6 +16,7 @@ from django.views.generic import TemplateView
 from authorization.constants import PermissionCode
 from authorization.services import can
 from operations.services import audit_action
+from operations.selectors import get_operations_audit_logs
 from trust.forms import DisputeStaffForm, ReportStaffForm, VerificationDecisionForm
 from trust.models import (
     Dispute, DisputeStatus, Report, ReportStatus, VerificationClaim, VerificationStatus,
@@ -89,6 +91,46 @@ def _available_case_actions(case_type, case, actor, related_dispute):
     if state == DisputeStatus.AWAITING_INFORMATION:
         return {"decide"}
     return {"request_info", "decide"}
+
+
+def _trust_decision_history(*, actor, case_type, case_id, page):
+    """Only recorded Platform actions on this already-authorized exact dossier.
+
+    Trust review alone does not confer Operations journal authority. Do not
+    read unrestricted JSON, private case notes, reasons, evidence or links.
+    """
+    if not (can(actor, PermissionCode.PLATFORM_TRUST_REVIEW)
+            and can(actor, PermissionCode.PLATFORM_MANAGE)):
+        return None
+    _, form_type, _ = CASE_TYPES[case_type]
+    action_labels = {
+        f"platform.trust.{case_type}.{code}": label
+        for code, label in form_type.base_fields["action"].choices
+    }
+    status_labels = dict({
+        "verification": VerificationStatus, "report": ReportStatus, "dispute": DisputeStatus,
+    }[case_type].choices)
+    queryset = (
+        get_operations_audit_logs(actor).filter(
+            target_type=f"trust_{case_type}", target_id=str(case_id),
+            action__in=action_labels,
+        )
+        .annotate(before_status=KeyTextTransform("status", "before"),
+                  after_status=KeyTextTransform("status", "after"))
+        .order_by("-created_at", "-pk")
+        .values("id", "action", "created_at", "actor__username", "before_status", "after_status")
+    )
+    result = Paginator(queryset, 30).get_page(page)
+    result.object_list = [
+        {
+            "id": row["id"], "action": action_labels[row["action"]],
+            "date": row["created_at"], "actor": row["actor__username"],
+            "before": status_labels.get(str(row["before_status"])),
+            "after": status_labels.get(str(row["after_status"])),
+        }
+        for row in result
+    ]
+    return result
 
 
 class PlatformTrustCaseView(LoginRequiredMixin, TemplateView):
@@ -168,6 +210,13 @@ class PlatformTrustCaseView(LoginRequiredMixin, TemplateView):
             context["has_evidence_parent"] = True
             context["evidence_page"] = page
             context["evidence_ids"] = list(page.object_list)
+        history = _trust_decision_history(
+            actor=self.request.user, case_type=self.case_type, case_id=obj.pk,
+            page=self.request.GET.get("history_page"),
+        )
+        if history is not None:
+            context["trust_history"] = history
+            context["can_read_trust_history"] = True
         return context
 
     def post(self, request, *args, **kwargs):

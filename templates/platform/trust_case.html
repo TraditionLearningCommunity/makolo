@@ -29,15 +29,33 @@
 </div>
 {% if evidence_page.has_other_pages %}
 <nav class="wrap" aria-label="Pagination des pièces du dossier">
-{% if evidence_page.has_previous %}<a class="link secondary" href="?evidence_page={{ evidence_page.previous_page_number }}#trust-evidence">Précédente</a>{% endif %}
+{% if evidence_page.has_previous %}<a class="link secondary" href="?evidence_page={{ evidence_page.previous_page_number }}{% if trust_history.number > 1 %}&amp;history_page={{ trust_history.number }}{% endif %}#trust-evidence">Précédente</a>{% endif %}
 <span>Page {{ evidence_page.number }} sur {{ evidence_page.paginator.num_pages }}</span>
-{% if evidence_page.has_next %}<a class="link secondary" href="?evidence_page={{ evidence_page.next_page_number }}#trust-evidence">Suivante</a>{% endif %}
+{% if evidence_page.has_next %}<a class="link secondary" href="?evidence_page={{ evidence_page.next_page_number }}{% if trust_history.number > 1 %}&amp;history_page={{ trust_history.number }}{% endif %}#trust-evidence">Suivante</a>{% endif %}
 </nav>
 {% endif %}
 </details>
 </div>
 {% endif %}
 </section>
+{% if can_read_trust_history %}
+<section class="section" aria-labelledby="trust-history">
+<h2 id="trust-history">Interventions Platform enregistrées</h2>
+<p class="muted">Les décisions enregistrées dans le journal Platform pour ce dossier. Cette liste n'est pas l'historique exhaustif des interventions Trust réalisées par d'autres parcours.</p>
+{% for entry in trust_history %}
+<div class="module"><div><strong>{{ entry.action }}</strong>
+<p class="muted">{{ entry.date|date:'d/m/Y H:i' }} · Compte opérateur : {{ entry.actor|default:'Non disponible' }} (identifiant actuel)</p>
+{% if entry.before and entry.after %}<p>{{ entry.before }} → {{ entry.after }}</p>{% else %}<p>États historiques non renseignés dans cette trace.</p>{% endif %}
+</div></div>
+{% empty %}<p>Aucune intervention Platform enregistrée pour ce dossier.</p>{% endfor %}
+{% if trust_history.has_other_pages %}
+<nav aria-label="Pages des interventions Platform">
+{% if trust_history.has_previous %}<a class="link secondary" href="?history_page={{ trust_history.previous_page_number }}{% if evidence_page.number > 1 %}&amp;evidence_page={{ evidence_page.number }}{% endif %}#trust-history">Précédente</a>{% endif %}
+<span>Page {{ trust_history.number }} sur {{ trust_history.paginator.num_pages }}</span>
+{% if trust_history.has_next %}<a class="link secondary" href="?history_page={{ trust_history.next_page_number }}{% if evidence_page.number > 1 %}&amp;evidence_page={{ evidence_page.number }}{% endif %}#trust-history">Suivante</a>{% endif %}
+</nav>{% endif %}
+</section>
+{% endif %}
 {% if error_message %}<p role="alert" class="notice">{{ error_message }}</p>{% endif %}
 {% if can_decide %}
 <section class="section" aria-labelledby="trust-consequence">
