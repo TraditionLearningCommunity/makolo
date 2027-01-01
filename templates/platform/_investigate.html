@@ -4,9 +4,9 @@
     <p>Rechercher dans les informations accessibles à votre responsabilité.</p>
     <form class="formline" method="get"><label for="query">Titre ou référence</label><input id="query" type="search" name="q" maxlength="100" value="{{ query }}" required><button type="submit">Rechercher</button></form>
     <details class="investigation-scope"><summary>Où la recherche s’applique</summary><ul>
-      {% if operations_search_allowed %}<li>Organisations (nom ou référence), incidents et événements (titre).</li>{% endif %}
-      {% if opportunity_search_allowed %}<li>Opportunités (titre).</li>{% endif %}
-      {% if recognition_search_allowed %}<li>Politiques de reconnaissance (nom).</li>{% endif %}
+      {% if operations_search_allowed %}<li>Organisations (nom ou référence), incidents et événements (titre ou référence).</li>{% endif %}
+      {% if opportunity_search_allowed %}<li>Opportunités (titre ou référence).</li>{% endif %}
+      {% if recognition_search_allowed %}<li>Politiques de reconnaissance (nom ou référence).</li>{% endif %}
     </ul><p>Les personnes, paiements et documents confidentiels ne figurent pas dans cette recherche.</p></details>
   {% else %}<p>La recherche n’est pas disponible pour les responsabilités de ce compte.</p>{% endif %}
 </section>
@@ -23,15 +23,15 @@
     </section>
   {% endif %}
   {% if opportunity_search_allowed %}<section class="section"><h2>Opportunités</h2>
-    {% for item in investigation_opportunities %}<div class="module"><div><strong>{{ item.current_revision.title }}</strong><p class="muted">{{ item.get_publication_status_display }}</p></div><div><a class="link secondary" href="{% url 'platform_web:curation-detail' item.pk %}">Examiner</a>{% if can_opportunity_merge %}<a class="link secondary" href="{% url 'platform_web:opportunity-merge' item.pk %}">Examiner une fusion</a>{% endif %}</div></div>{% empty %}<p>Aucune correspondance sur cette page.</p>{% endfor %}
+    {% for item in investigation_opportunities %}<div class="module"><div><strong>{% if item.current_revision_id %}{{ item.current_revision.title }}{% elif item.publication_status == "draft" %}Brouillon sans révision{% else %}Opportunité sans révision{% endif %}</strong><p class="muted">{{ item.get_publication_status_display }}</p></div><div><a class="link secondary" href="{% url 'platform_web:curation-detail' item.pk %}">Examiner</a>{% if can_opportunity_merge %}<a class="link secondary" href="{% url 'platform_web:opportunity-merge' item.pk %}">Examiner une fusion</a>{% endif %}</div></div>{% empty %}<p>Aucune correspondance sur cette page.</p>{% endfor %}
   </section>{% endif %}
   {% if recognition_search_allowed %}<section class="section"><h2>Politiques de reconnaissance</h2>
-    {% for item in investigation_policies %}<div class="module"><div><strong>{{ item.name }}</strong><p class="muted">{{ item.get_status_display }} · Version {{ item.version_key }}</p></div><a class="link secondary" href="{% url 'platform_web:recognition' %}">Consulter les politiques</a></div>{% empty %}<p>Aucune correspondance sur cette page.</p>{% endfor %}
+    {% for item in investigation_policies %}<div class="module"><div><strong>{{ item.name }}</strong><p class="muted">{{ item.get_status_display }} · Version {{ item.version_key }}</p></div><a class="link secondary" href="{% url 'platform_web:recognition' %}?policy_q={{ item.pk }}">Consulter cette politique</a></div>{% empty %}<p>Aucune correspondance sur cette page.</p>{% endfor %}
   </section>{% endif %}
-  <p class="muted">Page {{ investigation_page }} · jusqu’à 20 résultats par rubrique ; ils peuvent évoluer entre deux pages.</p>
+  {% if investigation_exact_reference %}<p class="muted">Recherche par référence exacte.</p>{% else %}<p class="muted">Page {{ investigation_page }} · jusqu’à 20 résultats par rubrique ; ils peuvent évoluer entre deux pages.</p>
   <nav aria-label="Pages de recherche" class="formline">
     {% if investigation_previous %}<a class="link secondary" href="?q={{ query|urlencode }}&amp;page={{ investigation_previous }}">Page précédente</a>{% endif %}
     {% if investigation_next %}<a class="link secondary" href="?q={{ query|urlencode }}&amp;page={{ investigation_next }}">Page suivante</a>{% endif %}
   </nav>
-  {% if investigation_limit_reached %}<p class="notice">Affinez les termes de recherche pour examiner d’autres correspondances.</p>{% endif %}
+  {% if investigation_limit_reached %}<p class="notice">Affinez les termes de recherche pour examiner d’autres correspondances.</p>{% endif %}{% endif %}
 {% endif %}

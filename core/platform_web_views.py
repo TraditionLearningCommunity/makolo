@@ -1,5 +1,6 @@
 """Web-first operator presentation; all facts and authority belong to owners."""
 from datetime import timedelta
+from uuid import UUID
 
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib import messages
@@ -24,6 +25,24 @@ from operations.selectors import (
     get_operations_audit_logs, get_operations_incidents,
     get_operations_organizations, get_worker_heartbeats,
 )
+
+
+def _exact_reference(value):
+    """Canonical UUID copied from an owner record, not a partial identifier."""
+    try:
+        reference = UUID(value)
+    except (TypeError, ValueError, AttributeError):
+        return None
+    return reference if str(reference) == value.lower() else None
+
+
+def _recognition_policy_allowed(actor):
+    """The investigation and owner catalogue share the same policy scope."""
+    return any(can(actor, code) for code in (
+        PermissionCode.PLATFORM_RECOGNITION_VIEW,
+        PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE,
+        PermissionCode.PLATFORM_RECOGNITION_POLICY_PUBLISH,
+    ))
 
 
 class PlatformView(LoginRequiredMixin, TemplateView):
@@ -135,15 +154,23 @@ class PlatformInvestigateView(PlatformView):
             page_number = max(1, min(self.max_page, int(self.request.GET.get("page") or "1")))
         except ValueError:
             page_number = 1
+        reference = _exact_reference(q)
         context["query"] = q
+        context["investigation_exact_reference"] = reference is not None
+        if reference is not None:
+            page_number = 1
         context["investigation_page"] = page_number
         allowed = {item["key"] for item in self.platform_modules}
         context["operations_search_allowed"] = "operations" in allowed
         context["opportunity_search_allowed"] = "opportunity_curation" in allowed
-        context["recognition_search_allowed"] = "recognition_governance" in allowed
+        context["recognition_search_allowed"] = _recognition_policy_allowed(self.request.user)
         context["can_opportunity_merge"] = can(self.request.user, PermissionCode.OPPORTUNITIES_MERGE)
         more = False
         offset = (page_number - 1) * self.page_size
+
+        def matches(queryset, text_query):
+            # The canonical identifier is exact, never a fallback text search.
+            return queryset.filter(pk=reference) if reference is not None else queryset.filter(text_query)
 
         def page_rows(key, queryset):
             nonlocal more
@@ -155,36 +182,48 @@ class PlatformInvestigateView(PlatformView):
             if context["operations_search_allowed"]:
                 page_rows(
                     "investigation_spaces",
-                    get_operations_organizations(self.request.user).filter(
-                        Q(name__icontains=q) | Q(slug__icontains=q)
+                    matches(
+                        get_operations_organizations(self.request.user).only("id", "name", "lifecycle"),
+                        Q(name__icontains=q) | Q(slug__icontains=q),
                     ).order_by("name", "pk"),
                 )
                 page_rows(
                     "investigation_incidents",
-                    get_operations_incidents(self.request.user).filter(
-                        title__icontains=q
+                    matches(
+                        get_operations_incidents(self.request.user).select_related(None).only(
+                            "id", "title", "severity", "status",
+                        ),
+                        Q(title__icontains=q),
                     ).order_by("-created_at", "pk"),
                 )
                 page_rows(
                     "investigation_events",
-                    get_operations_events(self.request.user).filter(
-                        title__icontains=q
+                    matches(
+                        get_operations_events(self.request.user).select_related(None).prefetch_related(None)
+                        .select_related("activity").only(
+                            "id", "activity__id", "activity__title", "activity__status", "activity__visibility",
+                        ),
+                        Q(title__icontains=q),
                     ).order_by("-created_at", "pk"),
                 )
             if context["opportunity_search_allowed"]:
                 from opportunities.models import Opportunity
                 page_rows(
                     "investigation_opportunities",
-                    Opportunity.objects.filter(
-                        current_revision__title__icontains=q
-                    ).select_related("current_revision").order_by("current_revision__title", "pk"),
+                    matches(
+                        Opportunity.objects.select_related("current_revision").only(
+                            "id", "publication_status", "current_revision__id", "current_revision__title",
+                        ),
+                        Q(current_revision__title__icontains=q),
+                    ).order_by("current_revision__title", "pk"),
                 )
             if context["recognition_search_allowed"]:
                 from recognition.models import RecognitionPolicy
                 page_rows(
                     "investigation_policies",
-                    RecognitionPolicy.objects.filter(
-                        name__icontains=q
+                    matches(
+                        RecognitionPolicy.objects.only("id", "name", "code", "version", "status"),
+                        Q(name__icontains=q),
                     ).order_by("name", "pk"),
                 )
             if page_number > 1:
@@ -194,11 +233,12 @@ class PlatformInvestigateView(PlatformView):
             elif more:
                 context["investigation_limit_reached"] = True
         context["investigation_has_sources"] = bool(
-            allowed & {"operations", "opportunity_curation", "recognition_governance"}
+            context["operations_search_allowed"] or context["opportunity_search_allowed"]
+            or context["recognition_search_allowed"]
         )
         context["coverage"] = (
-            "Recherche owner-fédérée partielle : Operations (Space par nom ou identifiant, Event ou incident), "
-            "Opportunity et Recognition selon permission. Aucun Profile, Payment, Evidence, "
+            "Recherche owner-fédérée partielle : titres, noms et références UUID exactes des éléments autorisés. "
+            "Aucun Profile, Payment, Evidence, "
             "Credential ou contenu privé n'est indexé."
         )
         return context
@@ -471,10 +511,7 @@ class PlatformRecognitionView(PlatformView):
         actor = self.request.user
         context["can_simulate"] = can(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE)
         context["can_publish"] = can(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_PUBLISH)
-        context["policy_allowed"] = (
-            can(actor, PermissionCode.PLATFORM_RECOGNITION_VIEW)
-            or context["can_simulate"] or context["can_publish"]
-        )
+        context["policy_allowed"] = _recognition_policy_allowed(actor)
         context["rewards_allowed"] = can(actor, PermissionCode.PLATFORM_RECOGNITION_ECONOMY_MANAGE)
         context["achievements_allowed"] = can(actor, PermissionCode.PLATFORM_RECOGNITION_ACHIEVEMENTS_MANAGE)
         context["audit_allowed"] = can(actor, PermissionCode.PLATFORM_RECOGNITION_AUDIT_VIEW)
@@ -489,11 +526,15 @@ class PlatformRecognitionView(PlatformView):
                 policy_status = ""
             policies = RecognitionPolicy.objects.order_by("code", "-version", "pk")
             if policy_query:
-                matches = Q(name__icontains=policy_query) | Q(code__icontains=policy_query)
-                code, separator, version = policy_query.rpartition(":v")
-                if separator and code and version.isascii() and version.isdigit() and len(version) <= 9:
-                    matches |= Q(code=code, version=int(version))
-                policies = policies.filter(matches)
+                reference = _exact_reference(policy_query)
+                if reference is not None:
+                    policies = policies.filter(pk=reference)
+                else:
+                    matches = Q(name__icontains=policy_query) | Q(code__icontains=policy_query)
+                    code, separator, version = policy_query.rpartition(":v")
+                    if separator and code and version.isascii() and version.isdigit() and len(version) <= 9:
+                        matches |= Q(code=code, version=int(version))
+                    policies = policies.filter(matches)
             if policy_status:
                 policies = policies.filter(status=policy_status)
             context.update(
