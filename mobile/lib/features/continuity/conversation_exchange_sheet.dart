@@ -61,6 +61,11 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
   Timer? _typingExpiry;
   Future<void> _draftWrites = Future.value();
   final Map<String, String> _mentions = {};
+  Timer? _mentionDebounce;
+  int _mentionGeneration = 0;
+  ({int start, int end, String query})? _mentionToken;
+  List<Map<String, dynamic>> _mentionOptions = [];
+  final _bodyFocus = FocusNode();
   final List<Map<String, dynamic>> _references = [];
   Map<String, dynamic>? _reply;
   Map<String, dynamic>? _edit;
@@ -99,6 +104,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _body.addListener(_draftChanged);
+    _body.addListener(_mentionChanged);
     _search.addListener(_searchChanged);
     _initialize();
     _restoreDraft();
@@ -126,6 +132,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
       if (signal['code'] == 'access_revoked') {
         setState(() {
           _revoked = true;
+          _clearMentionSearch();
           _rows = [];
           _searchRows.clear();
           _focusedContext = null;
@@ -212,15 +219,20 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
         kind: _draftKind,
       );
       if (!mounted || _body.text.isNotEmpty || draft == null) return;
-      _body.text = draft['body']?.toString() ?? '';
+      final labels = draft['mention_labels'];
       for (final id in (draft['mention_profile_ids'] as List? ?? const [])) {
-        _mentions[id.toString()] = 'Mention';
+        final key = id.toString();
+        _mentions[key] = labels is Map && labels[key] is String
+            ? labels[key] as String
+            : 'Mention';
       }
       _references.addAll(_entries(draft['references']));
       final replyId = draft['reply_to_id'];
       if (replyId is String) {
-        setState(() => _reply = {'id': replyId, 'body': 'Réponse citée'});
+        _reply = {'id': replyId, 'body': 'Réponse citée'};
       }
+      _body.text = draft['body']?.toString() ?? '';
+      setState(() {});
     } on Object {
       if (mounted) setState(() => _error = 'Brouillon local indisponible.');
     }
@@ -230,6 +242,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     if (_edit != null) return;
     final body = _body.text, replyId = _reply?['id'];
     final mentions = _mentions.keys.toList();
+    final mentionLabels = Map<String, String>.of(_mentions);
     final references = _references
         .map((r) => {'kind': r['kind'], 'id': r['id']})
         .toList();
@@ -242,6 +255,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
               'body': body,
               'reply_to_id': replyId,
               'mention_profile_ids': mentions,
+              'mention_labels': mentionLabels,
               'references': references,
             },
           );
@@ -255,6 +269,17 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
           }
         });
     widget.repository.realtime?.typing(widget.pointId);
+  }
+
+  @override
+  void didUpdateWidget(covariant ConversationExchangeSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repository != widget.repository ||
+        oldWidget.pointId != widget.pointId ||
+        oldWidget.representedSpaceId != widget.representedSpaceId ||
+        !widget.canRespond) {
+      _clearMentionSearch();
+    }
   }
 
   @override
@@ -273,6 +298,10 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     unawaited(_messages?.cancel());
     unawaited(_pending?.cancel());
     unawaited(_signals?.cancel());
+    _mentionDebounce?.cancel();
+    _mentionGeneration++;
+    _bodyFocus.dispose();
+    _body.removeListener(_mentionChanged);
     _body.removeListener(_draftChanged);
     _body.dispose();
     _search.dispose();
@@ -290,6 +319,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
       setState(() {
         if ({401, 403, 404, 409}.contains(error.statusCode)) {
           _revoked = true;
+          _clearMentionSearch();
           _rows = [];
           _searchRows.clear();
           _focusedContext = null;
@@ -492,13 +522,130 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     }
   }
 
+  ({int start, int end, String query})? _activeMentionToken() {
+    final value = _body.value;
+    final cursor = value.selection.extentOffset;
+    if (!value.selection.isCollapsed ||
+        cursor < 0 ||
+        cursor > value.text.length ||
+        (value.composing.isValid && !value.composing.isCollapsed)) {
+      return null;
+    }
+    // An email or an @ inside a word is ordinary text, not a Mention.
+    final match = RegExp(r'(?:^|\s)@([^\s@]{0,80})$')
+        .firstMatch(value.text.substring(0, cursor));
+    if (match == null) return null;
+    final query = match.group(1)!;
+    final suffix = RegExp(r'^[^\s@]*')
+        .firstMatch(value.text.substring(cursor))!;
+    return (
+      start: cursor - query.length - 1,
+      end: cursor + suffix.group(0)!.length,
+      query: query,
+    );
+  }
+
+  void _clearMentionSearch() {
+    _mentionDebounce?.cancel();
+    _mentionGeneration++;
+    _mentionToken = null;
+    _mentionOptions = [];
+  }
+
+  void _mentionChanged() {
+    final token = _activeMentionToken();
+    if (token == _mentionToken) return;
+    _clearMentionSearch();
+    if (!mounted) return;
+    setState(() {});
+    if (token == null || _revoked || !widget.canRespond || _sending) return;
+    _mentionToken = token;
+    final generation = _mentionGeneration;
+    final repository = widget.repository;
+    final pointId = widget.pointId;
+    final representedSpace = widget.representedSpaceId;
+    _mentionDebounce = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final options = await repository.exchangeOptions(
+          pointId,
+          query: token.query,
+        );
+        if (!mounted ||
+            _revoked ||
+            !widget.canRespond ||
+            generation != _mentionGeneration ||
+            repository != widget.repository ||
+            pointId != widget.pointId ||
+            representedSpace != widget.representedSpaceId ||
+            token != _activeMentionToken()) {
+          return;
+        }
+        setState(() => _mentionOptions = options);
+      } on Object {
+        // Keep draft usable. A failed owner request must not suggest identities
+        // from a prior query, Point, or Profile.
+        if (mounted && generation == _mentionGeneration) {
+          setState(() => _mentionOptions = []);
+        }
+      }
+    });
+  }
+
+  void _selectMention(
+    Map<String, dynamic> option, {
+    ({int start, int end, String query})? token,
+  }) {
+    if (!mounted || _revoked || !widget.canRespond || _sending) return;
+    if (token != null && token != _activeMentionToken()) return;
+    final id = option['id'];
+    final label = option['label'];
+    if (id is! String ||
+        id.isEmpty ||
+        label is! String ||
+        label.isEmpty ||
+        (_mentions.length >= 20 && !_mentions.containsKey(id))) {
+      return;
+    }
+    final value = _body.value;
+    final start =
+        token?.start ??
+        (value.selection.isValid ? value.selection.start : value.text.length);
+    final end =
+        token?.end ??
+        (value.selection.isValid ? value.selection.end : value.text.length);
+    final inserted = '@$label ';
+    final text = value.text.replaceRange(start, end, inserted);
+    if (text.length > 5000) return;
+    setState(() {
+      _mentions[id] = label;
+      _clearMentionSearch();
+    });
+    _body.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: start + inserted.length),
+    );
+    _bodyFocus.requestFocus();
+    _draftChanged();
+  }
+
   Future<void> _chooseOption({bool references = false}) async {
+    final repository = widget.repository;
+    final pointId = widget.pointId;
+    final representedSpace = widget.representedSpaceId;
+    final token = _activeMentionToken();
     try {
-      final options = await widget.repository.exchangeOptions(
-        widget.pointId,
+      final options = await repository.exchangeOptions(
+        pointId,
         references: references,
+        query: references ? '' : token?.query ?? '',
       );
-      if (!mounted) return;
+      if (!mounted ||
+          _revoked ||
+          repository != widget.repository ||
+          pointId != widget.pointId ||
+          representedSpace != widget.representedSpaceId) {
+        return;
+      }
       final selected = await showModalBottomSheet<Map<String, dynamic>>(
         context: context,
         useSafeArea: true,
@@ -522,19 +669,31 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
             for (final option in options)
               ListTile(
                 title: Text(option['label'].toString()),
+                subtitle: option['handle'] is String
+                    ? Text(option['handle'] as String)
+                    : null,
                 onTap: () => Navigator.pop(context, option),
               ),
           ],
         ),
       );
-      if (!mounted || selected == null) return;
+      if (!mounted ||
+          selected == null ||
+          _revoked ||
+          repository != widget.repository ||
+          pointId != widget.pointId ||
+          representedSpace != widget.representedSpaceId) {
+        return;
+      }
+      if (!references) {
+        _selectMention(selected, token: token);
+        return;
+      }
       setState(() {
         if (references) {
           _references
             ..clear()
             ..add(selected);
-        } else {
-          _mentions[selected['id'].toString()] = selected['label'].toString();
         }
       });
       _draftChanged();
@@ -1052,6 +1211,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
 
   @override
   Widget build(BuildContext context) {
+    final mentionToken = _mentionToken;
     final rows = _focusedContext ?? _rows;
     final references = _rows.map((row) => row['client_reference']).toSet();
     final pending = _outgoing
@@ -1359,6 +1519,26 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
                   ),
                 ),
               if (!_revoked && !_searchActive && widget.canRespond) ...[
+                if (_mentionOptions.isNotEmpty && mentionToken != null)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 144),
+                    child: ListView(
+                      key: const Key('conversation-mention-options'),
+                      shrinkWrap: true,
+                      children: [
+                        for (final option in _mentionOptions)
+                          ListTile(
+                            dense: true,
+                            title: Text(option['label'].toString()),
+                            subtitle: option['handle'] is String
+                                ? Text(option['handle'] as String)
+                                : null,
+                            onTap: () =>
+                                _selectMention(option, token: _mentionToken),
+                          ),
+                      ],
+                    ),
+                  ),
                 if (_mentions.isNotEmpty || _references.isNotEmpty)
                   Wrap(
                     children: [
@@ -1449,6 +1629,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
                         child: TextField(
                           key: const Key('conversation-exchange-input'),
                           controller: _body,
+                          focusNode: _bodyFocus,
                           minLines: 1,
                           maxLines: 4,
                           maxLength: 5000,

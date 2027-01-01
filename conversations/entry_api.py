@@ -231,14 +231,23 @@ class ConversationEntryMentionCandidatesAPIView(EntryAPIView):
         # The global identity search is deliberately not used for private mentions.
         candidates = get_user_model().objects.filter(pk__in=conversation_viewer_ids(point.conversation), is_active=True)
         if query:
-            candidates = candidates.filter(Q(first_name__icontains=query) | Q(last_name__icontains=query) | Q(username__icontains=query))
+            candidates = candidates.filter(
+                Q(first_name__icontains=query) | Q(last_name__icontains=query)
+                | Q(username__icontains=query) | Q(public_identifier_record__identifier__icontains=query)
+            )
         result = []
-        for profile in candidates.order_by("pk")[:100]:
+        for profile in candidates.select_related("public_identifier_record").order_by("pk")[:100]:
             try:
                 validate_mentions(request.user, point, [profile.pk])
             except ValidationError:
                 continue
-            result.append({"id": str(profile.pk), "label": profile.get_full_name() or profile.username})
+            # PublicIdentifier is the canonical public subject handle (never
+            # substitute a private email, phone or internal account identifier).
+            row = {"id": str(profile.pk), "label": profile.get_full_name() or profile.username}
+            public_handle = getattr(profile, "public_identifier_record", None)
+            if public_handle is not None and profile.username_configured:
+                row["handle"] = "@" + public_handle.identifier.lstrip("@")
+            result.append(row)
             if len(result) == 20:
                 break
         return Response({"results": result})

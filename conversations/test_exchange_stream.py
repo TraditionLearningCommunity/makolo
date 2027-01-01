@@ -145,6 +145,32 @@ class ExchangeStreamTests(ExchangeFixture, TestCase):
         with self.assertRaises(ValidationError):
             self.send(reference="mention-private", mention_profile_ids=[self.outsider.pk])
 
+    def test_mention_candidates_disambiguate_public_handles_without_new_authority(self):
+        self.owner.first_name = self.member.first_name = self.outsider.first_name = "Maya"
+        self.owner.last_name = self.member.last_name = self.outsider.last_name = "Ilunga"
+        self.owner.save()
+        self.member.save()
+        self.outsider.save()
+        self.client.force_login(self.owner)
+        response = self.client.get(self.url("entry-mentions"), {"q": "Maya"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response["Cache-Control"])
+        candidates = {row["id"]: row for row in response.json()["results"]}
+        self.assertEqual(set(candidates), {str(self.owner.pk), str(self.member.pk)})
+        self.assertEqual(candidates[str(self.owner.pk)]["label"], candidates[str(self.member.pk)]["label"])
+        self.assertEqual(candidates[str(self.owner.pk)]["handle"], "@exchange-owner")
+        self.assertEqual(candidates[str(self.member.pk)]["handle"], "@exchange-member")
+        self.assertNotIn("email", candidates[str(self.member.pk)])
+        self.assertNotIn("phone", candidates[str(self.member.pk)])
+        # The existing owner validation still governs publication, even if a
+        # formerly authorized row was selected before the mandate changed.
+        remove_participation(actor=self.owner, participation=self.participation)
+        response = self.client.get(self.url("entry-mentions"), {"q": "Maya"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["id"] for row in response.json()["results"]], [str(self.owner.pk)])
+        with self.assertRaises(ValidationError):
+            self.send(reference="stale-mention", mention_profile_ids=[self.member.pk])
+
     def test_receipts_are_monotone_and_bound_to_visible_sequences(self):
         first = self.send()
         second = self.send(reference="second")

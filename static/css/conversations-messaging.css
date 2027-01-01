@@ -25,3 +25,5 @@
 
 .mk-messaging-attention{width:.55rem;height:.55rem;border-radius:50%;background:#fff;flex:none}
 .mk-messaging-launch:focus-visible{outline:3px solid var(--mk-brand,#5232DB);outline-offset:3px}
+
+.mk-exchange-mention-choices,.mk-exchange-mention-chips{flex-wrap:wrap;max-height:8rem;overflow:auto;align-items:flex-start}.mk-exchange-mention-choices button{width:100%;text-align:left;overflow-wrap:anywhere}.mk-exchange-mention-chips button{max-width:100%;overflow-wrap:anywhere}

@@ -295,6 +295,7 @@ class ConversationRepository {
         : 'mentions/?q=${Uri.encodeQueryComponent(query)}';
     final response = await engine.api.get(
       'api/v1/conversations/points/$pointId/$route',
+      expectedProfileId: profileId,
       headers: {'X-Makolo-Profile': profileId},
     );
     final result = response.jsonObject()['results'];

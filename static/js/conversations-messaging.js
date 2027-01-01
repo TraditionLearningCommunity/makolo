@@ -73,7 +73,7 @@
 
   class ExchangeView {
     constructor(container, conversationId, title, onClose, initialPoint) {
-      this.conversation = conversationId; this.point = null; this.rows = new Map(); this.version = 0; this.before = null; this.busy = false; this.syncing = false; this.destroyed = false; this.reply = null; this.edit = null; this.reference = null; this.file = null; this.mentions = []; this.links = []; this.minimized = false;this.rowHeights=new Map();this.userReading=false;this.durableSequence=0;this.readSequence=0;this.receiptBusy=false;
+      this.conversation = conversationId; this.point = null; this.rows = new Map(); this.version = 0; this.before = null; this.busy = false; this.syncing = false; this.destroyed = false; this.reply = null; this.edit = null; this.reference = null; this.file = null; this.mentions = []; this.mentionLabels = new Map(); this.mentionGeneration = 0; this.links = []; this.minimized = false;this.rowHeights=new Map();this.userReading=false;this.durableSequence=0;this.readSequence=0;this.receiptBusy=false;
       this.scrollPositions=new Map();this.mediaDrafts=new Map();
       this.restoreFocus = document.activeElement;
       this.root = el('section', null, 'mk-exchange-window'); this.root.setAttribute('aria-label', title || 'Discussion');
@@ -95,7 +95,10 @@
       // text entered into an as-yet unbound window.
       this.form = el('form'); this.form.hidden = true; this.context = el('div', null, 'mk-exchange-compose-context'); this.context.hidden = true;
       this.input = el('textarea'); this.input.disabled = true; this.input.rows = 2; this.input.maxLength = 5000; this.input.placeholder = 'Écrire un message…'; this.input.setAttribute('aria-label', 'Message');
-      this.input.addEventListener('input', () => { this.reference = null; this.saveDraft(); realtime.send('typing', this.point); });
+      this.input.addEventListener('input', event => { this.reference = null; this.saveDraft(); realtime.send('typing', this.point); if(!event.isComposing)this.scheduleMention(); });
+      this.input.addEventListener('compositionend', () => this.scheduleMention());
+      this.mentionChoices = el('div', null, 'mk-exchange-compose-context mk-exchange-mention-choices'); this.mentionChoices.hidden = true; this.mentionChoices.setAttribute('aria-label','Suggestions de mentions');
+      this.mentionChips = el('div', null, 'mk-exchange-compose-context mk-exchange-mention-chips'); this.mentionChips.hidden = true; this.mentionChips.setAttribute('aria-label','Mentions sélectionnées');
       this.input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && matchMedia('(pointer:fine)').matches) { event.preventDefault(); this.form.requestSubmit(); } });
       this.submit = el('button', 'Envoyer'); this.submit.type = 'submit'; this.submit.disabled = true;
       this.attach = el('input'); this.attach.type = 'file'; this.attach.hidden = true; this.attach.addEventListener('change', () => this.chooseFile(this.attach.files[0]));
@@ -105,7 +108,7 @@
       this.mentionButton = button('@', () => this.mention()); this.mentionButton.setAttribute('aria-label', 'Mentionner une personne');
       this.cancelUpload = button('Annuler le transfert', () => this.upload?.abort()); this.cancelUpload.hidden = true;
       this.progress = el('progress'); this.progress.max = 100; this.progress.hidden = true; this.progress.setAttribute('aria-label', 'Transfert du média');
-      this.form.append(this.context, this.input, this.attach, this.attachButton, this.voiceButton, this.referenceButton, this.mentionButton, this.submit, this.cancelUpload, this.progress);
+      this.form.append(this.context, this.mentionChips, this.mentionChoices, this.input, this.attach, this.attachButton, this.voiceButton, this.referenceButton, this.mentionButton, this.submit, this.cancelUpload, this.progress);
       this.searchResults=el('div',null,'mk-exchange-search-results');this.searchResults.setAttribute('aria-live','polite');
       this.moreSearch=button('Résultats suivants',()=>this.find(true));this.moreSearch.hidden=true;controls.after(this.searchResults);
       this.log.addEventListener('scroll',()=>{cancelAnimationFrame(this.renderFrame);this.renderFrame=requestAnimationFrame(()=>{this.render();if(this.userReading)this.confirmRead();});});
@@ -120,8 +123,8 @@
       views.add(this); this.load(initialPoint);
     }
     draftKey() { return `makolo:${profile}:exchange:${this.point}`; }
-    saveDraft() { if (!this.point) return; try { sessionStorage.setItem(this.draftKey(), JSON.stringify({ body: this.input.value, reference: this.reference, reply: this.reply?.id, edit: this.edit ? {id:this.edit.id,edit_version:this.edit.edit_version} : null, links: this.links, mentions: this.mentions })); } catch { this.status.textContent = 'Le brouillon reste dans cette fenêtre. Le stockage local est indisponible.'; } }
-    restoreDraft() { try { const value = JSON.parse(sessionStorage.getItem(this.draftKey()) || '{}'); this.input.value = value.body || ''; this.reference = value.reference || null; this.reply = value.reply ? { id: value.reply } : null; this.links = value.links || []; this.mentions = value.mentions || []; this.edit=value.edit||null;if(this.edit)this.showContext('Modifier le message'); if (this.reply) this.showContext('Réponse citée'); } catch { this.status.textContent = 'Brouillon local indisponible.'; } }
+    saveDraft() { if (!this.point) return; try { sessionStorage.setItem(this.draftKey(), JSON.stringify({ body: this.input.value, reference: this.reference, reply: this.reply?.id, edit: this.edit ? {id:this.edit.id,edit_version:this.edit.edit_version} : null, links: this.links, mentions: this.mentions, mentionLabels: Object.fromEntries(this.mentionLabels) })); } catch { this.status.textContent = 'Le brouillon reste dans cette fenêtre. Le stockage local est indisponible.'; } }
+    restoreDraft() { try { const value = JSON.parse(sessionStorage.getItem(this.draftKey()) || '{}'); this.input.value = value.body || ''; this.reference = value.reference || null; this.reply = value.reply ? { id: value.reply } : null; this.links = value.links || []; this.mentions = value.mentions || []; this.mentionLabels=new Map(Object.entries(value.mentionLabels||{})); this.renderMentionChips(); this.edit=value.edit||null;if(this.edit)this.showContext('Modifier le message'); if (this.reply) this.showContext('Réponse citée'); } catch { this.status.textContent = 'Brouillon local indisponible.'; } }
     showContext(text) { this.context.hidden = false; this.context.replaceChildren(el('span', text), button('Annuler', () => { this.reply = this.edit = null; this.file = null; this.links = []; this.context.hidden = true; this.saveDraft(); })); }
     async load(initialPoint) {
       try {
@@ -145,7 +148,7 @@
     }
     async openPoint(point) {
       if (this.point) {this.scrollPositions.set(this.point,this.log.scrollTop);this.mediaDrafts.set(this.point,this.file); this.saveDraft(); if (![...views].some(v => v !== this && v.point === this.point)) realtime.send('unsubscribe', this.point); }
-      this.point = point;this.input.value='';this.mentions=[];this.links=[];this.reference=null;this.file=this.mediaDrafts.get(point)||null;this.userReading=false;this.durableSequence=0;this.readSequence=0;this.lastRender=null;this.rowHeights.clear();this.scope = null; this.select.value = point; this.rows.clear(); this.version = 0; this.before = null; this.reply = this.edit = null; this.context.hidden = true; this.render(); this.restoreDraft();if(this.file)this.showContext(this.file.name);
+      this.clearMentionChoices();this.point = point;this.input.value='';this.mentions=[];this.mentionLabels.clear();this.renderMentionChips();this.links=[];this.reference=null;this.file=this.mediaDrafts.get(point)||null;this.userReading=false;this.durableSequence=0;this.readSequence=0;this.lastRender=null;this.rowHeights.clear();this.scope = null; this.select.value = point; this.rows.clear(); this.version = 0; this.before = null; this.reply = this.edit = null; this.context.hidden = true; this.render(); this.restoreDraft();if(this.file)this.showContext(this.file.name);
       const canCompose = (this.capabilities.exchange_targets || []).some(p => p.id === point);
       this.form.hidden = !canCompose;
       this.input.disabled = this.submit.disabled = !canCompose;
@@ -155,7 +158,7 @@
       await this.history(true); await this.sync();
     }
     failure(error) { if ([401, 403, 404].includes(error.status)) this.revoke(); else this.status.textContent = error.message || 'Actualisation interrompue. Votre saisie est conservée.'; }
-    revoke() { this.rows.clear(); this.log.replaceChildren(); this.form.hidden = true; this.status.textContent = 'Cette Discussion n’est plus accessible.'; this.revoked = true;window.MakoloExchangeCache?.purge(profile,this.point).catch(()=>{this.status.textContent='Accès révoqué. Fermez ce navigateur pour supprimer son cache temporaire.';}); }
+    revoke() { this.clearMentionChoices(); this.rows.clear(); this.log.replaceChildren(); this.form.hidden = true; this.status.textContent = 'Cette Discussion n’est plus accessible.'; this.revoked = true;window.MakoloExchangeCache?.purge(profile,this.point).catch(()=>{this.status.textContent='Accès révoqué. Fermez ce navigateur pour supprimer son cache temporaire.';}); }
     async history(initial = false) {
       if (!this.point || this.destroyed) return;
       const point = this.point, oldHeight = this.log.scrollHeight, oldTop = this.log.scrollTop;
@@ -234,7 +237,7 @@
           const add = (label, fn) => { const b = button(label, fn); b.dataset.messageAction = row.id + label; actions.append(b); };
           add('Copier', async () => { try { await navigator.clipboard.writeText(row.body); } catch { this.status.textContent = 'Copie indisponible. Sélectionnez le texte.'; } });
           if (row.capabilities?.reply) add('Répondre', () => { this.reply = row; this.edit = null; this.showContext('Réponse à ' + row.body.slice(0,80)); this.saveDraft(); this.input.focus(); });
-          if (row.capabilities?.edit) add('Modifier', () => { this.edit = row; this.reply = null; this.input.value = row.body; this.showContext('Modifier le message'); this.input.focus(); });
+          if (row.capabilities?.edit) add('Modifier', () => { this.clearMentionChoices(); this.edit = row; this.reply = null; this.input.value = row.body; this.mentions=(row.mentions||[]).map(m=>m.id);this.mentionLabels=new Map((row.mentions||[]).map(m=>[m.id,m.label]));this.renderMentionChips(); this.showContext('Modifier le message'); this.input.focus(); });
           if (row.capabilities?.delete) add('Supprimer', async () => { if (!window.confirm('Supprimer ce message pour cette Discussion ?')) return; await this.mutate(`entries/${row.id}/`, 'DELETE'); });
           if (row.capabilities?.react) for (const emoji of ['👍','❤️','🙏','✅','👀','🎉']) add(emoji, () => this.mutate(`entries/${row.id}/reactions/`, 'POST', {emoji, selected: !row.reactions.some(r => r.emoji === emoji && r.selected), client_reference: uid()}));
           menu.append(actions); bubble.append(menu);
@@ -266,7 +269,7 @@
         else if (this.edit) result = await request(`entries/${this.edit.id}/`, 'PATCH', {body:text, expected_edit_version:this.edit.edit_version, client_reference:this.reference, mention_profile_ids:this.mentions});
         else result = await request(`points/${point}/entries/`, 'POST', {body:text, client_reference:this.reference, reply_to_id:this.reply?.id || null, mention_profile_ids:this.mentions, references:this.links});
         if (result.status !== 'confirmed' && !result.attachment) throw new Error('Envoi non confirmé. Réessayez avec le même contenu.');
-        if (this.input.value === text) { this.input.value = ''; this.reference = null; this.reply = this.edit = this.file = null; this.links = []; this.mentions = []; this.context.hidden = true; this.saveDraft(); }
+        if (this.input.value === text) { this.input.value = ''; this.reference = null; this.reply = this.edit = this.file = null; this.links = []; this.mentions = []; this.mentionLabels.clear(); this.clearMentionChoices(); this.renderMentionChips(); this.context.hidden = true; this.saveDraft(); }
         if(this.voicePreviewUrl){URL.revokeObjectURL(this.voicePreviewUrl);this.voicePreviewUrl=null;}
         await this.sync();
       } catch (error) { this.failure(error); } finally { this.busy = false;this.select.disabled=false; this.submit.disabled = false; }
@@ -304,8 +307,61 @@
     async referenceOptions() {
       try {const page=await request(`points/${this.point}/references/options/`);this.context.hidden=false;this.context.replaceChildren(el('span',page.results.length?'Joindre une référence':'Aucune référence accessible dans ce contexte.'));for(const ref of page.results)this.context.append(button(ref.label,()=>{this.links=[{kind:ref.kind,id:ref.id}];this.showContext(ref.label);this.saveDraft();}));this.context.append(button('Fermer',()=>{this.context.hidden=true;}));}catch(error){this.failure(error);}
     }
-    async mention() {
-      try { const page = await request(`points/${this.point}/mentions/?q=${encodeURIComponent(this.input.value.split('@').pop().slice(0,80))}`); const chooser = el('div'); for (const p of page.results) chooser.append(button(p.label, () => { if (!this.mentions.includes(p.id)) this.mentions.push(p.id); this.showContext('Mention : ' + p.label); this.saveDraft(); this.input.focus(); })); this.context.hidden = false; this.context.replaceChildren(chooser,button('Fermer',()=>{this.context.hidden=true;})); } catch (error) { this.failure(error); }
+    mentionToken() {
+      const start=this.input.selectionStart,end=this.input.selectionEnd;
+      if(start!==end)return null;
+      const match=this.input.value.slice(0,start).match(/(?:^|\s)@([^\s@]{0,80})$/u);
+      return match?{start:start-match[1].length-1,end:start+(this.input.value.slice(start).match(/^[^\s@]*/u)?.[0].length||0),query:match[1]}:null;
+    }
+    clearMentionChoices() {
+      clearTimeout(this.mentionTimer); this.mentionGeneration++;
+      this.mentionChoices.replaceChildren(); this.mentionChoices.hidden=true;
+    }
+    renderMentionChips() {
+      this.mentionChips.replaceChildren();
+      for(const id of this.mentions){
+        const label=this.mentionLabels.get(id)||'Mention';
+        const chip=button('@'+label+' ×',()=>{this.mentions=this.mentions.filter(value=>value!==id);this.mentionLabels.delete(id);this.renderMentionChips();this.saveDraft();});
+        chip.setAttribute('aria-label','Retirer la mention '+label);
+        this.mentionChips.append(chip);
+      }
+      this.mentionChips.hidden=!this.mentions.length;
+    }
+    scheduleMention() {
+      this.clearMentionChoices();
+      const token=this.mentionToken();
+      if(!token||this.destroyed||this.revoked||this.input.disabled||this.busy)return;
+      this.mentionTimer=setTimeout(()=>this.mention(false),300);
+    }
+    async mention(explicit=true) {
+      this.clearMentionChoices();
+      if(this.destroyed||this.revoked||this.input.disabled||this.busy||!this.point)return;
+      const point=this.point, generation=this.mentionGeneration, token=this.mentionToken();
+      if(!explicit&&!token)return;
+      const current=()=>!this.destroyed&&!this.revoked&&!sessionEnds&&point===this.point&&generation===this.mentionGeneration&&
+        JSON.stringify(token)===JSON.stringify(this.mentionToken());
+      try {
+        const page=await request(`points/${point}/mentions/?q=${encodeURIComponent(token?.query||'')}`);
+        if(!current())return;
+        for(const p of page.results||[]){
+          if(typeof p.id!=='string'||!p.id||typeof p.label!=='string'||!p.label)continue;
+          const choice=button(p.handle?p.label+' · '+p.handle:p.label,()=>{
+            if(!current()||this.busy||(!this.mentions.includes(p.id)&&this.mentions.length>=20))return;
+            const start=token?.start??this.input.selectionStart,end=token?.end??this.input.selectionEnd,insert='@'+p.label+' ';
+            if(this.input.value.length-(end-start)+insert.length>this.input.maxLength)return;
+            if(!this.mentions.includes(p.id))this.mentions.push(p.id);
+            this.mentionLabels.set(p.id,p.label);this.reference=null;
+            this.input.setRangeText(insert,start,end,'end');
+            this.clearMentionChoices();this.renderMentionChips();this.saveDraft();this.input.focus();
+          });
+          this.mentionChoices.append(choice);
+        }
+        if(!this.mentionChoices.children.length){if(!explicit)return;this.mentionChoices.append(el('span','Aucune personne accessible dans cet échange.'));}
+        this.mentionChoices.append(button('Fermer',()=>this.clearMentionChoices()));this.mentionChoices.hidden=false;
+      }catch(error){
+        if(current()&&explicit)this.failure(error);
+        else if(current()&&[401,403,404].includes(error.status))this.revoke();
+      }
     }
     async find(append=false) {
       const query=this.search.value.trim();if(query.length<2){this.searchResults.replaceChildren();this.moreSearch.hidden=true;return;}
@@ -352,7 +408,7 @@
     }
 
     ephemeral(data) { clearTimeout(this.ephemeralTimer); this.status.textContent = data.type === 'typing_changed' ? 'Une personne écrit…' : 'Actif dans cette discussion'; this.ephemeralTimer = setTimeout(() => { this.status.textContent = ''; }, data.ttl * 1000); }
-    dispose() { this.saveDraft(); this.destroyed = true; views.delete(this);if(![...views].some(v=>v.conversation===this.conversation))realtime.sendConversation('unsubscribe',this.conversation); if (![...views].some(v => v.point === this.point)) realtime.send('unsubscribe',this.point); clearTimeout(this.ephemeralTimer); this.resizeObserver.disconnect();cancelAnimationFrame(this.renderFrame);this.upload?.abort();this.voiceCancelled=true;if(this.recorder?.state==='recording')this.recorder.stop();if(this.voicePreviewUrl)URL.revokeObjectURL(this.voicePreviewUrl); this.root.remove(); }
+    dispose() { this.saveDraft(); this.clearMentionChoices(); this.destroyed = true; views.delete(this);if(![...views].some(v=>v.conversation===this.conversation))realtime.sendConversation('unsubscribe',this.conversation); if (![...views].some(v => v.point === this.point)) realtime.send('unsubscribe',this.point); clearTimeout(this.ephemeralTimer); this.resizeObserver.disconnect();cancelAnimationFrame(this.renderFrame);this.upload?.abort();this.voiceCancelled=true;if(this.recorder?.state==='recording')this.recorder.stop();if(this.voicePreviewUrl)URL.revokeObjectURL(this.voicePreviewUrl); this.root.remove(); }
   }
   function open(conversation, title, point, container) {
     if (container) { for (const view of views) if (view.root.parentElement === container) view.dispose(); return new ExchangeView(container,conversation,title,null,point); }

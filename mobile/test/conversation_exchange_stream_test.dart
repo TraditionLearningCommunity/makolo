@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,9 @@ import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/features/continuity/conversation_exchange_sheet.dart';
 import 'package:makolo_mobile/features/continuity/conversation_repository.dart';
+import 'package:makolo_mobile/features/continuity/conversation_local_delivery.dart';
+import 'package:makolo_mobile/repositories/draft_repository.dart';
+import 'package:makolo_mobile/sync/outbox/outbox_repository.dart';
 import 'package:makolo_mobile/network/api_error.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
 import 'package:makolo_mobile/sync/sync_engine.dart';
@@ -54,8 +58,9 @@ void main() {
   });
 
   ConversationRepository repository(
-    Future<MockResponse> Function(MockRequest) handler,
-  ) {
+    Future<MockResponse> Function(MockRequest) handler, {
+    bool withDelivery = false,
+  }) {
     final tokens = MemoryTokenStore(
       session: const AuthSession(
         accessToken: 'access',
@@ -74,12 +79,30 @@ void main() {
       database: database,
       profileId: 'profile-a',
     );
-    return ConversationRepository(
+    final repo = ConversationRepository(
       database: database,
       store: store,
       profileId: 'profile-a',
       sync: sync,
     );
+    if (withDelivery) {
+      final outbox = OutboxRepository(database, 'profile-a');
+      repo.delivery = ConversationLocalDelivery(
+        database: database,
+        drafts: DraftRepository(
+          database: database,
+          outbox: outbox,
+          profileId: 'profile-a',
+        ),
+        outbox: outbox,
+        tokens: tokens,
+        api: api,
+        profileId: 'profile-a',
+        refreshDetail: (_, _) async {},
+        mediaMime: (_, _) => 'application/octet-stream',
+      );
+    }
+    return repo;
   }
 
   test(
@@ -292,6 +315,112 @@ void main() {
       });
       await repo.markVisibleExchangeRead('point-a', {'two'});
       expect(posted, false);
+    },
+  );
+
+  testWidgets(
+    'CONV-31/32: @ queries the authorized Point, inserts the selected identity and ignores stale results',
+    (tester) async {
+      final queries = <String>[];
+      final stale = Completer<MockResponse>();
+      final contextPending = Completer<MockResponse>();
+      final repo = repository((request) async {
+        if (request.url.path.endsWith('/mentions/')) {
+          final query = request.url.queryParameters['q']!;
+          queries.add(query);
+          if (query == 'An') return stale.future;
+          if (query == 'Contexte') return contextPending.future;
+          return MockResponse(
+            jsonEncode({
+              'results': [
+                {'id': 'a-1', 'label': 'Maya Ilunga', 'handle': '@maya-1'},
+                {'id': 'a-2', 'label': 'Maya Ilunga', 'handle': '@maya-2'},
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/receipts/')) {
+          return const MockResponse('{"entries":[]}', 200);
+        }
+        return const MockResponse(
+          '{"viewer_profile_id":"profile-a","point_id":"point-a","scope":"scope-a","stream_version":0,"results":[],"next_version":0,"has_more":false}',
+          200,
+        );
+      }, withDelivery: true);
+      Widget sheet({String? representedSpace}) => MaterialApp(
+        home: ConversationExchangeSheet(
+          repository: repo,
+          conversationId: 'conversation-a',
+          pointId: 'point-a',
+          title: 'Discussion',
+          canRespond: true,
+          representedSpaceId: representedSpace,
+          capabilities: const {},
+          onPublished: (_) {},
+        ),
+      );
+      await tester.pumpWidget(sheet());
+      await tester.pumpAndSettle();
+      final input = find.byKey(const Key('conversation-exchange-input'));
+      await tester.enterText(input, 'contact@example.org');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(queries, isEmpty);
+      await tester.enterText(input, 'Bonjour @An');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(input, 'Bonjour @Maya');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(queries, ['An', 'Maya']);
+      expect(find.text('@maya-1'), findsOneWidget);
+      expect(find.text('@maya-2'), findsOneWidget);
+      stale.complete(
+        const MockResponse(
+          '{"results":[{"id":"old","label":"Ancienne réponse"}]}',
+          200,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ancienne réponse'), findsNothing);
+      await tester.tap(find.text('@maya-2'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(input).controller!.text,
+        'Bonjour @Maya Ilunga ',
+      );
+      expect(find.byType(InputChip), findsOneWidget);
+      expect(find.text('@Maya Ilunga'), findsOneWidget);
+      expect(find.text('@maya-1'), findsNothing);
+      final draft = await repo.delivery!.readDraft(
+        conversationId: 'conversation-a',
+        kind: 'exchange:point-a',
+      );
+      expect(draft!['mention_profile_ids'], ['a-2']);
+      expect(draft['mention_labels'], {'a-2': 'Maya Ilunga'});
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pumpWidget(sheet());
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(input).controller!.text,
+        'Bonjour @Maya Ilunga ',
+      );
+      expect(find.text('@Maya Ilunga'), findsOneWidget);
+      await tester.enterText(input, 'Bonjour @Contexte');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(queries.last, 'Contexte');
+      await tester.pumpWidget(sheet(representedSpace: 'space-a'));
+      contextPending.complete(
+        const MockResponse(
+          '{"results":[{"id":"prior-actor","label":"Ancien contexte"}]}',
+          200,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ancien contexte'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await repo.realtime?.dispose();
+      await tester.pump(const Duration(milliseconds: 1));
     },
   );
 

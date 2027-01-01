@@ -10,6 +10,7 @@ const points = [1,2,3].map(i => `10000000-0000-4000-8000-00000000000${i}`);
 async function messagingOwner(page, { loseFirstAck = false } = {}) {
   const rows = new Map(points.map(point => [point, []]));
   const references = [];
+  const mentionRequests=[];const mentionPayloads=[];
   const receipts=[];let read=0;
   let revoked = false, lost = false, nextSyncGate = null, nextDetailGate = null;
   await page.route('**/api/v1/conversations/**', async route => {
@@ -39,8 +40,15 @@ async function messagingOwner(page, { loseFirstAck = false } = {}) {
       return reply(snapshot);
     }
     if (path.endsWith('/entries/') && request.method() === 'GET') return reply({scope:'scope-a',results:rows.get(point),has_more:false,before_sequence:null});
+    if (path.endsWith('/mentions/')) {
+      const query=url.searchParams.get('q');mentionRequests.push({point,query});
+      return reply({results:[
+        {id:'person-1',label:'Maya Ilunga',handle:'@maya-1'},
+        {id:'person-2',label:'Maya Ilunga',handle:'@maya-2'},
+      ]});
+    }
     if (path.endsWith('/entries/') && request.method() === 'POST') {
-      const data = request.postDataJSON(); references.push(data.client_reference);
+      const data = request.postDataJSON(); references.push(data.client_reference);mentionPayloads.push(data.mention_profile_ids);
       let entry = rows.get(point).find(row=>row.client_reference===data.client_reference);
       if (!entry) {
         const sequence=rows.get(point).length+1;
@@ -55,7 +63,7 @@ async function messagingOwner(page, { loseFirstAck = false } = {}) {
     return reply({detail:'unexpected test route'},400);
   });
   return {
-    rows,references,receipts,revoke:()=>{revoked=true;},
+    rows,references,receipts,mentionRequests,mentionPayloads,revoke:()=>{revoked=true;},
     holdNextDetail() {
       let ready, release;
       const observed = new Promise(resolve => { ready = resolve; });
@@ -80,6 +88,26 @@ async function openDiscussion(page, index=0) {
   await expect(window.getByRole('textbox',{name:'Message',exact:true})).toBeVisible();
   return window;
 }
+
+test('CONV-31/32: mention from typing uses owner candidates and preserves selected identity in the draft', async ({page}) => {
+  const owner=await messagingOwner(page);
+  await login(page,'owner@e2e.makolo.test');
+  const window=await openDiscussion(page);
+  const input=window.getByRole('textbox',{name:'Message',exact:true});
+  await input.fill('contact@example.org');
+  await page.waitForTimeout(350);
+  expect(owner.mentionRequests).toEqual([]);
+  await input.fill('Bonjour @Maya');
+  await expect(window.getByRole('button',{name:'Maya Ilunga · @maya-2'})).toBeVisible();
+  await window.getByRole('button',{name:'Maya Ilunga · @maya-2'}).click();
+  await expect(input).toHaveValue('Bonjour @Maya Ilunga ');
+  await expect(window.getByRole('button',{name:'Retirer la mention Maya Ilunga'})).toBeVisible();
+  expect(owner.mentionRequests).toEqual([{point:points[0],query:'Maya'}]);
+  const saved=await page.evaluate(point=>JSON.parse(sessionStorage.getItem('makolo:'+document.getElementById('mk-messaging-host').dataset.profile+':exchange:'+point)),points[0]);
+  expect(saved.mentions).toEqual(['person-2']);
+  await window.getByRole('button',{name:'Envoyer',exact:true}).click();
+  await expect.poll(()=>owner.mentionPayloads).toEqual([['person-2']]);
+});
 
 test('disabled realtime keeps genuine HTTP discussions usable without ticket attempts', async ({page}) => {
   const ticketRequests = [];
