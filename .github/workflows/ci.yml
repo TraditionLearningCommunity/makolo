@@ -215,6 +215,8 @@ jobs:
           organizations.tests
           organizations.test_z15_workspace_api
           organizations.test_team_responsibilities
+          organizations.test_space_ownership_options
+          organizations.test_q07_space_owner_guard
           sharing.test_passport_reader_api
           organizations.test_manual_access_grants
           groups.tests
