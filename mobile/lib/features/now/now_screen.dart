@@ -86,6 +86,58 @@ class NowScreen extends StatefulWidget {
   }
 }
 
+/// A single, precisely addressed Conversation Point already has its useful
+/// textual facts and owner handoff in the field. Do not manufacture a second
+/// depth for that case. Legacy links and richer situations keep their focus.
+StructuredDestination? nowDirectPointHandoff(
+  NowSituationPresentation situation, {
+  String? actorSpaceId,
+}) {
+  final owner = situation.ownerDestination;
+  if (owner == null ||
+      owner.kind.toLowerCase() != 'conversation' ||
+      situation.mediaBindings.isNotEmpty ||
+      (situation.mediaRef?.trim().isNotEmpty ?? false) ||
+      situation.relations.isNotEmpty ||
+      situation.relationMembers.isNotEmpty ||
+      situation.makoloPreparation.isNotEmpty) {
+    return null;
+  }
+  final actions = situation.businessActions;
+  if (actions.isEmpty) {
+    if (situation.responseLabel?.trim().isNotEmpty != true) {
+      return null;
+    }
+  } else {
+    if (actions.length != 1 ||
+        !actions.single.isPresentationAction ||
+        actions.single.interactionDepth != NowInteractionDepth.focused ||
+        actions.single.confirmationRequired) {
+      return null;
+    }
+  }
+  // Only the canonical point focus accepted by the existing owner resolver
+  // is sufficient. A generic legacy Conversation link is not a Point focus.
+  final route = NowScreen.ownerPathFor(owner, actorSpaceId: actorSpaceId);
+  final uri = route == null ? null : Uri.tryParse(route);
+  if (uri == null ||
+      uri.pathSegments.length != 2 ||
+      uri.pathSegments.first != 'conversations' ||
+      uri.pathSegments.last != owner.id ||
+      uri.queryParametersAll.length != 1 ||
+      uri.queryParametersAll['focus']?.length != 1) {
+    return null;
+  }
+  final point = uri.queryParameters['focus'];
+  final uuid = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+  if (point == null || !uuid.hasMatch(point) || !uuid.hasMatch(owner.id)) {
+    return null;
+  }
+  return owner;
+}
+
 /// Continuation facts belong to one observed Now response, never to a
 /// globally inferred role or a different Profile.
 bool nowContinuationMatchesRoot(
@@ -1550,6 +1602,19 @@ class _NowViewState extends State<NowView> {
   }
 
   void _select(NowSituationPresentation situation) {
+    if (!_contextMatches ||
+        !_availableSituations.any((current) => identical(current, situation))) {
+      return;
+    }
+    final direct = nowDirectPointHandoff(
+      situation,
+      actorSpaceId: widget.actorSpaceId,
+    );
+    final open = widget.onOpenOwner;
+    if (direct != null && open != null) {
+      open(direct);
+      return;
+    }
     setState(() => _selectedKey = _keyOf(situation));
   }
 
@@ -2297,6 +2362,9 @@ class _NowSituationUnit extends StatelessWidget {
       situation.whyNow,
     ]);
     final owner = situation.ownerDestination;
+    final directPoint =
+        onOpenOwner != null &&
+        nowDirectPointHandoff(situation, actorSpaceId: actorSpaceId) != null;
     final canOpenOwner =
         owner != null &&
         onOpenOwner != null &&
@@ -2349,6 +2417,9 @@ class _NowSituationUnit extends StatelessWidget {
                   ],
                   Expanded(
                     child: InkWell(
+                      key: directPoint
+                          ? ValueKey('now-point-direct-${situation.identity}')
+                          : null,
                       onTap: onSelect,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -2365,12 +2436,13 @@ class _NowSituationUnit extends StatelessWidget {
                       ),
                     ),
                   ),
-                  IconButton(
-                    key: ValueKey('now-focus-${situation.identity}'),
-                    tooltip: 'Approfondir la situation',
-                    onPressed: onSelect,
-                    icon: const Icon(Icons.article_outlined, size: 20),
-                  ),
+                  if (!directPoint)
+                    IconButton(
+                      key: ValueKey('now-focus-${situation.identity}'),
+                      tooltip: 'Approfondir la situation',
+                      onPressed: onSelect,
+                      icon: const Icon(Icons.article_outlined, size: 20),
+                    ),
                 ],
               ),
               if (subject != null) ...[
