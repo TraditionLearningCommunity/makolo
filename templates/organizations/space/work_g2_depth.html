@@ -25,7 +25,7 @@
           <p class="mt-2 max-w-3xl" style="color:var(--mk-muted)">{{ work_g2.summary }}</p>
         {% endif %}
       </div>
-      <span class="mk-badge">{{ work_g2.status }}</span>
+      <span class="mk-badge">{% if work_g2.is_journey and work_g2.context.owner_state_label %}{{ work_g2.context.owner_state_label }}{% else %}{{ work_g2.status }}{% endif %}</span>
     </div>
   </header>
 
@@ -79,8 +79,12 @@
             <li class="py-4">
               <a href="{{ row.url }}" class="group flex flex-wrap items-center justify-between gap-3">
                 <span class="min-w-0">
-                  <strong class="block group-hover:underline">{{ row.work_label }}</strong>
+                  <strong class="block group-hover:underline">{{ row.owner_state_label|default:row.work_label }}</strong>
+                  {% if row.journey_milestone %}
+                  <span class="mt-1 block text-sm" style="color:var(--mk-muted)">{{ row.journey_milestone.label }} {{ row.journey_milestone.at|date:"SHORT_DATETIME_FORMAT" }}</span>
+                  {% elif not row.owner_state_label %}
                   <span class="mt-1 block text-sm" style="color:var(--mk-muted)">{{ row.state }}</span>
+                  {% endif %}
                 </span>
                 <span class="mk-action-hint">Consulter</span>
               </a>
@@ -126,6 +130,9 @@
     <section class="mk-panel p-5 sm:p-6 space-y-3" aria-labelledby="g2-journey-detail">
       <h3 id="g2-journey-detail" class="text-lg font-extrabold">{% if work_g2.is_education %}Cette inscription{% else %}Ce dossier{% endif %}</h3>
       {% if work_g2.context.activity.title %}<p>Concerne : <strong>{{ work_g2.context.activity.title }}</strong></p>{% endif %}
+      {% if work_g2.context.journey_milestone %}
+        <p>{{ work_g2.context.journey_milestone.label }} {{ work_g2.context.journey_milestone.at|date:"SHORT_DATETIME_FORMAT" }}</p>
+      {% endif %}
       {% if work_g2.context.service_outcome %}
         <p>Résultat déclaré : <strong>{{ work_g2.context.service_outcome }}</strong></p>
       {% endif %}

@@ -5,6 +5,7 @@ import '../../design/action_controls.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../presentation/contracts/space_presentation.dart';
+import '../../presentation/fields/work_journey_milestone.dart';
 
 /// Presentation of authorized owner relations. No local Journey/Session
 /// aggregation and no permission inferred from an empty or cached list.
@@ -129,16 +130,22 @@ class SpaceWorkG2Depth extends StatelessWidget {
         spaceText(row['title']) ?? (isOccurrence ? 'Réalisation' : 'Démarche');
     final date = spaceText(timing?['start_date']);
     final state = spaceText(row['state']);
+    final journeyStateLabel = isOccurrence
+        ? null
+        : spaceText(row['owner_state_label']);
+    final milestone = isOccurrence
+        ? null
+        : spaceJourneyMilestoneLine(context, row['journey_milestone']);
+    final detail = [
+      ?date,
+      if (journeyStateLabel == null && state != null) spaceStateLabel(state),
+      ?milestone,
+      if (isOccurrence && route == null) 'Date non ouvrable dans cet état',
+    ].join(' · ');
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text(title),
-      subtitle: Text(
-        [
-          ?date,
-          if (state != null) spaceStateLabel(state),
-          if (isOccurrence && route == null) 'Date non ouvrable dans cet état',
-        ].join(' · '),
-      ),
+      title: Text(journeyStateLabel ?? title),
+      subtitle: detail.isEmpty ? null : Text(detail),
       trailing: route != null ? const Icon(Icons.chevron_right) : null,
       onTap: route == null ? null : () => context.push(route),
     );

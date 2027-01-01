@@ -129,6 +129,79 @@ class MT4SpaceEducationServicesTests(TestCase):
             str(occurrence.pk),
         )
 
+    def test_work_journey_preview_names_the_owner_and_dates_without_pii(self):
+        from django.utils.dateparse import parse_datetime
+
+        activity = self.activity("Programme identique")
+        first = self.journey(activity, state=JourneyStatus.CONFIRMED)
+        second = self.journey(activity, state=JourneyStatus.CONFIRMED)
+        pending = self.journey(activity, state=JourneyStatus.PENDING_APPROVAL)
+        stamp = timezone.now().replace(microsecond=0)
+        dates = {str(first.pk): stamp, str(second.pk): stamp - timedelta(days=1)}
+        for identity, date in dates.items():
+            Journey.objects.filter(pk=identity).update(confirmed_at=date)
+
+        root = self.client.get(self.work_url)
+        self.assertEqual(root.status_code, 200)
+        self.assertNotIn(self.learner.email, root.content.decode())
+        rows = {
+            row["source"]["id"]: row["context"]
+            for section in root.json()["sections"].values()
+            for row in section["items"] if row["source"]["kind"] == "journey"
+        }
+        selected = self.client.get(self.work_url, {
+            "kind": "activity", "id": str(activity.pk),
+        })
+        self.assertEqual(selected.status_code, 200)
+        linked = {
+            row["source"]["id"]: row
+            for row in selected.json()["selection"]["related_work"]["items"]
+        }
+        for identity, date in dates.items():
+            owner = self.client.get(self.work_url, {
+                "kind": "journey", "id": identity,
+            })
+            self.assertEqual(owner.status_code, 200)
+            preview = rows[identity]
+            self.assertEqual(preview["owner_state_label"], "Inscription : confirmée")
+            self.assertEqual(preview["journey_milestone"], linked[identity]["journey_milestone"])
+            self.assertEqual(preview["journey_milestone"], owner.json()["selection"]["context"]["journey_milestone"])
+            self.assertEqual(preview["journey_milestone"]["field"], "confirmed_at")
+            self.assertEqual(parse_datetime(preview["journey_milestone"]["at"]), date)
+            self.assertNotIn("beneficiary", preview)
+            self.assertNotIn("beneficiary", linked[identity])
+        self.assertIsNone(rows[str(pending.pk)]["journey_milestone"])
+        self.assertIsNone(linked[str(pending.pk)]["journey_milestone"])
+
+        web = self.client.get(self.depth_url("activity", activity.pk))
+        self.assertContains(web, "Inscription : confirmée", count=2)
+        self.assertContains(web, "Confirmée le", count=2)
+        self.assertNotContains(web, self.learner.email)
+        detail = self.client.get(self.depth_url("journey", first.pk))
+        self.assertContains(detail, "Inscription : confirmée")
+        self.assertContains(detail, "Confirmée le")
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(self.work_url, {
+            "kind": "journey", "id": str(first.pk),
+        }).status_code, 404)
+
+    def test_service_work_journey_preview_is_not_an_inscription(self):
+        activity, journey, _ = self._switch_service()
+        stamp = timezone.now().replace(microsecond=0)
+        Journey.objects.filter(pk=journey.pk).update(started_at=stamp)
+        selected = self.client.get(self.work_url, {
+            "kind": "journey", "id": str(journey.pk),
+        })
+        self.assertEqual(selected.status_code, 200)
+        context = selected.json()["selection"]["context"]
+        self.assertEqual(context["owner_state_label"], "Démarche de prestation : en cours")
+        self.assertEqual(context["journey_milestone"]["field"], "started_at")
+        self.assertNotIn("beneficiary", context)
+        web = self.client.get(self.depth_url("activity", activity.pk))
+        self.assertContains(web, "Démarche de prestation : en cours")
+        self.assertContains(web, "Commencée le")
+        self.assertNotContains(web, self.learner.email)
+
     def test_no_request_is_not_an_approval_button(self):
         activity = self.activity()
         registration = self.journey(activity)

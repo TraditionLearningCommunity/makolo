@@ -8,6 +8,7 @@ import '../../design/makolo_patterns.dart';
 import '../../network/api_error.dart';
 import '../../network/makolo_api_client.dart';
 import '../../presentation/contracts/space_presentation.dart';
+import '../../presentation/fields/work_journey_milestone.dart';
 import '../../presentation/mps/mps_models.dart';
 import '../../presentation/mps/mps_native_renderer.dart';
 import '../space/space_crm_contact_tags.dart';
@@ -454,6 +455,20 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
                   section: _workSection,
                   fromCollection: widget.fromWorkCollection,
                 );
+                final journeyStateLabel = widget.kind == 'journey'
+                    ? spaceText(itemContext?['owner_state_label'])
+                    : null;
+                final milestone = widget.kind == 'journey'
+                    ? spaceMap(itemContext?['journey_milestone'])
+                    : null;
+                final milestoneLine = spaceJourneyMilestoneLine(
+                  context,
+                  milestone,
+                );
+                final timing = spaceMap(data['timing']);
+                if (milestoneLine != null && timing != null) {
+                  timing.remove(spaceText(milestone?['field']));
+                }
                 final blockers = spaceMap(
                   data['continuity_facet'],
                 )?['blockers'];
@@ -467,7 +482,8 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
                       status: spaceText(data['status']) == null
                           ? null
                           : MakoloStatus(
-                              label: spaceStateLabel(data['status'] as String),
+                              label: journeyStateLabel ??
+                                  spaceStateLabel(data['status'] as String),
                             ),
                     ),
                     if (data['crm'] case final Map<String, dynamic> crm)
@@ -488,7 +504,12 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
                           padding: const EdgeInsets.only(top: 14),
                           child: Text(data[key].toString()),
                         ),
-                    for (final line in spaceTimingLines(data['timing']))
+                    if (milestoneLine != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(milestoneLine),
+                      ),
+                    for (final line in spaceTimingLines(timing))
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
                         child: Text(line),
