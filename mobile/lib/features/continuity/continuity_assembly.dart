@@ -24,6 +24,7 @@ ContinuityAssembly buildContinuityAssembly({
   required String profileId,
   required SyncEngine? sync,
   TokenStore? tokens,
+  AuthSession? session,
 }) => ContinuityAssembly(
   objectives: ObjectiveRepository(
     database: database,
@@ -43,5 +44,6 @@ ContinuityAssembly buildContinuityAssembly({
     profileId: profileId,
     sync: sync,
     tokens: tokens,
+    boundSession: session,
   ),
 );
