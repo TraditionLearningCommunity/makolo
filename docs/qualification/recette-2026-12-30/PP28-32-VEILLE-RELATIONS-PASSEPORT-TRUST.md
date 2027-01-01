@@ -33,3 +33,12 @@ La distinction Document/Proof/Credential et lecture privée est préservée dans
 - sharing.test_passport_variant_identity.PassportVariantIdentityTests (5).
 
 Total **55 tests distincts réussis**, scope synthétique. PP28–32 restent partiels, aucun nouveau test PostgreSQL, Flutter ou Samsung, pas d'automatisation externe, pas de données réelles ni de déploiement. Aucun changement comportemental ne s'est justifié dans les tests exécutés. Les preuves sont réutilisables, la couverture n'est pas déclarée exhaustive.
+
+## PP28 — Validation civile des critères de Veille
+
+Base de convergence `6bfff2dc6a2b71168ba6244ffa50b160016301a5` : 3 245/3 245 blobs de runtime hors documentation, mobile et workflows comparés aux fichiers locaux avant modification. Le contrat G4 exige des critères Discovery structurés validés et une veille privée rejouable. Les champs `date`, `date_from` et `date_to` pouvaient produire une erreur de validation non convertie pour une date civile impossible, alors que les autres dates invalides étaient déjà refusées explicitement.
+
+- RED : test de création/modification PP28, 3 sous-cas en erreur sur le parent, avec comptes et base SQLite synthétiques.
+- Correction : normalisation propriétaire commune dans `discovery/watches.py`, même validation métier et mêmes messages pour une date civile inexistante ou mal formée. Aucun nouveau critère, changement d'admission, route, scheduler ni traitement de données réelles.
+- GREEN : `discovery.api.test_stage07_watch_save` et `discovery.test_watches`, **19/19 SQLite (0,771 s de tests)** après migrations historiques dans une nouvelle base synthétique ; system check sans erreur. Création et modification refusées pour les trois critères, sans création de doublon ni réécriture du nom ou des critères déjà persistés ; 29 février 2028 accepté et modification vers plage 29 février–1er mars réussie. Réexécution, pause/reprise, isolation propriétaire et refus de rattachement Dossier étranger inchangés.
+- Reste : recette physique et actualisation des résultats sur appareil, PostgreSQL, disponibilité complète des listes au-delà de leur couverture actuelle. Aucune certification globale du PP28, aucune vraie notification ou mutation utilisateur.

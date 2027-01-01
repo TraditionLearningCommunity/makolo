@@ -45,6 +45,18 @@ class WatchExecutionResult:
     nearby_active: bool
 
 
+def _parse_watch_date(value, message):
+    if not value:
+        return None
+    try:
+        parsed = parse_date(value)
+    except ValueError as exc:
+        raise ValidationError(message) from exc
+    if parsed is None:
+        raise ValidationError(message)
+    return parsed
+
+
 def normalize_watch_criteria(criteria) -> dict[str, str]:
     if not isinstance(criteria, dict):
         raise ValidationError("Les critères de Veille doivent être structurés.")
@@ -69,15 +81,9 @@ def normalize_watch_criteria(criteria) -> dict[str, str]:
     if normalized["ordering"] and normalized["ordering"] not in ALLOWED_ORDERINGS:
         raise ValidationError("Tri de Veille invalide.")
 
-    exact = parse_date(normalized["date"]) if normalized["date"] else None
-    date_from = parse_date(normalized["date_from"]) if normalized["date_from"] else None
-    date_to = parse_date(normalized["date_to"]) if normalized["date_to"] else None
-    if normalized["date"] and exact is None:
-        raise ValidationError("Date précise de Veille invalide.")
-    if normalized["date_from"] and date_from is None:
-        raise ValidationError("Date de début de Veille invalide.")
-    if normalized["date_to"] and date_to is None:
-        raise ValidationError("Date de fin de Veille invalide.")
+    exact = _parse_watch_date(normalized["date"], "Date précise de Veille invalide.")
+    date_from = _parse_watch_date(normalized["date_from"], "Date de début de Veille invalide.")
+    date_to = _parse_watch_date(normalized["date_to"], "Date de fin de Veille invalide.")
     if normalized["date"] and (normalized["date_from"] or normalized["date_to"]):
         raise ValidationError("Choisissez une date précise ou une plage de dates, pas les deux.")
     if normalized["when"] and (normalized["date"] or normalized["date_from"] or normalized["date_to"]):

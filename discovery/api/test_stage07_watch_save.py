@@ -133,6 +133,36 @@ class DiscoveryStage07WatchSaveTests(TestCase):
         self.assertEqual(self.patch_json(detail, {"status": "fake"}).status_code, 400)
         self.assertEqual(self.patch_json(detail, {"criteria": {}}).status_code, 400)
 
+    def test_impossible_civil_dates_are_owner_validation_errors_without_mutation(self):
+        self.client.force_login(self.owner)
+        valid = {"date": "2028-02-29"}
+        response = self.post_json(self.url, {"name": "Veille", "criteria": valid})
+        self.assertEqual(response.status_code, 201)
+        watch_id = response.json()["data"]["watch"]["id"]
+        detail = reverse("discovery_api:watch-detail", kwargs={"watch_id": watch_id})
+        cases = (
+            ("date", "Date précise de Veille invalide."),
+            ("date_from", "Date de début de Veille invalide."),
+            ("date_to", "Date de fin de Veille invalide."),
+        )
+        for field, message in cases:
+            with self.subTest(field=field):
+                invalid = {field: "2028-02-30"}
+                created = self.post_json(self.url, {"name": "Autre", "criteria": invalid})
+                self.assertEqual(created.status_code, 400)
+                self.assertIn(message, str(created.json()))
+                changed = self.patch_json(detail, {"name": "Autre", "criteria": invalid})
+                self.assertEqual(changed.status_code, 400)
+                self.assertIn(message, str(changed.json()))
+                watch = DiscoveryWatch.objects.get(pk=watch_id)
+                self.assertEqual(watch.criteria, valid)
+                self.assertEqual(watch.name, "Veille")
+                self.assertEqual(DiscoveryWatch.objects.filter(owner=self.owner).count(), 1)
+        valid_range = {"date_from": "2028-02-29", "date_to": "2028-03-01"}
+        changed = self.patch_json(detail, {"criteria": valid_range})
+        self.assertEqual(changed.status_code, 200)
+        self.assertEqual(DiscoveryWatch.objects.get(pk=watch_id).criteria, valid_range)
+
     def test_opportunity_save_is_idempotent_and_independent_of_watch(self):
         opportunity = Opportunity.objects.create(
             kind=OpportunityKind.SCHOLARSHIP, created_by=self.owner,
