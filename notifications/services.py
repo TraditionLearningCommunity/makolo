@@ -211,10 +211,18 @@ def dispatch_delivery(delivery_id) -> str:
     notification = delivery.notification
 
     if delivery.channel == DeliveryChannel.PUSH:
-        from .models import PushEndpoint
-
+        # A queued delivery is not an enduring consent. Reuse the same owner
+        # decision as admission immediately before the deferred push attempt.
+        if not _category_allowed(_preferences_for(notification.recipient), notification.category,
+                                 channel=DeliveryChannel.PUSH):
+            NotificationDelivery.objects.filter(pk=delivery.pk).update(
+                status=DeliveryStatus.SKIPPED,
+                skipped_reason="Les préférences actuelles désactivent cet envoi push.",
+                updated_at=timezone.now(),
+            )
+            return "skipped"
         raw_id = delivery.destination.removeprefix("push:").strip()
-        endpoint = PushEndpoint.objects.filter(pk=raw_id, active=True).first()
+        endpoint = active_push_endpoints_for(notification.recipient).filter(pk=raw_id).first()
         if endpoint is None:
             NotificationDelivery.objects.filter(pk=delivery.pk).update(
                 status=DeliveryStatus.SKIPPED,
