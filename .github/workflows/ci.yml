@@ -400,6 +400,9 @@ jobs:
           core.test_platform_space_verification_handoff
           core.test_platform_investigation_continuation
           core.test_platform_system_failure_register
+          core.test_platform_worker_observation
+          core.test_platform_curation_zones
+          core.test_platform_curation_primary_source
           operations.test_platform_incident_failure_handoff
           core.test_platform_trust_decision_history
           interoperability.test_platform_connection_configuration
