@@ -1332,6 +1332,9 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: Scaffold(
+          // The modal already reserves the platform keyboard inset above.
+          // Do not make its inner Scaffold subtract the same space again.
+          resizeToAvoidBottomInset: false,
           appBar: AppBar(
             title: Text(widget.title),
             actions: [
@@ -1347,422 +1350,453 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
               ),
             ],
           ),
-          body: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: TextField(
-                  controller: _search,
-                  decoration: const InputDecoration(
-                    labelText: 'Rechercher dans les messages',
-                    prefixIcon: Icon(Icons.search),
+          body: LayoutBuilder(
+            builder: (context, constraints) => Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: TextField(
+                    controller: _search,
+                    decoration: const InputDecoration(
+                      labelText: 'Rechercher dans les messages',
+                      prefixIcon: Icon(Icons.search),
+                    ),
                   ),
                 ),
-              ),
-              if (_ephemeral != null)
-                Text(
-                  _ephemeral!,
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-              if (_revoked)
-                const Expanded(
-                  child: Center(
-                    child: Text('Cette Discussion n’est plus accessible.'),
+                if (_ephemeral != null)
+                  Text(
+                    _ephemeral!,
+                    style: Theme.of(context).textTheme.labelSmall,
                   ),
-                )
-              else if (_searchActive)
-                Expanded(
-                  child: Column(
-                    children: [
-                      if (_searchFreshness != null)
-                        Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Text(
-                            _searchFreshness!,
-                            style: Theme.of(context).textTheme.labelSmall,
+                if (_revoked)
+                  const Expanded(
+                    child: Center(
+                      child: Text('Cette Discussion n’est plus accessible.'),
+                    ),
+                  )
+                else if (_searchActive)
+                  Expanded(
+                    child: Column(
+                      children: [
+                        if (_searchFreshness != null)
+                          Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Text(
+                              _searchFreshness!,
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ),
+                        if (_searchBusy) const LinearProgressIndicator(),
+                        if (_searchOwnerComplete && _searchRows.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Text('Aucun message trouvé.'),
+                          ),
+                        Expanded(
+                          child: ListView(
+                            children: [
+                              for (final row
+                                  in (_searchRows.values.toList()..sort(
+                                    (a, b) => (b['sequence'] as int).compareTo(
+                                      a['sequence'] as int,
+                                    ),
+                                  )))
+                                ListTile(
+                                  title: Text(
+                                    row['body']?.toString() ?? '',
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Text(
+                                    (row['author'] as Map?)?['label']
+                                            ?.toString() ??
+                                        '',
+                                  ),
+                                  trailing: const Icon(
+                                    Icons.chevron_right_rounded,
+                                  ),
+                                  onTap: () => _jumpEntry(row['id'].toString()),
+                                ),
+                              if (_searchCursor != null)
+                                TextButton(
+                                  onPressed: _searchBusy
+                                      ? null
+                                      : () => _remoteSearch(
+                                          _searchGeneration,
+                                          append: true,
+                                        ),
+                                  child: const Text('Résultats suivants'),
+                                ),
+                            ],
                           ),
                         ),
-                      if (_searchBusy) const LinearProgressIndicator(),
-                      if (_searchOwnerComplete && _searchRows.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(16),
-                          child: Text('Aucun message trouvé.'),
-                        ),
-                      Expanded(
-                        child: ListView(
-                          children: [
-                            for (final row
-                                in (_searchRows.values.toList()..sort(
-                                  (a, b) => (b['sequence'] as int).compareTo(
-                                    a['sequence'] as int,
+                      ],
+                    ),
+                  )
+                else if (!_loaded && _rows.isEmpty)
+                  const Expanded(
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else
+                  Expanded(
+                    child: NotificationListener<ScrollNotification>(
+                      key: _viewportKey,
+                      onNotification: (notification) {
+                        if (!_programmaticScroll &&
+                            notification is UserScrollNotification) {
+                          unawaited(_markRead());
+                        }
+                        return false;
+                      },
+                      child: ListView.builder(
+                        controller: _scroll,
+                        reverse: true,
+                        padding: const EdgeInsets.all(12),
+                        itemCount: rows.length + pending.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index < pending.length) {
+                            final intent = pending.reversed.elementAt(index);
+                            return Align(
+                              alignment: Alignment.centerRight,
+                              child: Card(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        intent.body.isEmpty
+                                            ? intent.filename ?? 'Média'
+                                            : intent.body,
+                                      ),
+                                      if (intent.mediaKind != null &&
+                                          _delivery != null)
+                                        StreamBuilder<ConversationTransfer?>(
+                                          stream: _delivery!.watchTransfer(
+                                            intent.reference,
+                                          ),
+                                          builder: (context, snapshot) {
+                                            final transfer = snapshot.data;
+                                            if (transfer == null) {
+                                              return const SizedBox.shrink();
+                                            }
+                                            return Column(
+                                              children: [
+                                                if (transfer.state ==
+                                                    FileTransferState
+                                                        .transferring) ...[
+                                                  LinearProgressIndicator(
+                                                    value: transfer.total > 0
+                                                        ? transfer.transferred /
+                                                              transfer.total
+                                                        : null,
+                                                  ),
+                                                  if (transfer.total > 0)
+                                                    Text(
+                                                      '${(100 * transfer.transferred / transfer.total).floor()} %',
+                                                    ),
+                                                  TextButton(
+                                                    onPressed: () => _delivery!
+                                                        .cancelTransfer(
+                                                          intent.reference,
+                                                        ),
+                                                    child: const Text(
+                                                      'Interrompre le transfert',
+                                                    ),
+                                                  ),
+                                                ],
+                                                if (transfer.state ==
+                                                    FileTransferState
+                                                        .ownerConfirmationRequired)
+                                                  const Text(
+                                                    'Envoi à vérifier',
+                                                  ),
+                                              ],
+                                            );
+                                          },
+                                        ),
+                                      Text(
+                                        intent.isConfirmed
+                                            ? 'Envoyé'
+                                            : intent.isBlocked
+                                            ? 'Envoi à vérifier'
+                                            : 'En attente',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall,
+                                      ),
+                                    ],
                                   ),
-                                )))
+                                ),
+                              ),
+                            );
+                          }
+                          final messageIndex = index - pending.length;
+                          if (messageIndex == rows.length) {
+                            return _cursor == null
+                                ? const SizedBox.shrink()
+                                : TextButton(
+                                    onPressed: _loading ? null : _load,
+                                    child: Text(
+                                      _loading
+                                          ? 'Chargement…'
+                                          : 'Messages précédents',
+                                    ),
+                                  );
+                          }
+                          final row = rows[rows.length - 1 - messageIndex];
+                          final id = row['id'].toString();
+                          final previous = rows.length - 2 - messageIndex >= 0
+                              ? rows[rows.length - 2 - messageIndex]
+                              : null;
+                          final date = DateTime.tryParse(
+                            row['created_at'].toString(),
+                          )?.toLocal();
+                          final priorDate = previous == null
+                              ? null
+                              : DateTime.tryParse(
+                                  previous['created_at'].toString(),
+                                )?.toLocal();
+                          final dayChanged =
+                              priorDate == null ||
+                              date?.day != priorDate.day ||
+                              date?.month != priorDate.month ||
+                              date?.year != priorDate.year;
+                          return Container(
+                            key: _messageKeys.putIfAbsent(
+                              id,
+                              () => GlobalKey(),
+                            ),
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: id == _highlight
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Colors.transparent,
+                                width: 2,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                if (dayChanged && date != null)
+                                  Text(
+                                    MaterialLocalizations.of(context)
+                                        .formatMediumDate(date),
+                                  ),
+                                _bubble(
+                                  row,
+                                  showAuthor:
+                                      dayChanged ||
+                                      previous == null ||
+                                      (previous['author'] as Map?)?['id'] !=
+                                          (row['author'] as Map?)?['id'],
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                if (_newMessages && !_searchActive)
+                  TextButton(
+                    onPressed: () {
+                      _programmaticScroll = true;
+                      setState(() {
+                        _focusedContext = null;
+                        _newMessages = false;
+                        _highlight = null;
+                      });
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (_scroll.hasClients) _scroll.jumpTo(0);
+                        _programmaticScroll = false;
+                      });
+                    },
+                    child: const Text('Nouveaux messages ↓'),
+                  ),
+                if (!_revoked &&
+                    !_searchActive &&
+                    _rows.isEmpty &&
+                    _readError != null)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(_readError!),
+                  ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                if (!_revoked && !_searchActive && _canRespond) ...[
+                  if ((_mentionOptions.isNotEmpty && mentionToken != null) ||
+                      _mentions.isNotEmpty ||
+                      _references.isNotEmpty ||
+                      _reply != null ||
+                      _edit != null)
+                    ConstrainedBox(
+                      key: const Key('conversation-exchange-composer-context'),
+                      constraints: BoxConstraints(
+                        maxHeight: (constraints.maxHeight * 0.30)
+                            .clamp(0.0, 180.0)
+                            .toDouble(),
+                      ),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_mentionOptions.isNotEmpty &&
+                                mentionToken != null)
+                              Column(
+                                key: const Key('conversation-mention-options'),
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (final option in _mentionOptions)
+                                    ListTile(
+                                      dense: true,
+                                      title: Text(option['label'].toString()),
+                                      subtitle: option['handle'] is String
+                                          ? Text(option['handle'] as String)
+                                          : null,
+                                      onTap: () => _selectMention(
+                                        option,
+                                        token: _mentionToken,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            if (_mentions.isNotEmpty || _references.isNotEmpty)
+                              Wrap(
+                                children: [
+                                  for (final m in _mentions.entries)
+                                    InputChip(
+                                      label: Text('@${m.value}'),
+                                      onDeleted: () {
+                                        setState(() => _mentions.remove(m.key));
+                                        _draftChanged();
+                                      },
+                                    ),
+                                  for (final r in _references.toList())
+                                    InputChip(
+                                      label: Text(
+                                        r['label']?.toString() ?? 'Référence',
+                                      ),
+                                      onDeleted: () {
+                                        setState(() => _references.remove(r));
+                                        _draftChanged();
+                                      },
+                                    ),
+                                ],
+                              ),
+                            if (_reply != null || _edit != null)
                               ListTile(
+                                dense: true,
                                 title: Text(
-                                  row['body']?.toString() ?? '',
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
+                                  _edit == null
+                                      ? 'Réponse citée'
+                                      : 'Modifier le message',
                                 ),
                                 subtitle: Text(
-                                  (row['author'] as Map?)?['label']
-                                          ?.toString() ??
-                                      '',
+                                  (_edit ?? _reply)?['body']?.toString() ?? '',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                trailing: const Icon(
-                                  Icons.chevron_right_rounded,
+                                trailing: IconButton(
+                                  tooltip: 'Annuler',
+                                  onPressed: () {
+                                    setState(() {
+                                      _reply = _edit = null;
+                                      _editReference = null;
+                                    });
+                                    _restoreDraft();
+                                  },
+                                  icon: const Icon(Icons.close),
                                 ),
-                                onTap: () => _jumpEntry(row['id'].toString()),
-                              ),
-                            if (_searchCursor != null)
-                              TextButton(
-                                onPressed: _searchBusy
-                                    ? null
-                                    : () => _remoteSearch(
-                                        _searchGeneration,
-                                        append: true,
-                                      ),
-                                child: const Text('Résultats suivants'),
                               ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                )
-              else if (!_loaded && _rows.isEmpty)
-                const Expanded(
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else
-                Expanded(
-                  child: NotificationListener<ScrollNotification>(
-                    key: _viewportKey,
-                    onNotification: (notification) {
-                      if (!_programmaticScroll &&
-                          notification is UserScrollNotification) {
-                        unawaited(_markRead());
-                      }
-                      return false;
-                    },
-                    child: ListView.builder(
-                      controller: _scroll,
-                      reverse: true,
-                      padding: const EdgeInsets.all(12),
-                      itemCount: rows.length + pending.length + 1,
-                      itemBuilder: (context, index) {
-                        if (index < pending.length) {
-                          final intent = pending.reversed.elementAt(index);
-                          return Align(
-                            alignment: Alignment.centerRight,
-                            child: Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      intent.body.isEmpty
-                                          ? intent.filename ?? 'Média'
-                                          : intent.body,
-                                    ),
-                                    if (intent.mediaKind != null &&
-                                        _delivery != null)
-                                      StreamBuilder<ConversationTransfer?>(
-                                        stream: _delivery!.watchTransfer(
-                                          intent.reference,
-                                        ),
-                                        builder: (context, snapshot) {
-                                          final transfer = snapshot.data;
-                                          if (transfer == null) {
-                                            return const SizedBox.shrink();
-                                          }
-                                          return Column(
-                                            children: [
-                                              if (transfer.state ==
-                                                  FileTransferState
-                                                      .transferring) ...[
-                                                LinearProgressIndicator(
-                                                  value: transfer.total > 0
-                                                      ? transfer.transferred /
-                                                            transfer.total
-                                                      : null,
-                                                ),
-                                                if (transfer.total > 0)
-                                                  Text(
-                                                    '${(100 * transfer.transferred / transfer.total).floor()} %',
-                                                  ),
-                                                TextButton(
-                                                  onPressed: () =>
-                                                      _delivery!.cancelTransfer(
-                                                        intent.reference,
-                                                      ),
-                                                  child: const Text(
-                                                    'Interrompre le transfert',
-                                                  ),
-                                                ),
-                                              ],
-                                              if (transfer.state ==
-                                                  FileTransferState
-                                                      .ownerConfirmationRequired)
-                                                const Text('Envoi à vérifier'),
-                                            ],
-                                          );
-                                        },
-                                      ),
-                                    Text(
-                                      intent.isConfirmed
-                                          ? 'Envoyé'
-                                          : intent.isBlocked
-                                          ? 'Envoi à vérifier'
-                                          : 'En attente',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall,
-                                    ),
-                                  ],
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (media.isNotEmpty)
+                          PopupMenuButton<String>(
+                            tooltip: 'Joindre',
+                            onSelected: _attach,
+                            itemBuilder: (_) => [
+                              if (media.contains('voice'))
+                                const PopupMenuItem(
+                                  value: 'voice',
+                                  child: Text('Vocal'),
                                 ),
-                              ),
-                            ),
-                          );
-                        }
-                        final messageIndex = index - pending.length;
-                        if (messageIndex == rows.length) {
-                          return _cursor == null
-                              ? const SizedBox.shrink()
-                              : TextButton(
-                                  onPressed: _loading ? null : _load,
-                                  child: Text(
-                                    _loading
-                                        ? 'Chargement…'
-                                        : 'Messages précédents',
-                                  ),
-                                );
-                        }
-                        final row = rows[rows.length - 1 - messageIndex];
-                        final id = row['id'].toString();
-                        final previous = rows.length - 2 - messageIndex >= 0
-                            ? rows[rows.length - 2 - messageIndex]
-                            : null;
-                        final date = DateTime.tryParse(
-                          row['created_at'].toString(),
-                        )?.toLocal();
-                        final priorDate = previous == null
-                            ? null
-                            : DateTime.tryParse(
-                                previous['created_at'].toString(),
-                              )?.toLocal();
-                        final dayChanged =
-                            priorDate == null ||
-                            date?.day != priorDate.day ||
-                            date?.month != priorDate.month ||
-                            date?.year != priorDate.year;
-                        return Container(
-                          key: _messageKeys.putIfAbsent(id, () => GlobalKey()),
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: id == _highlight
-                                  ? Theme.of(context).colorScheme.primary
-                                  : Colors.transparent,
-                              width: 2,
-                            ),
-                          ),
-                          child: Column(
-                            children: [
-                              if (dayChanged && date != null)
-                                Text(
-                                  MaterialLocalizations.of(context)
-                                      .formatMediumDate(date),
+                              if (media.contains('image')) ...[
+                                const PopupMenuItem(
+                                  value: 'photo',
+                                  child: Text('Photo'),
                                 ),
-                              _bubble(
-                                row,
-                                showAuthor:
-                                    dayChanged ||
-                                    previous == null ||
-                                    (previous['author'] as Map?)?['id'] !=
-                                        (row['author'] as Map?)?['id'],
-                              ),
+                                const PopupMenuItem(
+                                  value: 'camera',
+                                  child: Text('Caméra'),
+                                ),
+                              ],
+                              if (media.contains('file'))
+                                const PopupMenuItem(
+                                  value: 'document',
+                                  child: Text('Document'),
+                                ),
                             ],
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              if (_newMessages && !_searchActive)
-                TextButton(
-                  onPressed: () {
-                    _programmaticScroll = true;
-                    setState(() {
-                      _focusedContext = null;
-                      _newMessages = false;
-                      _highlight = null;
-                    });
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (_scroll.hasClients) _scroll.jumpTo(0);
-                      _programmaticScroll = false;
-                    });
-                  },
-                  child: const Text('Nouveaux messages ↓'),
-                ),
-              if (!_revoked &&
-                  !_searchActive &&
-                  _rows.isEmpty &&
-                  _readError != null)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(_readError!),
-                ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              if (!_revoked && !_searchActive && _canRespond) ...[
-                if (_mentionOptions.isNotEmpty && mentionToken != null)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 144),
-                    child: ListView(
-                      key: const Key('conversation-mention-options'),
-                      shrinkWrap: true,
-                      children: [
-                        for (final option in _mentionOptions)
-                          ListTile(
-                            dense: true,
-                            title: Text(option['label'].toString()),
-                            subtitle: option['handle'] is String
-                                ? Text(option['handle'] as String)
-                                : null,
-                            onTap: () =>
-                                _selectMention(option, token: _mentionToken),
+                        IconButton(
+                          tooltip: 'Mentionner',
+                          onPressed: () => _chooseOption(),
+                          icon: const Icon(Icons.alternate_email),
+                        ),
+                        IconButton(
+                          tooltip: 'Référence',
+                          onPressed: () => _chooseOption(references: true),
+                          icon: const Icon(Icons.link),
+                        ),
+                        Expanded(
+                          child: TextField(
+                            key: const Key('conversation-exchange-input'),
+                            controller: _body,
+                            focusNode: _bodyFocus,
+                            minLines: 1,
+                            maxLines: constraints.maxHeight < 300 ? 2 : 4,
+                            maxLength: 5000,
+                            decoration: const InputDecoration(
+                              hintText: 'Écrire un message…',
+                              border: OutlineInputBorder(),
+                              counterText: '',
+                            ),
                           ),
+                        ),
+                        IconButton.filled(
+                          key: const Key('conversation-exchange-send'),
+                          tooltip: 'Envoyer',
+                          onPressed: _sending ? null : _send,
+                          icon: _sending
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.arrow_upward_rounded),
+                        ),
                       ],
                     ),
                   ),
-                if (_mentions.isNotEmpty || _references.isNotEmpty)
-                  Wrap(
-                    children: [
-                      for (final m in _mentions.entries)
-                        InputChip(
-                          label: Text('@${m.value}'),
-                          onDeleted: () {
-                            setState(() => _mentions.remove(m.key));
-                            _draftChanged();
-                          },
-                        ),
-                      for (final r in _references.toList())
-                        InputChip(
-                          label: Text(r['label']?.toString() ?? 'Référence'),
-                          onDeleted: () {
-                            setState(() => _references.remove(r));
-                            _draftChanged();
-                          },
-                        ),
-                    ],
-                  ),
-                if (_reply != null || _edit != null)
-                  ListTile(
-                    dense: true,
-                    title: Text(
-                      _edit == null ? 'Réponse citée' : 'Modifier le message',
-                    ),
-                    subtitle: Text(
-                      (_edit ?? _reply)?['body']?.toString() ?? '',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: IconButton(
-                      tooltip: 'Annuler',
-                      onPressed: () {
-                        setState(() {
-                          _reply = _edit = null;
-                          _editReference = null;
-                        });
-                        _restoreDraft();
-                      },
-                      icon: const Icon(Icons.close),
-                    ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      if (media.isNotEmpty)
-                        PopupMenuButton<String>(
-                          tooltip: 'Joindre',
-                          onSelected: _attach,
-                          itemBuilder: (_) => [
-                            if (media.contains('voice'))
-                              const PopupMenuItem(
-                                value: 'voice',
-                                child: Text('Vocal'),
-                              ),
-                            if (media.contains('image')) ...[
-                              const PopupMenuItem(
-                                value: 'photo',
-                                child: Text('Photo'),
-                              ),
-                              const PopupMenuItem(
-                                value: 'camera',
-                                child: Text('Caméra'),
-                              ),
-                            ],
-                            if (media.contains('file'))
-                              const PopupMenuItem(
-                                value: 'document',
-                                child: Text('Document'),
-                              ),
-                          ],
-                        ),
-                      IconButton(
-                        tooltip: 'Mentionner',
-                        onPressed: () => _chooseOption(),
-                        icon: const Icon(Icons.alternate_email),
-                      ),
-                      IconButton(
-                        tooltip: 'Référence',
-                        onPressed: () => _chooseOption(references: true),
-                        icon: const Icon(Icons.link),
-                      ),
-                      Expanded(
-                        child: TextField(
-                          key: const Key('conversation-exchange-input'),
-                          controller: _body,
-                          focusNode: _bodyFocus,
-                          minLines: 1,
-                          maxLines: 4,
-                          maxLength: 5000,
-                          decoration: const InputDecoration(
-                            hintText: 'Écrire un message…',
-                            border: OutlineInputBorder(),
-                            counterText: '',
-                          ),
-                        ),
-                      ),
-                      IconButton.filled(
-                        key: const Key('conversation-exchange-send'),
-                        tooltip: 'Envoyer',
-                        onPressed: _sending ? null : _send,
-                        icon: _sending
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.arrow_upward_rounded),
-                      ),
-                    ],
-                  ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

@@ -88,7 +88,8 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
       oldWidget.runtime.actorContext?.removeListener(_onActorChanged);
       widget.runtime.actorContext?.addListener(_onActorChanged);
     }
-    if (oldWidget.runtime.store != widget.runtime.store ||
+    if ((!_isSpace && !identical(oldWidget.runtime, widget.runtime)) ||
+        oldWidget.runtime.store != widget.runtime.store ||
         oldWidget.spaceActor != widget.spaceActor ||
         oldWidget.history != widget.history ||
         oldWidget.initialQuery != widget.initialQuery ||
@@ -524,6 +525,8 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     }
     _invalidPeriod = false;
     final query = _query.text.trim();
+    final runtime = widget.runtime;
+    final session = runtime.session;
     final version = ++_version;
     if (!more) {
       final local = await _cachedRows(query);
@@ -562,12 +565,29 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     final nextOffset = more ? _offset : 0;
     setState(() => _loading = true);
     try {
-      final response = await api.get(
-        _path(query, nextOffset),
-        expectedProfileId:
-            widget.runtime.session?.profileId ??
-            widget.runtime.store?.profileId,
-      );
+      final response = !_isSpace && session != null
+          ? await api.getForSession(
+              _path(query, nextOffset),
+              expectedSession: session,
+            )
+          : await api.get(
+              _path(query, nextOffset),
+              expectedProfileId:
+                  runtime.session?.profileId ?? runtime.store?.profileId,
+            );
+      if (!mounted || version != _version || !_actorValid) return;
+      if (!_isSpace &&
+          session != null &&
+          (!identical(runtime, widget.runtime) ||
+              !session.sameLineage(await runtime.tokens.readSession()))) {
+        if (mounted &&
+            version == _version &&
+            identical(runtime, widget.runtime)) {
+          _invalidatePersonalResult();
+        }
+        return;
+      }
+      if (!mounted || version != _version || !_actorValid) return;
       final json = response.jsonObject();
       final payload = _isSpace ? json : json['data'];
       if (payload is! Map) throw const FormatException('Invalid retrieval');
@@ -593,6 +613,19 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
           .whereType<Map>()
           .map((value) => Map<String, dynamic>.from(value))
           .toList();
+      if (!_isSpace && items.any(_isObjective)) {
+        final actor = payload['actor_context'];
+        if (session == null ||
+            actor is! Map ||
+            actor['kind'] != 'profile' ||
+            items
+                .where(_isObjective)
+                .any((row) => _personalObjectivePath(row) == null)) {
+          throw const FormatException(
+            'Invalid personal objective search result',
+          );
+        }
+      }
       final coverage = payload['coverage'];
       final unavailable =
           coverage is Map && coverage['unavailable_sources'] is List
@@ -724,6 +757,13 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
           _remote = [];
         }
       });
+    } on MakoloRequestCancelled {
+      if (mounted &&
+          version == _version &&
+          !_isSpace &&
+          identical(runtime, widget.runtime)) {
+        _invalidatePersonalResult();
+      }
     } on Object {
       if (mounted && version == _version) setState(() => _failed = true);
     } finally {
@@ -742,11 +782,61 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     'partner',
   };
 
+  void _invalidatePersonalResult() {
+    _searchCoordinator.invalidate();
+    setState(() {
+      _version++;
+      _revoked = true;
+      _local = [];
+      _remote = [];
+      _ownerResultsKnown = false;
+      _selected = null;
+      _loading = false;
+      _more = false;
+    });
+  }
+
+  static bool _isObjective(Map<String, dynamic> item) {
+    final source = item['source'];
+    return source is Map &&
+        const {'dossier', 'project'}.contains(source['kind']);
+  }
+
+  // These are canonical personal owner depths, not arbitrary destination URLs.
+  static String? _personalObjectivePath(Map<String, dynamic> item) {
+    if (!_isObjective(item)) return null;
+    final source = item['source'] as Map;
+    final id = source['id'];
+    final kind = source['kind'];
+    if (id is! String ||
+        !RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+        ).hasMatch(id)) {
+      return null;
+    }
+    final segment = kind == 'dossier' ? 'dossiers' : 'projects';
+    final destination = kind == 'dossier'
+        ? '/objectives/$id/'
+        : '/objectives/projects/$id/';
+    if (item['destination'] != destination ||
+        item['owner_api'] != '/api/v1/objectives/$segment/$id/') {
+      return null;
+    }
+    return '/$segment/$id';
+  }
+
   bool _canOpen(Map<String, dynamic> item) {
     final source = item['source'];
     if (source is! Map || source['id'] == null) return false;
     final kind = source['kind']?.toString();
     if (_isSpace) return _spaceKinds.contains(kind);
+    if (_isObjective(item)) {
+      return !widget.history &&
+          _ownerResultsKnown &&
+          _remote.contains(item) &&
+          widget.runtime.session != null &&
+          _personalObjectivePath(item) != null;
+    }
     return {
       'journey',
       'access',
@@ -758,8 +848,32 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     }.contains(kind);
   }
 
-  void _open(Map<String, dynamic> item) {
-    if (!_actorValid || !_canOpen(item)) return;
+  Future<void> _open(Map<String, dynamic> item) async {
+    if (!_actorValid || _revoked || !_canOpen(item)) return;
+    if (!_isSpace && _isObjective(item)) {
+      final runtime = widget.runtime;
+      final session = runtime.session;
+      final version = _version;
+      final path = _personalObjectivePath(item);
+      if (session == null || path == null) return;
+      final active = await runtime.tokens.readSession().catchError(
+        (Object _) => null,
+      );
+      if (!mounted ||
+          !identical(runtime, widget.runtime) ||
+          version != _version ||
+          !_actorValid ||
+          !_canOpen(item)) {
+        return;
+      }
+      if (!session.sameLineage(active)) {
+        _invalidatePersonalResult();
+        return;
+      }
+      if (!mounted) return;
+      await context.push(path);
+      return;
+    }
     final source = item['source'] as Map;
     final id = Uri.encodeComponent(source['id'].toString());
     final kind = source['kind'].toString();
@@ -815,9 +929,11 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
         ),
       ),
       body: !_actorValid || _revoked
-          ? const Center(
+          ? Center(
               child: Text(
-                'Ce contexte n’est plus autorisé. Retournez à votre Espace.',
+                _isSpace
+                    ? 'Ce contexte n’est plus autorisé. Retournez à votre Espace.'
+                    : 'Ce contexte n’est plus autorisé. Retournez à votre profil.',
               ),
             )
           : Row(
@@ -1093,6 +1209,8 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
   IconData _retrievalIcon(String? kind) {
     return switch (kind) {
       'journey' => Icons.timeline_outlined,
+      'dossier' => Icons.folder_open_outlined,
+      'project' => Icons.account_tree_outlined,
       'access' => Icons.badge_outlined,
       'personal_asset' || 'document' => Icons.folder_outlined,
       'proof' => Icons.verified_outlined,

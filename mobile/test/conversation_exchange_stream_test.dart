@@ -617,6 +617,130 @@ void main() {
   );
 
   testWidgets(
+    'CONV33: keyboard preserves conversation viewport, composer and quoted draft',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetViewInsets);
+      await entries.rememberOwnerContext('point-a', 'conversation-a');
+      final row = message('entry-1', 1, 1, body: 'Message récent')
+        ..['capabilities'] = {'reply': true};
+      await entries.apply('point-a', [row], nextVersion: 1);
+      final repo = repository((request) async {
+        if (request.url.path.endsWith('/receipts/')) {
+          return const MockResponse('{"entries":[]}', 200);
+        }
+        if (request.url.path.endsWith('/mentions/')) {
+          return const MockResponse(
+            '{"results":[{"id":"a-1","label":"Maya Ilunga","handle":"@maya"}]}',
+            200,
+          );
+        }
+        return MockResponse(
+          jsonEncode({
+            'conversation_id': 'conversation-a',
+            'viewer_profile_id': 'profile-a',
+            'point_id': 'point-a',
+            'scope': 'scope-a',
+            'stream_version': 1,
+            'results': [row],
+            'next_version': 1,
+            'has_more': false,
+          }),
+          200,
+        );
+      }, withDelivery: true);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    builder: (_) => FractionallySizedBox(
+                      heightFactor: 0.92,
+                      child: ConversationExchangeSheet(
+                        repository: repo,
+                        conversationId: 'conversation-a',
+                        pointId: 'point-a',
+                        title: 'Discussion',
+                        canRespond: true,
+                        capabilities: const {},
+                        onPublished: (_) {},
+                      ),
+                    ),
+                  ),
+                  child: const Text('Ouvrir'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Ouvrir'));
+      await tester.pumpAndSettle();
+      expect(find.text('Message récent'), findsOneWidget);
+      await tester.tap(find.byTooltip('Actions du message'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Répondre'));
+      await tester.pumpAndSettle();
+      expect(find.text('Réponse citée'), findsOneWidget);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      final input = find.byKey(const Key('conversation-exchange-input'));
+      await tester.enterText(input, 'Bonjour @Maya');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final timeline = find.byWidgetPredicate(
+        (widget) => widget is ListView && widget.reverse,
+      );
+      expect(timeline, findsOneWidget);
+      expect(tester.getSize(timeline).height, greaterThan(100));
+      expect(
+        find.descendant(of: timeline, matching: find.text('Message récent')),
+        findsOneWidget,
+      );
+      expect(tester.getRect(input).bottom, lessThanOrEqualTo(500));
+      expect(
+        tester
+            .getRect(find.byKey(const Key('conversation-exchange-send')))
+            .bottom,
+        lessThanOrEqualTo(500),
+      );
+      expect(find.text('@maya'), findsOneWidget);
+      await tester.tap(find.text('@maya'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(input).controller!.text,
+        'Bonjour @Maya Ilunga ',
+      );
+      expect(find.text('@Maya Ilunga'), findsOneWidget);
+      tester.view.physicalSize = const Size(360, 700);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(timeline).height, greaterThan(0));
+      expect(tester.getRect(input).bottom, lessThanOrEqualTo(400));
+      expect(tester.takeException(), isNull);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 0);
+      await tester.pumpAndSettle();
+      expect(find.text('Réponse citée'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(input).controller!.text,
+        'Bonjour @Maya Ilunga ',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await repo.realtime?.dispose();
+      await tester.pump(const Duration(milliseconds: 1));
+    },
+  );
+
+  testWidgets(
     'CONV-31/32: @ queries the authorized Point, inserts the selected identity and ignores stale results',
     (tester) async {
       final queries = <String>[];
