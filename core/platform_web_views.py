@@ -555,8 +555,33 @@ class PlatformRecognitionView(PlatformView):
                 prefix="achievement", label="Distinctions",
             )
             context["achievements"] = context["achievement_catalogue"]["page"]
+        if context["audit_allowed"]:
+            from django.core.paginator import Paginator
+            from operations.models import OperationsAuditLog
+
+            # Only the fields already displayed in each authorized history.
+            # No account, personal ledger actor, target or audit payload is projected.
+            ledger = RecognitionLedgerEntry.objects.only(
+                "id", "kind", "points", "policy_version", "created_at",
+            ).order_by("-created_at", "-pk")
+            actions = OperationsAuditLog.objects.filter(action__startswith="recognition.").select_related(
+                "actor",
+            ).only(
+                "id", "action", "created_at", "actor__id", "actor__username",
+                "actor__first_name", "actor__last_name",
+            ).order_by("-created_at", "-pk")
+            context["recognition_actions"] = Paginator(actions, 50).get_page(
+                self.request.GET.get("recognition_actions_page"))
+            context["recognition_ledger"] = Paginator(ledger, 50).get_page(
+                self.request.GET.get("recognition_ledger_page"))
+
         # Preserve separate, already-authorized families when another filter is submitted.
         filters = {}
+        if context["audit_allowed"]:
+            filters.update(
+                recognition_actions_page=context["recognition_actions"].number,
+                recognition_ledger_page=context["recognition_ledger"].number,
+            )
         if context["policy_allowed"]:
             filters.update(policy_q=context["policy_query"], policy_status=context["policy_status"],
                            policy_page=context["policies"].number)
@@ -573,16 +598,6 @@ class PlatformRecognitionView(PlatformView):
                                                if not key.startswith(f"{kind}_") and value]
         context["policy_other_filters"] = [(key, value) for key, value in filters.items()
                                            if not key.startswith("policy_") and value]
-        if context["audit_allowed"]:
-            context["recognition_ledger"] = (
-                RecognitionLedgerEntry.objects.select_related("actor_profile")
-                .order_by("-created_at")[:50]
-            )
-            from operations.models import OperationsAuditLog
-            context["recognition_actions"] = (
-                OperationsAuditLog.objects.filter(action__startswith="recognition.")
-                .select_related("actor").order_by("-created_at")[:50]
-            )
         return context
 
     def _availability_catalogue(self, definitions, *, prefix, label, versioned=False):
