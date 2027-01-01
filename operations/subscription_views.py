@@ -19,7 +19,7 @@ from authorization.services import can
 from core.platform_workshop import PlatformSubscriptionWorkshopMixin
 from requirements.contracts import RequirementAssessmentState, RequirementMode
 from subscriptions.authorization import get_subscription_for_actor, subscriptions_visible_to_actor
-from subscriptions.contracts import PlanVersionStatus, SubscriptionPlanType, SubscriptionSubjectType
+from subscriptions.contracts import PlanVersionStatus, SubscriptionPlanType, SubscriptionSubjectType, SubscriptionTransitionStatus
 from subscriptions.eligibility_models import EntitlementRequirement, PlanRequirement
 from subscriptions.billing_models import SubscriptionBillingObligation
 from subscriptions.models import PlanBenefit, PlanEntitlement, PlanVersion, SubscriptionPlan
@@ -723,6 +723,10 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
         params = self.request.GET
         billing_page = Paginator(billing_links, 20).get_page(params.get("billing_page"))
         transitions_page = Paginator(transitions, 20).get_page(params.get("transitions_page"))
+        for transition in transitions_page:
+            transition.review_version = transition.updated_at.isoformat()
+            transition.can_complete_review = can_manage and transition.status == SubscriptionTransitionStatus.READY
+            transition.can_cancel_review = can_manage and transition.status in OPEN_TRANSITION_STATUSES
         reviews_page = Paginator(pending_reviews, 20).get_page(params.get("reviews_page"))
         grants_page = Paginator(grants, 20).get_page(params.get("grants_page"))
         context.update(
@@ -858,31 +862,59 @@ class OperationsSubscriptionReviewDecisionView(SubscriptionOperationsPermissionM
         return redirect("operations:subscription-reviews")
 
 
-class OperationsSubscriptionTransitionCancelView(SubscriptionSupportManageMixin, View):
+class OperationsSubscriptionTransitionDecisionView(SubscriptionSupportManageMixin, View):
+    """Review one already-authorized owner operation in the support dossier."""
+    decision = None
+
+    @transaction.atomic
     def post(self, request, subscription_id, transition_id):
         subscription = get_subscription_for_actor(request.user, subscription_id, manage=True)
-        transition = get_object_or_404(SubscriptionTransition, pk=transition_id, subscription=subscription)
+        transition = get_object_or_404(
+            SubscriptionTransition.objects.select_for_update(of=("self",)), pk=transition_id, subscription=subscription,
+        )
+        if not can(request.user, PermissionCode.PLATFORM_SUBSCRIPTIONS_MANAGE):
+            raise PermissionDenied("L’autorité de gestion des abonnements a changé.")
+        destination = redirect("operations:subscription-detail", subscription_id=subscription.pk)
+        reason = (request.POST.get("reason") or "").strip()
+        token = (request.POST.get("expected_version") or "").strip()
+        if request.POST.get("confirmed") != "yes" or not reason or len(reason) > 500 or not token:
+            messages.error(request, "Relisez cette demande, indiquez le motif et confirmez votre décision.")
+            return destination
+        if token != transition.updated_at.isoformat():
+            messages.error(request, "La demande a changé depuis votre lecture.")
+            return destination
+        permitted = (transition.status in OPEN_TRANSITION_STATUSES if self.decision == "cancelled"
+                     else transition.status == SubscriptionTransitionStatus.READY)
+        if not permitted:
+            messages.error(request, "Cette décision n’est plus disponible pour cette demande.")
+            return destination
+        before = {"status": transition.status, "version": transition.updated_at.isoformat()}
         try:
-            cancel_subscription_transition_for_actor(
-                actor=request.user,
-                transition_id=transition.pk,
-                reason="Annulation support via Operations.",
+            if self.decision == "cancelled":
+                result = cancel_subscription_transition_for_actor(
+                    actor=request.user, transition_id=transition.pk, reason=reason,
+                )
+            else:
+                result = complete_subscription_transition_for_actor(
+                    actor=request.user, transition_id=transition.pk,
+                )
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        else:
+            audit_action(
+                actor=request.user, action=f"subscription.transition.{self.decision}",
+                target_type="subscription_transition", target_id=transition.pk,
+                summary="Demande annulée" if self.decision == "cancelled" else "Demande finalisée",
+                before=before, after={"status": result.status, "version": result.updated_at.isoformat()},
+                metadata={"reason": reason, "subscription_id": str(subscription.pk)},
             )
-        except ValidationError as exc:
-            messages.error(request, "; ".join(exc.messages))
-        else:
-            messages.success(request, "Transition annulée.")
-        return redirect("operations:subscription-detail", subscription_id=subscription.pk)
+            messages.success(request, "Demande annulée." if self.decision == "cancelled" else "Demande finalisée.")
+        return destination
 
 
-class OperationsSubscriptionTransitionCompleteView(SubscriptionSupportManageMixin, View):
-    def post(self, request, subscription_id, transition_id):
-        subscription = get_subscription_for_actor(request.user, subscription_id, manage=True)
-        transition = get_object_or_404(SubscriptionTransition, pk=transition_id, subscription=subscription)
-        try:
-            complete_subscription_transition_for_actor(actor=request.user, transition_id=transition.pk)
-        except ValidationError as exc:
-            messages.error(request, "; ".join(exc.messages))
-        else:
-            messages.success(request, "Transition finalisée selon les invariants S4.")
-        return redirect("operations:subscription-detail", subscription_id=subscription.pk)
+class OperationsSubscriptionTransitionCancelView(OperationsSubscriptionTransitionDecisionView):
+    decision = "cancelled"
+
+
+class OperationsSubscriptionTransitionCompleteView(OperationsSubscriptionTransitionDecisionView):
+    decision = "completed"
