@@ -207,3 +207,41 @@ def retire_template_version(*, actor, version):
     version.status = VersionStatus.RETIRED
     version.save(update_fields=["status"])
     return version
+
+
+@transaction.atomic
+def govern_official_template_version(*, actor, version, action, expected_status, reason):
+    """Reviewed governance of existing official public versions only.
+
+    The existing retire/suspend owner services and resolver retain their
+    semantics. Community submission and private library authority are distinct.
+    """
+    from operations.services import audit_action
+    from .selectors import official_template_versions
+
+    if not can(actor, PermissionCode.PLATFORM_MANAGE):
+        raise PermissionDenied("Une autorité Platform est requise.")
+    reason = (reason or "").strip()
+    if not reason or len(reason) > 500:
+        raise ValidationError("Indiquez la raison de cette décision (500 caractères maximum).")
+    # Follow the same version -> template order as owner publication.
+    version = PresentationTemplateVersion.objects.select_for_update(of=("self",)).get(pk=version.pk)
+    version.template = PresentationTemplate.objects.select_for_update().get(pk=version.template_id)
+    if not can(actor, PermissionCode.PLATFORM_MANAGE):
+        raise PermissionDenied("L’autorité Platform a changé.")
+    if not official_template_versions().filter(pk=version.pk).exists():
+        raise PermissionDenied("Cette version n’est pas un modèle officiel public gouvernable ici.")
+    if version.status != expected_status:
+        raise ValidationError("L’état du modèle a changé. Relisez la version avant de décider.")
+    previous = version.status
+    if action == "retire" and previous == VersionStatus.PUBLISHED:
+        changed = retire_template_version(actor=actor, version=version)
+    elif action == "suspend" and previous in (VersionStatus.PUBLISHED, VersionStatus.RETIRED):
+        changed = suspend_template_version(actor=actor, version=version, note=reason)
+    else:
+        raise ValidationError("Cette décision n’est pas disponible pour cette version.")
+    audit_action(actor=actor, action=f"presentation.official_template.{action}",
+        target_type="presentation_template_version", target_id=changed.pk,
+        summary=f"Modèle Makolo : {changed.template.name} v{changed.version_number}",
+        before={"status": previous}, after={"status": changed.status}, metadata={"reason": reason})
+    return changed

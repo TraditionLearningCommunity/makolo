@@ -345,3 +345,7 @@ La [preuve F16](platform-f5-recognition-gouvernance.md) sur la base `a043b4cbcbb
 ### Complément F20/F22/F23 — décision d'incident revue
 
 [Tranche F6](platform-f6-incidents-operations-2026-12-31.md) sur la base `391513a93e92796c700a49c2f38707fbbb1c740b` : deux pertes possibles d'état opérateur vraiment reproduites et un affichage de statut non enregistré. Version exacte de revue vérifiée sous verrou, conflit 409 avec état persistant et note proposée distincte, nouvelle revue pour décider. 43 PASS + 1 PG ignoré, zéro échec ; collision PG préparée dans partition existante mais non exécutée. API historique et transitions owner inchangées. F20/F22/F23 R/P, navigateur et recette encore nécessaires. Aucun nouveau ticket ou autorité, aucune ref ni déploiement.
+
+### Complément F19/F23 — disponibilité des modèles officiels
+
+[Tranche F19](platform-operator-f19-community-review-2026-12-31.md), base `ef96edee3c080997022e2228d554824d57bd2fa0` : catalogue public MAKOLO et décisions owner de retrait/suspension confirmées et auditées, historique pinné et repli réel Studio/bibliothèque vérifiés. Le Studio refuse une sélection devenue indisponible avant préparation d'image (409, pas 500), sans écrire de fichier ou asset sur la recette synthétique. 50/50 SQLite, aucun échec ni skip. Communauté et brouillons/ressources privées exclus. Pas de création officielle ni nouvelle autorité ; F19/F23 R/P, concurrence PG/navigateur non qualifiés. Aucun ref ni déploiement.

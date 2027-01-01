@@ -2,6 +2,7 @@ from django.urls import path
 from .platform_trust_views import PlatformTrustCaseView
 from .platform_community_views import PlatformCommunityQueueView, PlatformCommunityReviewView, PlatformCommunityPreviewView
 from .platform_authority_views import PlatformOwnAuthorityView
+from .platform_official_templates import PlatformOfficialTemplateListView, PlatformOfficialTemplateDetailView, PlatformOfficialTemplatePreviewView
 from .platform_recognition_prepare_views import PlatformRecognitionPrepareView
 from .platform_recognition_edit_views import PlatformRecognitionEditView
 from .platform_curation_views import PlatformCurationDecisionView, PlatformCurationDetailView, PlatformSubmissionReviewView
@@ -22,6 +23,9 @@ urlpatterns = [
     path("investigate/events/<uuid:pk>/", PlatformEventInvestigationView.as_view(), name="investigation-event"),
     path("operations/", PlatformOperationsView.as_view(), name="operations"),
     path("operations/contributions/", PlatformCommunityQueueView.as_view(), name="community-queue"),
+    path("operations/official-templates/", PlatformOfficialTemplateListView.as_view(), name="official-templates"),
+    path("operations/official-templates/<int:pk>/", PlatformOfficialTemplateDetailView.as_view(), name="official-template"),
+    path("operations/official-templates/<int:pk>/preview/", PlatformOfficialTemplatePreviewView.as_view(), name="official-template-preview"),
     path("operations/contributions/<uuid:pk>/", PlatformCommunityReviewView.as_view(), name="community-review"),
     path("operations/contributions/<uuid:pk>/preview/", PlatformCommunityPreviewView.as_view(), name="community-preview"),
     path("operations/spaces/<uuid:pk>/decide/", PlatformSpaceDecisionView.as_view(), name="space-decision"),
