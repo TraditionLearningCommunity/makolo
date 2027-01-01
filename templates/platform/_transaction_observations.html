@@ -1,0 +1,26 @@
+<section class="section" aria-labelledby="payment-observation">
+  <h2 id="payment-observation">Paiements enregistrés</h2>
+  {% with observation=overview.payment_observation %}
+  <p>Du {{ observation.start|date:'d/m/Y H:i' }} au {{ observation.end|date:'d/m/Y H:i' }} · états actuels des paiements créés dans cette fenêtre, hors démonstration.</p>
+  {% if observation.total %}
+    <p>{{ observation.total }} paiement{{ observation.total|pluralize }} · {{ overview.metrics.failed_payments_24h }} en échec ({{ overview.metrics.payment_failure_rate_24h }} % des enregistrements).</p>
+    <dl>{% for row in observation.rows %}<dt>{{ row.label }}</dt><dd>{{ row.count }}</dd>{% endfor %}</dl>
+  {% else %}<p>Aucun paiement enregistré dans cette fenêtre. Couverture non établie.</p>{% endif %}
+  <p>{{ overview.metrics.stale_payments }} paiements en attente ou en cours depuis plus de 15 minutes, toutes dates de création.</p>
+  <p>{{ overview.metrics.invalid_webhooks_24h }} signatures de notification de paiement invalides dans les 24 dernières heures ; {{ overview.metrics.stuck_webhooks }} notifications de paiement non traitées depuis plus de 10 minutes ; {{ overview.metrics.failed_refunds_24h }} remboursements créés dans les 24 dernières heures et actuellement en échec.</p>
+  <p>Ces états ne constituent ni un rapprochement financier ni une preuve de disponibilité d'un moyen de paiement.</p>
+  {% endwith %}
+  <div class="wrap"><a class="link secondary" href="{% url 'operations:incidents' %}?category=payment">Incidents de paiement</a><a class="link" href="{% url 'operations:incident-new' %}?category=payment">Ouvrir un incident de paiement</a></div>
+</section>
+<section class="section" aria-labelledby="scan-observation">
+  <h2 id="scan-observation">Journal des scans Event</h2>
+  {% with observation=overview.scan_observation %}
+  <p>Du {{ observation.start|date:'d/m/Y H:i' }} au {{ observation.end|date:'d/m/Y H:i' }} · résultats enregistrés dans le journal Scanner, hors démonstration.</p>
+  {% if observation.total %}
+    <p>{{ observation.total }} scan{{ observation.total|pluralize }} · {{ overview.metrics.rejected_scans_15m }} avec un résultat autre qu’« Accès autorisé » ({{ overview.metrics.scan_rejection_rate_15m }} % des enregistrements).</p>
+    <dl>{% for row in observation.rows %}<dt>{{ row.label }}</dt><dd>{{ row.count }}</dd>{% endfor %}</dl>
+  {% else %}<p>Aucun scan Event enregistré dans cette fenêtre. Couverture non établie.</p>{% endif %}
+  <p>Refus ne signifie pas panne. Ce journal ne couvre pas l'ensemble des utilisations Access, ni les scans non encore remontés.</p>
+  {% endwith %}
+  <div class="wrap"><a class="link secondary" href="{% url 'operations:incidents' %}?category=access">Incidents d'accès</a><a class="link" href="{% url 'operations:incident-new' %}?category=access">Ouvrir un incident d'accès</a></div>
+</section>

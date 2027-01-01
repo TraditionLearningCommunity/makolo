@@ -43,6 +43,17 @@ def _signal(code, severity, domain, title, detail, count=0, action_url=""):
     }
 
 
+def _observed_counts(queryset, *, field, choices, start, end):
+    """One grouped query per source; only recognized labels and counts leave Operations."""
+    counts = dict(queryset.order_by().values_list(field).annotate(total=Count("pk")))
+    total = sum(counts.values())
+    rows = [{"label": label, "count": counts.get(code, 0)} for code, label in choices]
+    other = total - sum(row["count"] for row in rows)
+    if other:
+        rows.append({"label": "Autres états enregistrés", "count": other})
+    return counts, {"total": total, "rows": rows, "start": start, "end": end}
+
+
 def build_product_operations_overview(user):
     """Build Operations health from real records while retaining demo history.
 
@@ -77,9 +88,12 @@ def build_product_operations_overview(user):
     ).count()
 
     payments = _without_demo_seed(Payment.objects.all())
-    recent_payments = payments.filter(created_at__gte=since_24h)
-    payment_attempts = recent_payments.count()
-    failed_payments = recent_payments.filter(status=PaymentStatus.FAILED).count()
+    recent_payments = payments.filter(created_at__range=(since_24h, now))
+    payment_counts, payment_observation = _observed_counts(
+        recent_payments, field="status", choices=PaymentStatus.choices, start=since_24h, end=now,
+    )
+    payment_attempts = payment_observation["total"]
+    failed_payments = payment_counts.get(PaymentStatus.FAILED, 0)
     pending_payments = payments.filter(
         status__in=[PaymentStatus.PENDING, PaymentStatus.PROCESSING],
         created_at__lt=stale_queue_before,
@@ -105,17 +119,16 @@ def build_product_operations_overview(user):
     ).count()
 
     scans = _without_demo_seed(ScanLog.objects.all())
-    recent_scans = scans.filter(scanned_at__gte=since_15m)
-    scan_total = recent_scans.count()
-    rejected_scans = recent_scans.exclude(result=ScanResult.ACCEPTED).count()
-    duplicate_scans = recent_scans.filter(result=ScanResult.DUPLICATE).count()
-    invalid_scans = recent_scans.filter(
-        result__in=[
-            ScanResult.INVALID_TOKEN,
-            ScanResult.UNKNOWN_TICKET,
-            ScanResult.WRONG_EVENT,
-        ]
-    ).count()
+    recent_scans = scans.filter(scanned_at__range=(since_15m, now))
+    scan_counts, scan_observation = _observed_counts(
+        recent_scans, field="result", choices=ScanResult.choices, start=since_15m, end=now,
+    )
+    scan_total = scan_observation["total"]
+    rejected_scans = scan_total - scan_counts.get(ScanResult.ACCEPTED, 0)
+    duplicate_scans = scan_counts.get(ScanResult.DUPLICATE, 0)
+    invalid_scans = sum(scan_counts.get(result, 0) for result in (
+        ScanResult.INVALID_TOKEN, ScanResult.UNKNOWN_TICKET, ScanResult.WRONG_EVENT,
+    ))
     scan_rejection_rate = (
         round((rejected_scans / scan_total) * 100, 1) if scan_total else 0.0
     )
@@ -251,6 +264,8 @@ def build_product_operations_overview(user):
         "demo_data_present": demo_data_present,
         "demo_summary": demo_summary,
         "notification_delivery_observation": notification_observation,
+        "payment_observation": payment_observation,
+        "scan_observation": scan_observation,
         "metrics": {
             "open_incidents": open_incidents.count(),
             "critical_incidents": critical_incidents,

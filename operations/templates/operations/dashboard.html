@@ -18,9 +18,9 @@
         </div>
     </div>
 
-    <div class="rounded-3xl border p-5 {% if operations.health == 'critical' %}border-rose-500 bg-rose-50 dark:bg-rose-950/20{% elif operations.health == 'degraded' %}border-amber-500 bg-amber-50 dark:bg-amber-950/20{% else %}border-emerald-500 bg-emerald-50 dark:bg-emerald-950/20{% endif %}">
+    <div class="rounded-3xl border p-5 {% if operations.health == 'critical' %}border-rose-500 bg-rose-50 dark:bg-rose-950/20{% elif operations.health == 'degraded' %}border-amber-500 bg-amber-50 dark:bg-amber-950/20{% else %}border-zinc-300 dark:border-zinc-700{% endif %}">
         <div class="flex items-center justify-between gap-4">
-            <div><p class="text-sm uppercase tracking-wider text-zinc-500">État plateforme</p><p class="mt-1 text-2xl font-black">{{ operations.health|upper }}</p></div>
+            <div><p class="text-sm uppercase tracking-wider text-zinc-500">État plateforme</p><p class="mt-1 text-2xl font-black">{% if operations.health == "healthy" %}Aucun signal critique ou élevé observé{% else %}{{ operations.health|upper }}{% endif %}</p></div>
             <p class="text-sm text-zinc-500">Mis à jour {{ operations.generated_at|date:'d/m/Y H:i:s' }}</p>
         </div>
     </div>
@@ -28,14 +28,13 @@
     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-2xl bg-white p-5 shadow-sm dark:bg-zinc-950"><p class="text-sm text-zinc-500">Incidents ouverts</p><p class="mt-2 text-3xl font-black">{{ operations.metrics.open_incidents }}</p><p class="text-sm text-rose-800 dark:text-rose-300">{{ operations.metrics.critical_incidents }} critiques</p></div>
         <div class="rounded-2xl bg-white p-5 shadow-sm dark:bg-zinc-950"><p class="text-sm text-zinc-500">Organisations à vérifier</p><p class="mt-2 text-3xl font-black">{{ operations.metrics.pending_organizations }}</p><p class="text-sm text-zinc-500">{{ operations.metrics.suspended_organizations }} suspendues</p></div>
-        <div class="rounded-2xl bg-white p-5 shadow-sm dark:bg-zinc-950"><p class="text-sm text-zinc-500">Échecs paiements 24 h</p><p class="mt-2 text-3xl font-black">{{ operations.metrics.failed_payments_24h }}</p><p class="text-sm text-zinc-500">{{ operations.metrics.payment_failure_rate_24h }}% / {{ operations.metrics.payment_attempts_24h }} tentatives</p></div>
-        <div class="rounded-2xl bg-white p-5 shadow-sm dark:bg-zinc-950"><p class="text-sm text-zinc-500">Scans refusés 15 min</p><p class="mt-2 text-3xl font-black">{{ operations.metrics.rejected_scans_15m }}</p><p class="text-sm text-zinc-500">{{ operations.metrics.scan_rejection_rate_15m }}% / {{ operations.metrics.scans_15m }} scans</p></div>
         <div class="rounded-2xl bg-white p-5 shadow-sm dark:bg-zinc-950"><p class="text-sm text-zinc-500">Webhooks invalides 24 h</p><p class="mt-2 text-3xl font-black">{{ operations.metrics.invalid_webhooks_24h }}</p><p class="text-sm text-zinc-500">{{ operations.metrics.stuck_webhooks }} non traités</p></div>
         <div class="rounded-2xl bg-white p-5 shadow-sm dark:bg-zinc-950"><p class="text-sm text-zinc-500">Automations en échec</p><p class="mt-2 text-3xl font-black">{{ operations.metrics.automation_failures_24h }}</p><p class="text-sm text-zinc-500">{{ operations.metrics.overdue_crm_actions }} actions CRM en retard</p></div>
         <div class="rounded-2xl bg-white p-5 shadow-sm dark:bg-zinc-950"><p class="text-sm text-zinc-500">Notifications en échec</p><p class="mt-2 text-3xl font-black">{{ operations.metrics.failed_deliveries_24h }}</p><p class="text-sm text-zinc-500">{{ operations.metrics.overdue_deliveries }} en retard</p></div>
         <div class="rounded-2xl bg-white p-5 shadow-sm dark:bg-zinc-950"><p class="text-sm text-zinc-500">Workers sans heartbeat</p><p class="mt-2 text-3xl font-black">{{ operations.metrics.stale_workers }}</p><p class="text-sm text-zinc-500">seuil: 2 minutes</p></div>
     </div>
 
+    {% include "platform/_transaction_observations.html" with overview=operations only %}
     <section class="rounded-3xl bg-white p-6 shadow-sm dark:bg-zinc-950">
         <div class="flex items-center justify-between"><h2 class="text-xl font-black">Signaux à traiter</h2><span class="text-sm text-zinc-500">{{ operations.signals|length }} signal{{ operations.signals|length|pluralize }}</span></div>
         <div class="mt-4 space-y-3">
