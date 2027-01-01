@@ -223,7 +223,7 @@ class OccurrenceExperienceContent extends StatelessWidget {
         Text(title, style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: MakoloSpacing.xs),
         Text(
-          '${_text(activity['title']) ?? ''} · ${livePhaseExpired ? 'Fenêtre Live terminée — à actualiser' : _phase(_text(payload['phase']))}',
+          '${_text(activity['title']) ?? ''} · ${livePhaseExpired ? 'Fenêtre Live terminée — à actualiser' : live && _text(payload['phase']) == 'live' ? 'Fenêtre de suivi ouverte' : _phase(_text(payload['phase']))}',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: MakoloSpacing.lg),
@@ -433,8 +433,9 @@ class OccurrenceExperienceContent extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Text(_liveCoverageLabel(knowledge)),
                 if (observedFacts.isEmpty)
-                  const Text('Aucune observation disponible pour le moment.'),
+                  const Text('Aucun fait reçu dans cette lecture.'),
                 if (observedFacts.isNotEmpty) ...[
                   const SizedBox(height: MakoloSpacing.sm),
                   Text(
@@ -442,6 +443,8 @@ class OccurrenceExperienceContent extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   Text(_liveFactValue(observedFacts.first)),
+                  Text(_liveTruth(observedFacts.first),
+                    style: Theme.of(context).textTheme.bodySmall),
                 ],
                 const SizedBox(height: MakoloSpacing.md),
                 FilledButton.icon(
@@ -653,90 +656,121 @@ class OccurrenceExperienceContent extends StatelessWidget {
     );
   }
 
+  static String _liveCoverageLabel(Map<String, dynamic> knowledge) =>
+      switch (_text(_map(knowledge['coverage'])['state'])) {
+        'ESTABLISHED' => 'Couverture établie',
+        'PARTIAL' => 'Observations partielles',
+        'UNAVAILABLE' => 'Observations indisponibles',
+        _ => 'Couverture non établie',
+      };
+
+  String _liveTruth(Map<String, dynamic> fact) =>
+      (readOnlyReason != null || liveWindowEnded) &&
+          _text(fact['truth']) == 'live'
+      ? 'Dernière observation connue'
+      : _truth(_text(fact['truth']));
+
+  Widget _liveFactGroup(
+    BuildContext context,
+    String title,
+    List<Map<String, dynamic>> facts,
+  ) => MakoloSection(
+    title: title,
+    child: MakoloCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var index = 0; index < facts.length; index++) ...[
+            if (index > 0) const Divider(height: MakoloSpacing.lg),
+            Text(
+              _text(facts[index]['label']) ?? 'Observation',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Text(_liveFactValue(facts[index])),
+            const SizedBox(height: MakoloSpacing.xs),
+            Text(
+              '${_liveTruth(facts[index])}'
+              '${OccurrenceFactPresentation.time(context, facts[index]['occurred_at']) == null ? '' : ' · ${OccurrenceFactPresentation.time(context, facts[index]['occurred_at'])}'}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+
   List<Widget> _liveSections(BuildContext context) {
     final knowledge = _map(payload['knowledge']);
     final planned = _map(knowledge['planned_timing']);
     final temporal = _map(knowledge['temporal_observation']);
     final spatial = _map(knowledge['spatial']);
     final facts = _rows(knowledge['facts']);
+    // Group only the owner's already projected observations. Neither a
+    // role nor the absence of a group implies a new permission or no event.
+    const domains = {
+      'participant': 'Ma situation',
+      'organizer': 'Opérations',
+      'institutional': 'Démarche de mon Espace',
+    };
+    final other = facts.where((fact) =>
+      !domains.containsKey(_text(fact['domain']))).toList();
+    final start = OccurrenceFactPresentation.time(
+      context, planned['start_at'] ?? planned['start_date'],
+    );
+    final end = OccurrenceFactPresentation.time(
+      context, planned['end_at'] ?? planned['end_date'],
+    );
+    final lastRead = OccurrenceFactPresentation.time(
+      context, lastKnownAt?.toUtc().toIso8601String(),
+    );
     return [
-      MakoloSection(
-        title: 'Temps et lieux',
-        child: MakoloCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Début prévu : ${OccurrenceFactPresentation.time(context, planned['start_at'] ?? planned['start_date']) ?? 'à préciser'}',
-              ),
-              Text(
-                'Fin prévue : ${OccurrenceFactPresentation.time(context, planned['end_at'] ?? planned['end_date']) ?? 'à préciser'}',
-              ),
-              Text(
-                'Début réellement observé : ${_truth(_text(temporal['truth']))}',
-              ),
-              for (final entry in spatial.entries) ...[
-                const SizedBox(height: MakoloSpacing.sm),
-                Text(
-                  entry.key == 'participant'
-                      ? 'Mon orientation'
-                      : 'Orientation opérationnelle',
-                ),
-                if (_text(_map(_map(entry.value)['destination'])['name']) !=
-                    null)
-                  Text(
-                    'Destination prévue : ${_text(_map(_map(entry.value)['destination'])['name'])}',
-                  ),
+      Text(
+        _liveCoverageLabel(knowledge),
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      if (lastRead != null && (readOnlyReason != null || liveWindowEnded))
+        Text('Dernière lecture : $lastRead',
+          style: Theme.of(context).textTheme.bodySmall),
+      if (facts.isEmpty)
+        const Text('Aucun fait reçu dans cette lecture.'),
+      for (final entry in domains.entries)
+        if (facts.any((fact) => fact['domain'] == entry.key)) ...[
+          const SizedBox(height: MakoloSpacing.lg),
+          _liveFactGroup(context, entry.value,
+            facts.where((fact) => fact['domain'] == entry.key).toList()),
+        ],
+      if (other.isNotEmpty) ...[
+        const SizedBox(height: MakoloSpacing.lg),
+        _liveFactGroup(context, 'Autres observations', other),
+      ],
+      // Scheduled timing and orientation are useful context, not proof of
+      // an actual departure, arrival, position or operational transition.
+      if (start != null || end != null || temporal.isNotEmpty ||
+          spatial.values.any((value) =>
+            _text(_map(_map(value)['destination'])['name']) != null)) ...[
+        const SizedBox(height: MakoloSpacing.lg),
+        MakoloSection(
+          title: 'Temps et lieux',
+          child: MakoloCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (start != null) Text('Début prévu : $start'),
+                if (end != null) Text('Fin prévue : $end'),
+                if (temporal.isNotEmpty)
+                  Text('Début réellement observé : ${_truth(_text(temporal['truth']))}'),
+                for (final entry in spatial.entries)
+                  if (_text(_map(_map(entry.value)['destination'])['name']) case final name?) ...[
+                    const SizedBox(height: MakoloSpacing.sm),
+                    Text(entry.key == 'participant' ? 'Mon orientation'
+                      : 'Orientation opérationnelle'),
+                    Text('Destination prévue : $name'),
+                  ],
               ],
-            ],
+            ),
           ),
         ),
-      ),
-      const SizedBox(height: MakoloSpacing.lg),
-      MakoloSection(
-        title: 'Observations disponibles',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: facts.isEmpty
-              ? [
-                  const MakoloCard(
-                    child: Text(
-                      'Aucune observation disponible pour le moment.',
-                    ),
-                  ),
-                ]
-              : [
-                  for (final fact in facts) ...[
-                    MakoloCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(switch (_text(fact['domain'])) {
-                            'participant' => 'Ma situation',
-                            'organizer' => 'Opérations',
-                            'institutional' => 'Démarche de mon Espace',
-                            _ => 'Fait autorisé',
-                          }, style: Theme.of(context).textTheme.labelMedium),
-                          const SizedBox(height: MakoloSpacing.xs),
-                          Text(
-                            _text(fact['label']) ?? 'Observation',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          Text(_liveFactValue(fact)),
-                          const SizedBox(height: MakoloSpacing.sm),
-                          Text(
-                            '${readOnlyReason != null && _text(fact['truth']) == 'live' ? 'Dernière observation connue' : _truth(_text(fact['truth']))}'
-                            '${OccurrenceFactPresentation.time(context, fact['occurred_at']) == null ? '' : ' · ${OccurrenceFactPresentation.time(context, fact['occurred_at'])}'}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: MakoloSpacing.sm),
-                  ],
-                ],
-        ),
-      ),
+      ],
       if (_rows(payload['depths']).any((depth) => depth['kind'] != 'scanner') &&
           onOpenDepth != null) ...[
         const SizedBox(height: MakoloSpacing.lg),
@@ -744,4 +778,5 @@ class OccurrenceExperienceContent extends StatelessWidget {
       ],
     ];
   }
+
 }
