@@ -11,6 +11,7 @@ import '../../sync/owner_source_state.dart';
 import '../../sync/projection_contract.dart';
 import '../../sync/sync_engine.dart';
 import '../../sync/sync_source.dart';
+import 'preparation_resource.dart';
 
 class RequirementRepository {
   RequirementRepository({
@@ -150,8 +151,10 @@ class PreparationResourcesRepository {
     required String journeyId,
     String? resourcesPath,
   }) {
-    final path =
-        resourcesPath ?? '/api/v1/preparation/journeys/$journeyId/resources/';
+    final path = ownerPath(journeyId);
+    if (resourcesPath != null && !acceptsOwnerPath(journeyId, resourcesPath)) {
+      throw const FormatException('Unexpected Preparation owner path.');
+    }
     return SyncSourceDefinition(
       sourceKey: 'preparation-resources:$journeyId',
       owner: 'Preparation',
@@ -178,10 +181,38 @@ class PreparationResourcesRepository {
               );
             })
             .toList(growable: false);
+        if (!PreparationResourceProjection.decodeItems(items).complete) {
+          throw const FormatException('Incomplete Preparation owner resources list.');
+        }
         return AcquiredProjection(schemaVersion: 1, payload: {'items': items});
       },
       applier: applyProjectionSnapshot,
     );
+  }
+
+  static String ownerPath(String journeyId) =>
+      '/api/v1/preparation/journeys/${Uri.encodeComponent(journeyId)}/resources/';
+
+  static bool acceptsOwnerPath(String journeyId, String path) =>
+      _relativeApiPath(path) == _relativeApiPath(ownerPath(journeyId));
+
+  static bool ownerDenied(OwnerSourceState source) =>
+      PreparationResourceProjection.ownerDenied(source);
+
+  /// Shared acquisition boundary for the N3 preview and dedicated depth.
+  /// Fresh complete local data is sufficient; an incomplete/missing/invalidated
+  /// list asks the owner, through the existing Sync Kernel deduplication.
+  Future<void> acquireIfNeeded({
+    required String journeyId,
+    String? resourcesPath,
+  }) async {
+    if (resourcesPath != null && !acceptsOwnerPath(journeyId, resourcesPath)) {
+      throw const FormatException('Unexpected Preparation owner path.');
+    }
+    final local = await readResources(journeyId);
+    final source = await readSource(journeyId);
+    if (!PreparationResourceProjection.needsAcquisition(local, source, freshnessPolicy)) return;
+    await refresh(journeyId: journeyId, resourcesPath: resourcesPath);
   }
 
   Stream<StoredProjection?> watchResources(String journeyId) =>

@@ -5,6 +5,7 @@ import '../../sync/freshness.dart';
 import '../../sync/owner_source_state.dart';
 import '../../sync/sync_engine.dart';
 import '../../sync/sync_source.dart';
+import '../preparation/preparation_resource.dart';
 
 /// Retained metadata only. Private file bytes remain on the Journey owner and
 /// are downloaded into a disposable, Profile-scoped reader when requested.
@@ -238,7 +239,7 @@ class SpaceBeneficiaryResourcesRepository {
           scope['id'] != space.id ||
           scope['slug'] != space.slug ||
           payload['journey_id'] != journeyId ||
-          payload['resources'] is! List) {
+          !PreparationResourceProjection.decodeItems(payload['resources']).complete) {
         throw const FormatException('Unexpected Space Preparation owner');
       }
       return AcquiredProjection(schemaVersion: 1, payload: payload);
@@ -251,6 +252,25 @@ class SpaceBeneficiaryResourcesRepository {
         projectionKind,
         resourceKey: resourceKey(space, journeyId),
       );
+
+  Future<StoredProjection?> read(SpaceActorIdentity space, String journeyId) =>
+      store.readProjection(projectionKind, resourceKey: resourceKey(space, journeyId));
+
+  Stream<OwnerSourceState> watchSource(SpaceActorIdentity space, String journeyId) =>
+      watchOwnerSourceState(database: database, profileId: profileId,
+          sourceKey: sourceFor(space, journeyId).sourceKey);
+
+  Future<OwnerSourceState> readSource(SpaceActorIdentity space, String journeyId) =>
+      readOwnerSourceState(database: database, profileId: profileId,
+          sourceKey: sourceFor(space, journeyId).sourceKey);
+
+  Future<void> acquireIfNeeded(SpaceActorIdentity space, String journeyId) async {
+    final local = await read(space, journeyId);
+    final source = await readSource(space, journeyId);
+    if (PreparationResourceProjection.needsAcquisition(
+      local, source, freshnessPolicy, itemsKey: 'resources',
+    )) await refresh(space, journeyId);
+  }
 
   Future<void> refresh(SpaceActorIdentity space, String journeyId) async {
     final engine = sync;

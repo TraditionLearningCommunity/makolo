@@ -12,9 +12,9 @@ import '../../design/makolo_theme.dart';
 import '../../design/surface_states.dart';
 import '../../presentation/projection_surface_adapter.dart';
 import '../../selectors/projection_selector.dart';
-import '../../sync/freshness.dart';
 import '../../sync/owner_source_state.dart';
 import 'preparation_repository.dart';
+import 'preparation_resource.dart';
 
 class PreparationResourcesScreen extends StatefulWidget {
   const PreparationResourcesScreen({
@@ -62,18 +62,15 @@ class _PreparationResourcesScreenState
     final local = await repository.readResources(id);
     final source = await repository.readSource(id);
     if (!_sameOwner(revision, repository, id)) return;
-    await _restoreLocalFiles(local);
-    if (!_sameOwner(revision, repository, id)) return;
-    if (local == null) {
-      await _refresh();
-      return;
-    }
-    final freshness = PreparationResourcesRepository.freshnessPolicy.evaluate(
-      local,
-      now: DateTime.now(),
-      invalidated: source.invalidated,
+    final path = widget.resourcesPath;
+    if (path != null && !PreparationResourcesRepository.acceptsOwnerPath(id, path)) return;
+    await _restoreLocalFiles(
+      PreparationResourcesRepository.ownerDenied(source) ? null : local,
     );
-    if (freshness != FreshnessState.fresh) await _refresh();
+    if (!_sameOwner(revision, repository, id)) return;
+    if (!PreparationResourceProjection.needsAcquisition(
+        local, source, PreparationResourcesRepository.freshnessPolicy)) return;
+    await _refresh(onlyIfNeeded: true);
   }
 
   bool _sameOwner(
@@ -89,7 +86,7 @@ class _PreparationResourcesScreenState
   Future<void> _restoreLocalFiles(StoredProjection? projection) async {
     final revision = _identityRevision;
     final repository = widget.repository;
-    final resources = _PreparationResource.fromProjection(projection);
+    final resources = PreparationResourceProjection.decode(projection).items;
     final paths = <String, String>{};
     for (final item in resources) {
       if (item.downloadUrl == null) continue;
@@ -115,7 +112,8 @@ class _PreparationResourcesScreenState
   void didUpdateWidget(covariant PreparationResourcesScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.journeyId != widget.journeyId ||
-        oldWidget.repository != widget.repository) {
+        oldWidget.repository != widget.repository ||
+        oldWidget.resourcesPath != widget.resourcesPath) {
       _identityRevision++;
       _requestedInitialRefresh = false;
       _refreshing = false;
@@ -125,21 +123,26 @@ class _PreparationResourcesScreenState
     }
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh({bool onlyIfNeeded = false}) async {
     if (_refreshing) return;
     final revision = _identityRevision;
     final id = widget.journeyId;
     final repository = widget.repository;
     setState(() => _refreshing = true);
     try {
-      await repository.refresh(
-        journeyId: id,
-        resourcesPath: widget.resourcesPath,
-      );
+      final path = widget.resourcesPath;
+      if (onlyIfNeeded) {
+        await repository.acquireIfNeeded(journeyId: id, resourcesPath: path);
+      } else {
+        await repository.refresh(journeyId: id, resourcesPath: path);
+      }
       if (!_sameOwner(revision, repository, id)) return;
       final acquired = await repository.readResources(id);
+      final source = await repository.readSource(id);
       if (_sameOwner(revision, repository, id)) {
-        await _restoreLocalFiles(acquired);
+        await _restoreLocalFiles(
+          PreparationResourcesRepository.ownerDenied(source) ? null : acquired,
+        );
       }
     } on Object {
       // Owner facts already acquired remain in this Profile's database.
@@ -150,7 +153,7 @@ class _PreparationResourcesScreenState
     }
   }
 
-  Future<void> _download(_PreparationResource resource) async {
+  Future<void> _download(PreparationResource resource) async {
     final downloadUrl = resource.downloadUrl;
     if (downloadUrl == null || _downloading.contains(resource.id)) return;
     final revision = _identityRevision;
@@ -205,7 +208,7 @@ class _PreparationResourcesScreenState
     }
   }
 
-  Future<void> _openFile(_PreparationResource resource) async {
+  Future<void> _openFile(PreparationResource resource) async {
     if (_downloading.contains(resource.id)) return;
     final revision = _identityRevision;
     final id = widget.journeyId;
@@ -255,23 +258,25 @@ class _PreparationResourcesScreenState
   Widget build(BuildContext context) {
     return StreamBuilder<StoredProjection?>(
       key: ValueKey(
-        'resources:${widget.repository.profileId}:${widget.journeyId}',
+        (widget.repository, widget.journeyId, widget.resourcesPath),
       ),
       stream: widget.repository.watchResources(widget.journeyId),
       builder: (context, projectionSnapshot) {
         return StreamBuilder<OwnerSourceState>(
           stream: widget.repository.watchSource(widget.journeyId),
-          initialData: OwnerSourceState.unknown,
           builder: (context, sourceSnapshot) {
             final source = sourceSnapshot.data ?? OwnerSourceState.unknown;
-            final ownerDenied =
-                source.invalidated &&
-                const {
-                  'permission_denied',
-                  'not_found',
-                }.contains(source.lastErrorCode);
-            final projection = ownerDenied ? null : projectionSnapshot.data;
-            final items = _PreparationResource.fromProjection(projection);
+            final path = widget.resourcesPath;
+            final invalidPath = path != null &&
+                !PreparationResourcesRepository.acceptsOwnerPath(widget.journeyId, path);
+            final ownerDenied = invalidPath ||
+                PreparationResourcesRepository.ownerDenied(source);
+            // Resolve the persisted owner-denial state before showing private
+            // local content; a previous snapshot never overrides that denial.
+            final projection = ownerDenied || !sourceSnapshot.hasData
+                ? null : projectionSnapshot.data;
+            final decoded = PreparationResourceProjection.decode(projection);
+            final items = decoded.items;
             final freshness = projection == null
                 ? null
                 : PreparationResourcesRepository.freshnessPolicy.evaluate(
@@ -279,7 +284,8 @@ class _PreparationResourcesScreenState
                     now: DateTime.now(),
                     invalidated: source.invalidated,
                   );
-            final available = projection != null;
+            final available = projection != null &&
+                (decoded.complete || items.isNotEmpty);
             // Only an explicit owner denial withdraws this local depth.
 
             final surface = _surfaceAdapter.adapt(
@@ -296,6 +302,7 @@ class _PreparationResourcesScreenState
                         ? MakoloAvailabilityCue.empty
                         : MakoloAvailabilityCue.content
                   : _refreshing ||
+                        !sourceSnapshot.hasData ||
                         projectionSnapshot.connectionState ==
                             ConnectionState.waiting
                   ? MakoloAvailabilityCue.loading
@@ -321,10 +328,15 @@ class _PreparationResourcesScreenState
               body: MakoloNetworkContextFrame(
                 child: MakoloSurfaceStateView(
                   state: surface,
-                  empty: const MakoloEmptyState(
-                    title: 'Aucun document à afficher',
-                    body: 'Les documents et instructions apparaîtront ici lorsqu’ils seront disponibles.',
-                  ),
+                  empty: decoded.complete
+                      ? const MakoloEmptyState(
+                          title: 'Aucun document à afficher',
+                          body: 'Les documents et instructions apparaîtront ici lorsqu’ils seront disponibles.',
+                        )
+                      : const MakoloEmptyState(
+                          title: 'Documents et instructions',
+                          body: 'Les ressources ne sont pas encore disponibles.',
+                        ),
                   initialLoading: const MakoloLoadingState(
                     label: 'Chargement des ressources de préparation…',
                   ),
@@ -365,7 +377,7 @@ class _PreparationResourceCard extends StatelessWidget {
     required this.onExportFile,
   });
 
-  final _PreparationResource resource;
+  final PreparationResource resource;
   final Future<bool> Function(String url) onOpenExternal;
   final bool downloading;
   final bool downloaded;
@@ -519,78 +531,4 @@ class _ExpandableResourceTextState extends State<_ExpandableResourceText> {
       ],
     );
   }
-}
-
-class _PreparationResource {
-  const _PreparationResource({
-    required this.id,
-    required this.title,
-    required this.kindLabel,
-    required this.version,
-    this.description,
-    this.occurrenceId,
-    this.text,
-    this.externalUrl,
-    this.downloadUrl,
-    this.mimeType,
-    this.size,
-  });
-
-  final String id;
-  final String title;
-  final String kindLabel;
-  final int version;
-  final String? description;
-  final String? occurrenceId;
-  final String? text;
-  final String? externalUrl;
-  final String? downloadUrl;
-  final String? mimeType;
-  final int? size;
-
-  static List<_PreparationResource> fromProjection(
-    StoredProjection? projection,
-  ) {
-    if (projection == null) return const [];
-    final raw = projection.payload['items'];
-    if (raw is! List) return const [];
-    return raw
-        .map((value) {
-          final row = value is Map<String, dynamic>
-              ? value
-              : value is Map
-              ? value.map((key, item) => MapEntry(key.toString(), item))
-              : const <String, dynamic>{};
-          final kind = _string(row['kind']) ?? 'resource';
-          return _PreparationResource(
-            id: _string(row['id']) ?? '',
-            title: _string(row['title']) ?? 'Ressource',
-            description: _string(row['description']),
-            kindLabel: switch (kind) {
-              'text' => 'Instruction',
-              'url' => 'Lien',
-              'file' => 'Fichier',
-              _ => 'Ressource',
-            },
-            version: row['version'] is num
-                ? (row['version'] as num).toInt()
-                : int.tryParse(row['version']?.toString() ?? '') ?? 1,
-            occurrenceId: _string(row['occurrence_id']),
-            text: _string(row['text']),
-            externalUrl: _string(row['external_url']),
-            downloadUrl: _string(row['download_url']),
-            mimeType: _string(row['mime_type']),
-            size: row['size'] is num
-                ? (row['size'] as num).toInt()
-                : int.tryParse(row['size']?.toString() ?? ''),
-          );
-        })
-        .where((item) => item.id.isNotEmpty && item.title.isNotEmpty)
-        .toList(growable: false);
-  }
-}
-
-String? _string(Object? value) {
-  final text = value?.toString().trim();
-  return text == null || text.isEmpty ? null : text;
 }
