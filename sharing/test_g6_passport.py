@@ -530,6 +530,43 @@ class G6SpacePassportTests(G6PassportFixtureMixin, TestCase):
         self.assertNotContains(response, self.space.contact_email)
         self.assertNotContains(response, self.space.contact_phone)
 
+    def test_public_activity_withdrawal_keeps_authorized_space_archive_readable(self):
+        from sharing.passport import build_space_passport
+        from sharing.passport_documents import (
+            issue_passport_snapshot, passport_verification_token,
+        )
+
+        snapshot = issue_passport_snapshot(build_space_passport(
+            self.space, variant="public",
+        ))
+        token = passport_verification_token(snapshot)
+        web_url = reverse("sharing:passport-verify", kwargs={"token": token})
+        api_url = reverse("sharing_api:passport-verify-reader", kwargs={"token": token})
+        self.assertTrue(self.client.get(api_url).json()["data"]["can_view_content"])
+        self.space_public_activity.visibility = ActivityVisibility.PRIVATE
+        self.space_public_activity.save(update_fields=["visibility"])
+        snapshot.refresh_from_db()
+        before = snapshot.payload.copy()
+        for reader in (None, self.outsider, self.space_owner):
+            with self.subTest(reader=reader):
+                self.client.logout()
+                if reader is not None:
+                    self.client.force_login(reader)
+                allowed = reader == self.space_owner
+                data = self.client.get(api_url).json()["data"]
+                self.assertTrue(data["integrity_ok"])
+                self.assertEqual(data["can_view_content"], allowed)
+                web = self.client.get(web_url)
+                self.assertEqual(web.context["can_view_dated_passport"], allowed)
+                if allowed:
+                    self.assertEqual(data["payload"], before)
+                    self.assertContains(web, self.space_public_activity.title)
+                else:
+                    self.assertIsNone(data["payload"])
+                    self.assertNotContains(web, self.space_public_activity.title)
+        snapshot.refresh_from_db()
+        self.assertEqual(snapshot.payload, before)
+
     def test_space_complete_requires_workspace_authority(self):
         self.client.force_login(self.outsider)
         denied = self.client.get(self.url, {"variant": "complete"})

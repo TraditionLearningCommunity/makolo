@@ -427,8 +427,14 @@ def _snapshot_content_allowed(snapshot, viewer, *, currently_public):
     if (not snapshot.is_revoked and snapshot.variant == PASSPORT_PUBLIC
             and snapshot.public_at_issue and currently_public):
         if snapshot.subject_kind == PublicSubjectKind.PROFILE:
-            return profile_public_snapshot_still_disclosable(snapshot)
-        return space_public_snapshot_still_disclosable(snapshot)
+            publicly_disclosable = profile_public_snapshot_still_disclosable(snapshot)
+        else:
+            publicly_disclosable = space_public_snapshot_still_disclosable(snapshot)
+        if publicly_disclosable:
+            return True
+        # Withdrawal closes public reading, not the subject's owner archive.
+        # Continue through the existing authenticated owner/authority gates;
+        # never make a verification token into a Sharing grant.
     if not viewer.is_authenticated:
         return False
     if snapshot.subject_kind == PublicSubjectKind.PROFILE:

@@ -92,6 +92,52 @@ class PassportReaderAPIContracts(TestCase):
         self.assertFalse(hidden.json()["data"]["can_view_content"])
         self.assertIsNone(hidden.json()["data"]["payload"])
 
+    def test_public_field_withdrawal_hides_dated_reader_from_others_not_owner_archive(self):
+        from accounts.profile_visibility import replace_profile_visibility
+
+        self.profile.public_profile = True
+        self.profile.save(update_fields=["public_profile", "updated_at"])
+        snapshot = self._issue("public")
+        api_url = self._verification_url(snapshot)
+        web_url = reverse("sharing:passport-verify", kwargs={
+            "token": passport_verification_token(snapshot),
+        })
+        self.assertTrue(self.client.get(api_url).json()["data"]["can_view_content"])
+        snapshot.refresh_from_db()
+        before = snapshot.payload.copy()
+        envelope, shared_url = self._share(snapshot)
+        self.assertEqual(self.client.get(shared_url).status_code, 200)
+        revoke_passport_share(envelope=envelope, actor=self.owner)
+        self.assertEqual(self.client.get(shared_url).status_code, 404)
+        replace_profile_visibility(
+            owner=self.owner, target_kind="field", field_key="bio", audiences=[],
+        )
+        for reader in (None, self.visitor, self.owner):
+            with self.subTest(reader=reader):
+                self.client.logout()
+                if reader is not None:
+                    self.client.force_login(reader)
+                allowed = reader == self.owner
+                response = self.client.get(api_url)
+                self.assertEqual(response.status_code, 200)
+                data = response.json()["data"]
+                self.assertEqual(data["can_view_content"], allowed)
+                self.assertTrue(data["integrity_ok"])
+                self.assertEqual(response["Cache-Control"], "private, no-store")
+                self.assertEqual(self.client.get(shared_url).status_code, 404)
+                web = self.client.get(web_url)
+                self.assertEqual(web.status_code, 200)
+                self.assertEqual(web.context["can_view_dated_passport"], allowed)
+                if allowed:
+                    self.assertEqual(data["payload"], before)
+                    self.assertContains(web, self.owner.bio)
+                else:
+                    self.assertIsNone(data["payload"])
+                    self.assertNotContains(web, self.owner.bio)
+        snapshot.refresh_from_db()
+        self.assertEqual(snapshot.payload, before)
+        self.assertFalse(snapshot.is_revoked)
+
     def test_explicit_link_reads_only_issued_version_until_revoked(self):
         snapshot = self._issue("custom")
         envelope, url = self._share(snapshot)
