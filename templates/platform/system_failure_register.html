@@ -1,0 +1,31 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<a class="link secondary" href="{% url 'platform_web:system' %}#messages-heading">Retour aux échanges entre services</a>
+<section class="section" aria-labelledby="failure-heading">
+<h2 id="failure-heading">Échecs de traitement enregistrés</h2>
+<p class="muted">Observation du {{ observed_at|date:'d/m/Y à H:i' }}. Les traitements actuellement marqués en échec dans le registre des messages entre services ; cela ne qualifie pas à lui seul le fonctionnement global de Makolo.</p>
+<form method="get" class="formline" role="search" aria-label="Filtrer les échecs de traitement">
+<label for="failure-event">Référence exacte du message</label>
+<input type="search" name="event" id="failure-event" value="{{ event_reference }}" maxlength="36">
+<label for="failure-consumer">Service destinataire exact</label>
+<input type="search" name="consumer" id="failure-consumer" value="{{ consumer_filter }}" maxlength="100">
+<button type="submit">Filtrer</button>
+<a class="link secondary" href="{% url 'platform_web:system-failure-register' %}">Effacer les filtres</a>
+</form>
+{% if invalid_filter %}<p role="alert">Critères invalides ; aucun résultat affiché. Corrigez les critères.</p>{% else %}<p>{{ failure_page.paginator.count }} échec{{ failure_page.paginator.count|pluralize }} dans ce périmètre.</p>{% endif %}
+<div class="tablebox" role="region" aria-label="Échecs enregistrés" tabindex="0">
+<table><thead><tr><th scope="col">Situation</th><th scope="col">Essais</th><th scope="col">Dernière modification</th></tr></thead><tbody>
+{% for failure in failure_page %}
+<tr><th scope="row"><strong>Traitement en échec</strong><details><summary>Détails techniques</summary><dl><dt>Référence du message</dt><dd>{{ failure.event_id }}</dd><dt>Type de message</dt><dd>{{ failure.event_type }}</dd><dt>Service destinataire</dt><dd>{{ failure.consumer }}</dd></dl></details></th><td>{{ failure.attempts }} / {{ failure.max_attempts }}</td><td>{{ failure.last_changed|date:'d/m/Y H:i' }}</td></tr>
+{% empty %}<tr><td colspan="3">Aucun échec enregistré correspondant aux critères.</td></tr>{% endfor %}
+</tbody></table>
+</div>
+{% if failure_page.has_other_pages %}
+<nav aria-label="Pages des échecs de traitement">
+{% if failure_page.has_previous %}<a class="link secondary" href="?event={{ event_reference|urlencode }}&amp;consumer={{ consumer_filter|urlencode }}&amp;page={{ failure_page.previous_page_number }}">Précédente</a>{% endif %}
+<span>Page {{ failure_page.number }} sur {{ failure_page.paginator.num_pages }}</span>
+{% if failure_page.has_next %}<a class="link secondary" href="?event={{ event_reference|urlencode }}&amp;consumer={{ consumer_filter|urlencode }}&amp;page={{ failure_page.next_page_number }}">Suivante</a>{% endif %}
+</nav>{% endif %}
+<p class="muted">Une relance nécessite une vérification technique et n’est pas disponible depuis cet écran.</p>
+</section>
+{% endblock %}

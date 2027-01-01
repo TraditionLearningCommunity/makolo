@@ -44,6 +44,7 @@
   </div>
   <h2>Échecs de traitement récents</h2>
   {% if domain_events.failures_truncated %}<p>Seuls les {{ domain_events.failure_limit }} échecs les plus récemment modifiés sont affichés. D’autres échecs existent.</p>{% endif %}
+  <p><a class="link secondary" href="{% url 'platform_web:system-failure-register' %}">Consulter les échecs enregistrés</a></p>
   <div class="tablebox" role="region" aria-label="Échecs observés" tabindex="0">
     <table><thead><tr><th scope="col">Situation</th><th scope="col">Essais</th><th scope="col">Dernière modification</th></tr></thead><tbody>
     {% for failure in domain_events.failures %}

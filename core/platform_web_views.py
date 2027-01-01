@@ -112,6 +112,26 @@ class PlatformSystemView(PlatformView):
         return context
 
 
+class PlatformSystemFailureRegisterView(PlatformView):
+    module = "operations"
+    page = "system"
+    heading = "Échecs de traitement"
+    template_name = "platform/system_failure_register.html"
+    http_method_names = ["get", "head", "options"]
+
+    def get_context_data(self, **kwargs):
+        from core.platform_system_projection import operator_failed_event_page
+
+        context = super().get_context_data(**kwargs)
+        context.update(operator_failed_event_page(
+            self.request.user,
+            event_reference=self.request.GET.get("event", ""),
+            consumer=self.request.GET.get("consumer", ""),
+            page=self.request.GET.get("page"),
+        ))
+        return context
+
+
 class PlatformAuditView(PlatformView):
     module = "operations"
     page = "audit"

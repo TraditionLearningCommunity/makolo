@@ -11,7 +11,7 @@ from .platform_curation_views import PlatformCurationCreateView, PlatformCuratio
 from .platform_web_views import (
     PlatformAuditView, PlatformHomeView, PlatformInteroperabilityView,
     PlatformInvestigateView, PlatformSpaceInvestigationView, PlatformEventInvestigationView, PlatformOperationsView, PlatformTrustView, PlatformCurationView, PlatformOpportunityMergeView, PlatformSubscriptionsView, PlatformRecognitionSimulationView,
-    PlatformRecognitionView, PlatformRecognitionAvailabilityView, PlatformRecognitionActionView, PlatformSystemView, PlatformSpaceDecisionView, PlatformEventDecisionView,
+    PlatformRecognitionView, PlatformRecognitionAvailabilityView, PlatformRecognitionActionView, PlatformSystemView, PlatformSystemFailureRegisterView, PlatformSpaceDecisionView, PlatformEventDecisionView,
 )
 
 app_name = "platform_web"
@@ -32,6 +32,7 @@ urlpatterns = [
     path("operations/spaces/<uuid:pk>/decide/", PlatformSpaceDecisionView.as_view(), name="space-decision"),
     path("operations/events/<uuid:pk>/decide/", PlatformEventDecisionView.as_view(), name="event-decision"),
     path("system/", PlatformSystemView.as_view(), name="system"),
+    path("system/failures/", PlatformSystemFailureRegisterView.as_view(), name="system-failure-register"),
     path("audit/", PlatformAuditView.as_view(), name="audit"),
     path("trust/", PlatformTrustView.as_view(), name="trust"),
     path("trust/<str:case_type>/<uuid:pk>/", PlatformTrustCaseView.as_view(), name="trust-case"),
