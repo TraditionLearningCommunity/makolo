@@ -98,6 +98,21 @@ class PersonalActivityCreationTests(TestCase):
         self.assertEqual(self.api.get(created.data["links"]["draft"]).status_code, 403)
         self.assertEqual(self.api.patch(created.data["links"]["draft"], {"creation_id": str(uuid4())}, format="json").status_code, 400)
 
+    def test_reference_is_not_a_primary_key_override_or_delete_capability(self):
+        forced_id = str(uuid4())
+        for field in ("id", "activity_id", "owner_profile", "space", "status"):
+            response = self.api.post(self.url, dict(self.command, **{field: forced_id}), format="json")
+            self.assertEqual(response.status_code, 400)
+        self.assertEqual(Activity.objects.filter(owner_profile=self.owner).count(), 0)
+        created = self.api.post(self.url, self.command, format="json")
+        self.assertEqual(created.status_code, 201)
+        activity_id = created.data["id"]
+        self.assertFalse(Activity.objects.filter(pk=forced_id).exists())
+        for url in (self.url, created.data["links"]["draft"], created.data["links"]["detail"]):
+            self.assertEqual(self.api.delete(url).status_code, 405)
+        self.assertTrue(Activity.objects.filter(pk=activity_id, owner_profile=self.owner).exists())
+        self.assertEqual(self.api.post(self.url, self.command, format="json").status_code, 200)
+
     def test_collision_has_neutral_conflict_without_touching_foreign_object(self):
         # Deliberate synthetic PK collision with the deterministic namespace.
         # This is not an externally discovered identifier or real user data.
