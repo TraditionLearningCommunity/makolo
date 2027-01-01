@@ -55,12 +55,13 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
   }
 
   bool _current(AppRuntime runtime, int epoch) =>
-      mounted && identical(runtime,widget.runtime) && epoch == _scopeEpoch;
+      mounted && identical(runtime, widget.runtime) && epoch == _scopeEpoch;
 
   Future<bool> _sessionIsCurrent(AppRuntime runtime, int epoch) async {
     try {
       final current = await runtime.tokens.readSession();
-      return _current(runtime,epoch) && runtime.session?.profileId != null &&
+      return _current(runtime, epoch) &&
+          runtime.session?.profileId != null &&
           runtime.session!.sameLineage(current);
     } on Object {
       return false;
@@ -68,7 +69,7 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
   }
 
   void _forgetOldSession(AppRuntime runtime, int epoch) {
-    if (!_current(runtime,epoch)) return;
+    if (!_current(runtime, epoch)) return;
     setState(() {
       _invitations = null;
       _verified = false;
@@ -77,18 +78,21 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
     });
   }
 
-  static List<Map<String,dynamic>> _parseRows(Map<String,dynamic> payload) {
+  static List<Map<String, dynamic>> _parseRows(Map<String, dynamic> payload) {
     final list = payload['results'];
     if (list is! List) throw const FormatException('Missing invitations');
     final seen = <String>{};
-    final rows = <Map<String,dynamic>>[];
+    final rows = <Map<String, dynamic>>[];
     for (final entry in list) {
       if (entry is! Map) throw const FormatException('Invalid invitation');
-      final row = Map<String,dynamic>.from(entry);
+      final row = Map<String, dynamic>.from(entry);
       final id = row['id'];
       final projectId = row['project_id'];
-      if (id is! String || id.isEmpty || !seen.add(id) ||
-          projectId is! String || projectId.isEmpty) {
+      if (id is! String ||
+          id.isEmpty ||
+          !seen.add(id) ||
+          projectId is! String ||
+          projectId.isEmpty) {
         throw const FormatException('Invalid invitation identity');
       }
       rows.add(row);
@@ -104,25 +108,25 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
     if (api == null || profileId == null) return;
     final epoch = _scopeEpoch;
     final version = ++_readVersion;
-    bool current() => _current(runtime,epoch) && version == _readVersion;
+    bool current() => _current(runtime, epoch) && version == _readVersion;
     setState(() {
       _loading = true;
       _verified = false;
       _error = null;
     });
     try {
-      if (!await _sessionIsCurrent(runtime,epoch)) {
-        if (current()) _forgetOldSession(runtime,epoch);
+      if (!await _sessionIsCurrent(runtime, epoch)) {
+        if (current()) _forgetOldSession(runtime, epoch);
         return;
       }
       if (!current()) return;
       final payload = (await api.get(
         'api/v1/objectives/projects/invitations/',
-        expectedProfileId:profileId,
+        expectedProfileId: profileId,
       )).jsonObject();
       if (!current()) return;
-      if (!await _sessionIsCurrent(runtime,epoch)) {
-        if (current()) _forgetOldSession(runtime,epoch);
+      if (!await _sessionIsCurrent(runtime, epoch)) {
+        if (current()) _forgetOldSession(runtime, epoch);
         return;
       }
       if (!current()) return;
@@ -133,17 +137,17 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
         _partial = rows.length >= 100;
       });
     } on MakoloRequestCancelled {
-      if (current()) _forgetOldSession(runtime,epoch);
+      if (current()) _forgetOldSession(runtime, epoch);
     } on MakoloApiError catch (error) {
-      if (current() && const {401,403,404}.contains(error.statusCode)) {
+      if (current() && const {401, 403, 404}.contains(error.statusCode)) {
         setState(() {
           _invitations = null;
           _partial = false;
           _error = 'Invitations indisponibles.';
         });
       } else if (current()) {
-        if (!await _sessionIsCurrent(runtime,epoch)) {
-          if (current()) _forgetOldSession(runtime,epoch);
+        if (!await _sessionIsCurrent(runtime, epoch)) {
+          if (current()) _forgetOldSession(runtime, epoch);
         } else if (current()) {
           setState(() => _error = 'Invitations indisponibles.');
         }
@@ -151,8 +155,8 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
     } on Object {
       if (current()) {
         // A failed local or remote read cannot certify a current empty inbox.
-        if (!await _sessionIsCurrent(runtime,epoch)) {
-          if (current()) _forgetOldSession(runtime,epoch);
+        if (!await _sessionIsCurrent(runtime, epoch)) {
+          if (current()) _forgetOldSession(runtime, epoch);
         } else if (current()) {
           setState(() => _error = 'Invitations indisponibles.');
         }
@@ -169,10 +173,20 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
     final api = runtime.api;
     final session = runtime.session;
     final epoch = _scopeEpoch;
-    if (id is! String || projectId is! String || api == null ||
-        session?.profileId == null || !_verified || _responding != null ||
-        _loading || !(_invitations?.any((candidate) =>
-          candidate['id'] == id && candidate['project_id'] == projectId) ?? false)) return;
+    if (id is! String ||
+        projectId is! String ||
+        api == null ||
+        session?.profileId == null ||
+        !_verified ||
+        _responding != null ||
+        _loading ||
+        !(_invitations?.any(
+              (candidate) =>
+                  candidate['id'] == id && candidate['project_id'] == projectId,
+            ) ??
+            false)) {
+      return;
+    }
     setState(() {
       _responding = id;
       _verified = false;
@@ -181,22 +195,22 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
     var confirmed = false;
     var dispatchAttempted = false;
     try {
-      if (!await _sessionIsCurrent(runtime,epoch)) {
-        _forgetOldSession(runtime,epoch);
+      if (!await _sessionIsCurrent(runtime, epoch)) {
+        _forgetOldSession(runtime, epoch);
         return;
       }
-      if (!_current(runtime,epoch)) return;
+      if (!_current(runtime, epoch)) return;
       dispatchAttempted = true;
       final response = (await api.postForSession(
         'api/v1/objectives/projects/invitations/${Uri.encodeComponent(id)}/respond/',
-        expectedSession:session!,
+        expectedSession: session!,
         body: {'action': accept ? 'accept' : 'decline'},
       )).jsonObject();
-      if (!await _sessionIsCurrent(runtime,epoch)) {
-        _forgetOldSession(runtime,epoch);
+      if (!await _sessionIsCurrent(runtime, epoch)) {
+        _forgetOldSession(runtime, epoch);
         return;
       }
-      if (!_current(runtime,epoch)) return;
+      if (!_current(runtime, epoch)) return;
       if (response['id'] != id ||
           response['status'] != (accept ? 'accepted' : 'declined') ||
           !response.containsKey('project_id') ||
@@ -208,33 +222,39 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
         _invitations?.removeWhere((invitation) => invitation['id'] == id);
       });
     } on MakoloRequestCancelled {
-      _forgetOldSession(runtime,epoch);
+      _forgetOldSession(runtime, epoch);
     } on Object {
-      if (_current(runtime,epoch)) {
-        if (!await _sessionIsCurrent(runtime,epoch)) {
-          _forgetOldSession(runtime,epoch);
-        } else if (_current(runtime,epoch)) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(dispatchAttempted
-              ? 'Réponse non confirmée. Vérifiez vos invitations avant de réessayer.'
-              : 'Réponse non envoyée.'),
-          ));
+      if (_current(runtime, epoch)) {
+        if (!await _sessionIsCurrent(runtime, epoch)) {
+          _forgetOldSession(runtime, epoch);
+        } else if (mounted && _current(runtime, epoch)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                dispatchAttempted
+                    ? 'Réponse non confirmée. Vérifiez vos invitations avant de réessayer.'
+                    : 'Réponse non envoyée.',
+              ),
+            ),
+          );
         }
       }
     } finally {
-      if (_current(runtime,epoch)) {
+      if (_current(runtime, epoch)) {
         setState(() => _responding = null);
         // Re-read authority after a confirmed or uncertain dispatch. Never
         // automatically replay a response that may already be committed.
-        if (await _sessionIsCurrent(runtime,epoch)) {
-          if (_current(runtime,epoch)) unawaited(_load());
+        if (await _sessionIsCurrent(runtime, epoch)) {
+          if (_current(runtime, epoch)) unawaited(_load());
         } else {
-          _forgetOldSession(runtime,epoch);
+          _forgetOldSession(runtime, epoch);
         }
       }
     }
-    if (confirmed && accept && await _sessionIsCurrent(runtime,epoch) &&
-        _current(runtime,epoch)) {
+    if (confirmed &&
+        accept &&
+        await _sessionIsCurrent(runtime, epoch) &&
+        _current(runtime, epoch)) {
       widget.onOpenProject(projectId);
     }
   }
@@ -256,87 +276,108 @@ class _ProjectInvitationsScreenState extends State<ProjectInvitationsScreen> {
         ],
       ),
       body: rows == null
-        ? Center(
-          child: _loading
-            ? const CircularProgressIndicator.adaptive()
-            : Column(
-              mainAxisSize:MainAxisSize.min,
-              children:[
-                Text(_error ?? 'Invitations indisponibles.'),
-                TextButton.icon(
-                  onPressed:_load,icon:const Icon(Icons.refresh_rounded),
-                  label:const Text('Réessayer'),
+          ? Center(
+              child: _loading
+                  ? const CircularProgressIndicator.adaptive()
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_error ?? 'Invitations indisponibles.'),
+                        TextButton.icon(
+                          onPressed: _load,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Réessayer'),
+                        ),
+                      ],
+                    ),
+            )
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 8,
+                  horizontal: 16,
                 ),
-              ],
-            ),
-        )
-        : RefreshIndicator(
-          onRefresh:_load,
-          child: ListView(
-            physics:const AlwaysScrollableScrollPhysics(),
-            padding:const EdgeInsets.symmetric(vertical:8,horizontal:16),
-            children:[
-              if (rows.isEmpty)
-                Padding(
-                  padding:const EdgeInsets.symmetric(vertical:24),
-                  child:Center(child:Text(_verified
-                    ? 'Aucune invitation en attente.'
-                    : _loading ? 'Vérification des invitations…'
-                    : 'Les invitations ne sont pas actualisées.')),
-                ),
-              if (rows.isNotEmpty && !_verified && !_loading &&
-                  _responding == null)
-                const Padding(
-                  padding:EdgeInsets.symmetric(vertical:8),
-                  child:Text('Dernières invitations connues. Actualisez avant de répondre.'),
-                ),
-              // The existing owner API returns at most 100 pending rows.
-              // Do not claim an exhaustive collection at that boundary.
-              if (_partial)
-                const Padding(
-                  padding:EdgeInsets.symmetric(vertical:8),
-                  child:Text('Premières invitations reçues. D’autres peuvent rester à consulter.'),
-                ),
-              for (final row in rows) ...[
-                Padding(
-                  padding:const EdgeInsets.symmetric(vertical:8),
-                  child:Column(
-                    crossAxisAlignment:CrossAxisAlignment.start,
-                    children:[
-                      Text(
-                        row['project_title']?.toString() ?? 'Projet',
-                        style:Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(fontWeight:FontWeight.w700),
-                      ),
-                      const SizedBox(height:3),
-                      Text(
-                        '${row['invited_by'] ?? ''} · ${row['role'] ?? ''}',
-                        style:Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const SizedBox(height:7),
-                      Align(
-                        alignment:Alignment.centerRight,
-                        child:Wrap(spacing:7,runSpacing:7,
-                          children:[
-                            TextButton(
-                              onPressed:canRespond ? () => _respond(row,false) : null,
-                              child:const Text('Décliner'),
-                            ),
-                            FilledButton(
-                              onPressed:canRespond ? () => _respond(row,true) : null,
-                              child:const Text('Accepter'),
-                            ),
-                          ],
+                children: [
+                  if (rows.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Center(
+                        child: Text(
+                          _verified
+                              ? 'Aucune invitation en attente.'
+                              : _loading
+                              ? 'Vérification des invitations…'
+                              : 'Les invitations ne sont pas actualisées.',
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                const Divider(height:1),
-              ],
-            ],
-          ),
-        ),
+                    ),
+                  if (rows.isNotEmpty &&
+                      !_verified &&
+                      !_loading &&
+                      _responding == null)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'Dernières invitations connues. Actualisez avant de répondre.',
+                      ),
+                    ),
+                  // The existing owner API returns at most 100 pending rows.
+                  // Do not claim an exhaustive collection at that boundary.
+                  if (_partial)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'Premières invitations reçues. D’autres peuvent rester à consulter.',
+                      ),
+                    ),
+                  for (final row in rows) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            row['project_title']?.toString() ?? 'Projet',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${row['invited_by'] ?? ''} · ${row['role'] ?? ''}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 7),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: Wrap(
+                              spacing: 7,
+                              runSpacing: 7,
+                              children: [
+                                TextButton(
+                                  onPressed: canRespond
+                                      ? () => _respond(row, false)
+                                      : null,
+                                  child: const Text('Décliner'),
+                                ),
+                                FilledButton(
+                                  onPressed: canRespond
+                                      ? () => _respond(row, true)
+                                      : null,
+                                  child: const Text('Accepter'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                  ],
+                ],
+              ),
+            ),
     );
   }
 }

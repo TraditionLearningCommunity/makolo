@@ -334,7 +334,8 @@ List<RouteBase> continuityRoutes(AppRuntime runtime) => [
   ),
   GoRoute(
     path: '/project-invitations',
-    builder: (context, state) => runtime.api == null || runtime.session?.profileId == null
+    builder: (context, state) =>
+        runtime.api == null || runtime.session?.profileId == null
         ? const MakoloSecondaryScreen(
             title: 'Invitations',
             message: 'Les invitations sont indisponibles.',
