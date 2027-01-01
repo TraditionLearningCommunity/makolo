@@ -95,6 +95,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
   String _readinessFilter = 'all';
   String? _spaceSlug;
   int _contextRevision = 0;
+  final _inviteContextRevision = ValueNotifier(0);
   ActorContext? _lastActor;
   final _search = TextEditingController();
 
@@ -111,6 +112,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
     _search.clear();
     setState(() {
       _contextRevision++;
+      _inviteContextRevision.value = _contextRevision;
       _spaceSlug = next;
       _mode = _ProjectMode.summary;
       _stateFilter = 'all';
@@ -176,6 +178,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
         widget.actorContext?.value != _lastActor ||
         selected != _spaceSlug) {
       _contextRevision++;
+      _inviteContextRevision.value = _contextRevision;
       _lastActor = widget.actorContext?.value;
       _spaceSlug = selected;
       _bind();
@@ -199,6 +202,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
     widget.actorContext?.removeListener(_actorChanged);
     _search.removeListener(_changed);
     _search.dispose();
+    _inviteContextRevision.dispose();
     super.dispose();
   }
 
@@ -924,6 +928,20 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
   Future<void> _grantProjectAccess(Map<String, dynamic> project) async {
     final revision = _contextRevision;
     if (!_enabled || widget.api == null) return;
+    final api = widget.api!;
+    final session = widget.session;
+    final tokens = widget.tokens;
+    final projectId = widget.id;
+    final spaceSlug = _spaceSlug;
+    if (session == null || tokens == null) return;
+    bool current() => mounted && revision == _contextRevision &&
+        widget.api == api && widget.tokens == tokens && widget.session == session;
+    try {
+      if (!session.sameLineage(await tokens.readSession()) || !current()) return;
+    } on Object {
+      return;
+    }
+    if (!mounted) return;
     final collaboration = _map(project['collaboration']);
     final invited = await showModalBottomSheet<bool>(
       context: context,
@@ -931,14 +949,24 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen> {
       showDragHandle: true,
       useSafeArea: true,
       builder: (_) => ProjectInviteSheet(
-        api: widget.api!,
-        projectId: widget.id,
-        spaceSlug: _spaceSlug,
+        api: api,
+        projectId: projectId,
+        spaceSlug: spaceSlug,
+        session: session,
+        tokens: tokens,
+        contextRevision: _inviteContextRevision,
+        isContextCurrent: current,
         roles: _list(collaboration['roles']),
         candidates: _list(collaboration['candidate_profiles']),
       ),
     );
-    if (invited == true && _lifecycleContextCurrent(revision)) {
+    if (invited != true || !current()) return;
+    try {
+      if (!session.sameLineage(await tokens.readSession()) || !current()) return;
+    } on Object {
+      return;
+    }
+    if (_lifecycleContextCurrent(revision)) {
       _notice('Invitation envoyée.');
       // The Project is refreshed for the sender; no Mandate is synthesized.
       unawaited(_refresh());
