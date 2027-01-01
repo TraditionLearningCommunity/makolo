@@ -74,9 +74,11 @@
     <div class="grid gap-6 xl:grid-cols-2">
         <section class="rounded-3xl bg-white p-6 shadow-sm dark:bg-zinc-950">
             <h2 class="text-xl font-black">Workers</h2>
+            <a href="{% url 'platform_web:system' %}#services-heading">Consulter les présences</a>
+            {% if operations.workers_truncated %}<p>Premières présences observées. Le registre complet est accessible dans Platform.</p>{% endif %}
             <div class="mt-4 divide-y divide-zinc-200 dark:divide-zinc-800">
                 {% for worker in operations.workers %}
-                    <div class="py-3"><div class="flex items-center justify-between"><div><p class="font-semibold">{{ worker.worker_name }} / {{ worker.instance_id }}</p><p class="text-sm text-zinc-500">Dernier heartbeat {{ worker.last_seen_at|date:'d/m H:i:s' }}</p></div><span class="rounded-full px-3 py-1 text-xs font-bold {% if worker.stale %}bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200{% else %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200{% endif %}">{% if worker.stale %}STALE{% else %}{{ worker.state|upper }}{% endif %}</span></div>{% if worker.last_error %}<p class="mt-2 text-sm text-rose-800 dark:text-rose-300">{{ worker.last_error }}</p>{% endif %}</div>
+                    <div class="py-3"><div class="flex items-center justify-between"><div><p class="font-semibold">{{ worker.worker_name }} / {{ worker.instance_id }}</p><p class="text-sm text-zinc-500">Dernier heartbeat {{ worker.last_seen_at|date:'d/m H:i:s' }}</p></div><span class="rounded-full px-3 py-1 text-xs font-bold {% if worker.stale %}bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200{% else %}bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200{% endif %}">{% if worker.stale %}STALE{% else %}{{ worker.state|upper }}{% endif %}</span></div></div>
                 {% empty %}<p class="py-4 text-zinc-500">Aucun heartbeat enregistré. Le worker apparaîtra ici après son prochain cycle.</p>{% endfor %}
             </div>
         </section>

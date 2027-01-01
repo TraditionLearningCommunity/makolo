@@ -22,7 +22,7 @@ from authorization.services import can
 from core.platform_presentation import platform_modules_for
 from interoperability.presentation import present_connection
 from interoperability.platform_projection import build_platform_interoperability_payload
-from operations.product_overview import build_product_operations_overview
+from operations.product_overview import build_product_operations_overview, operator_worker_observation
 from operations.selectors import (
     get_operations_audit_logs, get_operations_incidents,
     get_operations_organizations, get_worker_heartbeats,
@@ -107,6 +107,10 @@ class PlatformSystemView(PlatformView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["overview"] = build_product_operations_overview(self.request.user)
+        context.update(operator_worker_observation(
+            self.request.user, at=context["overview"]["generated_at"],
+            status=self.request.GET.get("presence", ""), page=self.request.GET.get("worker_page"),
+        ))
         from core.platform_system_projection import operator_event_status
         context["domain_events"] = operator_event_status(self.request.user)
         return context

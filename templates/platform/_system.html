@@ -2,15 +2,27 @@
   <div class="section-heading"><div><h2 id="services-heading">Services observés</h2><p class="muted">Dernière observation : {{ overview.generated_at|date:'d/m/Y à H:i' }}</p></div><a class="link secondary" href="{% url 'platform_web:interoperability' %}">Connexions</a></div>
   <p>{% if overview.health == 'healthy' %}Aucun signal critique ou élevé observé dans le périmètre opérationnel.{% elif overview.health == 'critical' %}<span class="status critical">Signal critique observé</span>{% elif overview.health == 'degraded' %}<span class="status degraded">Signal élevé observé</span>{% else %}État général non établi.{% endif %}</p>
   <p class="muted">Cette observation ne confirme pas le fonctionnement de chaque service.</p>
+  <form method="get" action="{% url 'platform_web:system' %}#services-heading" class="wrap">
+    <label for="worker-presence">Présences à examiner</label>
+    <select name="presence" id="worker-presence"><option value="all"{% if worker_filter == 'all' %} selected{% endif %}>Toutes</option><option value="stale"{% if worker_filter == 'stale' %} selected{% endif %}>En retard</option></select>
+    <button type="submit">Afficher</button>
+  </form>
+  {% if worker_filter_invalid %}<p>Filtre non reconnu. Choisissez une observation.</p>{% else %}<p>{{ worker_page.paginator.count }} présence{{ worker_page.paginator.count|pluralize }} correspondant à cette observation, hors démonstration.</p>{% endif %}
   <div class="tablebox" role="region" aria-label="Tableau des états de service" tabindex="0">
     <table><thead><tr><th scope="col">Service</th><th scope="col">État observé</th><th scope="col">Dernier signal de présence</th></tr></thead><tbody>
-    {% for worker in overview.workers %}
+    {% for worker in worker_page %}
     <tr><th scope="row"><details><summary>{% if worker.worker_name == 'autopilot' %}Automatisations{% elif worker.worker_name == 'observer' %}Observation{% else %}Service observé {{ forloop.counter }}{% endif %}</summary><dl><dt>Nom technique</dt><dd>{{ worker.worker_name }}</dd><dt>Instance</dt><dd>{{ worker.instance_id }}</dd></dl></details></th>
       <td>{% if worker.stale %}<span class="status degraded">Signal en retard</span>{% elif worker.state == 'healthy' %}Opérationnel{% elif worker.state == 'degraded' %}Dégradé{% elif worker.state == 'stopped' %}Arrêté{% else %}État non établi{% endif %}</td>
       <td>{{ worker.last_seen_at|date:'d/m/Y H:i:s' }}</td></tr>
-    {% empty %}<tr><td colspan="3">Aucun signal de présence observé ; état des services inconnu.</td></tr>{% endfor %}
+    {% empty %}<tr><td colspan="3">{% if worker_filter_invalid %}Aucun résultat pour ce filtre.{% elif worker_filter == "stale" %}Aucun retard observé dans ce périmètre ; cela ne confirme pas la santé des services.{% else %}Aucun signal de présence observé ; état des services inconnu.{% endif %}</td></tr>{% endfor %}
     </tbody></table>
   </div>
+  {% if worker_page.has_other_pages %}<nav aria-label="Pages des présences" class="wrap">
+    {% if worker_page.has_previous %}<a class="link secondary" href="?presence={{ worker_filter }}&amp;worker_page={{ worker_page.previous_page_number }}#services-heading">Précédente</a>{% endif %}
+    <span>Page {{ worker_page.number }} sur {{ worker_page.paginator.num_pages }}</span>
+    {% if worker_page.has_next %}<a class="link secondary" href="?presence={{ worker_filter }}&amp;worker_page={{ worker_page.next_page_number }}#services-heading">Suivante</a>{% endif %}
+  </nav>{% endif %}
+  <div class="wrap"><a class="link secondary" href="{% url 'operations:incidents' %}">Examiner les incidents</a><a class="link" href="{% url 'operations:incident-new' %}">Ouvrir un incident si nécessaire</a></div>
 </section>
 <section class="section" aria-labelledby="notification-deliveries-heading">
   <h2 id="notification-deliveries-heading">Envois de notifications</h2>

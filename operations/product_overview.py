@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db.models import Count
 from django.utils import timezone
 
@@ -27,7 +28,7 @@ from .models import (
     WorkerState,
 )
 from .permissions import user_can_access_operations
-from .selectors import pending_organization_verifications
+from .selectors import get_worker_heartbeats, pending_organization_verifications
 
 
 TERMINAL_INCIDENT_STATUSES = {IncidentStatus.RESOLVED, IncidentStatus.DISMISSED}
@@ -55,6 +56,54 @@ def _observed_counts(queryset, *, field, choices, start, end):
     return counts, {"total": total, "rows": rows, "start": start, "end": end}
 
 
+WORKER_PAGE_SIZE = 30
+WORKER_STALE_AFTER = timedelta(minutes=2)
+
+
+def _operational_worker_population(user):
+    return _without_demo_seed(get_worker_heartbeats(user))
+
+
+def _stale_workers(queryset, *, at):
+    return queryset.filter(last_seen_at__lt=at - WORKER_STALE_AFTER).exclude(
+        state=WorkerState.STOPPED
+    )
+
+
+def _worker_values(queryset):
+    # Raw errors and metadata belong to technical tools, not this product view.
+    return queryset.order_by("worker_name", "instance_id", "pk").values(
+        "id", "worker_name", "instance_id", "state", "last_seen_at",
+    )
+
+
+def _worker_rows(rows, *, at):
+    return [
+        dict(row, stale=row["last_seen_at"] < at - WORKER_STALE_AFTER
+             and row["state"] != WorkerState.STOPPED)
+        for row in rows
+    ]
+
+
+def operator_worker_observation(user, *, at=None, status="", page=None):
+    if not user_can_access_operations(user):
+        raise PermissionDenied("Autorité Operations requise.")
+    at = at or timezone.now()
+    population = _operational_worker_population(user)
+    status = status or "all"
+    invalid = status not in {"all", "stale"}
+    queryset = (
+        population.none() if invalid else
+        _stale_workers(population, at=at) if status == "stale" else population
+    )
+    result = Paginator(_worker_values(queryset), WORKER_PAGE_SIZE).get_page(page)
+    result.object_list = _worker_rows(result, at=at)
+    return {
+        "worker_page": result, "worker_filter": status if not invalid else "",
+        "worker_filter_invalid": invalid, "worker_observed_at": at,
+    }
+
+
 def build_product_operations_overview(user):
     """Build Operations health from real records while retaining demo history.
 
@@ -71,7 +120,6 @@ def build_product_operations_overview(user):
     since_15m = now - timedelta(minutes=15)
     stale_webhook_before = now - timedelta(minutes=10)
     stale_queue_before = now - timedelta(minutes=15)
-    stale_worker_before = now - timedelta(minutes=2)
 
     incidents = _without_demo_seed(OperationsIncident.objects.all())
     open_incidents = incidents.exclude(status__in=list(TERMINAL_INCIDENT_STATUSES))
@@ -151,10 +199,8 @@ def build_product_operations_overview(user):
     failed_deliveries = notification_observation["failed_24h"]
     overdue_deliveries = notification_observation["overdue"]
 
-    workers = _without_demo_seed(WorkerHeartbeat.objects.all())
-    stale_workers = workers.filter(last_seen_at__lt=stale_worker_before).exclude(
-        state=WorkerState.STOPPED
-    )
+    workers = _operational_worker_population(user)
+    stale_workers = _stale_workers(workers, at=now)
     stale_worker_count = stale_workers.count()
 
     signals = []
@@ -224,19 +270,8 @@ def build_product_operations_overview(user):
             "created_at",
         )[:12]
     )
-    worker_rows = [
-        {
-            "id": heartbeat.pk,
-            "worker_name": heartbeat.worker_name,
-            "instance_id": heartbeat.instance_id,
-            "state": heartbeat.state,
-            "last_seen_at": heartbeat.last_seen_at,
-            "last_error": heartbeat.last_error[:300],
-            "stale": heartbeat.last_seen_at < stale_worker_before
-            and heartbeat.state != WorkerState.STOPPED,
-        }
-        for heartbeat in workers
-    ]
+    worker_preview = list(_worker_values(workers)[:WORKER_PAGE_SIZE + 1])
+    worker_rows = _worker_rows(worker_preview[:WORKER_PAGE_SIZE], at=now)
     recent_audit = list(
         _without_demo_seed(OperationsAuditLog.objects.all())
         .values("id", "action", "target_type", "target_id", "summary", "created_at")[:12]
@@ -290,5 +325,6 @@ def build_product_operations_overview(user):
         "organization_queue": org_queue,
         "incidents": incident_rows,
         "workers": worker_rows,
+        "workers_truncated": len(worker_preview) > WORKER_PAGE_SIZE,
         "recent_audit": recent_audit,
     }
