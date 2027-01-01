@@ -12,6 +12,7 @@ import '../../platform/files/native_directories.dart';
 import 'package:record/record.dart';
 
 import 'conversation_repository.dart';
+import 'conversation_media_sheet_layout.dart';
 
 String _newMediaReference() {
   final random = Random.secure();
@@ -407,210 +408,200 @@ class _ConversationMediaSheetState extends State<ConversationMediaSheet> {
     final isVoice = widget.mode == 'voice';
     final minutes = _elapsed.inMinutes.toString().padLeft(2, '0');
     final seconds = (_elapsed.inSeconds % 60).toString().padLeft(2, '0');
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          8,
-          20,
-          MediaQuery.viewInsetsOf(context).bottom + 24,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                isVoice
-                    ? 'Vocal'
-                    : widget.mode == 'document'
-                    ? 'Document'
-                    : 'Photo',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 20),
-              if (isVoice && (recording || paused)) ...[
-                Text(
-                  '$minutes:$seconds',
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    if (recording)
-                      OutlinedButton.icon(
-                        onPressed: _pause,
-                        icon: const Icon(Icons.pause_rounded),
-                        label: const Text('Pause'),
-                      ),
-                    if (paused)
-                      OutlinedButton.icon(
-                        onPressed: _resume,
-                        icon: const Icon(Icons.mic_rounded),
-                        label: const Text('Reprendre'),
-                      ),
-                    FilledButton.tonalIcon(
-                      onPressed: _stop,
-                      icon: const Icon(Icons.stop_rounded),
-                      label: const Text('Terminer'),
-                    ),
-                    TextButton(
-                      onPressed: _cancel,
-                      child: const Text('Annuler'),
-                    ),
-                  ],
-                ),
-              ],
-              if (_captureState == 'starting')
-                const Center(child: CircularProgressIndicator()),
-              if (ready) ...[
-                Text(_filename ?? 'Fichier'),
-                if (_kind == 'image' && _path != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.file(
-                        File(_path!),
-                        height: 180,
-                        width: double.infinity,
-                        fit: BoxFit.contain,
-                        cacheWidth: 720,
-                        errorBuilder: (context, error, trace) =>
-                            const Text('Aperçu indisponible'),
-                      ),
-                    ),
-                  ),
-                if (isVoice)
-                  StreamBuilder<bool>(
-                    stream: _player.playingStream,
-                    builder: (context, snapshot) {
-                      final playing = snapshot.data == true;
-                      return Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: () async {
-                            try {
-                              if (playing) {
-                                await _player.pause();
-                              } else {
-                                await _player.seek(Duration.zero);
-                                unawaited(_player.play());
-                              }
-                            } on Object {
-                              if (mounted) {
-                                setState(
-                                  () =>
-                                      _error = 'Lecture du vocal indisponible.',
-                                );
-                              }
-                            }
-                          },
-                          icon: Icon(
-                            playing
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                          ),
-                          label: Text(playing ? 'Pause' : 'Écouter'),
-                        ),
-                      );
-                    },
-                  ),
-                const SizedBox(height: 12),
-                if (widget.responsePointId == null)
-                  TextField(
-                    controller: _caption,
-                    readOnly: _sending,
-                    maxLength: 5000,
-                    decoration: const InputDecoration(
-                      labelText: 'Légende (facultative)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                if (_requiresPoint)
-                  DropdownButtonFormField<String>(
-                    initialValue: _selectedPointId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Échange',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      for (final row in _rows('exchange_targets'))
-                        DropdownMenuItem(
-                          value: row['id']?.toString(),
-                          child: Text(row['title']?.toString() ?? 'Échange'),
-                        ),
-                    ],
-                    onChanged: _sending
-                        ? null
-                        : (value) => setState(() {
-                            _selectedPointId = value;
-                            _reference = null;
-                          }),
-                  ),
-                if (_requiresAudience)
-                  DropdownButtonFormField<String>(
-                    initialValue: _selectedAudienceId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Destinataires',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      for (final row in _rows('audiences'))
-                        DropdownMenuItem(
-                          value: row['id']?.toString(),
-                          child: Text(row['label']?.toString() ?? 'Audience'),
-                        ),
-                    ],
-                    onChanged: _sending
-                        ? null
-                        : (value) => setState(() {
-                            _selectedAudienceId = value;
-                            _reference = null;
-                          }),
-                  ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    TextButton(
-                      onPressed: _sending ? null : _cancel,
-                      child: const Text('Annuler'),
-                    ),
-                    const Spacer(),
-                    FilledButton(
-                      key: const Key('conversation-media-send'),
-                      onPressed: _sending ? null : _send,
-                      child: Text(_sending ? 'Envoi…' : 'Envoyer'),
-                    ),
-                  ],
-                ),
-              ],
-              if (_captureState == 'error' && !_sending)
+    return ConversationMediaSheetLayout(
+      footer: ready
+          ? Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
                 TextButton(
-                  onPressed: isVoice ? _startRecord : _pick,
-                  child: const Text('Réessayer'),
+                  onPressed: _sending ? null : _cancel,
+                  child: const Text('Annuler'),
                 ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                FilledButton(
+                  key: const Key('conversation-media-send'),
+                  onPressed: _sending ? null : _send,
+                  child: Text(_sending ? 'Envoi…' : 'Envoyer'),
                 ),
               ],
-              if (!ready && !recording && !paused)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: _cancel,
-                    child: const Text('Fermer'),
+            )
+          : null,
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            isVoice
+                ? 'Vocal'
+                : widget.mode == 'document'
+                ? 'Document'
+                : 'Photo',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 20),
+          if (isVoice && (recording || paused)) ...[
+            Text(
+              '$minutes:$seconds',
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: [
+                if (recording)
+                  OutlinedButton.icon(
+                    onPressed: _pause,
+                    icon: const Icon(Icons.pause_rounded),
+                    label: const Text('Pause'),
+                  ),
+                if (paused)
+                  OutlinedButton.icon(
+                    onPressed: _resume,
+                    icon: const Icon(Icons.mic_rounded),
+                    label: const Text('Reprendre'),
+                  ),
+                FilledButton.tonalIcon(
+                  onPressed: _stop,
+                  icon: const Icon(Icons.stop_rounded),
+                  label: const Text('Terminer'),
+                ),
+                TextButton(onPressed: _cancel, child: const Text('Annuler')),
+              ],
+            ),
+          ],
+          if (_captureState == 'starting')
+            const Center(child: CircularProgressIndicator()),
+          if (ready) ...[
+            Text(_filename ?? 'Fichier'),
+            if (_kind == 'image' && _path != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.file(
+                    File(_path!),
+                    height: 180,
+                    width: double.infinity,
+                    fit: BoxFit.contain,
+                    cacheWidth: 720,
+                    errorBuilder: (context, error, trace) =>
+                        const Text('Aperçu indisponible'),
                   ),
                 ),
-            ],
-          ),
-        ),
+              ),
+            if (isVoice)
+              StreamBuilder<bool>(
+                stream: _player.playingStream,
+                builder: (context, snapshot) {
+                  final playing = snapshot.data == true;
+                  return Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () async {
+                        try {
+                          if (playing) {
+                            await _player.pause();
+                          } else {
+                            await _player.seek(Duration.zero);
+                            unawaited(_player.play());
+                          }
+                        } on Object {
+                          if (mounted) {
+                            setState(
+                              () => _error = 'Lecture du vocal indisponible.',
+                            );
+                          }
+                        }
+                      },
+                      icon: Icon(
+                        playing
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
+                      label: Text(playing ? 'Pause' : 'Écouter'),
+                    ),
+                  );
+                },
+              ),
+            const SizedBox(height: 12),
+            if (widget.responsePointId == null)
+              TextField(
+                controller: _caption,
+                readOnly: _sending,
+                maxLength: 5000,
+                decoration: const InputDecoration(
+                  labelText: 'Légende (facultative)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            if (_requiresPoint)
+              DropdownButtonFormField<String>(
+                initialValue: _selectedPointId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Échange',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (final row in _rows('exchange_targets'))
+                    DropdownMenuItem(
+                      value: row['id']?.toString(),
+                      child: Text(row['title']?.toString() ?? 'Échange'),
+                    ),
+                ],
+                onChanged: _sending
+                    ? null
+                    : (value) => setState(() {
+                        _selectedPointId = value;
+                        _reference = null;
+                      }),
+              ),
+            if (_requiresAudience)
+              DropdownButtonFormField<String>(
+                initialValue: _selectedAudienceId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Destinataires',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  for (final row in _rows('audiences'))
+                    DropdownMenuItem(
+                      value: row['id']?.toString(),
+                      child: Text(row['label']?.toString() ?? 'Audience'),
+                    ),
+                ],
+                onChanged: _sending
+                    ? null
+                    : (value) => setState(() {
+                        _selectedAudienceId = value;
+                        _reference = null;
+                      }),
+              ),
+          ],
+          if (_captureState == 'error' && !_sending)
+            TextButton(
+              onPressed: isVoice ? _startRecord : _pick,
+              child: const Text('Réessayer'),
+            ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+          if (!ready && !recording && !paused)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _cancel,
+                child: const Text('Fermer'),
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -1,0 +1,5 @@
+# CONV-24 — Envoi média accessible sous clavier
+
+La deuxième recette Samsung signalait le bouton Envoyer partiellement coupé dans la légende. Le composant partagé ConversationMediaSheet, déjà utilisé par trois points d'entrée, plaçait les deux actions à la fin de l'unique liste scrollable, au-dessous de l'aperçu et des choix. Ce lot conserve la capture, la légende facultative, le Point ou audience owner, et la logique d'envoi/reprise existants. Dans un viewport ordinaire, le contenu peut défiler tandis que les actions restent au-dessus du clavier; les actions s'enroulent à police large et, si l'espace disponible devient trop faible, elles reviennent dans un seul scroll sans concurrence entre deux zones. Aucune action n'est envoyée automatiquement.
+
+Deux tests widgets préparés avec aperçu/choix et clavier simulé, 360×800 à texte 1,5, paysage 640×360 à texte 2: action atteignable, tap réel sur mock callback, conservation de la légende, absence de débordement. Aucun accès au microphone, média ni service réel. Runtime, format/analyse et recette Samsung non exécutés par l'agent.
