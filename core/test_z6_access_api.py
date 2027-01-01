@@ -300,6 +300,49 @@ class Z6PersonalAccessAPIContractTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
 
+    def test_right_presentation_distinguishes_declared_window_from_validation(self):
+        from presentations.access_right import access_right_presentation
+
+        self.mine.valid_from = self.now + timedelta(hours=1)
+        self.mine.valid_until = self.now + timedelta(hours=2)
+        self.mine.save(update_fields=["valid_from", "valid_until", "updated_at"])
+        before_uses = self.mine.uses.count()
+        self.client.force_authenticate(self.owner)
+        collection = self.client.get("/api/v1/me/accesses/").json()["data"]["items"]
+        row = next(item for item in collection if item["identity"]["id"] == str(self.mine.pk))
+        self.assertEqual(row["state"]["code"], AccessStatus.VALID)
+        self.assertEqual(row["right_presentation"]["label"], "Droit accordé")
+        self.assertEqual(row["right_presentation"]["window_code"], "upcoming")
+        self.assertTrue(row["credential"]["presentable"])
+        detail = self.client.get(f"/api/v1/me/accesses/{self.mine.pk}/").json()["data"]
+        self.assertEqual(detail["right"]["state"], AccessStatus.VALID)
+        self.assertEqual(detail["right_presentation"]["window_code"], "upcoming")
+        self.assertEqual(self.client.get(
+            f"/api/v1/me/accesses/{self.mine.pk}/credential/"
+        ).status_code, 200)
+        for moment, expected in (
+            (self.mine.valid_from, "within_declared_bounds"),
+            (self.mine.valid_until, "ended"),
+        ):
+            self.assertEqual(access_right_presentation(self.mine, observed_at=moment)["window_code"], expected)
+        self.assertEqual(self.mine.uses.count(), before_uses)
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.get(f"/api/v1/me/accesses/{self.mine.pk}/").status_code, 404)
+
+        self.client.force_authenticate(user=None)
+        self.client.force_login(self.owner)
+        for url in ("/me/accesses/", f"/me/accesses/{self.mine.pk}/"):
+            response = self.client.get(url)
+            self.assertContains(response, "Droit accordé")
+            self.assertContains(response, "Période à venir")
+        self.mine.status = AccessStatus.REVOKED
+        self.mine._allow_status_transition = True
+        self.mine.save(update_fields=["status", "updated_at"])
+        revoked = access_right_presentation(self.mine, observed_at=self.now)
+        self.assertIsNone(revoked["window_code"])
+        self.assertIsNone(revoked["window_label"])
+        self.assertNotEqual(revoked["label"], "Droit accordé")
+
     def test_buyer_web_detail_never_contains_beneficiary_qr_or_access_use_history(self):
         credential = self.bought.credentials.get()
         self.client.force_authenticate(user=None)

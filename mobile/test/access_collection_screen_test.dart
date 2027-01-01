@@ -8,6 +8,7 @@ import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/design/makolo_theme.dart';
 import 'package:makolo_mobile/features/access/access_collection_screen.dart';
 import 'package:makolo_mobile/features/access/access_repository.dart';
+import 'package:makolo_mobile/features/access/access_selector.dart';
 
 Map<String, dynamic> payload({
   required String relationship,
@@ -68,6 +69,53 @@ class _PendingAccessRepository extends AccessRepository {
 }
 
 void main() {
+  test('owner window facts are observations, never reconstructed from local clock', () {
+    final old = AccessRightDisplay.fromOwner(null,stateCode:'valid',legacyLabel:'Valide');
+    expect(old.label,'Droit accordé');
+    expect(old.windowLabel,isNull);
+    for(final label in ['Période à venir','Dans la période prévue','Période terminée']) {
+      final display = AccessRightDisplay.fromOwner({
+        'label':'Droit accordé','window_label':label,
+        'observed_at':'2026-12-30T12:00:00Z',
+      },stateCode:'valid');
+      expect(display.windowLabel,'$label · dernière lecture');
+    }
+    final revoked = AccessRightDisplay.fromOwner({
+      'window_label':'Dans la période prévue','observed_at':'2026-12-30T12:00:00Z',
+    },stateCode:'revoked');
+    expect(revoked.label,'Révoqué');
+    expect(revoked.windowLabel,isNull);
+  });
+
+  testWidgets('future right is displayed with owner window and retains handoff', (tester) async {
+    final database=MakoloDatabase.memory();
+    addTearDown(database.close);
+    final store=ProfileStore(database,'profile-a');
+    final repository=AccessRepository(database:database,store:store,profileId:'profile-a');
+    final data=payload(relationship:'beneficiary');
+    (data['items'] as List).first['right_presentation']={
+      'label':'Droit accordé','window_code':'upcoming','window_label':'Période à venir',
+      'observed_at':'2026-10-09T12:00:00Z',
+    };
+    await store.putProjection(kind:AccessRepository.collectionProjectionKind,
+      resourceKey:repository.collectionResourceKey(relationship:'beneficiary',offset:0),
+      schemaVersion:1,payload:data);
+    String? opened;
+    await tester.pumpWidget(MaterialApp(theme:buildMakoloTheme(),home:AccessCollectionScreen(
+      repository:repository,onOpenAccess:(id)=>opened=id,
+    )));
+    await tester.pump();
+    expect(find.text('Droit accordé'),findsOneWidget);
+    expect(find.textContaining('Période à venir · dernière lecture'),findsOneWidget);
+    expect(find.textContaining('heure locale'),findsOneWidget);
+    expect(find.text('Valide'),findsNothing);
+    await tester.tap(find.text('Voyage Lubumbashi → Kolwezi'));
+    await tester.pump();
+    expect(opened,'access-1');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds:1));
+  });
+
   testWidgets('Mes accès renders the right without exposing credential bytes', (
     tester,
   ) async {
@@ -103,7 +151,8 @@ void main() {
 
     expect(find.text('Mes accès'), findsOneWidget);
     expect(find.text('Voyage Lubumbashi → Kolwezi'), findsOneWidget);
-    expect(find.textContaining('Valide'), findsOneWidget);
+    expect(find.text('Droit accordé'), findsOneWidget);
+    expect(find.text('Valide'), findsNothing);
     expect(find.textContaining('payload'), findsNothing);
 
     await tester.tap(find.text('Voyage Lubumbashi → Kolwezi'));

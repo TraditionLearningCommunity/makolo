@@ -16,6 +16,7 @@ from django.views.generic import TemplateView
 from access.models import AccessStatus, CredentialStatus, CredentialType
 from access.selectors import access_credential_is_presentable_to
 from access.services import render_access_credential
+from presentations.access_right import access_right_presentation
 from activities.models import Occurrence
 from activities.selectors import activities_owned_by
 from commerce.models import PaymentMode
@@ -39,7 +40,6 @@ from conversations.composing import can_ensure_context_conversation
 from conversations.presentation import conversations_for_context
 from rest_framework.exceptions import NotFound
 from .participant_presentation import (
-    access_status_label,
     journey_status_label,
     next_participant_action,
     occurrence_timing,
@@ -114,10 +114,12 @@ def _journey_card(journey, *, readiness=None):
     }
 
 
-def _access_card(access):
+def _access_card(access, *, observed_at=None):
+    presentation = access_right_presentation(access, observed_at=observed_at or timezone.now())
     return {
         "access": access,
-        "status_label": access_status_label(access.status),
+        "status_label": presentation["label"],
+        "right_presentation": presentation,
         "vocabulary": vocabulary_for(activity=access.activity, workflow=getattr(access.journey, "workflow", None)),
         "place": _primary_place(access.occurrence),
         "timing": occurrence_timing(access.occurrence),
@@ -590,7 +592,8 @@ class ParticipantAccessListView(LoginRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         profile = self.request.user
         q = _search_value(self.request)
-        active = participant_access_search(participant_active_accesses(profile), q).order_by(
+        observed_at = timezone.now()
+        active = participant_access_search(participant_active_accesses(profile, at=observed_at), q).order_by(
             "occurrence__start_at", "-created_at", "id"
         )
         history = participant_access_search(participant_access_history(profile), q).order_by("-created_at", "id")
@@ -605,9 +608,9 @@ class ParticipantAccessListView(LoginRequiredMixin, TemplateView):
         context.update(
             {
                 "q": q,
-                "active_accesses": [_access_card(access) for access in active_page.object_list],
-                "history_accesses": [_access_card(access) for access in history_page.object_list],
-                "purchased_for_others": [_access_card(access) for access in purchased_page.object_list],
+                "active_accesses": [_access_card(access, observed_at=observed_at) for access in active_page.object_list],
+                "history_accesses": [_access_card(access, observed_at=observed_at) for access in history_page.object_list],
+                "purchased_for_others": [_access_card(access, observed_at=observed_at) for access in purchased_page.object_list],
                 "active_page_obj": active_page,
                 "history_page_obj": history_page,
                 "purchased_page_obj": purchased_page,

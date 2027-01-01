@@ -5,6 +5,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from access.models import AccessCredential, AccessStatus, CredentialStatus
+from presentations.access_right import access_right_presentation
 from access.selectors import access_credential_is_presentable_to
 from core.participant_selectors import (
     participant_access_search,
@@ -134,6 +135,7 @@ def _access_item(access, *, profile, relationship, observed_at):
             "code": access.status,
             "label": access_status_label(access.status),
         },
+        "right_presentation": access_right_presentation(access, observed_at=observed_at),
         "representation": {
             "vertical": vocabulary.vertical,
             "label": vocabulary.access_noun,

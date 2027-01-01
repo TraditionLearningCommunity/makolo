@@ -11,6 +11,45 @@ class DayOfHandoff {
   final String path;
 }
 
+/// Owner-projected display facts only. A retained VALID lifecycle is not
+/// proof that the credential may be used now; legacy snapshots have no
+/// owner observation of their window state.
+class AccessRightDisplay {
+  const AccessRightDisplay({required this.label, this.windowLabel});
+  final String label;
+  final String? windowLabel;
+
+  factory AccessRightDisplay.fromOwner(Object? raw, {
+    required String? stateCode, String? legacyLabel,
+  }) {
+    final presentation = raw is Map ? raw : const {};
+    final normalized = stateCode?.trim().toLowerCase();
+    final fallback = switch (normalized) {
+      'valid' => 'Droit accordé',
+      'pending' => 'En attente',
+      'used' => 'Utilisé',
+      'cancelled' => 'Annulé',
+      'revoked' => 'Révoqué',
+      'expired' => 'Expiré',
+      'transferred' => 'Transféré',
+      _ => legacyLabel ?? 'État connu',
+    };
+    final label = normalized == 'valid'
+      ? 'Droit accordé'
+      : presentation['label'] is String
+        ? presentation['label'] as String
+        : fallback;
+    final window = normalized == 'valid' && presentation['observed_at'] is String
+        && presentation['window_label'] is String
+      ? presentation['window_label'] as String
+      : null;
+    return AccessRightDisplay(
+      label:label,
+      windowLabel:window == null ? null : '$window · dernière lecture',
+    );
+  }
+}
+
 class AccessDetailPresentation {
   const AccessDetailPresentation({
     required this.available,
@@ -28,6 +67,7 @@ class AccessDetailPresentation {
     this.accessInstructions,
     this.holderName,
     this.state,
+    this.rightDisplay,
     this.validFrom,
     this.validUntil,
     this.journeyId,
@@ -40,6 +80,7 @@ class AccessDetailPresentation {
   final String relationship;
   final bool singleUse;
   final String? state;
+  final AccessRightDisplay? rightDisplay;
   final DateTime? validFrom;
   final DateTime? validUntil;
   final String? journeyId;
@@ -101,6 +142,8 @@ class AccessDetailSelector {
           sourceInvalidated: false,
           knownOnly: true,
           state: _string(state['label']) ?? _string(state['code']),
+          rightDisplay: AccessRightDisplay.fromOwner(item['right_presentation'],
+            stateCode:_string(state['code']),legacyLabel:_string(state['label'])),
           validFrom: _dateTime(validity['from']),
           validUntil: _dateTime(validity['until']),
           occurrenceStartsAt: _dateTime(timing['start_at']),
@@ -164,6 +207,8 @@ class AccessDetailSelector {
       relationship: _string(holder['relationship']) ?? '',
       singleUse: right['single_use'] == true,
       state: _string(right['state']),
+      rightDisplay:AccessRightDisplay.fromOwner(payload['right_presentation'],
+        stateCode:_string(right['state'])),
       validFrom: _dateTime(right['valid_from']),
       validUntil: _dateTime(right['valid_until']),
       journeyId: _string(journey['id']),

@@ -583,6 +583,8 @@ def build_access_detail(*, access, profile):
             "link": f"/api/v1/occurrences/{access.occurrence_id}/",
         }
 
+    from django.utils import timezone
+    from presentations.access_right import access_right_presentation
     from tickets.selectors import ticket_transfer_web_path_for_access
 
     ticket_transfer_web = ticket_transfer_web_path_for_access(access=access, profile=profile)
@@ -598,6 +600,7 @@ def build_access_detail(*, access, profile):
             "valid_from": _iso(access.valid_from),
             "valid_until": _iso(access.valid_until),
         },
+        "right_presentation": access_right_presentation(access, observed_at=timezone.now()),
         "holder": {"relationship": relationship},
         "activity": {
             "kind": "activity",

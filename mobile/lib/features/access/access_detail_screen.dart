@@ -301,6 +301,12 @@ class _AccessContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final metadata = <MakoloMetadataItem>[
+      if (!presentation.knownOnly && presentation.rightDisplay != null)
+        MakoloMetadataItem('État à la dernière lecture : ${presentation.rightDisplay!.label}',
+          icon:Icons.info_outline_rounded),
+      if (presentation.rightDisplay?.windowLabel != null)
+        MakoloMetadataItem(presentation.rightDisplay!.windowLabel!,
+          icon:Icons.schedule_rounded),
       if (presentation.occurrenceStartsAt != null)
         MakoloMetadataItem(
           'Prévu le ${_formatDateTime(context, presentation.occurrenceStartsAt!)}',
@@ -320,12 +326,12 @@ class _AccessContent extends StatelessWidget {
         ),
       if (presentation.validFrom != null)
         MakoloMetadataItem(
-          'Valable à partir du ${_formatDateTime(context, presentation.validFrom!)}',
+          'Période prévue à partir du ${_formatDateTime(context, presentation.validFrom!)} (heure locale)',
           icon: Icons.schedule_rounded,
         ),
       if (presentation.validUntil != null)
         MakoloMetadataItem(
-          'Valable jusqu’au ${_formatDateTime(context, presentation.validUntil!)}',
+          'Période prévue jusqu’au ${_formatDateTime(context, presentation.validUntil!)} (heure locale)',
           icon: Icons.event_available_rounded,
         ),
       if (presentation.singleUse)
@@ -377,7 +383,7 @@ class _AccessContent extends StatelessWidget {
               ),
               child: Text(
                 'État lors de la dernière réception : '
-                '${presentation.state}',
+                '${presentation.rightDisplay?.label ?? presentation.state}',
               ),
             ),
           if (presentation.holderName != null)

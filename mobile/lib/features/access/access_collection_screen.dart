@@ -10,6 +10,7 @@ import '../../design/makolo_components.dart';
 import '../../design/makolo_theme.dart';
 import '../../sync/freshness.dart';
 import 'access_repository.dart';
+import 'access_selector.dart';
 
 class AccessCollectionScreen extends StatefulWidget {
   const AccessCollectionScreen({
@@ -488,6 +489,7 @@ class _AccessCollectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final contextLine = [
       if (item.context != null) item.context!,
+      if (item.windowLabel != null) item.windowLabel!,
       if (item.validity != null) item.validity!,
     ].join(' · ');
 
@@ -515,9 +517,11 @@ class _AccessCollectionCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: MakoloSpacing.sm),
-                    MakoloStatus(
-                      label: item.stateLabel,
-                      tone: _stateTone(item.stateLabel),
+                    Flexible(
+                      child: MakoloStatus(
+                        label: item.stateLabel,
+                        tone: _stateTone(item.stateLabel),
+                      ),
                     ),
                   ],
                 ),
@@ -612,12 +616,14 @@ class _AccessCollectionView {
         final place = _map(occurrence['place']);
         final validity = _map(row['validity']);
         final holder = _map(row['holder']);
+        final rightDisplay = AccessRightDisplay.fromOwner(row['right_presentation'],
+          stateCode:_string(state['code']),legacyLabel:_string(state['label']));
         items.add(
           _AccessCollectionItem(
             id: id,
             title: title,
-            stateLabel:
-                _string(state['label']) ?? _humanState(_string(state['code'])),
+            stateLabel: rightDisplay.label,
+            windowLabel: rightDisplay.windowLabel,
             context: _contextLabel(timing, place),
             validity: _validityLabel(validity),
             holder: _string(holder['display_name']),
@@ -655,6 +661,7 @@ class _AccessCollectionItem {
     required this.title,
     required this.stateLabel,
     this.context,
+    this.windowLabel,
     this.validity,
     this.holder,
   });
@@ -663,6 +670,7 @@ class _AccessCollectionItem {
   final String title;
   final String stateLabel;
   final String? context;
+  final String? windowLabel;
   final String? validity;
   final String? holder;
 }
@@ -680,17 +688,6 @@ String? _string(Object? value) {
   return text == null || text.isEmpty ? null : text;
 }
 
-String _humanState(String? value) => switch (value) {
-  'pending' => 'En attente',
-  'valid' => 'Valide',
-  'used' => 'Utilisé',
-  'cancelled' => 'Annulé',
-  'revoked' => 'Révoqué',
-  'expired' => 'Expiré',
-  'transferred' => 'Transféré',
-  _ => 'État connu',
-};
-
 String? _contextLabel(Map<String, dynamic> timing, Map<String, dynamic> place) {
   final placeName = _string(place['name']) ?? _string(place['locality']);
   final startAt = _dateTime(timing['start_at']);
@@ -707,15 +704,23 @@ String? _validityLabel(Map<String, dynamic> validity) {
   final until = _dateTime(validity['until']);
   if (from == null && until == null) return null;
   if (from != null && until != null) {
-    return 'Valable du ${_shortDate(from)} au ${_shortDate(until)}';
+    if (_shortDate(from) == _shortDate(until)) {
+      return 'Période prévue le ${_shortDate(from)} de ${_shortClock(from)} à ${_shortClock(until)} (heure locale)';
+    }
+    return 'Période prévue du ${_shortDateTime(from)} au ${_shortDateTime(until)} (heure locale)';
   }
-  if (from != null) return 'Valable à partir du ${_shortDate(from)}';
-  return 'Valable jusqu’au ${_shortDate(until!)}';
+  if (from != null) return 'À partir du ${_shortDateTime(from)} (heure locale)';
+  return 'Jusqu’au ${_shortDateTime(until!)} (heure locale)';
 }
 
 String _shortDate(DateTime value) {
   final local = value.toLocal();
   return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
+}
+
+String _shortClock(DateTime value) {
+  final local = value.toLocal();
+  return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
 }
 
 String _shortDateTime(DateTime value) {
