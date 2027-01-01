@@ -1,0 +1,20 @@
+{% extends 'operations/subscription_base.html' %}
+{% block subscription_content %}
+<section class="space-y-5">
+  <a class="mk-btn mk-btn-secondary" href="{% url 'operations:subscription-staff-offers' subscription.pk %}">Retour aux offres réservées</a>
+  <h2 class="text-xl font-bold">Demande exceptionnelle pour {{ subscription.subject }}</h2>
+  <p>{{ target.name }} · v{{ target.version }}. Cette demande ne vaut pas activation de l’offre ni autorisation de paiement.</p>
+  {% if error_message %}<p role="alert" class="notice">{{ error_message }}</p>{% endif %}
+  {% include 'subscriptions/_preview_content.html' with product_preview=product_preview staff_request=True only %}
+  {% if not product_preview.billing %}<p>Aucune condition tarifaire enregistrée pour cette version ; cela ne signifie pas qu’elle est gratuite.</p>{% endif %}
+  {% if review.can_confirm %}
+  <form class="mk-panel p-5 space-y-3" method="post">
+    {% csrf_token %}<input type="hidden" name="expected_revision" value="{{ review.revision }}">
+    <p><label for="staff-offer-reason">Motif de l’intervention exceptionnelle</label><textarea id="staff-offer-reason" name="reason" maxlength="500" required></textarea></p>
+    <label class="flex gap-2"><input type="checkbox" required name="confirmed" value="yes">Je confirme cette demande pour le titulaire de ce dossier, selon les conditions examinées.</label>
+    <p>La demande sera conservée dans les transitions. Selon les conditions tarifaires, le propriétaire peut enregistrer une obligation à régler. Aucun règlement ni finalisation ne sera effectué ici.</p>
+    <button class="mk-btn mk-btn-primary" type="submit">Enregistrer la demande</button>
+  </form>
+  {% else %}<p role="status">Cette demande n’est pas disponible dans l’état actuel du dossier ou selon l’éligibilité évaluée.</p>{% endif %}
+</section>
+{% endblock %}

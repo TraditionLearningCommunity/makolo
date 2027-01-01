@@ -24,6 +24,7 @@ from subscriptions.catalog_creation import (
 from subscriptions.catalog_addition import (BENEFIT_FIELDS, REQUIREMENT_FIELDS, PLAN_REQUIREMENT_FIELDS, add_draft_catalog_content)
 from subscriptions.catalog_draft_edit import edit_catalog_draft_billing, edit_catalog_draft_metadata
 from subscriptions.catalog_usage import catalog_version_usage
+from subscriptions.staff_transition import can_request_staff_offer
 from subscriptions.grant_review import grant_attribution_review, create_reviewed_grant
 from subscriptions.catalog_removal import draft_content_removal_review, remove_draft_catalog_content
 from subscriptions.authorization import get_subscription_for_actor, subscriptions_visible_to_actor
@@ -794,6 +795,7 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
                     subscription, can_manage=can_manage, include_catalog=False, include_sources=True,
                 ),
                 "can_manage": can_manage,
+                "can_request_staff_offer": can_request_staff_offer(self.request.user),
                 "can_grants": can_grants,
                 "can_reviews": can_reviews,
                 "grants": grants_page,

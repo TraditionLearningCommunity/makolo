@@ -38,6 +38,7 @@
 
     {% if product_preview.warnings %}<section class="rounded-2xl border border-amber-400/40 bg-amber-500/[.07] p-4" aria-label="Avertissements">{% for warning in product_preview.warnings %}<p class="text-sm font-semibold">{{ warning }}</p>{% endfor %}</section>{% endif %}
 
+    {% if not staff_request %}
     {% if not can_confirm %}<p class="rounded-2xl border p-4 text-sm" role="status" style="border-color:var(--mk-border);color:var(--mk-muted)">Vous pouvez consulter cet aperçu, mais votre Mandat ne permet pas de modifier cet abonnement.</p>{% endif %}
 
     <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
@@ -50,4 +51,5 @@
             {% endif %}
         {% endif %}
     </div>
+    {% endif %}
 </section>

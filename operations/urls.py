@@ -4,6 +4,7 @@ from .product_views import ProductOperationsDashboardView
 from .subscription_feature_views import (
     OperationsSubscriptionFeaturesView, OperationsSubscriptionFeatureDetailView,
 )
+from .staff_subscription_views import OperationsStaffOfferListView, OperationsStaffOfferReviewView
 from .subscription_grant_views import OperationsGrantQueueView, OperationsGrantDecisionView
 from .subscription_views import (
     OperationsEntitlementGrantCreateView,
@@ -80,6 +81,8 @@ urlpatterns = [
     path("subscriptions/catalog/versions/<uuid:version_id>/entitlements/<uuid:entitlement_id>/requirements/<uuid:requirement_id>/delete/", OperationsEntitlementRequirementDeleteView.as_view(), name="subscription-entitlement-requirement-delete"),
     path("subscriptions/support/", OperationsSubscriptionSupportListView.as_view(), name="subscription-support"),
     path("subscriptions/support/<uuid:subscription_id>/", OperationsSubscriptionSupportDetailView.as_view(), name="subscription-detail"),
+    path("subscriptions/support/<uuid:subscription_id>/staff-offers/", OperationsStaffOfferListView.as_view(), name="subscription-staff-offers"),
+    path("subscriptions/support/<uuid:subscription_id>/staff-offers/<uuid:version_id>/", OperationsStaffOfferReviewView.as_view(), name="subscription-staff-offer-review"),
     path("subscriptions/support/<uuid:subscription_id>/grants/new/", OperationsEntitlementGrantCreateView.as_view(), name="subscription-grant-create"),
     path("subscriptions/support/<uuid:subscription_id>/grants/<uuid:grant_id>/revoke/", OperationsEntitlementGrantRevokeView.as_view(), name="subscription-grant-revoke"),
     path("subscriptions/reviews/", OperationsSubscriptionReviewQueueView.as_view(), name="subscription-reviews"),
