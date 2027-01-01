@@ -4,7 +4,7 @@ from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
@@ -22,6 +22,7 @@ from subscriptions.catalog_creation import (
 )
 from subscriptions.catalog_draft_edit import edit_catalog_draft_billing, edit_catalog_draft_metadata
 from subscriptions.catalog_usage import catalog_version_usage
+from subscriptions.catalog_removal import draft_content_removal_review, remove_draft_catalog_content
 from subscriptions.authorization import get_subscription_for_actor, subscriptions_visible_to_actor
 from subscriptions.contracts import (PlanVersionStatus, SubscriptionItemStatus, SubscriptionPlanType,
     SubscriptionSubjectType, SubscriptionTransitionStatus)
@@ -36,7 +37,7 @@ from subscriptions.security_services import (
     complete_subscription_transition_for_actor,
     create_entitlement_grant_for_actor,
 )
-from subscriptions.services import catalog_revision, edit_draft_plan_benefit, edit_draft_requirement, prepare_plan_replacement, publish_plan_version, remove_draft_plan_version_billing_terms, retire_plan_version, update_draft_entitlement_value
+from subscriptions.services import CatalogTransitionError, catalog_revision, edit_draft_plan_benefit, edit_draft_requirement, prepare_plan_replacement, publish_plan_version, remove_draft_plan_version_billing_terms, retire_plan_version, update_draft_entitlement_value
 from subscriptions.transition_models import OPEN_TRANSITION_STATUSES, SubscriptionRequirementAssessment, SubscriptionTransition
 
 from .services import audit_action
@@ -438,14 +439,53 @@ class OperationsPlanBenefitEditView(SubscriptionCatalogManageMixin, TemplateView
         return redirect("operations:subscription-version", version_id=version.pk)
 
 
-class OperationsPlanBenefitDeleteView(SubscriptionCatalogManageMixin, View):
-    @transaction.atomic
-    def post(self, request, version_id, benefit_id):
-        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
-        benefit = get_object_or_404(PlanBenefit, pk=benefit_id, plan_version=version)
-        benefit.delete()
-        messages.success(request, "Benefit retiré du draft.")
-        return redirect("operations:subscription-version", version_id=version.pk)
+class OperationsDraftContentDeleteView(SubscriptionCatalogManageMixin, TemplateView):
+    template_name = "operations/subscription_content_remove.html"
+    kind = ""
+    object_kwarg = ""
+
+    def _arguments(self):
+        return {
+            "actor": self.request.user, "version_id": self.kwargs["version_id"],
+            "kind": self.kind, "object_id": self.kwargs[self.object_kwarg],
+            "entitlement_id": self.kwargs.get("entitlement_id") if self.kind == "entitlement_requirement" else None,
+        }
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # Historical and foreign references remain unavailable at these routes.
+        get_object_or_404(PlanVersion, pk=self.kwargs["version_id"], status=PlanVersionStatus.DRAFT)
+        try:
+            review = draft_content_removal_review(**self._arguments())
+        except (ObjectDoesNotExist, CatalogTransitionError) as exc:
+            raise Http404 from exc
+        context.update(review=review, version=review["version"],
+                       expected_revision=review["expected_revision"],
+                       kind=self.kind, error_message=kwargs.get("error_message", ""))
+        return context
+
+    def post(self, request, **kwargs):
+        context = self.get_context_data()
+        revision = (request.POST.get("expected_revision") or "").strip()
+        reason = (request.POST.get("reason") or "").strip()
+        confirmed = request.POST.get("confirmed") == "yes"
+        if not revision or not reason or len(reason)>500 or not confirmed:
+            context["error_message"] = "Confirmez le retrait et indiquez sa raison."
+            return self.render_to_response(context, status=400)
+        try:
+            remove_draft_catalog_content(**self._arguments(), expected_revision=revision,
+                                         reason=reason, confirmed=confirmed)
+        except ObjectDoesNotExist as exc:
+            raise Http404 from exc
+        except ValidationError as exc:
+            return self.render_to_response(self.get_context_data(error_message="; ".join(exc.messages)), status=409)
+        messages.success(request, "Contenu retiré du brouillon. Aucune publication.")
+        return redirect("operations:subscription-version", version_id=context["version"].pk)
+
+
+class OperationsPlanBenefitDeleteView(OperationsDraftContentDeleteView):
+    kind = "benefit"
+    object_kwarg = "benefit_id"
 
 
 class OperationsPlanEntitlementCreateView(SubscriptionCatalogManageMixin, View):
@@ -506,14 +546,9 @@ class OperationsPlanEntitlementEditView(SubscriptionCatalogManageMixin, View):
 
 
 
-class OperationsPlanEntitlementDeleteView(SubscriptionCatalogManageMixin, View):
-    @transaction.atomic
-    def post(self, request, version_id, entitlement_id):
-        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
-        entitlement = get_object_or_404(PlanEntitlement, pk=entitlement_id, plan_version=version)
-        entitlement.delete()
-        messages.success(request, "Entitlement retiré du draft.")
-        return redirect("operations:subscription-version", version_id=version.pk)
+class OperationsPlanEntitlementDeleteView(OperationsDraftContentDeleteView):
+    kind = "entitlement"
+    object_kwarg = "entitlement_id"
 
 
 class OperationsPlanRequirementCreateView(SubscriptionCatalogManageMixin, View):
@@ -607,14 +642,9 @@ class OperationsRequirementEditView(SubscriptionCatalogManageMixin, TemplateView
         return redirect("operations:subscription-version", version_id=version.pk)
 
 
-class OperationsPlanRequirementDeleteView(SubscriptionCatalogManageMixin, View):
-    @transaction.atomic
-    def post(self, request, version_id, requirement_id):
-        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
-        requirement = get_object_or_404(PlanRequirement, pk=requirement_id, plan_version=version)
-        requirement.delete()
-        messages.success(request, "Requirement retiré du draft.")
-        return redirect("operations:subscription-version", version_id=version.pk)
+class OperationsPlanRequirementDeleteView(OperationsDraftContentDeleteView):
+    kind = "plan_requirement"
+    object_kwarg = "requirement_id"
 
 
 class OperationsEntitlementRequirementCreateView(SubscriptionCatalogManageMixin, View):
@@ -647,15 +677,9 @@ class OperationsEntitlementRequirementCreateView(SubscriptionCatalogManageMixin,
         return redirect("operations:subscription-version", version_id=version.pk)
 
 
-class OperationsEntitlementRequirementDeleteView(SubscriptionCatalogManageMixin, View):
-    @transaction.atomic
-    def post(self, request, version_id, entitlement_id, requirement_id):
-        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
-        entitlement = get_object_or_404(PlanEntitlement, pk=entitlement_id, plan_version=version)
-        requirement = get_object_or_404(EntitlementRequirement, pk=requirement_id, plan_entitlement=entitlement)
-        requirement.delete()
-        messages.success(request, "Condition d’Entitlement retirée du draft.")
-        return redirect("operations:subscription-version", version_id=version.pk)
+class OperationsEntitlementRequirementDeleteView(OperationsDraftContentDeleteView):
+    kind = "entitlement_requirement"
+    object_kwarg = "requirement_id"
 
 
 class OperationsPlanVersionPublishView(SubscriptionCatalogManageMixin, View):
