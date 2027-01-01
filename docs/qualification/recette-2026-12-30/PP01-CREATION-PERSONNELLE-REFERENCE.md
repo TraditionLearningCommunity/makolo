@@ -1,0 +1,29 @@
+# PP01 — Reprise explicite de création d'un brouillon personnel
+
+Base 8d7dd453e3e5cbeae29e8cc6e2079b80f362832d ; contrat PP01–03, matrice commune : rejeu de création non qualifié. L'API POST de création rejetait une référence de commande et ne permettait pas de retrouver avec certitude le même brouillon après un accusé incertain. Le modèle adjacent de préparation d'Occurrence accepte déjà une référence client, mais l'Activity conserve son propre owner.
+
+## Correction
+
+Le POST de la collection `/api/v1/activities/personal/` accepte additivement `creation_id`, UUID facultatif. Les quatre champs et leur validation sont inchangés ; le PATCH et les autres entrées continuent à refuser ce champ. Le POST historique sans référence conserve 201 et son comportement. Le client ne fixe jamais un UUID arbitraire comme PK d'Activity : une identité est dérivée côté serveur dans un namespace UUID5 propre au domaine et au Profile connecté à partir de sa référence. Deux Profiles utilisant la même référence reçoivent des IDs distincts. Le propriétaire réel vient du compte actif relu et verrouillé ; aucun Profile ou Space choisi par le client.
+
+Le service canonique create_activity conserve la validation, le droit produit du sujet, l'attribution du mandat légitime et l'événement publication existant. Son paramètre interne activity_id facultatif utilise force_insert, jamais une mise à jour implicite. Le nouveau service explicite borne ses champs et revalide aussi le droit produit lors d'une reprise. Il vérifie une Activity personnelle créée par le même propriétaire, DRAFT, générique et ACTIVITY_MANAGE véritable, sans élargissement superuser/plateforme. Verrou Profile pour les commandes référencées du même owner et verrou Activity pour la lecture du reçu courant. Collision PK exceptionnelle : 409 neutre, aucune propriété ni champ étranger révélés ou modifiés. L'atomicité de create_activity et la contrainte de PK restent le dernier contrôle. Aucune nouvelle table ni migration.
+
+201 : création confirmée ; 200 : même DRAFT courant, même contenu et même identité confirmés, aucune seconde création, aucun deuxième mandat ni mise à jour. 409 : conflit, commande à relire, aucun effet. Une éventuelle modification et restauration ultérieure des mêmes valeurs n'autorise pas à prétendre à un reçu initial immuable : la réponse est strictement le **fait courant**. Un statut non-DRAFT, une différence de valeurs actuelle, un mandat retiré ou une collision ne produisent pas une confirmation inventée. Un droit produit suspendu refuse la commande, et la réponse owner normale peut rester consultable par le chemin habituel. Réponses de succès/conflit privées/no-store.
+
+## Preuves
+
+14 blobs du parent exact vérifiés (API, modèles, services, projections/autorité, entitlement, routes et tests de régression). Copie synthétique isolée SQLite, schéma courant (285 migrations enregistrées), TEST.NAME dédié et keepdb ; aucun test sur données de production.
+
+- RED exact : 4/4 échecs attendus (référence refusée à 400), 0,895 s.
+- GREEN large : 28/28 en 12,538 s, dont quatre nouveaux ; non-régression création ordinaire Web/API, publication personnelle et Space, préparation date personnelle, droits produit. Les deux créations historiques sans référence restent indépendantes.
+- GREEN final après signature service explicitement bornée et ajout du test course PostgreSQL : quatre nouveaux tests fonctionnels réussis, un skip PostgreSQL attendu, 5 recensés, 1,506 s. Compilation Python et System check sans erreur. Les quatre sont un rejeu, pas quatre tests indépendants supplémentaires.
+- Vérifiés : 201/200 même Activity et même réponse, timestamp inchangé, un mandat, détail DRAFT lisible, deux Profiles avec même ref créent leurs propres objets distincts, tiers 404, contenu divergent ou modifié, PUBLISHED, droit produit suspendu, mandat retiré, PATCH avec ref rejeté. Collision simulée avec un UUID déjà présent dans le domaine appartenant à un autre Profile : 409 neutre et aucun effet sur l'original.
+- Test de course réelle préparé : TransactionTestCase PostgreSQL, deux connexions et clients simultanés du même owner avec même référence, barrière avant POST, attendu 201/200 mêmes réponses, une Activity, un mandat, aucun calendrier. Fermeture de chaque connexion en finally. Le moteur local indisponible n'a pas permis d'exécuter la course ; aucun PASS PostgreSQL revendiqué. Ajouter le label activities.test_personal_activity_creation à la lane PostgreSQL existante.
+- Journaux SHA256 : RED 269fb4f99816094c39d2a60335080a919ce7c1bab31a690a39a31e8cd1534b47 ; GREEN large a87ea50b8e6f2cf5788e65ab8d393eb28b09e1e057238296c335c2165f2fe823 ; GREEN final a8c77b7145744b4aaf3efc499dd0cae416cd742e950d0e987664b937035796dd.
+
+Commande large :
+    python manage.py test activities.test_personal_activity_creation activities.test_personal_activity activities.test_personal_activity_publication activities.test_personal_occurrence organizations.test_space_activity_drafts subscriptions.test_lot3_enforcement --settings=qualification_settings --keepdb
+
+## Continuité restante
+
+Le raccord mobile doit associer à l'intention explicite un UUID stable propre au Profile et à la commande exacte avant le POST, puis accepter uniquement 201/200 owner cohérents, sans déduire l'ID serveur. Une réponse absente ne signifie pas succès ; conserver la référence et obtenir une relecture owner ou reprise explicite. Pas de réémission automatique, changement de Profile invalide l'intention, aucune donnée vraie fabriquée. 409 signifie relire le corpus propriétaire avant toute nouvelle action. Une persistance locale d'intention, le navigateur Web en interruption, le redémarrage Samsung et une double confirmation PostgreSQL demeurent à qualifier. Cette tranche n'étend pas le Web de création par formulaire à une reprise garantie et n'achève pas PP01 entièrement. Aucun changement modèle, migration, IA, ref ou déploiement.

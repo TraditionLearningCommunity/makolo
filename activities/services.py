@@ -73,7 +73,7 @@ def _emit_occurrence_created(occurrence):
 
 
 @transaction.atomic
-def create_activity(*, created_by, title, space=None, owner_profile=None, **fields) -> Activity:
+def create_activity(*, created_by, title, space=None, owner_profile=None, activity_id=None, **fields) -> Activity:
     if bool(space) == bool(owner_profile):
         raise ValidationError(
             "Toute nouvelle Activity doit appartenir soit à un Profil, soit à un Espace."
@@ -100,6 +100,7 @@ def create_activity(*, created_by, title, space=None, owner_profile=None, **fiel
         raise ValidationError({"subscription": "Votre formule ne permet pas de créer une activité actuellement."})
 
     activity = Activity(
+        **({"id": activity_id} if activity_id is not None else {}),
         space=space,
         owner_profile=owner_profile,
         created_by=created_by,
@@ -107,7 +108,7 @@ def create_activity(*, created_by, title, space=None, owner_profile=None, **fiel
         **fields,
     )
     activity.full_clean()
-    activity.save()
+    activity.save(force_insert=activity_id is not None)
 
     if owner_profile is not None:
         grant_activity_role(
