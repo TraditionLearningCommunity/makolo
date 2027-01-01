@@ -16,6 +16,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.api.projections import projection_envelope
+from core.api.privacy import PrivateNoStoreMixin
+from objectives.project_invitation_inbox import pending_project_invitation_page
 from objectives.models import ProjectDossierLink, ProjectInvitation, ProjectInvitationStatus
 from objectives.context import resolve_objective_context
 from objectives.project_workspace import project_dossier_page
@@ -274,14 +276,14 @@ class ProjectInvitationCreateAPIView(APIView):
         }, status=status.HTTP_201_CREATED)
 
 
-class ProjectInvitationInboxAPIView(APIView):
+class ProjectInvitationInboxAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        invitations = ProjectInvitation.objects.filter(
-            invitee=request.user,
-            status=ProjectInvitationStatus.PENDING,
-        ).select_related("project", "role", "invited_by").order_by("-created_at", "pk")[:100]
+        try:
+            page = pending_project_invitation_page(request.user, cursor=request.query_params.get("cursor"))
+        except ValidationError as exc:
+            return _command_error(exc)
         return Response({
             "results": [{
                 "id": str(row.pk),
@@ -290,11 +292,13 @@ class ProjectInvitationInboxAPIView(APIView):
                 "invited_by": row.invited_by.full_name or row.invited_by.username,
                 "role": _project_role_label(row.role.code),
                 "created_at": row.created_at.isoformat(),
-            } for row in invitations],
+            } for row in page["results"]],
+            "next_cursor": page["next_cursor"],
+            "has_more": page["has_more"],
         })
 
 
-class ProjectInvitationRespondAPIView(APIView):
+class ProjectInvitationRespondAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):

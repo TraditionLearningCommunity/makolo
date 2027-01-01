@@ -6,6 +6,10 @@
     <a href="{% url 'objectives:organizer' %}" aria-label="Retour aux démarches">←</a>
     <h1 style="font-size:22px;margin:0">Invitations</h1>
   </header>
+  {% if pagination_error %}
+  <p>Cette lecture a changé. Revenez aux premières invitations.</p>
+  <a href="{% url 'objectives:project-invitations' %}" class="mk-action-button" data-variant="secondary">Revenir au début</a>
+  {% else %}
   {% for invitation in invitations %}
   <article style="padding:13px 0;border-bottom:1px solid var(--mk-border)">
     <h2 style="font-size:17px;margin:0 0 5px">{{ invitation.project.title }}</h2>
@@ -25,7 +29,14 @@
     </div>
   </article>
   {% empty %}
-  <p>Aucune invitation en attente.</p>
+  {% if continued %}<p>Aucune autre invitation dans cette lecture.</p>{% else %}<p>Aucune invitation en attente.</p>{% endif %}
   {% endfor %}
+  {% if next_cursor or continued %}
+  <nav aria-label="Invitations suivantes" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:18px">
+    {% if continued %}<a href="{% url 'objectives:project-invitations' %}" class="mk-action-button" data-variant="secondary">Revenir au début</a>{% endif %}
+    {% if next_cursor %}<a href="?cursor={{ next_cursor|urlencode }}" class="mk-action-button" data-variant="primary">Invitations suivantes</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% endif %}
 </main>
 {% endblock %}
