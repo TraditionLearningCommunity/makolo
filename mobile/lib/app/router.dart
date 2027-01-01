@@ -64,6 +64,7 @@ import '../features/space/space_repository.dart';
 import '../features/space/space_request_screen.dart';
 import '../features/space/space_service_case_screen.dart';
 import '../features/space/space_work_offer_editor_screen.dart';
+import '../features/space/space_occurrence_drafts_screen.dart';
 import '../features/space/space_transport_create_screen.dart';
 import '../features/space/space_transport_departure_operations_screen.dart';
 import '../features/space/space_occurrence_screen.dart';
@@ -651,6 +652,24 @@ GoRouter createMakoloRouter(
             actor: actor,
             isCommunity: false,
             archetype: state.uri.queryParameters['archetype'],
+          );
+        },
+      ),
+      GoRoute(
+        path: '/space/:slug/work/activities/:id/occurrences',
+        builder: (context, state) {
+          final actor = runtime.actorContext?.value;
+          if (actor is! SpaceActorContext ||
+              actor.space.slug != state.pathParameters['slug']) {
+            return const MakoloSecondaryScreen(
+              title: 'Dates en préparation',
+              message: 'Choisissez l’Espace autorisé.',
+            );
+          }
+          return SpaceOccurrenceDraftsScreen(
+            runtime: runtime,
+            actor: actor,
+            activityId: state.pathParameters['id']!,
           );
         },
       ),

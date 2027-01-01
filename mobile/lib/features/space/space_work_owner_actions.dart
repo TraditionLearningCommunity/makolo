@@ -49,6 +49,8 @@ class SpaceWorkOwnerActions extends StatelessWidget {
         'open_service_case_native' =>
           '/api/v1/organizations/workspaces/$spacePart/work/service-cases/$idPart/',
         'open_day_of' => '/api/v1/operations/occurrences/$idPart/day-of/',
+        'prepare_occurrences' =>
+          '/api/v1/organizations/workspaces/$spacePart/work/activities/$idPart/occurrences/',
         _ => null,
       };
       if (ownerUrl == null ||
@@ -77,6 +79,14 @@ class SpaceWorkOwnerActions extends StatelessWidget {
         route =
             '/space/${Uri.encodeComponent(slug)}'
             '/services/cases/${Uri.encodeComponent(id)}';
+      } else if (intent == 'prepare_occurrences' &&
+          sourceKind == 'activity' &&
+          kind == 'activity' &&
+          id == sourceId) {
+        title = 'Préparer les dates';
+        icon = Icons.event_outlined;
+        route =
+            '/space/${Uri.encodeComponent(slug)}/work/activities/${Uri.encodeComponent(id)}/occurrences';
       } else if (intent == 'open_day_of' &&
           canOpenDayOf &&
           sourceKind == 'occurrence' &&
