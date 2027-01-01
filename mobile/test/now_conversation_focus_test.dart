@@ -12,6 +12,7 @@ import 'package:makolo_mobile/sync/sync_engine.dart';
 import 'package:makolo_mobile/features/now/now_screen.dart';
 import 'package:makolo_mobile/features/now/now_selector.dart';
 import 'package:makolo_mobile/navigation/destination.dart';
+import 'package:makolo_mobile/presentation/contracts/now_presentation.dart';
 
 import 'dio_testing.dart';
 import 'fakes.dart';
@@ -191,7 +192,9 @@ void main() {
             ),
           ),
         );
-        await tester.tap(find.text('Répondre').last);
+        final direct = find.byKey(ValueKey('now-point-direct-${selection.situations.single.identity}'));
+        expect(direct, findsOneWidget);
+        await tester.tap(direct);
         for (var frame = 0; frame < 120; frame++) {
           await tester.pump(const Duration(milliseconds: 25));
           if (find.text('Question du propriétaire').evaluate().isNotEmpty) {
@@ -237,5 +240,129 @@ void main() {
         '/conversations/$conversation',
       );
     }
+  });
+  for (final spaceId in <String?>[null, 'space-a']) {
+    testWidgets('simple Point title opens precise owner without N2 in ${spaceId ?? "Profile"}', (tester) async {
+      final now = DateTime.utc(2026, 12, 31);
+      final selection = const NowSelector().select(
+        projection: StoredProjection(kind: spaceId == null ? 'personal.now' : 'space.now',
+          schemaVersion: 1, receivedAt: now, payload: {'items': [
+            situation(question, 'respond', 'Répondre'),
+            situation(information, 'acknowledge', 'Confirmer la lecture'),
+          ]}),
+        now: now,
+      );
+      final opened = <String?>[];
+      final items = selection.situations;
+      expect(items.length, 2);
+      await PresentationHarness.pump(tester, child: Builder(
+        builder: (context) => NowView(
+          selection: selection,
+          actorSpaceId: spaceId,
+          profileId: 'profile-a',
+          onOpenOwner: (owner) async {
+            final path = NowScreen.ownerPathFor(owner, actorSpaceId: spaceId);
+            opened.add(path);
+            await Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => Scaffold(appBar: AppBar(title: const Text('Conversation')),
+                body: Text(Uri.parse(path!).queryParameters['focus']!)),
+            ));
+          },
+        ),
+      ));
+      for (final point in [question, information]) {
+        final item = items.singleWhere((e) => e.ownerDestination?.link?.endsWith(point) == true);
+        final title = find.byKey(ValueKey('now-point-direct-${item.identity}'));
+        expect(title, findsOneWidget);
+        expect(find.byKey(ValueKey('now-focus-${item.identity}')), findsNothing);
+        await tester.ensureVisible(title);
+        await tester.tap(title);
+        await tester.pumpAndSettle();
+        expect(find.text(point), findsOneWidget);
+        expect(opened.last, '/conversations/$conversation?focus=$point');
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byKey(ValueKey('now-n2-scroll-${item.identity}')), findsNothing);
+      }
+      expect(opened, ['/conversations/$conversation?focus=$question',
+        '/conversations/$conversation?focus=$information']);
+    });
+  }
+
+  testWidgets('legacy or malformed Point focus keeps Now depth and no direct title navigation', (tester) async {
+    final now = DateTime.utc(2026, 12, 31);
+    final raw = situation(question, 'respond', 'Répondre')
+      ..['links'] = {'detail': '$detail?focus_point=not-a-uuid'};
+    final selection = const NowSelector().select(
+      projection: StoredProjection(kind: 'personal.now', schemaVersion: 1,
+        receivedAt: now, payload: {'items': [raw]}), now: now);
+    final id = selection.situations.single.identity;
+    var opened = 0;
+    await PresentationHarness.pump(tester, child: NowView(selection: selection,
+      onOpenOwner: (_) => opened++));
+    expect(find.byKey(ValueKey('now-point-direct-$id')), findsNothing);
+    final focus = find.byKey(ValueKey('now-focus-$id'));
+    expect(focus, findsOneWidget);
+    await tester.tap(focus);
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('now-n2-scroll-$id')), findsOneWidget);
+    expect(opened, 0);
+  });
+
+  testWidgets('Point with real preparation retains useful N2', (tester) async {
+    final now = DateTime.utc(2026, 12, 31);
+    final raw = situation(question, 'respond', 'Répondre')
+      ..['makolo_preparation'] = ['Document déjà préparé'];
+    final selection = const NowSelector().select(
+      projection: StoredProjection(kind: 'personal.now', schemaVersion: 1,
+        receivedAt: now, payload: {'items': [raw]}), now: now);
+    final id = selection.situations.single.identity;
+    var opened = 0;
+    await PresentationHarness.pump(tester, child: NowView(selection: selection,
+      onOpenOwner: (_) => opened++));
+    expect(find.byKey(ValueKey('now-point-direct-$id')), findsNothing);
+    await tester.tap(find.byKey(ValueKey('now-focus-$id')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('now-n2-scroll-$id')), findsOneWidget);
+    expect(find.text('Document déjà préparé'), findsWidgets);
+    expect(opened, 0);
+  });
+
+  test('direct handoff excludes extra media, relations and decision actions', () {
+    const focusOwner = StructuredDestination(kind: 'conversation', id: conversation,
+      link: '$detail?focus_point=$question');
+    const focused = NowBusinessActionPresentation(capability: 'respond', label: 'Répondre',
+      interactionDepth: NowInteractionDepth.focused);
+    NowSituationPresentation candidate({
+      List<NowMediaBindingPresentation> media = const [],
+      List<NowRelationPresentation> relations = const [],
+      List<NowBusinessActionPresentation> actions = const [focused],
+      String? responseLabel = 'Répondre',
+    }) => NowSituationPresentation(
+      identity: 'point', reference: const StructuredDestination(kind: 'now', id: 'point'),
+      humanContext: 'Conversation', meaning: 'Question reçue',
+      emphasis: NowPresentationEmphasis.primary, ownerDestination: focusOwner,
+      mediaBindings: media, relations: relations, businessActions: actions,
+      responseLabel: responseLabel,
+    );
+    expect(nowDirectPointHandoff(candidate()), same(focusOwner));
+    expect(nowDirectPointHandoff(candidate(actions: const [])), same(focusOwner));
+    expect(nowDirectPointHandoff(candidate(actions: const [], responseLabel: null)), isNull);
+    expect(nowDirectPointHandoff(candidate(media: const [
+      NowMediaBindingPresentation(resourceRef: 'attachment', target: NowMediaTarget.subject,
+        purpose: NowMediaPurpose.establish, kind: NowMediaKind.document, authorized: true),
+    ])), isNull);
+    expect(nowDirectPointHandoff(candidate(relations: const [
+      NowRelationPresentation(kind: 'related', memberIds: ['x', 'y']),
+    ])), isNull);
+    expect(nowDirectPointHandoff(candidate(actions: const [focused, focused])), isNull);
+    expect(nowDirectPointHandoff(candidate(actions: const [
+      NowBusinessActionPresentation(capability: 'respond', label: 'Répondre',
+        interactionDepth: NowInteractionDepth.focused, confirmationRequired: true),
+    ])), isNull);
+    expect(nowDirectPointHandoff(candidate(actions: const [
+      NowBusinessActionPresentation(capability: 'accept', label: 'Accepter',
+        interactionDepth: NowInteractionDepth.directNow),
+    ])), isNull);
   });
 }
