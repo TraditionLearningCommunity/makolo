@@ -6,6 +6,7 @@ import '../../data/local/profile_store.dart';
 import '../../platform/sharing/share_gateway.dart';
 import 'conversation_attachment_viewer.dart';
 import 'conversation_list_tile.dart';
+import 'conversation_media_sheet_layout.dart';
 import 'conversation_repository.dart';
 
 /// A Conversation is the coordination around an object, not a generic group.
@@ -1293,6 +1294,21 @@ class _ConversationInvitationSheetState
     extends State<_ConversationInvitationSheet> {
   final input = TextEditingController();
   String kind = 'profile';
+  String? selectedIdentifier;
+  String? selectedLabel;
+  bool exactIdentifier = false;
+
+  bool get canSend => !sending && input.text.trim().isNotEmpty &&
+      (selectedIdentifier != null || exactIdentifier);
+
+  bool _allowedKind(Object? value) => value == 'profile' ||
+      (widget.allowCollectives && (value == 'space' || value == 'group'));
+
+  String _kindLabel(String value) => switch (value) {
+    'space' => 'Espace',
+    'group' => 'Groupe',
+    _ => 'Profil',
+  };
   List<Map<String, dynamic>> candidates = [];
   bool searching = false;
   bool sending = false;
@@ -1313,6 +1329,10 @@ class _ConversationInvitationSheetState
     final request = ++generation;
     setState(() {
       candidates = [];
+      selectedIdentifier = null;
+      selectedLabel = null;
+      exactIdentifier = false;
+      kind = 'profile';
       searching = q.length >= 2;
     });
     if (q.length < 2) return;
@@ -1323,7 +1343,8 @@ class _ConversationInvitationSheetState
       );
       if (_visible && request == generation) {
         setState(() {
-          candidates = results;
+          candidates = results.where((row) => _allowedKind(row['kind']) &&
+              (row['identifier']?.toString().trim().isNotEmpty ?? false)).toList();
           searching = false;
         });
       }
@@ -1338,7 +1359,8 @@ class _ConversationInvitationSheetState
   }
 
   Future<void> send() async {
-    if (sending || input.text.trim().isEmpty || !_visible) return;
+    if (!canSend || !_visible || !_allowedKind(kind)) return;
+    final identifier = selectedIdentifier ?? input.text.trim();
     ++generation;
     setState(() {
       sending = true;
@@ -1346,7 +1368,7 @@ class _ConversationInvitationSheetState
       error = null;
     });
     try {
-      await widget.onInvite(kind, input.text.trim());
+      await widget.onInvite(kind, identifier);
       if (mounted && _visible) Navigator.of(context).pop();
     } on Object {
       if (_visible) {
@@ -1359,115 +1381,94 @@ class _ConversationInvitationSheetState
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: SizedBox(
-      height: MediaQuery.sizeOf(context).height * .72,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Inviter par identifiant Makolo',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Aucun contact obligatoire. Les noms sont des indications : '
-              'seul le username ou slug exact sera utilisé.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: kind,
-              decoration: const InputDecoration(
-                labelText: 'Type',
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                const DropdownMenuItem(value: 'profile', child: Text('Profil')),
-                if (widget.allowCollectives) ...[
-                  const DropdownMenuItem(value: 'space', child: Text('Espace')),
-                  const DropdownMenuItem(value: 'group', child: Text('Groupe')),
-                ],
-              ],
-              onChanged: sending
-                  ? null
-                  : (value) {
-                      setState(() => kind = value ?? 'profile');
-                    },
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: input,
-              enabled: !sending,
-              maxLength: 200,
-              autocorrect: false,
-              decoration: const InputDecoration(
-                labelText: 'Identifiant Makolo',
-                hintText: 'username ou slug',
-                prefixIcon: Icon(Icons.alternate_email_rounded),
-                border: OutlineInputBorder(),
-              ),
-              onChanged: (_) {
-                setState(() => error = null);
-                unawaited(search());
+  Widget build(BuildContext context) => ConversationMediaSheetLayout(
+    footer: FilledButton.icon(
+      onPressed: canSend ? send : null,
+      icon: const Icon(Icons.person_add_alt_rounded),
+      label: Text(sending ? 'Envoi…' : 'Envoyer une invitation'),
+    ),
+    body: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Inviter', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 12),
+        TextField(
+          controller: input,
+          enabled: !sending,
+          maxLength: 200,
+          autocorrect: false,
+          decoration: const InputDecoration(
+            labelText: 'Nom ou identifiant Makolo',
+            hintText: 'Nom, @identifiant',
+            prefixIcon: Icon(Icons.alternate_email_rounded),
+            border: OutlineInputBorder(),
+          ),
+          onChanged: (_) {
+            setState(() => error = null);
+            unawaited(search());
+          },
+        ),
+        if (searching) const LinearProgressIndicator(minHeight: 2),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+        if (selectedIdentifier != null)
+          ListTile(
+            key: const Key('conversation-invite-selected'),
+            leading: const Icon(Icons.check_circle_outline),
+            title: Text(selectedLabel ?? selectedIdentifier!),
+            subtitle: Text('${_kindLabel(kind)} · @${selectedIdentifier!}'),
+          )
+        else ...[
+          for (final candidate in candidates)
+            ListTile(
+              title: Text(candidate['label']?.toString() ?? candidate['identifier'].toString()),
+              subtitle: Text('${_kindLabel(candidate['kind'].toString())} · @${candidate['identifier']}'),
+              onTap: sending ? null : () {
+                ++generation;
+                setState(() {
+                  kind = candidate['kind'].toString();
+                  selectedIdentifier = candidate['identifier'].toString();
+                  final label = candidate['label']?.toString().trim();
+                  selectedLabel = label == null || label.isEmpty ? null : label;
+                  input.text = selectedLabel ?? selectedIdentifier!;
+                  candidates = [];
+                  exactIdentifier = false;
+                  searching = false;
+                  error = null;
+                });
               },
             ),
-            if (searching) const LinearProgressIndicator(minHeight: 2),
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            Expanded(
-              child: ListView(
-                children: [
-                  for (final candidate in candidates)
-                    if (candidate['kind'] == kind)
-                      ListTile(
-                        title: Text(candidate['label']?.toString() ?? 'Makolo'),
-                        subtitle: Text(
-                          candidate['description']?.toString() ??
-                              candidate['identifier']?.toString() ??
-                              '',
-                        ),
-                        onTap: sending
-                            ? null
-                            : () {
-                                ++generation;
-                                setState(() {
-                                  kind = candidate['kind']?.toString() ?? kind;
-                                  input.text =
-                                      candidate['identifier']?.toString() ?? '';
-                                  candidates = [];
-                                  searching = false;
-                                });
-                              },
-                      ),
-                  if (!searching && candidates.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: Text(
-                        'Saisissez un identifiant exact connu, ou '
-                        'recherchez un Profil, Espace ou Groupe découvrable.',
-                      ),
-                    ),
+          if (!searching && candidates.isEmpty && input.text.trim().isEmpty)
+            const Text('Recherchez une personne ou saisissez un identifiant Makolo connu.'),
+          if (input.text.trim().isNotEmpty) ...[
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              key: const Key('conversation-invite-exact'),
+              title: const Text('Utiliser cet identifiant exact'),
+              subtitle: const Text('Si vous connaissez son identifiant, choisissez cette option.'),
+              value: exactIdentifier,
+              onChanged: sending ? null : (value) => setState(() {
+                exactIdentifier = value ?? false;
+                if (!exactIdentifier) kind = 'profile';
+              }),
+            ),
+            if (exactIdentifier && widget.allowCollectives)
+              DropdownButtonFormField<String>(
+                initialValue: kind,
+                decoration: const InputDecoration(labelText:'Type de destinataire',border:OutlineInputBorder()),
+                items: [
+                  for (final value in ['profile','space','group'])
+                    DropdownMenuItem(value:value,child:Text(_kindLabel(value))),
                 ],
+                onChanged: sending ? null : (value) => setState(() => kind = value ?? 'profile'),
               ),
-            ),
-            FilledButton.icon(
-              onPressed: sending || input.text.trim().isEmpty ? null : send,
-              icon: const Icon(Icons.person_add_alt_rounded),
-              label: Text(sending ? 'Envoi…' : 'Envoyer une invitation'),
-            ),
           ],
-        ),
-      ),
+        ],
+      ],
     ),
   );
 }

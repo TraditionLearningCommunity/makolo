@@ -100,6 +100,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'marie');
       await tester.pumpAndSettle();
+      final exact = find.byKey(const Key('conversation-invite-exact'));
+      await tester.ensureVisible(exact);
+      await tester.tap(exact);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Envoyer une invitation'));
       await tester.pump();
       expect(delayed.invites, 1);
@@ -142,6 +146,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'marie');
       await tester.pumpAndSettle();
+      final exact = find.byKey(const Key('conversation-invite-exact'));
+      await tester.ensureVisible(exact);
+      await tester.tap(exact);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Envoyer une invitation'));
       await tester.pump();
       expect(
@@ -182,6 +190,10 @@ void main() {
       await tester.tap(find.byKey(const Key('conversation-invite-identifier')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'marie');
+      await tester.pumpAndSettle();
+      final exact = find.byKey(const Key('conversation-invite-exact'));
+      await tester.ensureVisible(exact);
+      await tester.tap(exact);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Envoyer une invitation'));
       await tester.pump();
@@ -245,6 +257,80 @@ void main() {
       );
       expect(delayed.invites, 0);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  PresentationHarness.testWithLocalStorage(
+    'invitation uses an explicit candidate or exact identifier and remains accessible with keyboard',
+    (tester) async {
+      tester.view.physicalSize = const Size(360,800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.runAsync(() => putDetail(scope:'explicit',canInvite:true,canManage:true));
+      final delayed = _DelayedInvitationRepository(database:database,store:store,profileId:'profile-a',deferSearch:true);
+      await tester.pumpWidget(MaterialApp(home:ConversationDetailsScreen(repository:delayed,conversationId:'conv-1')));
+      await tester.pumpAndSettle();
+      final invite = find.byKey(const Key('conversation-invite-identifier'));
+      await tester.ensureVisible(invite);
+      await tester.tap(invite);
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom:300);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField),'mar');
+      await tester.pump();
+      final send = find.widgetWithText(FilledButton,'Envoyer une invitation');
+      expect(tester.widget<FilledButton>(send).onPressed,isNull);
+      expect(delayed.invites,0);
+      delayed.searchResponse.complete([
+        {'kind':'profile','label':'Marie distincte','identifier':'marie-unique'},
+        {'kind':'space','label':'Collectif non offert','identifier':'autre'},
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('Collectif non offert'),findsNothing);
+      expect(find.byType(DropdownButtonFormField<String>),findsNothing);
+      final candidate = find.text('Marie distincte');
+      await tester.ensureVisible(candidate);
+      await tester.tap(candidate);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('conversation-invite-selected')),findsOneWidget);
+      expect(tester.widget<FilledButton>(send).onPressed,isNotNull);
+      expect(send.hitTestable(),findsOneWidget);
+      await tester.tap(send);
+      await tester.pump();
+      expect(delayed.invites,1);
+      expect(delayed.lastKind,'profile');
+      expect(delayed.lastIdentifier,'marie-unique');
+      delayed.response.complete({'kind':'profile','status':'pending'});
+      await tester.pumpAndSettle();
+      expect(tester.takeException(),isNull);
+    },
+  );
+
+  PresentationHarness.testWithLocalStorage(
+    'changing a manually confirmed identifier requires a fresh choice',
+    (tester) async {
+      await tester.runAsync(() => putDetail(scope:'explicit',canInvite:true,canManage:true));
+      final delayed = _DelayedInvitationRepository(database:database,store:store,profileId:'profile-a');
+      await tester.pumpWidget(MaterialApp(home:ConversationDetailsScreen(repository:delayed,conversationId:'conv-1')));
+      await tester.pumpAndSettle();
+      final invite = find.byKey(const Key('conversation-invite-identifier'));
+      await tester.ensureVisible(invite);
+      await tester.tap(invite);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField),'private-id');
+      await tester.pumpAndSettle();
+      final exact = find.byKey(const Key('conversation-invite-exact'));
+      await tester.ensureVisible(exact);
+      await tester.tap(exact);
+      await tester.pumpAndSettle();
+      final send = find.widgetWithText(FilledButton,'Envoyer une invitation');
+      expect(tester.widget<FilledButton>(send).onPressed,isNotNull);
+      await tester.enterText(find.byType(TextField),'different-id');
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(send).onPressed,isNull);
+      expect(delayed.invites,0);
     },
   );
 
@@ -435,6 +521,8 @@ class _DelayedInvitationRepository extends ConversationRepository {
   final searchResponse = Completer<List<Map<String, dynamic>>>();
   final response = Completer<Map<String, dynamic>>();
   int invites = 0;
+  String? lastKind;
+  String? lastIdentifier;
   @override
   Future<List<Map<String, dynamic>>> searchInvitationCandidates({
     required String conversationId,
@@ -447,6 +535,8 @@ class _DelayedInvitationRepository extends ConversationRepository {
     required String identifier,
   }) {
     invites++;
+    lastKind = kind;
+    lastIdentifier = identifier;
     return response.future;
   }
 }

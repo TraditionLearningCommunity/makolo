@@ -1,0 +1,7 @@
+# CONV-57–59 — Choix d'un destinataire et clavier
+
+Le registre 2 constate un sélecteur Type inutile lorsqu'un seul Profile peut être invité, des libellés techniques et un bouton actif sur une saisie partielle ou recouverte par le clavier. Le service canonique participant_services.invite_identifier résout uniquement l'identifiant exact et conserve permissions et règles de consentement. Il ne faut ni imposer que le destinataire soit découvrable, ni transformer un nom en identifiant.
+
+La feuille utilise la même requête propriétaire existante, affiche uniquement les catégories autorisées, identifie les résultats par nom, type et identifiant, et ne permet l'envoi qu'après sélection explicite d'un résultat ou confirmation explicite de l'identifiant exact connu. Une modification de texte annule la sélection/confirmation. Le type n'est proposé séparément que pour l'identifiant manuel et si les collectifs sont autorisés. Le layout partagé clavier CONV24 rend le bouton accessible sans duplications d'actions.
+
+Les trois témoins de cycle de vie/ACK existants effectuent maintenant le geste de confirmation explicite, sans affaiblissement des assertions. Deux témoins supplémentaires: texte partiel inactif, résultat exact et type admissible, clavier simulé, modification de l'identifiant invalide l'ancienne confirmation. Aucun changement serveur, droit, découverte, invitation réelle ni recette Samsung. Runtime/analyse/format restent à exécuter.
