@@ -69,6 +69,44 @@ class NativePersonalSubscriptionTests(TestCase):
             ).count(), 1
         )
 
+
+    def test_replayed_intent_receipt_is_distinct_from_latest_transition(self):
+        self.client.force_login(self.owner)
+        first_url = reverse("subscriptions_native:plan", args=[self.version.pk])
+        first_key = {"idempotency_key": "personal-first-receipt"}
+        first = self.client.post(first_url, first_key)
+        self.assertEqual(first.status_code, 200)
+        original = SubscriptionTransition.objects.get(
+            subscription=self.subscription, idempotency_key=first_key["idempotency_key"],
+        )
+        self.assertEqual(first.json()["requested_transition_id"], str(original.pk))
+        plan = SubscriptionPlan.objects.create(
+            code="personal.native.receipt.new",
+            plan_type=SubscriptionPlanType.BASE,
+            subject_type=SubscriptionSubjectType.PROFILE,
+        )
+        version = PlanVersion.objects.create(
+            plan=plan, version=1, name="Second receipt target",
+            catalog_visibility=CatalogVisibility.PUBLIC,
+            acquisition_mode=AcquisitionMode.SELF_SERVICE,
+        )
+        publish_plan_version(version)
+        second_key = {"idempotency_key": "personal-second-receipt"}
+        second = self.client.post(reverse("subscriptions_native:plan", args=[version.pk]), second_key)
+        self.assertEqual(second.status_code, 200)
+        latest = SubscriptionTransition.objects.get(
+            subscription=self.subscription, idempotency_key=second_key["idempotency_key"],
+        )
+        self.assertEqual(second.json()["requested_transition_id"], str(latest.pk))
+        replay = self.client.post(first_url, first_key)
+        self.assertEqual(replay.status_code, 200)
+        self.assertEqual(replay.json()["requested_transition_id"], str(original.pk))
+        self.assertEqual(replay.json()["transition"]["id"], str(latest.pk))
+        self.assertEqual(SubscriptionTransition.objects.filter(
+            subscription=self.subscription, idempotency_key=first_key["idempotency_key"],
+        ).count(), 1)
+        self.assertEqual(replay["Cache-Control"], "private, no-store")
+
     def test_change_requires_confirmation_reference(self):
         self.client.force_login(self.owner)
         url = reverse("subscriptions_native:plan", args=[self.version.pk])
@@ -144,12 +182,14 @@ class NativePersonalSubscriptionTests(TestCase):
         transition = SubscriptionTransition.objects.get(
             subscription=self.subscription, idempotency_key=key["idempotency_key"]
         )
+        self.assertEqual(response.json()["requested_transition_id"], str(transition.pk))
         # A free self-service removal completes without a second confirmation.
         self.assertEqual(transition.status, "completed")
         item.refresh_from_db()
         self.assertEqual(item.status, "ended")
         replay = self.client.post(url, key)
         self.assertEqual(replay.status_code, 200)
+        self.assertEqual(replay.json()["requested_transition_id"], str(transition.pk))
         transition.refresh_from_db()
         self.assertEqual(transition.status, "completed")
         self.assertEqual(
