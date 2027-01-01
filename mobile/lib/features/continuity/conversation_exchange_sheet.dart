@@ -1332,6 +1332,9 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: Scaffold(
+          // The modal already reserves the platform keyboard inset above.
+          // Do not make its inner Scaffold subtract the same space again.
+          resizeToAvoidBottomInset: false,
           appBar: AppBar(
             title: Text(widget.title),
             actions: [
@@ -1347,7 +1350,8 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
               ),
             ],
           ),
-          body: Column(
+          body: LayoutBuilder(
+            builder: (context, constraints) => Column(
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1623,68 +1627,81 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
                   ),
                 ),
               if (!_revoked && !_searchActive && _canRespond) ...[
-                if (_mentionOptions.isNotEmpty && mentionToken != null)
+                if ((_mentionOptions.isNotEmpty && mentionToken != null) ||
+                    _mentions.isNotEmpty || _references.isNotEmpty ||
+                    _reply != null || _edit != null)
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 144),
-                    child: ListView(
-                      key: const Key('conversation-mention-options'),
-                      shrinkWrap: true,
-                      children: [
-                        for (final option in _mentionOptions)
-                          ListTile(
-                            dense: true,
-                            title: Text(option['label'].toString()),
-                            subtitle: option['handle'] is String
-                                ? Text(option['handle'] as String)
-                                : null,
-                            onTap: () =>
-                                _selectMention(option, token: _mentionToken),
-                          ),
-                      ],
+                    key: const Key('conversation-exchange-composer-context'),
+                    constraints: BoxConstraints(
+                      maxHeight: (constraints.maxHeight * 0.30).clamp(0.0, 180.0).toDouble(),
                     ),
-                  ),
-                if (_mentions.isNotEmpty || _references.isNotEmpty)
-                  Wrap(
-                    children: [
-                      for (final m in _mentions.entries)
-                        InputChip(
-                          label: Text('@${m.value}'),
-                          onDeleted: () {
-                            setState(() => _mentions.remove(m.key));
-                            _draftChanged();
-                          },
-                        ),
-                      for (final r in _references.toList())
-                        InputChip(
-                          label: Text(r['label']?.toString() ?? 'Référence'),
-                          onDeleted: () {
-                            setState(() => _references.remove(r));
-                            _draftChanged();
-                          },
-                        ),
-                    ],
-                  ),
-                if (_reply != null || _edit != null)
-                  ListTile(
-                    dense: true,
-                    title: Text(
-                      _edit == null ? 'Réponse citée' : 'Modifier le message',
-                    ),
-                    subtitle: Text(
-                      (_edit ?? _reply)?['body']?.toString() ?? '',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: IconButton(
-                      tooltip: 'Annuler',
-                      onPressed: () {
-                        setState(() {
-                          _reply = _edit = null;
-                          _editReference = null;
-                        });
-                        _restoreDraft();
-                      },
-                      icon: const Icon(Icons.close),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_mentionOptions.isNotEmpty && mentionToken != null)
+                            Column(
+                              key: const Key('conversation-mention-options'),
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (final option in _mentionOptions)
+                                  ListTile(
+                                    dense: true,
+                                    title: Text(option['label'].toString()),
+                                    subtitle: option['handle'] is String
+                                        ? Text(option['handle'] as String)
+                                        : null,
+                                    onTap: () =>
+                                        _selectMention(option, token: _mentionToken),
+                                  ),
+                              ],
+                            ),
+                          if (_mentions.isNotEmpty || _references.isNotEmpty)
+                            Wrap(
+                              children: [
+                                for (final m in _mentions.entries)
+                                  InputChip(
+                                    label: Text('@${m.value}'),
+                                    onDeleted: () {
+                                      setState(() => _mentions.remove(m.key));
+                                      _draftChanged();
+                                    },
+                                  ),
+                                for (final r in _references.toList())
+                                  InputChip(
+                                    label: Text(r['label']?.toString() ?? 'Référence'),
+                                    onDeleted: () {
+                                      setState(() => _references.remove(r));
+                                      _draftChanged();
+                                    },
+                                  ),
+                              ],
+                            ),
+                          if (_reply != null || _edit != null)
+                            ListTile(
+                              dense: true,
+                              title: Text(
+                                _edit == null ? 'Réponse citée' : 'Modifier le message',
+                              ),
+                              subtitle: Text(
+                                (_edit ?? _reply)?['body']?.toString() ?? '',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: IconButton(
+                                tooltip: 'Annuler',
+                                onPressed: () {
+                                  setState(() {
+                                    _reply = _edit = null;
+                                    _editReference = null;
+                                  });
+                                  _restoreDraft();
+                                },
+                                icon: const Icon(Icons.close),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 Padding(
@@ -1735,7 +1752,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
                           controller: _body,
                           focusNode: _bodyFocus,
                           minLines: 1,
-                          maxLines: 4,
+                          maxLines: constraints.maxHeight < 300 ? 2 : 4,
                           maxLength: 5000,
                           decoration: const InputDecoration(
                             hintText: 'Écrire un message…',
@@ -1763,6 +1780,7 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
                 ),
               ],
             ],
+            ),
           ),
         ),
       ),
