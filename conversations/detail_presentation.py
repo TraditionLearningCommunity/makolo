@@ -90,6 +90,13 @@ def _explicit_member(row, profile):
     }
 
 
+def _own_explicit_participation(row):
+    """Public to the authenticated owner only; guard the exact activation."""
+    if row is None or getattr(row, "joined_at", None) is None:
+        return None
+    return {"id": str(row.pk), "joined_at": row.joined_at.isoformat()}
+
+
 def conversation_members_for_profile(profile, conversation):
     """Separate explicit membership from derived collective access.
 
@@ -101,6 +108,10 @@ def conversation_members_for_profile(profile, conversation):
     )
     kind = conversation.context.kind
     if not can_manage_conversation(profile, conversation):
+        own = ConversationParticipation.objects.filter(
+            conversation=conversation, profile=profile, profile__is_active=True,
+            status=ConversationParticipationStatus.ACTIVE,
+        ).select_related("profile").first()
         if kind == ConversationContextKind.DIRECT:
             people = [
                 {"id": str(item.pk), "identifier": item.username,
@@ -109,13 +120,13 @@ def conversation_members_for_profile(profile, conversation):
                              conversation.context.direct_profile_b)
                 if item is not None and item.is_active
             ]
-            return {"scope": "direct", "people": people, "can_manage": False}
-        own = ConversationParticipation.objects.filter(
-            conversation=conversation, profile=profile, profile__is_active=True,
-            status=ConversationParticipationStatus.ACTIVE,
-        ).select_related("profile").first()
+            return {
+                "scope": "direct", "people": people, "can_manage": False,
+                "self_participation": _own_explicit_participation(own),
+            }
         return {
             "scope": "restricted",
+            "self_participation": _own_explicit_participation(own),
             "people": [_explicit_member(own, profile)] if own else [],
             "can_manage": False,
             "explanation": (
@@ -141,6 +152,9 @@ def conversation_members_for_profile(profile, conversation):
     ).select_related("invitee").order_by("created_at", "pk")[:80])
     result = {
         "scope": "explicit", "can_manage": True,
+        "self_participation": _own_explicit_participation(
+            next((row for row in explicit if row.profile_id == profile.pk), None)
+        ),
         **invitation_capabilities(profile, conversation),
         "people": [_explicit_member(row, profile) for row in explicit],
         "invitations": [

@@ -1,0 +1,12 @@
+# CONV-47 — Retrait explicite de participation : candidat à qualifier
+
+Base contrôlée : a55a7ca5b8e2f7abe6c8e533580ca0f5c0508d3c. La recette signale une rupture de la gestion des participations. Le code possédait déjà une transition métier LEFT, utilisée sur Web, mais aucune continuité native depuis le détail Conversation. Le contrat distingue participation explicite, Groupe, Activity, responsabilités et audiences des Points : le retrait de l'une n'est pas le retrait des autres.
+
+- Le propriétaire expose uniquement l'identifiant et la date d'activation de la participation explicite personnelle ; les autres membres ne sont pas exposés à cette occasion. Le service existant compare l'activation attendue sous verrou. Les anciens clients restent compatibles.
+- Le retrait confirmé par le propriétaire renvoie son identifiant, sa Conversation, l'activation retirée et le fait que l'accès à cette Conversation subsiste ou non. Le Web réutilise ce même service. La confirmation native ne s'étend pas à une session ultérieure du même profil.
+- Après accusé exact, l'ancien détail et la profondeur locale sont écartés ; si le droit dérivé subsiste, la collection est préservée et le détail est redemandé. Les brouillons ne sont pas effacés. Un résultat inconnu ne vaut pas succès, ni autorisation de rejouer automatiquement. Aucun retrait de Groupe, de mandat ou d'Activity.
+- Limites : cette tranche ne prétend pas résoudre exhaustivement toute révocation de cache d'Échanges, notamment les lectures directes de profondeur déjà en vol. Le retrait physique Samsung, la continuité Web réelle, les courses concurrentes et la qualification globale restent à faire. Ne pas fermer CONV-47 ni le registre global sur ce seul candidat.
+
+Tests préparés : conversations.test_explicit_leave_receipt (trois cas : maintien du droit dérivé, activation obsolète/identifiant étranger, retrait d'accès explicite seul) et mobile/test/conversation_explicit_leave_test.dart (quatre cas : accusé exact et lecture indisponible, droit dérivé, accusé invalide, nouvelle session). À exécuter sur environnement isolé avec les suites owner Conversations, detail/participation/audience, repository/échanges Flutter et analyse/format canonique. Aucune donnée réelle ni migration.
+
+Qualification au stade de ce candidat : syntaxe AST Python vérifiée. Les tests Django/Flutter ne sont pas exécutés par l'auteur dans son profil lecture seule ; la coordination doit les exécuter avant convergence. Aucune recette physique, fusion ou publication de ref.

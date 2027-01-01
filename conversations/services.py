@@ -478,7 +478,10 @@ def activate_participation(
 
 
 @transaction.atomic
-def leave_conversation(*, actor, conversation: Conversation) -> ConversationParticipation:
+def leave_conversation(
+    *, actor, conversation: Conversation,
+    expected_participation_id=None, expected_joined_at=None,
+) -> ConversationParticipation:
     participation = ConversationParticipation.objects.select_for_update().filter(
         conversation=conversation,
         profile=actor,
@@ -486,6 +489,13 @@ def leave_conversation(*, actor, conversation: Conversation) -> ConversationPart
     ).first()
     if not participation:
         raise ValidationError("Cette Conversation provient d’un accès contextuel ou n’a pas de participation explicite à quitter.")
+    if expected_participation_id is not None or expected_joined_at is not None:
+        if (
+            expected_participation_id != str(participation.pk)
+            or participation.joined_at is None
+            or expected_joined_at != participation.joined_at.isoformat()
+        ):
+            raise ValidationError("Cette participation explicite a changé. Actualisez avant de la retirer.")
     participation.status = ConversationParticipationStatus.LEFT
     participation.left_at = timezone.now()
     participation.save(update_fields=["status", "left_at", "updated_at"])

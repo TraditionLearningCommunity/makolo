@@ -112,6 +112,7 @@ List<RouteBase> continuityRoutes(AppRuntime runtime) => [
         conversationId: id,
         onOpenHistory: () => context.push('/conversations/$id/history'),
         onOpenConversation: () => context.pop(),
+        onAccessEnded: () => context.go('/conversations'),
         onOpenSubject: (route) => context.push(route),
       );
     },
