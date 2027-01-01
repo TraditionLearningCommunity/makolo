@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -8,6 +10,7 @@ from django.db import transaction
 from django.db.models import Exists, Max, OuterRef, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
 from django.views import View
 from django.views.generic import TemplateView
 
@@ -27,7 +30,6 @@ from subscriptions.security_services import (
     cancel_subscription_transition_for_actor,
     complete_subscription_transition_for_actor,
     create_entitlement_grant_for_actor,
-    revoke_entitlement_grant_for_actor,
 )
 from subscriptions.services import catalog_revision, publish_plan_version, retire_plan_version, save_plan_version_billing_terms
 from subscriptions.transition_models import OPEN_TRANSITION_STATUSES, SubscriptionRequirementAssessment, SubscriptionTransition
@@ -36,7 +38,6 @@ from .services import audit_action
 from .subscription_forms import (
     EntitlementGrantForm,
     EntitlementRequirementForm,
-    GrantRevokeForm,
     PlanBenefitForm,
     PlanBillingTermsForm,
     PlanEntitlementForm,
@@ -580,7 +581,6 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
                 "pending_reviews": reviews_page,
                 "grant_form": EntitlementGrantForm(subscription=subscription),
                 "review_form": SubscriptionReviewForm(),
-                "revoke_form": GrantRevokeForm(),
             }
         )
         return context
@@ -616,27 +616,20 @@ class OperationsEntitlementGrantCreateView(SubscriptionOperationsPermissionMixin
 
 
 class OperationsEntitlementGrantRevokeView(SubscriptionOperationsPermissionMixin, View):
+    """Legacy support link: orient to the same reviewed owner decision, never mutate."""
     required_permissions = (PermissionCode.PLATFORM_SUBSCRIPTIONS_GRANTS_MANAGE,)
 
-    def post(self, request, subscription_id, grant_id):
+    def get(self, request, subscription_id, grant_id):
         subscription = get_subscription_for_actor(request.user, subscription_id)
         grants = EntitlementGrant.objects.filter(profile=subscription.profile) if subscription.profile_id else EntitlementGrant.objects.filter(space=subscription.space)
         get_object_or_404(grants, pk=grant_id)
-        form = GrantRevokeForm(request.POST)
-        if form.is_valid():
-            try:
-                revoke_entitlement_grant_for_actor(
-                    actor=request.user,
-                    grant_id=grant_id,
-                    reason=form.cleaned_data["reason"],
-                )
-            except ValidationError as exc:
-                messages.error(request, "; ".join(exc.messages))
-            else:
-                messages.success(request, "Grant révoqué ; son historique est conservé.")
-        else:
-            messages.error(request, "Une raison de révocation est requise.")
-        return redirect("operations:subscription-detail", subscription_id=subscription.pk)
+        destination = reverse("operations:subscription-grant-detail", kwargs={"grant_id": grant_id})
+        return redirect(destination + "?" + urlencode({"subscription": subscription.pk}))
+
+    def post(self, request, subscription_id, grant_id):
+        # An older screen may still send its previous reason-only form. It must
+        # be explicitly examined in the canonical review, not applied here.
+        return self.get(request, subscription_id, grant_id)
 
 
 class OperationsSubscriptionReviewQueueView(SubscriptionOperationsPermissionMixin, TemplateView):

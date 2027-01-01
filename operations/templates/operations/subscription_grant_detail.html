@@ -1,6 +1,7 @@
 {% extends 'operations/subscription_base.html' %}
 {% block subscription_content %}
 <a class="mk-btn mk-btn-secondary" href="{% url 'operations:subscription-grants' %}">Retour aux droits exceptionnels</a>
+{% if support_url %}<a class="mk-btn mk-btn-secondary" href="{{ support_url }}">Retour au dossier d’abonnement</a>{% endif %}
 <section class="mk-panel p-5">
 <h2 class="text-xl font-bold">{{ grant.feature.name }}</h2>
 <dl class="mt-4 space-y-2">

@@ -242,14 +242,6 @@ class EntitlementGrantForm(forms.Form):
         return cleaned
 
 
-class GrantRevokeForm(forms.Form):
-    reason = forms.CharField(max_length=500, widget=forms.Textarea(attrs={"rows": 2}))
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        _style_fields(self)
-
-
 class SubscriptionReviewForm(forms.Form):
     state = forms.ChoiceField(
         choices=[
