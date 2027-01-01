@@ -1,15 +1,18 @@
 from __future__ import annotations
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from authorization.constants import PermissionCode
+from authorization.services import can
 from requirements.contracts import RequirementAssessmentState, RequirementMode
 
-from .authorization import require_subscription_review_permission
+from .authorization import get_subscription_for_actor, require_subscription_review_permission
 from .transition_models import (OPEN_TRANSITION_STATUSES, SubscriptionRequirementAssessment,
-                                SubscriptionTransition, transition_deadline_reached)
+                                SubscriptionRequirementAssessmentEvent, SubscriptionTransition,
+                                transition_deadline_reached)
 from .transition_services import record_transition_requirement_decision
 
 
@@ -22,6 +25,36 @@ def pending_platform_reviews(*, actor, at=None):
         plan_requirement__mode=RequirementMode.REVIEW,
         state__in=[RequirementAssessmentState.UNASSESSED, RequirementAssessmentState.PENDING],
     ).filter(Q(transition__expires_at__isnull=True) | Q(transition__expires_at__gt=at))
+
+
+
+def review_decisions_for_subscription(*, actor, subscription_id):
+    """Exact terminal REVIEW events within a support dossier already visible.
+
+    The review queue's authority alone does not grant a general history or
+    Subscription access. Keep the same two distinct permissions as support.
+    """
+    require_subscription_review_permission(actor)
+    if not any(can(actor, code) for code in (
+        PermissionCode.PLATFORM_SUBSCRIPTIONS_VIEW, PermissionCode.PLATFORM_SUBSCRIPTIONS_MANAGE,
+    )):
+        raise PermissionDenied("Autorité de support Subscription requise.")
+    subscription = get_subscription_for_actor(actor, subscription_id)
+    return SubscriptionRequirementAssessmentEvent.objects.filter(
+        assessment__transition__subscription=subscription,
+        assessment__plan_requirement__mode=RequirementMode.REVIEW,
+        previous_state__in=[RequirementAssessmentState.UNASSESSED, RequirementAssessmentState.PENDING],
+        state__in=[RequirementAssessmentState.SATISFIED, RequirementAssessmentState.UNSATISFIED,
+                   RequirementAssessmentState.NOT_APPLICABLE],
+    ).select_related(
+        "assessment__plan_requirement", "assessment__transition__target_plan_version", "assessed_by",
+    ).only(
+        "id", "state", "occurred_at",
+        "assessment__id", "assessment__plan_requirement__id", "assessment__plan_requirement__title",
+        "assessment__transition__id", "assessment__transition__target_plan_version__id",
+        "assessment__transition__target_plan_version__name",
+        "assessment__transition__target_plan_version__version", "assessed_by__id", "assessed_by__username",
+    ).order_by("-occurred_at", "-pk")
 
 
 @transaction.atomic

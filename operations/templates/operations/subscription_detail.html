@@ -35,6 +35,31 @@
 {% if pending_reviews.has_next %}<a class="link secondary" href="{% querystring reviews_page=pending_reviews.next_page_number %}">Suivante</a>{% endif %}
 </nav>{% endif %}</section>{% endif %}
 
+    {% if can_reviews %}
+    <section class="mk-panel p-5 sm:p-6" aria-labelledby="review-history-title">
+        <h3 id="review-history-title" class="text-lg font-extrabold">Historique des examens</h3>
+        <p class="mt-2 text-sm" style="color:var(--mk-muted)">Décisions enregistrées pour cet abonnement. Un examen approuvé ne constitue pas à lui seul une activation de l’offre ni un paiement.</p>
+        <div class="mt-4 space-y-3">
+        {% for event in review_history %}
+        <article class="rounded-2xl border p-4" style="border-color:var(--mk-border)">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div><p class="text-sm font-extrabold">{{ event.assessment.plan_requirement.title }}</p>
+                <p class="mt-1 text-xs" style="color:var(--mk-muted)">{{ event.assessment.transition.target_plan_version.name }} · v{{ event.assessment.transition.target_plan_version.version }}</p></div>
+                <span class="mk-badge">{% if event.state == 'satisfied' %}Approuvé{% elif event.state == 'unsatisfied' %}Refusé{% else %}Non applicable{% endif %}</span>
+            </div>
+            <p class="mt-2 text-sm">{{ event.occurred_at|date:'d/m/Y H:i' }} · {% if event.assessed_by %}{{ event.assessed_by.username }}{% else %}Auteur indisponible{% endif %}</p>
+            <details class="mt-2"><summary class="text-sm cursor-pointer">Référence de décision</summary><p class="text-xs break-all">{{ event.pk }}</p></details>
+        </article>
+        {% empty %}<p class="text-sm" style="color:var(--mk-muted)">Aucune décision d’examen enregistrée.</p>{% endfor %}
+        </div>
+        {% if review_history.paginator.num_pages > 1 %}<nav class="formline" aria-label="Pages de l’historique des examens">
+            {% if review_history.has_previous %}<a class="link secondary" href="{% querystring review_history_page=review_history.previous_page_number %}">Précédente</a>{% endif %}
+            <span>Page {{ review_history.number }} sur {{ review_history.paginator.num_pages }}</span>
+            {% if review_history.has_next %}<a class="link secondary" href="{% querystring review_history_page=review_history.next_page_number %}">Suivante</a>{% endif %}
+        </nav>{% endif %}
+    </section>
+    {% endif %}
+
     {% if can_grants %}<section class="grid gap-5 lg:grid-cols-[1.2fr_.8fr]"><div class="mk-panel p-5 sm:p-6"><h3 class="text-lg font-extrabold">Grants</h3><p class="mt-1 text-xs" style="color:var(--mk-muted)">Exceptions contrôlées et auditables. Un Grant révoqué reste historique.</p><div class="mt-4 space-y-3">{% for grant in grants %}<article class="rounded-2xl border p-4" style="border-color:var(--mk-border)"><div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"><div><p class="text-sm font-extrabold">{{ grant.feature.name }}</p><p class="mt-1 text-xs" style="color:var(--mk-muted)">Valeur {{ grant.value }} · début prévu le {{ grant.valid_from|date:'d/m/Y H:i' }}{% if grant.valid_until %} · jusqu’au {{ grant.valid_until|date:'d/m/Y H:i' }}{% endif %}</p><p class="mt-1 text-xs" style="color:var(--mk-muted)">Raison : {{ grant.reason }}</p></div><span class="mk-badge">{% if grant.revoked_at %}Révoqué{% else %}Non retiré{% endif %}</span></div>{% if not grant.revoked_at %}<a class="mk-btn mk-btn-secondary mt-3" href="{% url 'operations:subscription-grant-detail' grant.pk %}?subscription={{ subscription.pk }}">Examiner le retrait</a>{% endif %}</article>{% empty %}<p class="text-sm" style="color:var(--mk-muted)">Aucun Grant.</p>{% endfor %}</div>{% if grants.paginator.num_pages > 1 %}<nav class="formline" aria-label="Pages des droits exceptionnels">
 {% if grants.has_previous %}<a class="link secondary" href="{% querystring grants_page=grants.previous_page_number %}">Précédente</a>{% endif %}
 <span>Page {{ grants.number }} sur {{ grants.paginator.num_pages }}</span>

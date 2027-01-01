@@ -27,7 +27,7 @@ from subscriptions.eligibility_models import EntitlementRequirement, PlanRequire
 from subscriptions.billing_models import SubscriptionBillingObligation
 from subscriptions.models import PlanBenefit, PlanEntitlement, PlanVersion, SubscriptionPlan
 from subscriptions.product_read import billing_terms_display, build_offer_preparation_preview, build_subscription_product_view
-from subscriptions.review_services import pending_platform_reviews, review_subscription_requirement
+from subscriptions.review_services import pending_platform_reviews, review_subscription_requirement, review_decisions_for_subscription
 from subscriptions.runtime_models import EntitlementGrant
 from subscriptions.security_services import (
     cancel_subscription_transition_for_actor,
@@ -762,7 +762,11 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
             "source_plan_version", "target_plan_version", "requested_by"
         ).order_by("-requested_at", "pk")
         pending_reviews = SubscriptionRequirementAssessment.objects.none()
+        review_history = None
         if can_reviews:
+            review_history = Paginator(review_decisions_for_subscription(
+                actor=self.request.user, subscription_id=subscription.pk,
+            ), 20).get_page(self.request.GET.get("review_history_page"))
             pending_reviews = (
                 pending_platform_reviews(actor=self.request.user).filter(
                     transition__subscription=subscription,
@@ -795,6 +799,7 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
                 "grants": grants_page,
                 "transitions": transitions_page,
                 "pending_reviews": reviews_page,
+                "review_history": review_history,
                 "grant_form": EntitlementGrantForm(subscription=subscription),
                 "review_form": SubscriptionReviewForm(),
             }
