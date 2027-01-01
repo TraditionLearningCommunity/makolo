@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
 from journeys.collaboration_models import (
     JourneyAssignmentResponsibility,
@@ -9,6 +10,7 @@ from journeys.collaboration_models import (
     JourneyStepKind,
 )
 
+from .operator_outcome import OBSERVED_OUTCOME_TYPES
 from .models import (
     CompletionPolicy,
     IntakePolicy,
@@ -91,3 +93,30 @@ class ServiceReviewDecisionForm(forms.Form):
         choices=(("approved", "Approuver"), ("changes_requested", "Demander des modifications")),
     )
     comment = forms.CharField(label="Commentaire", required=False, widget=forms.Textarea(attrs={"rows": 4}))
+
+
+class ServiceObservedOutcomeForm(forms.Form):
+    expected_version = forms.CharField(max_length=64, widget=forms.HiddenInput)
+    event_type = forms.ChoiceField(
+        label="Résultat constaté chez le tiers",
+        choices=[("", "Choisissez le constat")] + [(kind.value, kind.label) for kind in OBSERVED_OUTCOME_TYPES],
+        widget=forms.Select(attrs={"class": "mk-input"}),
+    )
+    occurred_at = forms.DateTimeField(
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local", "class": "mk-input"}),
+    )
+    external_reference = forms.CharField(
+        label="Référence du tiers (si connue)", max_length=240, required=False,
+        widget=forms.TextInput(attrs={"class": "mk-input"}),
+    )
+    note = forms.CharField(
+        label="Note sur le constat", max_length=5000, required=False,
+        widget=forms.Textarea(attrs={"class": "mk-input", "rows": 3}),
+    )
+    confirm = forms.BooleanField(label="Je confirme ce constat externe.")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["occurred_at"].label = (
+            "Date et heure du constat (" + timezone.get_current_timezone_name() + ")"
+        )

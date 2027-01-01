@@ -48,7 +48,27 @@
 
     <div class="grid gap-6 lg:grid-cols-2">
         <section class="mk-panel p-5"><h2 class="text-lg font-extrabold">Paiements requis</h2><div class="mt-4 space-y-3">{% for obligation in obligations %}<div class="rounded-2xl border p-4" style="border-color:var(--mk-border)"><strong>{{ obligation.label }}</strong><p class="text-sm" style="color:var(--mk-muted)">{{ obligation.amount }} {{ obligation.currency }} · {{ obligation.get_status_display }} · {{ obligation.get_processing_mode_display }}</p>{% for evidence in obligation.evidence.all %}<div class="mt-3 rounded-xl border p-3" style="border-color:var(--mk-border)"><p class="text-sm">Preuve · {{ evidence.get_status_display }}{% if evidence.external_reference %} · {{ evidence.external_reference }}{% endif %}</p>{% if can_verify_evidence and evidence.status == 'submitted' %}<form class="mt-3 space-y-2" method="post" action="{% url 'services:operator-evidence-decision' journey.pk evidence.pk %}">{% csrf_token %}<textarea name="review_note" class="mk-input" rows="2" placeholder="Note de vérification"></textarea><div class="flex gap-2"><button class="mk-btn mk-btn-primary" type="submit" name="decision" value="verify">Vérifier</button><button class="mk-btn mk-btn-secondary" type="submit" name="decision" value="reject">Rejeter</button></div></form>{% endif %}</div>{% empty %}<p class="mt-2 text-xs" style="color:var(--mk-muted)">Aucune preuve externe soumise.</p>{% endfor %}</div>{% empty %}<p class="text-sm" style="color:var(--mk-muted)">Aucune obligation financière.</p>{% endfor %}</div></section>
-        <section class="mk-panel p-5"><h2 class="text-lg font-extrabold">Soumissions et résultat externe</h2><div class="mt-4 space-y-2">{% for submission in submissions %}<p class="rounded-2xl border p-3 text-sm" style="border-color:var(--mk-border)">Tentative {{ submission.attempt }} · {{ submission.get_status_display }}{% if submission.external_reference %} · {{ submission.external_reference }}{% endif %}</p>{% empty %}<p class="text-sm" style="color:var(--mk-muted)">Aucune soumission externe.</p>{% endfor %}</div><p class="mt-4"><strong>Résultat courant :</strong> {{ journey.service_context.get_current_outcome_display }}</p><div class="mt-3 space-y-2">{% for outcome in outcomes %}<p class="text-sm">{{ outcome.occurred_at|date:'d/m/Y H:i' }} · {{ outcome.get_event_type_display }}</p>{% endfor %}</div></section>
+        <section class="mk-panel p-5"><h2 class="text-lg font-extrabold">Soumissions et résultat externe</h2><div class="mt-4 space-y-2">{% for submission in submissions %}<p class="rounded-2xl border p-3 text-sm" style="border-color:var(--mk-border)">Tentative {{ submission.attempt }} · {{ submission.get_status_display }}{% if submission.external_reference %} · {{ submission.external_reference }}{% endif %}</p>{% empty %}<p class="text-sm" style="color:var(--mk-muted)">Aucune soumission externe.</p>{% endfor %}</div><p class="mt-4"><strong>Résultat courant :</strong> {{ journey.service_context.get_current_outcome_display }}</p><div class="mt-3 space-y-2">
+            {% for outcome in outcomes %}
+            <div class="text-sm">
+                <p>{{ outcome.occurred_at|date:'d/m/Y H:i T' }} · {{ outcome.get_event_type_display }}</p>
+                {% if outcome_form %}<p style="color:var(--mk-muted)">Enregistré le {{ outcome.created_at|date:'d/m/Y H:i T' }}</p>
+                {% if outcome.external_reference %}<p>Référence : {{ outcome.external_reference }}</p>{% endif %}
+                {% if outcome.note %}<p>{{ outcome.note|linebreaksbr }}</p>{% endif %}{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% if outcome_form %}
+        <form class="mt-4 space-y-3" method="post" action="{% url 'services:operator-outcome-record' journey.pk %}">
+            {% csrf_token %}
+            <h3 class="font-semibold">Enregistrer un constat externe</h3>
+            <p class="text-sm">Ce constat décrit le résultat chez le tiers, sans modifier l'accomplissement de la prestation.</p>
+            {{ outcome_form.as_p }}
+            <button type="submit" class="mk-btn mk-btn-primary">Enregistrer le constat</button>
+            {% if outcome_form.errors %}<a href="{% url 'services:operator-case' journey.pk %}" class="mk-btn mk-btn-secondary">Relire le dossier</a>{% endif %}
+        </form>
+        {% endif %}
+        </section>
     </div>
 </div>
 {% endblock %}

@@ -43,6 +43,10 @@ from payments.obligation_services import reject_payment_evidence, verify_payment
 from .attention_selectors import facilitator_attention_journeys, manager_attention_journeys
 from .personal_provider import personal_service_operator_scope
 from .operator_lifecycle import lifecycle_availability, pending_intake_reviews, execute_lifecycle_action
+from .operator_outcome import (
+    StaleOutcomeObservation, can_record_observed_outcome,
+    outcome_observation_version, record_observed_outcome,
+)
 from .configuration_services import create_intake_question, update_service_details
 from .models import ServiceDetails, ServiceIntakeQuestion, ServicePlanTemplate
 from .operator_forms import (
@@ -51,6 +55,7 @@ from .operator_forms import (
     ServiceConfigurationForm,
     ServiceIntakeQuestionForm,
     ServiceNoteForm,
+    ServiceObservedOutcomeForm,
     ServicePlanTemplateForm,
     ServiceReviewDecisionForm,
     ServiceTemplateStepForm,
@@ -198,10 +203,48 @@ class ServiceOperatorCaseView(LoginRequiredMixin, TemplateView):
                 ) else None,
             }
         )
+        context["outcome_form"] = (
+            ServiceObservedOutcomeForm(initial={
+                "expected_version": outcome_observation_version(self.request.user, service_context),
+            })
+            if can_record_observed_outcome(self.request.user, journey) else None
+        )
         availability = lifecycle_availability(self.request.user, journey)
         context.update(availability)
         context["pending_intake_reviews"] = pending_intake_reviews(journey) if availability["can_decide_intake"] else journey.requests.none()
         return context
+
+
+class ServiceOutcomeRecordView(ServiceOperatorCaseView):
+    """The same owner case renders validation and conflict, preserving input."""
+    http_method_names = ["post"]
+
+    def post(self, request, *args, **kwargs):
+        journey = _operator_journey(request.user, kwargs["pk"])
+        if not can_record_observed_outcome(request.user, journey):
+            raise PermissionDenied("Ce constat exige une autorité Services active.")
+        form = ServiceObservedOutcomeForm(request.POST)
+        status = 400
+        if form.is_valid():
+            values = dict(form.cleaned_data)
+            values.pop("confirm")
+            try:
+                record_observed_outcome(actor=request.user, context=journey.service_context, **values)
+            except StaleOutcomeObservation as exc:
+                form.add_error(None, exc)
+                status = 409
+            except ValidationError as exc:
+                form.add_error(None, exc)
+            else:
+                messages.success(request, "Constat externe enregistré.")
+                return redirect("services:operator-case", pk=journey.pk)
+        context = self.get_context_data(**kwargs)
+        # If the owner capability was revoked while form validation ran, never
+        # redisplay its private input or present a stale action as available.
+        if context["outcome_form"] is None:
+            raise PermissionDenied("Ce constat exige une autorité Services active.")
+        context["outcome_form"] = form
+        return self.render_to_response(context, status=status)
 
 
 class _CaseActionView(LoginRequiredMixin, View):
