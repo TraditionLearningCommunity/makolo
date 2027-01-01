@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 
 from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
+from core.api.privacy import PrivateNoStoreMixin
 from journeys.models import Journey
 from organizations.models import Organization
 
@@ -98,7 +99,7 @@ class DisputeAPIView(APIView):
         })
 
 
-class MyProofsAPIView(APIView):
+class MyProofsAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):

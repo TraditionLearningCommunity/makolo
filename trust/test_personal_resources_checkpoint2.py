@@ -158,6 +158,31 @@ class PersonalTrustResourcesCheckpoint2Tests(TestCase):
             "private, no-store",
         )
 
+    def test_private_trust_api_collections_are_no_store_and_account_scoped(self):
+        for name, public_name, row in (
+            ("my-proofs", "proof-verify", self.proof),
+            ("my-credentials", "credential-verify", self.credential),
+        ):
+            with self.subTest(collection=name):
+                url = reverse(f"trust_api:{name}")
+                self.client.force_login(self.participant)
+                owned = self.client.get(url)
+                self.assertEqual(owned.status_code, 200)
+                self.assertEqual(owned.headers.get("Cache-Control"), "private, no-store")
+                self.assertIn(str(row.public_id), [item["public_id"] for item in owned.json()])
+                self.client.force_login(self.owner)
+                other = self.client.get(url)
+                self.assertEqual(other.status_code, 200)
+                self.assertEqual(other.headers.get("Cache-Control"), "private, no-store")
+                self.assertNotIn(str(row.public_id), [item["public_id"] for item in other.json()])
+                self.client.logout()
+                anonymous = self.client.get(url)
+                self.assertIn(anonymous.status_code, (401, 403))
+                self.assertEqual(anonymous.headers.get("Cache-Control"), "private, no-store")
+                public = self.client.get(reverse(f"trust_api:{public_name}", args=[row.public_id]))
+                self.assertEqual(public.status_code, 200)
+                self.assertNotEqual(public.headers.get("Cache-Control"), "private, no-store")
+
     def test_hub_links_to_distinct_proof_and_title_surfaces(self):
         response = self.client.get(reverse("personal_assets:list"))
         self.assertEqual(response.status_code, 200)
