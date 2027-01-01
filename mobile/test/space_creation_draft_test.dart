@@ -156,4 +156,26 @@ void main() {
       expect(button.onPressed, isNull);
     },
   );
+  testWidgets('creation action stays above the keyboard on an ordinary phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpWidget(
+      MaterialApp(home: SpaceCreateScreen(runtime: runtime)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'Association locale');
+    await tester.pump();
+    final action = find.widgetWithText(FilledButton, 'Créer cet Espace');
+    expect(action, findsOneWidget);
+    expect(tester.getBottomRight(action).dy, lessThanOrEqualTo(500));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+  });
 }

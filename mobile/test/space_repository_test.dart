@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
+import 'package:makolo_mobile/network/api_error.dart';
 import 'package:makolo_mobile/app/runtime/actor_context.dart';
 import 'package:makolo_mobile/app/runtime/app_runtime.dart';
 import 'package:makolo_mobile/app/session_recovery.dart';
@@ -45,12 +46,14 @@ class _ActorStore implements ActorContextStore {
 
 class _Harness {
   _Harness({
+    required this.tokens,
     required this.database,
     required this.store,
     required this.actorContext,
     required this.repository,
   });
 
+  final MemoryTokenStore tokens;
   final MakoloDatabase database;
   final ProfileStore store;
   final ActorContextController actorContext;
@@ -91,6 +94,7 @@ Future<_Harness> _harness({
     profileId: profileId,
   );
   return _Harness(
+    tokens: tokens,
     database: database,
     store: store,
     actorContext: actorContext,
@@ -1547,6 +1551,7 @@ void main() {
       final identity = await harness.repository.createSpace(
         name: ' Association Lumière ',
         publicProfile: false,
+        expectedSession: (await harness.tokens.readSession())!,
       );
       expect(posted, isTrue);
       expect(identity, SpaceActorIdentity(id: 'space-x', slug: 'space-x'));
@@ -1721,8 +1726,8 @@ void main() {
         profileId: 'profile-a',
       );
       final runtime = AppRuntime(
-        tokens: MemoryTokenStore(),
-        session: null,
+        tokens: harness.tokens,
+        session: await harness.tokens.readSession(),
         recovery: SessionRecoveryController(),
         actorContext: harness.actorContext,
         space: harness.repository,
@@ -1768,6 +1773,149 @@ void main() {
       );
       expect(saved?.payload['submission_state'], 'verification_required');
       expect(attempts, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  test(
+    'Space creation refuses a replaced session before owner dispatch',
+    () async {
+      var posts = 0;
+      final harness = await _harness(
+        handler: (request) async {
+          posts++;
+          return MockResponse(jsonEncode(_workspace()), 201);
+        },
+      );
+      addTearDown(harness.close);
+      final previous = (await harness.tokens.readSession())!;
+      harness.tokens.session = previous.copyWith(
+        localSessionId: 'new-login',
+        accessToken: 'new-access',
+      );
+      await expectLater(
+        harness.repository.createSpace(
+          name: 'Do not dispatch',
+          publicProfile: false,
+          expectedSession: previous,
+        ),
+        throwsA(isA<MakoloRequestCancelled>()),
+      );
+      expect(posts, 0);
+    },
+  );
+
+  PresentationHarness.testWithLocalStorage(
+    'late Space creation ACK cannot verify or overwrite another Profile',
+    (tester) async {
+      final receipt = Completer<MockResponse>();
+      var posts = 0;
+      var reads = 0;
+      final a = (await tester.runAsync(
+        () => _harness(
+          handler: (request) async {
+            if (request.method == 'POST') {
+              posts++;
+              return receipt.future;
+            }
+            reads++;
+            throw StateError('Former runtime must not verify');
+          },
+        ),
+      ))!;
+      final b = (await tester.runAsync(
+        () => _harness(
+          profileId: 'profile-b',
+          handler: (_) async => throw StateError('New runtime must not verify'),
+        ),
+      ))!;
+      addTearDown(a.close);
+      addTearDown(b.close);
+      AppRuntime runtime(_Harness h, String profileId) {
+        final store = DraftRepository(
+          database: h.database,
+          outbox: OutboxRepository(h.database, profileId),
+          profileId: profileId,
+        );
+        return AppRuntime(
+          tokens: h.tokens,
+          session: h.tokens.session,
+          recovery: SessionRecoveryController(),
+          actorContext: h.actorContext,
+          space: h.repository,
+          drafts: store,
+          database: h.database,
+        );
+      }
+
+      final ra = runtime(a, 'profile-a');
+      final rb = runtime(b, 'profile-b');
+      await tester.runAsync(
+        () => rb.drafts!.saveLocal(
+          draftId: 'space:create',
+          owner: 'Organizations',
+          resourceKind: 'space.creation',
+          resourceId: 'new',
+          payload: {
+            'name': 'B brouillon',
+            'public_profile': false,
+            'submission_state': 'editing',
+          },
+        ),
+      );
+      Future<void> waitFor(bool Function() test) async {
+        for (var i = 0; i < 120; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 25));
+          if (test()) return;
+        }
+        expect(test(), isTrue);
+      }
+
+      Widget screen(AppRuntime value) =>
+          MaterialApp(home: SpaceCreateScreen(runtime: value));
+      await tester.pumpWidget(screen(ra));
+      await waitFor(
+        () =>
+            tester.widget<FilledButton>(find.byType(FilledButton)).onPressed !=
+            null,
+      );
+      await tester.enterText(find.byType(TextFormField), 'A création');
+      await tester.pump();
+      await tester.runAsync(() => tester.tap(find.text('Créer cet Espace')));
+      await waitFor(() => posts == 1);
+      await tester.pumpWidget(screen(rb));
+      await waitFor(() => find.text('B brouillon').evaluate().isNotEmpty);
+      receipt.complete(MockResponse(jsonEncode(_workspace()), 201));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+      expect(find.text('B brouillon'), findsOneWidget);
+      expect(find.text('A création'), findsNothing);
+      expect(reads, 0);
+      expect(a.actorContext.value, const PersonalActorContext());
+      expect(b.actorContext.value, const PersonalActorContext());
+      final old = await tester.runAsync(
+        () => ra.drafts!.read(
+          owner: 'Organizations',
+          resourceKind: 'space.creation',
+          resourceId: 'new',
+        ),
+      );
+      final now = await tester.runAsync(
+        () => rb.drafts!.read(
+          owner: 'Organizations',
+          resourceKind: 'space.creation',
+          resourceId: 'new',
+        ),
+      );
+      expect(old?.payload['submission_state'], 'verification_required');
+      expect(old?.payload['name'], 'A création');
+      expect(now?.payload['submission_state'], 'editing');
+      expect(now?.payload['name'], 'B brouillon');
+      expect(posts, 1);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
