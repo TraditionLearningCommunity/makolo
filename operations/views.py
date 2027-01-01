@@ -4,6 +4,7 @@ from django.core.paginator import Paginator
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db.models import BooleanField, Case, Q, Value, When
 from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.utils.http import urlencode
 from django.views import View
@@ -17,7 +18,7 @@ from .forms import (
     OrganizationReviewForm,
 )
 from .incident_services import create_incident, update_incident
-from .models import IncidentCategory, IncidentSeverity, IncidentStatus, ModerationStatus
+from .models import IncidentCategory, IncidentSeverity, IncidentStatus, ModerationStatus, ModerationTarget
 from .permissions import user_can_access_operations
 from .product_overview import (
     DEMO_SEED, TERMINAL_INCIDENT_STATUSES, _without_demo_seed, build_product_operations_overview,
@@ -261,17 +262,89 @@ class OperationsIncidentDetailView(StaffOperationsMixin, TemplateView):
         return self.render_to_response({"incident": incident, "form": form}, status=400)
 
 
+@method_decorator(never_cache, name="dispatch")
 class ModerationQueueView(StaffOperationsMixin, TemplateView):
     template_name = "operations/moderation.html"
+    page_size = 30
+    status_choices = [("", "Ouverts / en revue"), ("all", "Tous"), *ModerationStatus.choices]
 
     def get_context_data(self, **kwargs):
+        from core.platform_presentation import platform_modules_for
+
         context = super().get_context_data(**kwargs)
-        queryset = get_moderation_cases(self.request.user)
+        actor = self.request.user
+        queryset = get_moderation_cases(actor)
         status = (self.request.GET.get("status") or "").strip()
-        if status:
-            queryset = queryset.filter(status=status)
+        target = (self.request.GET.get("target") or "").strip()
+        query = (self.request.GET.get("q") or "").strip()
+        invalid_filter = (
+            status not in {"", "all", *ModerationStatus.values}
+            or target not in {"", *ModerationTarget.values}
+            or len(query) > 100
+        )
+        if invalid_filter:
+            queryset = queryset.none()
         else:
-            queryset = queryset.filter(status__in=[ModerationStatus.OPEN, ModerationStatus.REVIEWING])
-        context["cases"] = queryset[:100]
-        context["selected_status"] = status
+            if not status:
+                queryset = queryset.filter(status__in=[ModerationStatus.OPEN, ModerationStatus.REVIEWING])
+            elif status != "all":
+                queryset = queryset.filter(status=status)
+            if target:
+                queryset = queryset.filter(target_type=target)
+            if query:
+                queryset = queryset.filter(
+                    Q(target_type=ModerationTarget.ORGANIZATION, organization__name__icontains=query)
+                    | Q(target_type=ModerationTarget.EVENT, event__activity__title__icontains=query)
+                )
+        queryset = (
+            queryset.select_related(None)
+            .select_related("organization", "event__activity", "opened_by")
+            .only(
+                "id", "target_type", "status", "severity", "reason", "outcome",
+                "created_at", "closed_at", "organization__name", "event__activity__title",
+                "opened_by__first_name", "opened_by__last_name", "opened_by__username",
+            )
+            .order_by("-created_at", "-pk")
+        )
+        page = Paginator(queryset, self.page_size).get_page(self.request.GET.get("page"))
+        cases = list(page.object_list)
+        modules = platform_modules_for(actor)
+        if any(module["key"] == "operations" for module in modules):
+            # Target access is independently admitted by the existing owner selectors.
+            organization_ids = {
+                row.organization_id for row in cases
+                if row.target_type == ModerationTarget.ORGANIZATION and row.organization_id
+            }
+            event_ids = {
+                row.event_id for row in cases
+                if row.target_type == ModerationTarget.EVENT and row.event_id
+            }
+            allowed_orgs = set(get_operations_organizations(actor).filter(
+                pk__in=organization_ids,
+            ).values_list("pk", flat=True))
+            allowed_events = set(get_operations_events(actor).filter(
+                pk__in=event_ids,
+            ).values_list("pk", flat=True))
+            for row in cases:
+                if row.target_type == ModerationTarget.ORGANIZATION and row.organization_id in allowed_orgs:
+                    row.investigation_url = reverse("platform_web:investigation-space", args=[row.organization_id])
+                elif row.target_type == ModerationTarget.EVENT and row.event_id in allowed_events:
+                    row.investigation_url = reverse("platform_web:investigation-event", args=[row.event_id])
+        context.update(
+            cases=cases,
+            page_obj=page,
+            status_choices=self.status_choices,
+            target_choices=ModerationTarget.choices,
+            selected_status=status,
+            selected_target=target,
+            query=query[:100],
+            invalid_filter=invalid_filter,
+            filter_query=urlencode({
+                key: value for key, value in {"status": status, "target": target, "q": query}.items()
+                if value and not invalid_filter
+            }),
+            platform_modules=modules,
+            platform_page="operations",
+            platform_heading="Modération",
+        )
         return context
