@@ -140,7 +140,7 @@ jobs:
         run: python manage.py test subscriptions.test_s2_runtime subscriptions.test_s2_grant_regressions
       - name: Run Subscription S3 eligibility regressions
         if: ${{ matrix.shard == 'catalog-runtime' }}
-        run: python manage.py test subscriptions.test_s3_eligibility subscriptions.test_s3_requirement_validation requirements operations.test_subscription_requirement_edit
+        run: python manage.py test subscriptions.test_s3_eligibility subscriptions.test_s3_requirement_validation requirements operations.test_subscription_requirement_edit operations.test_subscription_benefit_edit
       - name: Run Subscription S4 transition regressions
         if: ${{ matrix.shard == 'transitions-security' }}
         run: python manage.py test subscriptions.test_s4_transitions subscriptions.test_s4_validation subscriptions.test_s4_payment_bridge subscriptions.test_s4_preview operations.test_subscription_transition_decision

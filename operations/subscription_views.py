@@ -31,7 +31,7 @@ from subscriptions.security_services import (
     complete_subscription_transition_for_actor,
     create_entitlement_grant_for_actor,
 )
-from subscriptions.services import catalog_revision, edit_draft_requirement, prepare_plan_replacement, publish_plan_version, remove_draft_plan_version_billing_terms, retire_plan_version, save_plan_version_billing_terms, update_draft_entitlement_value
+from subscriptions.services import catalog_revision, edit_draft_plan_benefit, edit_draft_requirement, prepare_plan_replacement, publish_plan_version, remove_draft_plan_version_billing_terms, retire_plan_version, save_plan_version_billing_terms, update_draft_entitlement_value
 from subscriptions.transition_models import OPEN_TRANSITION_STATUSES, SubscriptionRequirementAssessment, SubscriptionTransition
 
 from .services import audit_action
@@ -375,6 +375,54 @@ class OperationsPlanBenefitCreateView(SubscriptionCatalogManageMixin, View):
                 messages.success(request, "Benefit ajouté.")
         else:
             messages.error(request, "Le Benefit n’a pas été ajouté.")
+        return redirect("operations:subscription-version", version_id=version.pk)
+
+
+class OperationsPlanBenefitEditView(SubscriptionCatalogManageMixin, TemplateView):
+    template_name = "operations/subscription_benefit_edit.html"
+
+    @transaction.atomic
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=self.kwargs["version_id"], status=PlanVersionStatus.DRAFT)
+        benefit = get_object_or_404(PlanBenefit, pk=self.kwargs["benefit_id"], plan_version=version)
+        form = kwargs.get("bound_form") or PlanBenefitForm(instance=benefit)
+        for field, label in (("title", "Intitulé"), ("description", "Description"), ("icon", "Icône"),
+                             ("position", "Position"), ("is_highlighted", "Mettre en avant")):
+            form.fields[field].label = label
+        context.update(version=version, benefit=benefit, form=form,
+                       expected_revision=kwargs.get("review_token", catalog_revision(version)),
+                       positions=list(version.benefits.values_list("position", "title")))
+        return context
+
+    @transaction.atomic
+    def post(self, request, **kwargs):
+        context = self.get_context_data()
+        version, benefit = context["version"], context["benefit"]
+        token = (request.POST.get("expected_revision") or "").strip()
+        reason = (request.POST.get("reason") or "").strip()
+        # Use the existing field validation; the owner validates the final
+        # unique positions after an explicitly requested swap.
+        form = PlanBenefitForm(request.POST)
+        if not token or not reason or len(reason) > 500 or not form.is_valid():
+            return self.render_to_response(self.get_context_data(bound_form=form, review_token=token,
+                error_message="Vérifiez cet avantage et son motif."), status=400)
+        try:
+            change = edit_draft_plan_benefit(version, benefit.pk, actor=request.user,
+                expected_revision=token, changes=form.cleaned_data)
+        except ValidationError as exc:
+            stale = catalog_revision(PlanVersion.objects.get(pk=version.pk)) != token
+            return self.render_to_response(self.get_context_data(bound_form=form, review_token=token,
+                error_message="; ".join(exc.messages)), status=409 if stale else 400)
+        if change is not None:
+            before, after = change
+            audit_action(actor=request.user, action="subscription.benefit.edited",
+                target_type="plan_benefit", target_id=benefit.pk,
+                summary="Avantage de présentation modifié dans le brouillon", before=before, after=after,
+                metadata={"reason": reason, "plan_version_id": str(version.pk)})
+            messages.success(request, "Avantage enregistré dans le brouillon.")
+        else:
+            messages.info(request, "L’avantage est inchangé.")
         return redirect("operations:subscription-version", version_id=version.pk)
 
 

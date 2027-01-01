@@ -144,6 +144,52 @@ def edit_draft_requirement(plan_version, requirement_id, *, actor, expected_revi
     return before, after
 
 
+@transaction.atomic
+def edit_draft_plan_benefit(plan_version, benefit_id, *, actor, expected_revision, changes):
+    """Edit presentation only; explicitly swap occupied positions in a draft."""
+    from authorization.constants import PermissionCode
+    from authorization.services import can
+    from .models import PlanBenefit
+
+    if not can(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE):
+        raise PermissionDenied("Autorité de gestion du catalogue requise.")
+    version = PlanVersion.objects.select_for_update().get(pk=getattr(plan_version, "pk", plan_version))
+    plan = SubscriptionPlan.objects.select_for_update().get(pk=version.plan_id)
+    if not can(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE):
+        raise PermissionDenied("L’autorité de gestion du catalogue a changé.")
+    if version.status != PlanVersionStatus.DRAFT:
+        raise CatalogTransitionError("Les avantages des versions publiées sont immuables.")
+    if not expected_revision or catalog_revision(version, plan=plan) != expected_revision:
+        raise CatalogTransitionError("L’offre a changé. Relisez son brouillon avant de modifier cet avantage.")
+    fields = ("title", "description", "icon", "position", "is_highlighted")
+    if set(changes) != set(fields):
+        raise CatalogTransitionError("La composition de cet avantage est invalide.")
+
+    benefit = PlanBenefit.objects.select_for_update().get(pk=benefit_id, plan_version=version)
+    before = {"benefit": {key: getattr(benefit, key) for key in fields}}
+    for key in fields:
+        setattr(benefit, key, changes[key])
+    benefit.full_clean(validate_constraints=False)
+    after = {"benefit": {key: getattr(benefit, key) for key in fields}}
+    if before == after:
+        return None
+    old_position = before["benefit"]["position"]
+    if benefit.position != old_position:
+        other = PlanBenefit.objects.select_for_update().filter(plan_version=version, position=benefit.position).first()
+        if other is not None:
+            before["swapped"] = {"id": str(other.pk), "position": other.position}
+            # The uniqueness constraint remains active at every write. Select a
+            # free position within the existing integer domain, not max+1.
+            positions = set(version.benefits.values_list("position", flat=True))
+            temporary = next(index for index in range(len(positions) + 1) if index not in positions)
+            PlanBenefit.objects.filter(pk=benefit.pk, plan_version=version).update(position=temporary)
+            other.position = old_position
+            other.save(update_fields=["position", "updated_at"])
+            after["swapped"] = {"id": str(other.pk), "position": other.position}
+    benefit.save()
+    return before, after
+
+
 def catalog_revision(version, *, plan=None):
     """Fingerprint the owner data shown for publication, including child edits."""
     plan = plan or version.plan
