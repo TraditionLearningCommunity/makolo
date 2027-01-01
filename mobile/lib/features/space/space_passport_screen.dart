@@ -1,3 +1,5 @@
+import '../me/passport_public_link.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -380,17 +382,52 @@ class _SpacePassportScreenState extends State<SpacePassportScreen> {
     message('Lien copié.');
   });
 
+  String? publicLink(Map<String, dynamic>? data) => passportPublicLink(
+    enabled: data?['public_profile_enabled'] == true,
+    path: data?['public_path'],
+    url: data?['public_url'],
+  );
+
   Future<void> sharePublicLink() => guarded(() async {
-    if (source?['public_profile_enabled'] != true) {
-      message('Passeport public indisponible.');
+    final runtime = widget.runtime;
+    final actor = runtime.actorContext?.value;
+    final session = runtime.session;
+    final openingEpoch = epoch;
+    bool current() =>
+        mounted &&
+        identical(runtime, widget.runtime) &&
+        actor is SpaceActorContext &&
+        actor == runtime.actorContext?.value &&
+        authorized &&
+        epoch == openingEpoch;
+    if (actor is! SpaceActorContext || session == null) return;
+    final reply = await runtime.api!.getForSession(
+      root,
+      expectedSession: session,
+    );
+    final fresh = ProjectionEnvelope.parse(
+      reply.jsonObject(),
+      expectedProjection: 'space.passport',
+    ).data;
+    if (!current() ||
+        !session.sameLineage(await runtime.tokens.readSession()) ||
+        !current() ||
+        fresh['subject_id'] != actor.space.id ||
+        fresh['slug'] != widget.slug) {
       return;
     }
-    final api = widget.runtime.api!;
-    final path = value(source?['public_path']);
-    if (path == null || !path.startsWith('/') || path.startsWith('//')) return;
-    final link = api.baseUri.resolve(path).toString();
+    final link = publicLink(fresh);
+    if (link == null) {
+      message('Passeport public indisponible.');
+      setState(() => source = fresh);
+      return;
+    }
     await Clipboard.setData(ClipboardData(text: link));
-    await const SystemShareGateway().shareText(link);
+    if (current() &&
+        session.sameLineage(await runtime.tokens.readSession()) &&
+        current()) {
+      await const SystemShareGateway().shareText(link);
+    }
   });
 
   Future<void> shareInMakolo() => guarded(() async {
@@ -417,6 +454,9 @@ class _SpacePassportScreenState extends State<SpacePassportScreen> {
 
   Future<void> share() async {
     if (busy || source == null) return;
+    final openingRuntime = widget.runtime;
+    final openingActor = openingRuntime.actorContext?.value;
+    final openingEpoch = epoch;
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -433,10 +473,10 @@ class _SpacePassportScreenState extends State<SpacePassportScreen> {
               ListTile(
                 leading: Icon(item.$3),
                 title: Text(item.$2),
-                enabled:
-                    item.$1 != 'public' ||
-                    source?['public_profile_enabled'] == true,
-                onTap: () => Navigator.pop(dialog, item.$1),
+                enabled: item.$1 != 'public' || publicLink(source) != null,
+                onTap: item.$1 == 'public' && publicLink(source) == null
+                    ? null
+                    : () => Navigator.pop(dialog, item.$1),
               ),
           ],
         ),
@@ -448,7 +488,12 @@ class _SpacePassportScreenState extends State<SpacePassportScreen> {
       case 'makolo':
         await shareInMakolo();
       case 'public':
-        await sharePublicLink();
+        if (mounted &&
+            identical(widget.runtime, openingRuntime) &&
+            epoch == openingEpoch &&
+            widget.runtime.actorContext?.value == openingActor) {
+          await sharePublicLink();
+        }
       case 'dated':
         await copyIssuedLink();
     }

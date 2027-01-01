@@ -37,6 +37,7 @@ Map<String, dynamic> _source() => {
   'variant': 'complete',
   'public_profile_enabled': true,
   'public_path': '/atelier/',
+  'public_url': 'https://public.makolo.test/atelier/',
   'identity': {
     'name': 'Atelier collectif',
     'headline': 'Organisation',
@@ -103,6 +104,7 @@ void main() {
     addTearDown(actor.dispose);
     await actor.selectSpace(SpaceActorIdentity(id: 'space-1', slug: 'atelier'));
     var fetches = 0;
+    var published = true;
     final tokens = MemoryTokenStore(
       session: const AuthSession(
         profileId: 'profile-1',
@@ -125,7 +127,14 @@ void main() {
                 'scope': 'space',
                 'generated_at': '2026-11-03T08:00:00Z',
               },
-              'data': _source(),
+              'data': {
+                ..._source(),
+                if (!published) ...{
+                  'public_profile_enabled': false,
+                  'public_path': null,
+                  'public_url': null,
+                },
+              },
             }),
             200,
           );
@@ -176,6 +185,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Partager le PDF'), findsNothing);
     expect(fetches, 1);
+    await tester.tap(find.byTooltip('Partager le Passeport'));
+    await tester.pumpAndSettle();
+    published = false;
+    await tester.tap(find.text('Partager le lien public'));
+    await tester.pumpAndSettle();
+    expect(fetches, 2);
+    expect(find.text('Passeport public indisponible.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Partager le Passeport'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ListTile>(
+            find.ancestor(
+              of: find.text('Partager le lien public'),
+              matching: find.byType(ListTile),
+            ),
+          )
+          .enabled,
+      isFalse,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await actor.selectPersonal();
     await tester.pumpAndSettle();
     expect(find.text('Atelier collectif'), findsNothing);

@@ -33,7 +33,7 @@ from sharing.models import PassportSnapshot, PassportShareSubject, PublicIdentif
 from sharing.passport import (
     PASSPORT_COMPLETE, PASSPORT_PUBLIC, PASSPORT_VARIANTS,
     build_space_passport, space_passport_topic_options,
-    space_has_public_passport,
+    space_has_public_passport, public_passport_absolute_url,
 )
 from sharing.passport_documents import (
     issue_passport_snapshot, passport_verification_token,
@@ -198,16 +198,16 @@ class SpacePassportAPIView(_SpacePassportAPIView):
         public_identifier = PublicIdentifier.objects.filter(
             space=space,
         ).values_list("identifier", flat=True).first()
+        public_enabled = space_has_public_passport(space)
+        public_path = (reverse("public-passport", kwargs={"identifier": public_identifier})
+                       if public_identifier and public_enabled else None)
         payload = {
-            "public_path": (
-                reverse("public-passport", kwargs={"identifier": public_identifier})
-                if public_identifier and space_has_public_passport(space)
-                else None
-            ),
+            "public_path": public_path,
+            "public_url": public_passport_absolute_url(public_path),
             "subject_kind": "space",
             "subject_id": str(space.pk),
             "slug": space.slug,
-            "public_profile_enabled": space_has_public_passport(space),
+            "public_profile_enabled": public_enabled,
             "variant": "complete",
             "identity": {
                 **complete.identity,

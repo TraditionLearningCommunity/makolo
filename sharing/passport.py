@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+from django.conf import settings
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q
@@ -102,6 +105,22 @@ class PassportProjection:
 
 class PassportSelectionError(PermissionDenied):
     pass
+
+
+def public_passport_absolute_url(path):
+    """Resolve an already-admitted owner path against the configured public origin."""
+    base = getattr(settings, 'MAKOLO_PUBLIC_BASE_URL', '').rstrip('/')
+    try:
+        parsed = urlsplit(base)
+        if (parsed.scheme not in {'http', 'https'} or not parsed.hostname
+                or parsed.username or parsed.password or parsed.query or parsed.fragment
+                or parsed.path):
+            return None
+    except ValueError:
+        return None
+    if not path or not path.startswith('/') or path.startswith('//'):
+        return None
+    return base + path
 
 
 def profile_has_public_passport(profile) -> bool:
