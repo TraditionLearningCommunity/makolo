@@ -67,6 +67,7 @@ class PlatformRecognitionHolderEffectTests(TestCase):
         return self.operator_web.post(self.availability, {
             "confirm": "1", "activate": "1" if active else "0",
             "expected_version": expected_version or review.context["expected_version"],
+            "family_confirmation": review.context["reward_family_review"]["confirmation"],
             "reason": "Qualification synthétique F16",
         })
 

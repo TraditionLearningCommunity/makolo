@@ -9,7 +9,14 @@
 {% if kind == 'reward' %}
 <p>Coût Recognition : {{ definition.points_cost }} crédits ; une Reward n'est pas un remboursement.</p>
 <p>Version : {{ definition.code }}:v{{ definition.version }} · Stock : {% if definition.stock is None %}sans plafond{% else %}{{ definition.stock }}{% endif %}. {% if definition.valid_from %}À partir du {{ definition.valid_from|date:"SHORT_DATETIME_FORMAT" }}.{% endif %} {% if definition.valid_until %}Jusqu’au {{ definition.valid_until|date:"SHORT_DATETIME_FORMAT" }}.{% endif %}</p>
-{% if definition.version > 1 %}<p class="notice">Le catalogue du titulaire retient la version active la plus récente dans sa période. Le stock et les quotas sont évalués par version. Une mise à disposition ne transfère ni les droits, ni les utilisations passées, ni le stock restant et ne retire pas automatiquement les autres versions.</p>{% endif %}
+<section aria-labelledby="family-review">
+<h3 id="family-review">Effet sur le catalogue des récompenses</h3>
+<p>Observation du {{ reward_family_review.observed_at|date:'d/m/Y H:i' }}. {% if not reward_family_review.target_in_period %}La période de cette version n’est pas ouverte à cet instant.{% endif %}</p>
+<p>Sélection actuelle du catalogue : {% if reward_family_review.current %}{{ reward_family_review.current.name }} (v{{ reward_family_review.current.version }}){% else %}aucune version de cette famille{% endif %}.</p>
+<p>Sélection prévue après cette décision, au même instant : {% if reward_family_review.projected %}{{ reward_family_review.projected.name }} (v{{ reward_family_review.projected.version }}){% else %}aucune version de cette famille{% endif %}.</p>
+<p class="muted">Cette estimation concerne la sélection de version active dans sa période, sans crédit, stock restant, quota, éligibilité ou droit d’un titulaire. Ces conditions sont vérifiées par Recognition lors de l’utilisation. Une version déjà active peut redevenir la sélection du catalogue lorsque la plus récente est suspendue ; aucune disponibilité réelle individuelle n’est garantie.</p>
+<p class="notice">Le stock et les quotas sont évalués par version. La décision ne transfère ni droits, ni utilisations passées, ni stock restant, et ne retire pas automatiquement les autres versions.</p>
+</section>
 {% else %}
 <p>Un Achievement est distinct du solde de crédits et de son historique de Grants.</p>
 {% endif %}
@@ -17,6 +24,7 @@
 <form method="post">
 {% csrf_token %}
 <input type="hidden" name="expected_version" value="{{ expected_version }}">
+{% if kind == 'reward' %}<input type="hidden" name="family_confirmation" value="{{ reward_family_review.confirmation }}">{% endif %}
 <input type="hidden" name="activate" value="{% if definition.is_active %}0{% else %}1{% endif %}">
 <p><label for="reason">Motif de la gouvernance</label></p>
 <textarea id="reason" name="reason" required minlength="5" maxlength="2000" rows="4" style="width:100%;max-width:44rem;padding:.75rem;border:1px solid #8a8db4;border-radius:.5rem;background:#1f2937;color:white">{{ request.POST.reason }}</textarea>

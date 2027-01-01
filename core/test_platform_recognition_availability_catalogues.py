@@ -99,7 +99,8 @@ class PlatformRecognitionAvailabilityCatalogueTests(TestCase):
             review = self.client.get(path)
             self.assertEqual(review.status_code, 200)
             changed = self.client.post(path, {"confirm": "1", "activate": "0",
-                "expected_version": review.context["expected_version"], "reason": "Qualification synthétique"})
+                "expected_version": review.context["expected_version"], "reason": "Qualification synthétique",
+                **({"family_confirmation": review.context["reward_family_review"]["confirmation"]} if kind=="reward" else {})})
             self.assertEqual(changed.status_code, 302)
             obj.refresh_from_db()
             self.assertFalse(obj.is_active)

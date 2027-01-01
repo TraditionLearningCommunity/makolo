@@ -281,9 +281,33 @@ def prepare_policy_draft(*, actor, source_id, confirmation, reason):
     return draft
 
 
+def reward_family_availability_review(*, actor, reward, activate, at=None):
+    """Review current and projected owner catalogue selection, not holder eligibility."""
+    from .models import RewardDefinition
+    from .selectors import reward_family_candidate, reward_in_catalogue_period
+
+    _require(actor, PermissionCode.PLATFORM_RECOGNITION_ECONOMY_MANAGE)
+    at = at or timezone.now()
+    family = list(RewardDefinition.objects.filter(code=reward.code).order_by("version", "pk").values(
+        "id", "version", "name", "is_active", "points_cost", "stock", "valid_from", "valid_until", "updated_at",
+    ))
+    current = reward_family_candidate(code=reward.code, at=at)
+    projected = reward_family_candidate(code=reward.code, at=at, toggle_id=reward.pk, activate=activate)
+    target_in_period = reward_in_catalogue_period(reward=reward, at=at)
+    # The clock itself is not hashed: time crossing a relevant boundary changes
+    # the actual current/projected selection or the target's period status.
+    confirmation = sha256(json.dumps([
+        "reward-family-availability", str(actor.pk), str(reward.pk), activate, family,
+        str(current.pk) if current else None, str(projected.pk) if projected else None,
+        target_in_period,
+    ], cls=DjangoJSONEncoder, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return {"current": current, "projected": projected, "target_in_period": target_in_period,
+            "observed_at": at, "confirmation": confirmation}
+
+
 @transaction.atomic
 def change_recognition_definition_availability(
-    *, actor, kind, definition_id, expected_version, activate, reason,
+    *, actor, kind, definition_id, expected_version, activate, reason, expected_family_review=None,
 ):
     """Safely pause/resume a governed definition, never edit ledger or fulfillment.
 
@@ -300,11 +324,27 @@ def change_recognition_definition_availability(
     model, permission = options[kind]
     _require(actor, permission)
     reason = _reason(reason)
-    obj = model.objects.select_for_update().get(pk=definition_id)
+    if kind == "reward":
+        # The preparation workflow locks the family's earliest row first.
+        # Use the same order and hold the existing family rows for the review.
+        code = model.objects.filter(pk=definition_id).values_list("code", flat=True).first()
+        if code is None:
+            raise ValidationError("Cette récompense n’est plus disponible.")
+        family = list(model.objects.select_for_update().filter(code=code).order_by("version", "pk"))
+        obj = next((row for row in family if str(row.pk) == str(definition_id)), None)
+        if obj is None:
+            raise ValidationError("La famille de récompenses a changé.")
+    else:
+        obj = model.objects.select_for_update().get(pk=definition_id)
+    _require(actor, permission)
     if obj.updated_at.isoformat() != expected_version:
         raise ValidationError("Cette définition a changé depuis son ouverture.")
     if obj.is_active == activate:
         raise ValidationError("La définition possède déjà cette disponibilité.")
+    if kind == "reward" and expected_family_review is not None:
+        review = reward_family_availability_review(actor=actor, reward=obj, activate=activate)
+        if review["confirmation"] != expected_family_review:
+            raise ValidationError("La sélection de la famille a changé. Réexaminez la conséquence avant de décider.")
     before = obj.is_active
     obj.is_active = activate
     obj.save(update_fields=["is_active", "updated_at"])

@@ -962,13 +962,20 @@ class PlatformRecognitionAvailabilityView(PlatformView):
             expected_version=obj.updated_at.isoformat(),
             error_message=kwargs.get("error_message", ""),
         )
+        if self.kwargs["kind"] == "reward":
+            from recognition.governance_services import reward_family_availability_review
+            context["reward_family_review"] = reward_family_availability_review(
+                actor=self.request.user, reward=obj, activate=not obj.is_active,
+            )
         return context
 
     def post(self, request, *args, **kwargs):
         reason = (request.POST.get("reason") or "").strip()
-        if request.POST.get("confirm") != "1" or request.POST.get("activate") not in {"0", "1"}:
+        family_confirmation = request.POST.get("family_confirmation", "") if self.kwargs["kind"] == "reward" else None
+        if (request.POST.get("confirm") != "1" or request.POST.get("activate") not in {"0", "1"}
+                or (self.kwargs["kind"] == "reward" and not family_confirmation)):
             return self.render_to_response(self.get_context_data(
-                error_message="Confirmation explicite et disponibilité cible requises."
+                error_message="Confirmation explicite et disponibilité cible requises après revue."
             ), status=400)
         from recognition.governance_services import change_recognition_definition_availability
         try:
@@ -977,7 +984,7 @@ class PlatformRecognitionAvailabilityView(PlatformView):
                 definition_id=self.kwargs["pk"],
                 expected_version=request.POST.get("expected_version", ""),
                 activate=request.POST["activate"] == "1",
-                reason=reason,
+                reason=reason, expected_family_review=family_confirmation,
             )
         except ValidationError as exc:
             return self.render_to_response(self.get_context_data(

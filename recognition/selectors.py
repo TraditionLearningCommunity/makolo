@@ -74,9 +74,14 @@ def _self_beneficiary_eligible(reward, account):
     return True
 
 
-def _reward_catalog_queryset(*, at, owner_account):
+def _reward_catalog_queryset(*, at, owner_account, toggle_id=None, activate=None):
+    active = Q(is_active=True)
+    if toggle_id is not None:
+        # Counterfactual owner-independent definition selection only.
+        # No database update, acquisition or holder entitlement.
+        active = (active | Q(pk=toggle_id)) if activate else (active & ~Q(pk=toggle_id))
     queryset = (
-        RewardDefinition.objects.filter(is_active=True)
+        RewardDefinition.objects.filter(active)
         .filter(Q(valid_from__isnull=True) | Q(valid_from__lte=at))
         .filter(Q(valid_until__isnull=True) | Q(valid_until__gt=at))
     )
@@ -102,6 +107,20 @@ def _reward_catalog_queryset(*, at, owner_account):
             distinct=True,
         ),
     ).order_by("code", "-version", "id")
+
+
+def reward_family_candidate(*, code, at, toggle_id=None, activate=None):
+    """Exact owner-independent version chosen by the same catalogue policy."""
+    return _reward_catalog_queryset(
+        at=at, owner_account=None, toggle_id=toggle_id, activate=activate,
+    ).filter(code=code).first()
+
+
+def reward_in_catalogue_period(*, reward, at):
+    """Period check using the same boundaries even if the definition is inactive."""
+    return _reward_catalog_queryset(
+        at=at, owner_account=None, toggle_id=reward.pk, activate=True,
+    ).filter(pk=reward.pk).exists()
 
 
 def active_rewards(*, at=None, owner_account=None):
