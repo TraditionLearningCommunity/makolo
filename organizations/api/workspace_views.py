@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.api.privacy import PrivateNoStoreMixin
 from authorization.constants import PermissionCode, SystemRoleCode
 from authorization.models import AuthorityScope
 from authorization.selectors import current_mandates
@@ -145,7 +146,7 @@ class SpaceRestoreAPIView(APIView):
         return Response(build_space_workspace(request.user, space))
 
 
-class SpaceOwnershipTransferAPIView(APIView):
+class SpaceOwnershipTransferAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, slug):

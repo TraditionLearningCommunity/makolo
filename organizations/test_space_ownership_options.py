@@ -79,7 +79,9 @@ class OwnershipOptionsTests(TestCase):
         self.assertTrue(rows[str(coowner.pk)]["can_transmit"])
         self.assertEqual(Mandate.objects.filter(space=self.space).count(), count)
         self.client.force_login(self.admin)
-        self.assertEqual(self.client.get(self.url).status_code, 403)
+        denied = self.client.get(self.url)
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied["Cache-Control"], "private, no-store")
 
     def test_appointment_then_transmission_with_exact_effect_and_replay_rejected(self):
         grant_space_role(profile=self.owner, space=self.space, role=SystemRoleCode.FINANCE,

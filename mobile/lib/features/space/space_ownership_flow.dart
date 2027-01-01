@@ -34,14 +34,27 @@ class SpaceOwnershipCandidate {
     final current = row['current_owner'];
     final add = row['can_add_coowner'];
     final transmit = row['can_transmit'];
-    if (membership is! String || membership.isEmpty ||
-        id is! String || id.isEmpty || name is! String || name.trim().isEmpty ||
-        current is! bool || add is! bool || transmit is! bool ||
-        (current && add) || (!add && !transmit)) {
+    if (membership is! String ||
+        membership.isEmpty ||
+        id is! String ||
+        id.isEmpty ||
+        name is! String ||
+        name.trim().isEmpty ||
+        current is! bool ||
+        add is! bool ||
+        transmit is! bool ||
+        (current && add) ||
+        (!add && !transmit)) {
       throw const FormatException('Invalid owner candidate');
     }
-    return SpaceOwnershipCandidate(membershipId:membership, profileId:id,
-      name:name, currentOwner:current, canAddCoowner:add, canTransmit:transmit);
+    return SpaceOwnershipCandidate(
+      membershipId: membership,
+      profileId: id,
+      name: name,
+      currentOwner: current,
+      canAddCoowner: add,
+      canTransmit: transmit,
+    );
   }
 }
 
@@ -78,19 +91,24 @@ class SpaceOwnershipFlow {
 
   Future<List<SpaceOwnershipCandidate>> prepare(SpaceOwnershipMode mode) async {
     _requireCurrent();
-    final response = await api.get(_route, expectedProfileId: session.profileId);
+    final response = await api.get(
+      _route,
+      expectedProfileId: session.profileId,
+    );
     _requireCurrent();
     final payload = response.jsonObject();
     final rows = payload['candidates'];
     if (payload['space_id'] != space.id ||
-        payload['viewer_profile_id'] != session.profileId || rows is! List) {
+        payload['viewer_profile_id'] != session.profileId ||
+        rows is! List) {
       throw const FormatException('Invalid owner options context');
     }
     final candidates = <SpaceOwnershipCandidate>[];
     final seen = <String>{};
     for (final row in rows) {
       final candidate = SpaceOwnershipCandidate.parse(row);
-      if (candidate.profileId == session.profileId || !seen.add(candidate.membershipId)) {
+      if (candidate.profileId == session.profileId ||
+          !seen.add(candidate.membershipId)) {
         throw const FormatException('Invalid owner candidate scope');
       }
       if (candidate.allows(mode)) candidates.add(candidate);
@@ -99,7 +117,8 @@ class SpaceOwnershipFlow {
   }
 
   Future<void> confirm(
-    SpaceOwnershipMode mode, SpaceOwnershipCandidate chosen, {
+    SpaceOwnershipMode mode,
+    SpaceOwnershipCandidate chosen, {
     void Function()? onDispatch,
   }) async {
     _requireCurrent();
@@ -108,26 +127,36 @@ class SpaceOwnershipFlow {
     // Re-read the owner before dispatch; no implicit switch to a new target or
     // another effect if a parallel governance action intervened.
     final current = await prepare(mode);
-    if (!current.any((row) => row.membershipId == chosen.membershipId &&
-        row.profileId == chosen.profileId && row.currentOwner == chosen.currentOwner)) {
+    if (!current.any(
+      (row) =>
+          row.membershipId == chosen.membershipId &&
+          row.profileId == chosen.profileId &&
+          row.currentOwner == chosen.currentOwner,
+    )) {
       throw const SpaceOwnershipCandidateChanged();
     }
     _requireCurrent();
     final relinquish = mode == SpaceOwnershipMode.transmit;
     onDispatch?.call();
-    final response = await api.postForSession(_route, expectedSession:session, body:{
-      'target_membership_id':chosen.membershipId,
-      'expected_target_profile_id':chosen.profileId,
-      'expected_target_owner':chosen.currentOwner,
-      'relinquish_current_owner':relinquish,
-    });
+    final response = await api.postForSession(
+      _route,
+      expectedSession: session,
+      body: {
+        'target_membership_id': chosen.membershipId,
+        'expected_target_profile_id': chosen.profileId,
+        'expected_target_owner': chosen.currentOwner,
+        'relinquish_current_owner': relinquish,
+      },
+    );
     final receipt = response.jsonObject()['ownership_change'];
-    if (receipt is! Map || receipt['space_id'] != space.id ||
+    if (receipt is! Map ||
+        receipt['space_id'] != space.id ||
         receipt['actor_profile_id'] != session.profileId ||
         receipt['target_membership_id'] != chosen.membershipId ||
         receipt['target_profile_id'] != chosen.profileId ||
         receipt['actor_relinquished'] != relinquish ||
-        receipt['kind'] != (relinquish ? 'ownership_transmitted' : 'coowner_added')) {
+        receipt['kind'] !=
+            (relinquish ? 'ownership_transmitted' : 'coowner_added')) {
       throw const FormatException('Ownership effect not confirmed');
     }
     _requireCurrent();
