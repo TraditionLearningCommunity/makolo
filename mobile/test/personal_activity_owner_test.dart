@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:makolo_mobile/app/runtime/app_runtime.dart';
 import 'package:makolo_mobile/app/session_recovery.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
+import 'package:makolo_mobile/design/action_controls.dart';
 import 'package:makolo_mobile/features/me/personal_activities_screen.dart';
 import 'package:makolo_mobile/features/me/personal_activity_owner.dart';
 import 'package:makolo_mobile/network/api_error.dart';
@@ -32,6 +33,9 @@ Map<String, dynamic> _item({
   String title = 'Exercice synthétique',
   bool canEdit = true,
   bool owner = true,
+  bool canPublish = false,
+  String revision = '2026-12-31T12:00:00+00:00',
+  bool published = false,
 }) => {
   'kind': 'activity',
   'id': id,
@@ -40,13 +44,21 @@ Map<String, dynamic> _item({
   'description': '',
   'owner_profile_id': owner ? 'profile-a' : 'profile-b',
   'relationship': owner ? 'owner' : 'activity_mandate',
-  'state': 'draft',
-  'state_label': 'Brouillon',
+  'state': published ? 'published' : 'draft',
+  'state_label': published ? 'Publiée' : 'Brouillon',
+  if (canPublish) 'revision': revision,
   'visibility': 'private',
-  'capabilities': [if (canEdit) 'edit_draft'],
+  'capabilities': [
+    if (canEdit && !published) 'edit_draft',
+    if (canPublish && !published) 'publish_draft',
+  ],
   'links': {
     'detail': '/api/v1/activities/$id/',
-    'draft': canEdit ? '/api/v1/activities/personal/$id/draft/' : null,
+    'draft': canEdit && !published
+        ? '/api/v1/activities/personal/$id/draft/'
+        : null,
+    if (canPublish && !published)
+      'publish': '/api/v1/activities/personal/$id/publish/',
     'web_draft': null,
   },
 };
@@ -79,6 +91,242 @@ AppRuntime _runtime(MemoryTokenStore tokens, MockHandler handler) => AppRuntime(
   ),
 );
 void main() {
+  test('publication exact saved revision and explicit owner receipt', () async {
+    final requests = <MockRequest>[];
+    final owner = PersonalActivityOwner(
+      _runtime(MemoryTokenStore(session: _session), (request) async {
+        requests.add(request);
+        return MockResponse(
+          jsonEncode(
+            _item(canPublish: true, published: request.method == 'POST'),
+          ),
+          200,
+        );
+      }),
+    );
+    final draft = await owner.draft(_id);
+    final published = await owner.publishDraft(draft);
+    expect(requests.map((r) => r.method), ['GET', 'POST']);
+    expect(requests.last.url.path, '/api/v1/activities/personal/$_id/publish/');
+    expect(jsonDecode(requests.last.body), {
+      'revision': '2026-12-31T12:00:00+00:00',
+      'confirm': true,
+    });
+    expect(published.state, 'published');
+    expect(published.publish, isNull);
+  });
+
+  test('publication rejects foreign link, missing revision and wrong owner receipt', () async {
+    final changed = _item(canPublish: true);
+    (changed['links'] as Map)['publish'] =
+        '/api/v1/activities/personal/$_otherId/publish/';
+    expect(
+      () => PersonalActivityItem.fromJson(changed, 'profile-a'),
+      throwsFormatException,
+    );
+    changed['links']['publish'] = '/api/v1/activities/personal/$_id/publish/';
+    changed.remove('revision');
+    expect(
+      () => PersonalActivityItem.fromJson(changed, 'profile-a'),
+      throwsFormatException,
+    );
+    final owner = PersonalActivityOwner(
+      _runtime(MemoryTokenStore(session: _session), (request) async {
+        return MockResponse(
+          jsonEncode(
+            request.method == 'POST'
+                ? _item(id: _otherId, published: true)
+                : _item(canPublish: true),
+          ),
+          200,
+        );
+      }),
+    );
+    final draft = await owner.draft(_id);
+    await expectLater(owner.publishDraft(draft), throwsFormatException);
+  });
+
+  testWidgets(
+    'publication requires explicit saved-draft confirmation, 409 reloads only',
+    (tester) async {
+      int posts = 0, reads = 0;
+      var revision = '2026-12-31T12:00:00+00:00';
+      var title = 'Exercice synthétique';
+      final runtime = _runtime(MemoryTokenStore(session: _session), (
+        request,
+      ) async {
+        if (request.method == 'POST') {
+          posts++;
+          revision = '2026-12-31T12:01:00+00:00';
+          title = 'Titre relu';
+          return const MockResponse('{}', 409);
+        }
+        reads++;
+        return MockResponse(
+          jsonEncode(_item(canPublish: true, revision: revision, title: title)),
+          200,
+        );
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PersonalActivityEditorScreen(runtime: runtime, id: _id),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final action = find.text('Publier le brouillon enregistré');
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      for (var step = 0; step < 20; step++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        if (find
+            .text("Publier le brouillon enregistré ?")
+            .hitTestable()
+            .evaluate()
+            .isNotEmpty) {
+          break;
+        }
+      }
+      expect(find.text("Publier le brouillon enregistré ?"), findsOneWidget);
+      expect(posts, 0);
+      expect(find.textContaining('Visibilité : Privée'), findsOneWidget);
+      await tester.tap(find.text('Publier'));
+      await tester.pumpAndSettle();
+      expect(posts, 1);
+      expect(reads, 3);
+      expect(find.text('Titre relu'), findsOneWidget);
+      expect(find.textContaining('confirmez à nouveau'), findsOneWidget);
+      expect(find.text('Activité publiée.'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'exact publication acknowledgement shows only published activity',
+    (tester) async {
+      int posts = 0;
+      final runtime = _runtime(MemoryTokenStore(session: _session), (
+        request,
+      ) async {
+        if (request.method == 'POST') {
+          posts++;
+          return MockResponse(jsonEncode(_item(published: true)), 200);
+        }
+        return MockResponse(jsonEncode(_item(canPublish: true)), 200);
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PersonalActivityEditorScreen(runtime: runtime, id: _id),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final action = find.text('Publier le brouillon enregistré');
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      for (var step = 0; step < 20; step++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        if (find
+            .text("Publier le brouillon enregistré ?")
+            .hitTestable()
+            .evaluate()
+            .isNotEmpty) {
+          break;
+        }
+      }
+      expect(find.text("Publier le brouillon enregistré ?"), findsOneWidget);
+      expect(posts, 0);
+      await tester.tap(find.text('Publier'));
+      await tester.pumpAndSettle();
+      expect(posts, 1);
+      expect(find.text('Activité publiée.'), findsOneWidget);
+      expect(find.text('Publier le brouillon enregistré'), findsNothing);
+    },
+  );
+
+  testWidgets('publication does not borrow a later login of the same Profile', (
+    tester,
+  ) async {
+    int posts = 0;
+    final tokens = MemoryTokenStore(session: _session);
+    final runtime = _runtime(tokens, (request) async {
+      if (request.method == 'POST') posts++;
+      return MockResponse(jsonEncode(_item(canPublish: true)), 200);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PersonalActivityEditorScreen(runtime: runtime, id: _id),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final action = find.text('Publier le brouillon enregistré');
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    for (var step = 0; step < 20; step++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      if (find
+          .text("Publier le brouillon enregistré ?")
+          .hitTestable()
+          .evaluate()
+          .isNotEmpty) {
+        break;
+      }
+    }
+    expect(find.text("Publier le brouillon enregistré ?"), findsOneWidget);
+    await tokens.writeSession(
+      const AuthSession(
+        accessToken: 'new-a',
+        refreshToken: 'new-r',
+        profileId: 'profile-a',
+        localSessionId: 'new-lineage',
+      ),
+    );
+    await tester.tap(find.text('Publier'));
+    await tester.pumpAndSettle();
+    expect(posts, 0);
+    expect(find.text('Activité publiée.'), findsNothing);
+    expect(find.text('Revenez à votre profil personnel.'), findsOneWidget);
+  });
+
+  testWidgets(
+    'unsaved edits cannot publish the previously saved version silently',
+    (tester) async {
+      int posts = 0;
+      final runtime = _runtime(MemoryTokenStore(session: _session), (
+        request,
+      ) async {
+        if (request.method == 'POST') posts++;
+        return MockResponse(jsonEncode(_item(canPublish: true)), 200);
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PersonalActivityEditorScreen(runtime: runtime, id: _id),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Titre'),
+        'Non enregistré',
+      );
+      await tester.pump();
+      final action = find.text('Publier le brouillon enregistré');
+      await tester.ensureVisible(action);
+      expect(
+        find.text('Enregistrez vos modifications avant de publier.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<MakoloActionButton>(
+              find.ancestor(
+                of: action,
+                matching: find.byType(MakoloActionButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(posts, 0);
+    },
+  );
+
   test('owner transport exact fields, explicit filter, server edit link and acknowledgement', () async {
     final requests = <MockRequest>[];
     final runtime = _runtime(MemoryTokenStore(session: _session), (
