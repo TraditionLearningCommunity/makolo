@@ -12,6 +12,7 @@ from .views import (
     ProgramListCreateAPIView,
     RewardCreateAPIView,
     RewardRedeemAPIView,
+    SpaceMembershipsAPIView,
     TierCreateAPIView,
 )
 
@@ -19,6 +20,7 @@ urlpatterns = [
     path("me/", MyLoyaltyAPIView.as_view(), name="me"),
     path("me/programs/<uuid:pk>/", MyLoyaltyProgramAPIView.as_view(), name="me-program"),
     path("organizations/<slug:slug>/", OrganizationProgramAPIView.as_view(), name="organization-program"),
+    path("organizations/<slug:slug>/programs/<uuid:program_pk>/memberships/", SpaceMembershipsAPIView.as_view(), name="space-memberships"),
     path("memberships/join/", MembershipJoinAPIView.as_view(), name="membership-join"),
     path("memberships/<uuid:pk>/cancel/", MembershipCancelAPIView.as_view(), name="membership-cancel"),
     path("memberships/<uuid:pk>/activate/", MembershipActivateAPIView.as_view(), name="membership-activate"),

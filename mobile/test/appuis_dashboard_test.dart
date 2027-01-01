@@ -36,6 +36,7 @@ Widget harness(
   Future<Map<String, dynamic>?> Function(Map<String, dynamic>)? onRedeem,
   Future<Map<String, dynamic>?> Function()? onReload,
   bool Function()? canSpend,
+  Future<Map<String, dynamic>> Function(String, String, String?)? onReadSpaceMemberships,
   Listenable? actorChanges,
   bool Function()? actorIsCurrent,
 }) => MaterialApp(
@@ -48,6 +49,7 @@ Widget harness(
         busy: false,
         onAction: onAction ?? (row, family, action) async {},
         onReadProgram: (id) async => owner,
+        onReadSpaceMemberships: onReadSpaceMemberships,
         onCreateSpaceItem: (owner, action, body) async => false,
         canMutate: canMutate,
         canSpendRecognition: canSpend ?? () => canMutate,
@@ -390,4 +392,28 @@ void main() {
     expect(find.text('4 crédits en attente'), findsOneWidget);
     expect(find.textContaining('0 crédits'), findsNothing);
   });
+  testWidgets('Space loyalty depth opens owner membership history only with the link', (tester) async {
+    final program = {'id': 'club', 'name': 'Club'};
+    final snapshots = <String, Map<String, dynamic>>{'loyalty': {'program': program}};
+    const url = '/api/v1/loyalty/organizations/space/programs/club/memberships/';
+    final requests = <String>[];
+    await tester.pumpWidget(harness(
+      snapshots,
+      space: true,
+      owner: {'program': program, 'memberships_url': url},
+      onReadSpaceMemberships: (id, ownerUrl, cursor) async {
+        requests.add('$id:$ownerUrl');
+        return {'results': [], 'next_cursor': null};
+      },
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Notre programme de fidélité'));
+    await tester.pumpAndSettle();
+    expect(find.text('Adhésions du programme'), findsOneWidget);
+    await tester.tap(find.text('Adhésions du programme'));
+    await tester.pumpAndSettle();
+    expect(requests, ['club:$url']);
+    expect(find.text('Aucune adhésion dans ce programme.'), findsOneWidget);
+  });
+
 }

@@ -332,3 +332,53 @@ class SpaceLoyaltyCreationTests(TestCase):
         self.assertEqual(denied.status_code, 200)
         self.assertIn("benefit_promotion", denied.context["form"].errors)
         self.assertEqual(MembershipPlan.objects.filter(program=program).count(), 1)
+
+
+    def test_space_membership_history_is_minimal_paged_and_owner_scoped(self):
+        from django.utils import timezone
+
+        program = LoyaltyProgram.objects.create(organization=self.space, created_by=self.owner, name="Club")
+        foreign_program = LoyaltyProgram.objects.create(organization=self.other_space, created_by=self.owner, name="Foreign")
+        plan = MembershipPlan.objects.create(program=program, created_by=self.owner, name="Formule", code="VIEW", price=12)
+        foreign_plan = MembershipPlan.objects.create(program=foreign_program, created_by=self.owner, name="Foreign", code="VIEW", price=0)
+        now = timezone.now()
+        rows = MembershipSubscription.objects.bulk_create([
+            MembershipSubscription(program=program, plan=plan, user=self.marketing, status=MembershipStatus.CANCELLED)
+            for _ in range(51)
+        ])
+        MembershipSubscription.objects.filter(program=program).update(requested_at=now)
+        MembershipSubscription.objects.create(program=foreign_program, plan=foreign_plan, user=self.marketing)
+        path = f"/api/v1/loyalty/organizations/{self.space.slug}/programs/{program.pk}/memberships/"
+        self.api.force_authenticate(self.owner)
+        detail = self.api.get(f"/api/v1/loyalty/organizations/{self.space.slug}/?scope=space")
+        self.assertEqual(detail.data["memberships_url"], path)
+        first = self.api.get(path)
+        self.assertEqual(first.status_code, 200)
+        self.assertIn("no-store", first["Cache-Control"])
+        self.assertEqual(first.data["organization_id"], str(self.space.pk))
+        self.assertEqual(first.data["program_id"], str(program.pk))
+        self.assertEqual(len(first.data["results"]), 50)
+        cursor = first.data["next_cursor"]
+        self.assertTrue(cursor)
+        self.assertEqual(set(first.data["results"][0]), {
+            "id", "member_name", "plan_name", "status", "requested_at", "starts_at", "ends_at",
+        })
+        second = self.api.get(path, {"cursor": cursor})
+        self.assertEqual(second.status_code, 200)
+        self.assertIsNone(second.data["next_cursor"])
+        all_ids = [item["id"] for page in (first, second) for item in page.data["results"]]
+        self.assertEqual(len(all_ids), 51)
+        self.assertEqual(set(all_ids), {str(row.pk) for row in rows})
+        self.assertEqual(self.api.get(path, {"cursor": cursor + "x"}).status_code, 400)
+        self.assertEqual(self.api.get(path.replace(str(program.pk), str(foreign_program.pk))).status_code, 404)
+        self.api.force_authenticate(self.finance)
+        self.assertEqual(self.api.get(path).status_code, 200)
+        self.assertEqual(self.api.get(path, {"cursor": cursor}).status_code, 400)
+        self.api.force_authenticate(self.platform)
+        denied = self.api.get(path)
+        self.assertEqual(denied.status_code, 404)
+        self.assertIn("no-store", denied["Cache-Control"])
+        self.api.force_authenticate(self.owner)
+        with patch("loyalty.api.views.has_direct_space_permission", return_value=False):
+            self.assertEqual(self.api.get(path, {"cursor": cursor}).status_code, 404)
+        self.assertEqual(MembershipSubscription.objects.filter(program=program).count(), 51)

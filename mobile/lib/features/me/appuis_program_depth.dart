@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../sync/sync_status.dart';
+import 'space_loyalty_memberships_screen.dart';
 
 /// Detail of a Loyalty owner program, shared between Profile and Space.
 ///
@@ -16,6 +17,9 @@ class AppuisProgramDepth extends StatefulWidget {
     required this.loyalty,
     required this.space,
     required this.onReadProgram,
+    this.onReadSpaceMemberships,
+    this.actorChanges,
+    this.actorIsCurrent,
     required this.onAction,
     required this.allowed,
     required this.onCreateSpaceItem,
@@ -27,6 +31,9 @@ class AppuisProgramDepth extends StatefulWidget {
   final Map<String, dynamic> loyalty;
   final bool space;
   final Future<Map<String, dynamic>?> Function(String programId) onReadProgram;
+  final Future<Map<String, dynamic>> Function(String, String, String?)? onReadSpaceMemberships;
+  final Listenable? actorChanges;
+  final bool Function()? actorIsCurrent;
   final Future<void> Function(Map<String, dynamic>, String, String) onAction;
   final bool Function(Map<String, dynamic>, String, String) allowed;
   final Future<bool> Function(
@@ -343,6 +350,29 @@ class _AppuisProgramDepthState extends State<AppuisProgramDepth> {
                     (plans.length == 1 ? ' formule' : ' formules'),
             ].join(' · '),
           ),
+          if (widget.space &&
+              _owner['memberships_url'] is String &&
+              widget.onReadSpaceMemberships != null &&
+              (widget.actorIsCurrent?.call() ?? true))
+            _card(
+              Icons.people_outline,
+              'Adhésions du programme',
+              detail: 'Demandes et historique',
+              open: () {
+                final url = _owner['memberships_url'] as String;
+                final read = widget.onReadSpaceMemberships!;
+                final programId = widget.programId;
+                final actorChanges = widget.actorChanges;
+                final actorIsCurrent = widget.actorIsCurrent;
+                Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => SpaceLoyaltyMembershipsScreen(
+                    onRead: (cursor) => read(programId, url, cursor),
+                    actorChanges: actorChanges,
+                    actorIsCurrent: actorIsCurrent,
+                  ),
+                ));
+              },
+            ),
           if (memberships.isNotEmpty) ...[
             _heading(widget.space ? 'Adhésions' : 'Mon adhésion'),
             for (final membership in memberships)
