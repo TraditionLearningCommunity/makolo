@@ -140,10 +140,10 @@ jobs:
         run: python manage.py test subscriptions.test_s2_runtime subscriptions.test_s2_grant_regressions
       - name: Run Subscription S3 eligibility regressions
         if: ${{ matrix.shard == 'catalog-runtime' }}
-        run: python manage.py test subscriptions.test_s3_eligibility subscriptions.test_s3_requirement_validation requirements
+        run: python manage.py test subscriptions.test_s3_eligibility subscriptions.test_s3_requirement_validation requirements operations.test_subscription_requirement_edit
       - name: Run Subscription S4 transition regressions
         if: ${{ matrix.shard == 'transitions-security' }}
-        run: python manage.py test subscriptions.test_s4_transitions subscriptions.test_s4_validation subscriptions.test_s4_payment_bridge subscriptions.test_s4_preview
+        run: python manage.py test subscriptions.test_s4_transitions subscriptions.test_s4_validation subscriptions.test_s4_payment_bridge subscriptions.test_s4_preview operations.test_subscription_transition_decision
       - name: Run Subscription S5 security events automation regressions
         if: ${{ matrix.shard == 'transitions-security' }}
         run: python manage.py test subscriptions.test_s5_security_events subscriptions.test_s5_authorized_facade notifications automation domain_events authorization
