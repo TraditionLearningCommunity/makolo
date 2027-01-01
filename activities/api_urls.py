@@ -1,7 +1,7 @@
 from django.urls import path
 
 from .api_views import ActivityDetailAPIView
-from .personal_api import PersonalActivitiesAPIView, PersonalActivityDraftAPIView
+from .personal_api import PersonalActivitiesAPIView, PersonalActivityDraftAPIView, PersonalActivityPublishAPIView
 from .personal_occurrence_api import PersonalOccurrenceCollectionAPIView, PersonalOccurrenceDraftAPIView, PersonalOccurrenceCancelAPIView
 
 app_name = "activities_api"
@@ -27,5 +27,6 @@ urlpatterns = [
     path("personal/<uuid:activity_id>/occurrences/<uuid:pk>/cancel/", PersonalOccurrenceCancelAPIView.as_view(), name="personal-occurrence-cancel"),
     path("personal/", PersonalActivitiesAPIView.as_view(), name="personal"),
     path("personal/<uuid:pk>/draft/", PersonalActivityDraftAPIView.as_view(), name="personal-draft"),
+    path("personal/<uuid:pk>/publish/", PersonalActivityPublishAPIView.as_view(), name="personal-publish"),
     path("<uuid:pk>/", ActivityDetailAPIView.as_view(), name="detail"),
 ]

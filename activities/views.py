@@ -1,11 +1,13 @@
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.http import Http404
 from django import forms
 from django.core.paginator import Paginator
-from django.views.generic import FormView, TemplateView
+from django.views.generic import FormView, TemplateView, View
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 
 from authorization.constants import PermissionCode
 from authorization.services import can
@@ -19,6 +21,10 @@ from .services import create_activity, update_personal_activity_draft
 from .selectors import personal_operating_activities
 from .personal_projection import personal_activity_item, personal_activity_manage_ids
 from .personal_occurrence import can_prepare_personal_occurrences
+from .personal_publication import (
+    StalePersonalActivityDraft, can_manage_personal_generic_activity,
+    publish_personal_activity_draft,
+)
 from commerce.personal_offer_authoring import can_prepare_personal_offers, personal_offer_activity_ids
 from services.personal_provider import has_personal_service_operator_scope
 from scanner.personal_contexts import personal_scanner_occurrences
@@ -217,7 +223,13 @@ class PersonalActivityDraftView(LoginRequiredMixin, FormView):
         return {key: getattr(self.activity, key) for key in ("title", "short_description", "description", "visibility")}
 
     def get_context_data(self, **kwargs):
-        return super().get_context_data(activity=self.activity, can_prepare_dates=can_prepare_personal_occurrences(self.request.user, self.activity), can_prepare_offers=can_prepare_personal_offers(self.request.user, self.activity), **kwargs)
+        return super().get_context_data(
+            activity=self.activity,
+            can_prepare_dates=can_prepare_personal_occurrences(self.request.user, self.activity),
+            can_prepare_offers=can_prepare_personal_offers(self.request.user, self.activity),
+            can_publish=can_manage_personal_generic_activity(self.request.user, self.activity),
+            **kwargs,
+        )
 
     def form_valid(self, form):
         try:
@@ -229,3 +241,46 @@ class PersonalActivityDraftView(LoginRequiredMixin, FormView):
             return self.form_invalid(form)
         messages.success(self.request, "Brouillon enregistré.")
         return redirect("activities:personal-draft", pk=self.activity.pk)
+
+
+@method_decorator(never_cache, name="dispatch")
+class PersonalActivityPublishView(LoginRequiredMixin, View):
+    template_name = "activities/personal_publish.html"
+    login_url = "core:login"
+
+    def _activity(self, request, pk):
+        activity = get_object_or_404(personal_operating_activities(request.user), pk=pk)
+        if not can_manage_personal_generic_activity(request.user, activity):
+            raise PermissionDenied("Publication de cette activité non autorisée.")
+        return activity
+
+    def _review(self, request, activity, *, error=None, status=200):
+        return render(
+            request, self.template_name,
+            {"activity": activity, "revision": activity.updated_at.isoformat(), "error": error},
+            status=status,
+        )
+
+    def get(self, request, pk):
+        activity = self._activity(request, pk)
+        if activity.status != ActivityStatus.DRAFT:
+            raise Http404
+        return self._review(request, activity)
+
+    def post(self, request, pk):
+        activity = self._activity(request, pk)
+        if request.POST.get("confirm") != "1" or not request.POST.get("revision"):
+            return self._review(
+                request, activity, error="Confirmez explicitement la publication.", status=400,
+            )
+        try:
+            published = publish_personal_activity_draft(
+                actor=request.user, activity_id=pk, revision=request.POST["revision"],
+            )
+        except StalePersonalActivityDraft as exc:
+            activity = self._activity(request, pk)
+            return self._review(request, activity, error=" ".join(exc.messages), status=409)
+        except ValidationError as exc:
+            return self._review(request, activity, error=" ".join(exc.messages), status=400)
+        messages.success(request, f"Activité « {published.title} » publiée.")
+        return redirect("activities:personal")

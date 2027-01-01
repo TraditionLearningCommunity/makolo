@@ -14,5 +14,8 @@
     {% endfor %}
     <button type="submit" class="mk-btn mk-btn-primary">Enregistrer le brouillon</button>
   </form>
+  {% if can_publish %}
+  <a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal-publish' activity.pk %}">Publier le brouillon enregistré</a>
+  {% endif %}
 </div>
 {% endblock %}
