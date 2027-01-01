@@ -1,5 +1,6 @@
 from django.urls import path
 from .space_occurrences import SpaceOccurrenceDraftCollection, SpaceOccurrenceDraftDetail, SpaceOccurrenceDraftCancel
+from .space_activity_drafts import SpaceActivityDraftDetail, SpaceActivityDraftPublish
 from services.api_requirement_evidence import ServiceRequirementEvidenceAPIView
 
 from preparation.space_api_views import (
@@ -148,6 +149,8 @@ urlpatterns = [
     path("workspaces/<slug:slug>/work/g3/transport/create/", SpaceG3TransportCreateAPIView.as_view(), name="workspace-work-g3-transport-create"),
     path("workspaces/<slug:slug>/work/g3/transport/departures/<uuid:departure_id>/operations/", SpaceG3TransportDepartureOperationsAPIView.as_view(), name="workspace-work-g3-departure-operations"),
     path("workspaces/<slug:slug>/work/activities/", SpaceG1ActivityCreateAPIView.as_view(), name="workspace-work-activity-create"),
+    path("workspaces/<slug:slug>/work/activities/<uuid:activity_id>/draft/", SpaceActivityDraftDetail.as_view(), name="workspace-work-activity-draft"),
+    path("workspaces/<slug:slug>/work/activities/<uuid:activity_id>/draft/publish/", SpaceActivityDraftPublish.as_view(), name="workspace-work-activity-publish"),
     path("workspaces/<slug:slug>/work/activities/<uuid:activity_id>/occurrences/", SpaceOccurrenceDraftCollection.as_view(), name="workspace-work-occurrences"),
     path("workspaces/<slug:slug>/work/activities/<uuid:activity_id>/occurrences/<uuid:pk>/", SpaceOccurrenceDraftDetail.as_view(), name="workspace-work-occurrence-draft"),
     path("workspaces/<slug:slug>/work/activities/<uuid:activity_id>/occurrences/<uuid:pk>/cancel/", SpaceOccurrenceDraftCancel.as_view(), name="workspace-work-occurrence-cancel"),

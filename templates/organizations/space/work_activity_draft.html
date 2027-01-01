@@ -1,0 +1,25 @@
+{% extends "organizations/space/base.html" %}
+{% block workspace_layout %}focus{% endblock %}
+{% block space_content %}
+<main class="mx-auto max-w-3xl space-y-5">
+  <a class="mk-btn mk-btn-secondary" href="{{ owner_url }}">Retour à l’activité</a>
+  <h1 class="mk-page-title">{{ activity.title }}</h1>
+  <p>{{ activity.get_status_display }} · Visibilité : {{ visibility_label }}</p>
+  {% if editable %}
+  <form method="post" class="mk-panel space-y-4 p-5">{% csrf_token %}{{ form.non_field_errors }}
+    <input type="hidden" name="action" value="edit">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    {% for field in form %}<div><label for="{{ field.id_for_label }}" class="mb-2 block font-bold">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}
+    <button class="mk-btn mk-btn-primary" type="submit">Enregistrer le brouillon</button>
+  </form>
+  <form method="post" class="mk-panel space-y-4 p-5">{% csrf_token %}
+    <input type="hidden" name="action" value="publish">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <h2 class="font-bold">Publier cette activité</h2>
+    <p>La visibilité reste « {{ visibility_label }} ». Enregistrez d’abord les modifications du brouillon. La publication de l’activité ne rend pas automatiquement ses dates ou ses offres disponibles.</p>
+    <label class="flex items-center gap-3"><input type="checkbox" name="confirm" value="yes" required> Confirmer la publication de la version enregistrée</label>
+    <button class="mk-btn mk-btn-primary" type="submit">Publier l’activité</button>
+  </form>
+  {% endif %}
+</main>
+{% endblock %}

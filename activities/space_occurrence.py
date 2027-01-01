@@ -2,24 +2,16 @@
 from uuid import UUID, uuid5
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from authorization.constants import PermissionCode
-from authorization.services import can
-from presentations.product_language import vertical_for
-from organizations.services import space_is_operational
+from .space_activity_draft import can_manage_space_generic_activity
 from .models import Activity, ActivityStatus, OccurrenceStatus
 from .occurrence_preparation import prepare_occurrence_draft
 
-SUPPORTED_ARCHETYPES = {"generic", "community", "creative", "media"}
 _NAMESPACE = UUID("e05be085-673d-4bc9-817e-b62475ab5d47")
 
 
 def can_prepare_space_occurrences(actor, activity, space):
-    return (
-        activity.space_id == space.pk and activity.status == ActivityStatus.DRAFT
-        and space.archetype in SUPPORTED_ARCHETYPES and space_is_operational(space)
-        and can(actor, PermissionCode.ACTIVITY_MANAGE, activity=activity,
-                include_platform=False, include_superuser=False)
-        and vertical_for(activity) == "generic"
+    return activity.status == ActivityStatus.DRAFT and can_manage_space_generic_activity(
+        actor, activity, space,
     )
 
 

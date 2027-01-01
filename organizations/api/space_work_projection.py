@@ -1190,6 +1190,12 @@ def build_space_work_projection(
                 "intent": "prepare_occurrences", "label": "Préparer les dates",
                 "owner": dict(selection["source"]), "channel": "api", "url": date_url,
             })
+            edit_url = reverse("organizations_api:workspace-work-activity-draft",
+                               kwargs={"slug": space.slug, "activity_id": draft_owner.pk})
+            selection["owner_handoffs"].append({
+                "intent": "edit_activity_draft", "label": "Modifier le brouillon",
+                "owner": dict(selection["source"]), "channel": "api", "url": edit_url,
+            })
     if selection is not None and space.archetype in {"commerce", "transport_operator"}:
         # Work has already verified the selected source and the viewer's
         # responsibility. The owner expansion never widens that selection.

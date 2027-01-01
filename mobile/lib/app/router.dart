@@ -656,6 +656,28 @@ GoRouter createMakoloRouter(
         },
       ),
       GoRoute(
+        path: '/space/:slug/work/activities/:id/draft',
+        builder: (context, state) {
+          final actor = runtime.actorContext?.value;
+          if (actor is! SpaceActorContext ||
+              actor.space.slug != state.pathParameters['slug']) {
+            return const MakoloSecondaryScreen(
+              title: 'Préparer l’activité',
+              message: 'Choisissez l’Espace autorisé.',
+            );
+          }
+          return SpaceWorkCreateActivityScreen(
+            runtime: runtime,
+            actor: actor,
+            isCommunity: false,
+            activityId: state.pathParameters['id']!,
+            key: ValueKey(
+              '${actor.space.id}:${actor.perspective.id}:${state.pathParameters['id']}:${runtime.session?.profileId}',
+            ),
+          );
+        },
+      ),
+      GoRoute(
         path: '/space/:slug/work/activities/:id/occurrences',
         builder: (context, state) {
           final actor = runtime.actorContext?.value;

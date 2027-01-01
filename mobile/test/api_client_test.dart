@@ -773,4 +773,86 @@ void main() {
     );
     expect(await tokens.readSession(), isNull);
   });
+  test('session-bound PATCH refuses another login of the same Profile before transport', () async {
+    const original = AuthSession(
+      accessToken: 'old',
+      refreshToken: 'old-r',
+      profileId: 'profile-a',
+      localSessionId: 'old-session',
+    );
+    const next = AuthSession(
+      accessToken: 'new',
+      refreshToken: 'new-r',
+      profileId: 'profile-a',
+      localSessionId: 'new-session',
+    );
+    final tokens = MemoryTokenStore(session: next);
+    var requests = 0;
+    final api = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: tokens,
+      dio: testDio((request, _) async {
+        requests++;
+        return jsonResponse({'ok': true}, 200);
+      }),
+    );
+    addTearDown(api.close);
+    await expectLater(
+      api.patch(
+        'api/v1/owner/',
+        body: {'revision': 'old'},
+        expectedSession: original,
+      ),
+      throwsA(isA<MakoloRequestCancelled>()),
+    );
+    expect(requests, 0);
+    expect((await tokens.readSession())?.localSessionId, 'new-session');
+  });
+
+  test('session-bound PATCH does not replay after a 401 and a new same-Profile login', () async {
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    const original = AuthSession(
+      accessToken: 'old',
+      refreshToken: 'old-r',
+      profileId: 'profile-a',
+      localSessionId: 'old-session',
+    );
+    const next = AuthSession(
+      accessToken: 'new',
+      refreshToken: 'new-r',
+      profileId: 'profile-a',
+      localSessionId: 'new-session',
+    );
+    final tokens = MemoryTokenStore(session: original);
+    var requests = 0;
+    final api = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'),
+      tokenStore: tokens,
+      dio: testDio((request, _) async {
+        requests++;
+        expect(request.method, 'PATCH');
+        expect(request.headers['Authorization'], 'Bearer old');
+        entered.complete();
+        await release.future;
+        return jsonResponse({'detail': 'expired'}, 401);
+      }),
+    );
+    addTearDown(api.close);
+    final pending = api.patch(
+      'api/v1/owner/',
+      body: {'revision': 'old'},
+      expectedSession: original,
+    );
+    final checked = expectLater(
+      pending,
+      throwsA(isA<MakoloRequestCancelled>()),
+    );
+    await entered.future;
+    await tokens.writeSession(next);
+    release.complete();
+    await checked;
+    expect(requests, 1);
+    expect((await tokens.readSession())?.localSessionId, 'new-session');
+  });
 }

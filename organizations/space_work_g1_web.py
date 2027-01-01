@@ -101,6 +101,10 @@ class SpaceWorkG1DepthView(SpaceWebMixin):
         actions = []
         parent_url = None
         if kind == "activity":
+            if any(h.get("intent") == "edit_activity_draft" for h in selection.get("owner_handoffs", ())):
+                actions.append({"label": "Modifier le brouillon", "url": reverse(
+                    "organizations:space-work-activity-draft", kwargs={"slug": self.space.slug,
+                    "activity_id": activity.pk}) + "?" + urlencode({"responsibility": responsibility})})
             if any(h.get("intent") == "prepare_occurrences" for h in selection.get("owner_handoffs", ())):
                 actions.append({"label": "Préparer les dates", "url": reverse(
                     "organizations:space-work-occurrences", kwargs={"slug": self.space.slug,
