@@ -17,3 +17,9 @@ Flutter : la lecture initiale conserve la continuité MD-05 et les gardes sessio
 - Python AST des quatre chemins vérifié par l'agent, aucun résultat applicatif ou recette Samsung revendiqué avant l'exécution de la coordination sur le SHA exact.
 
 Limites : pagination par lots de 100 et snapshot ceiling, non-absolu sous nouvelles créations et statut changeant; nouvelle lecture pour les nouveautés. Pas de stockage durable ni de notification IA ajouté. Lecture des invitations uniquement, pas de preuve de l'accès au Projet avant acceptation. Aucun changement d'autorité, donnée réelle, ref, fusion main ou déploiement.
+
+## Qualification effective
+
+Backend exact candidat `9ef7b223745ec1deb7a6eca66911be8bfbe2d57c` : **9/9 Django SQLite** sur base synthétique neuve, 2,951 s hors migrations, aucun échec/erreur/ignoré ; journal SHA256 `c9c8e7342b19e84d46b1e9dad42dd5d09c3e4dbf5ba65665615ccde9191eed0f`. Flutter exact après format et lint `cc6817df4464373192325fc986da20712f35b101` : **41/41 dans 7 suites**, analyse/format conformes, journal SHA256 `831ece8575f1d5d6978fa48547aa821a4c63f24706884ed5c339c796e63a124f`. Premier essai 40 réussis/1 échec : timer zéro du transport Dio dans le témoin de réponse tardive, journal SHA256 `2b0dde9dd63ac35ad092e1d4ad85683a9316effcf389293bf6f0865777ced532`. Le test d'origine a désormais drainé les huit frames de transport avant les mêmes assertions; pas de changement de logique métier pour obtenir le vert.
+
+Contre-revue : ordre et prédicat de curseur concordent, population propriétaire réévaluée à chaque page, Web/API partagent le sélecteur, anciens clients conservent le premier lot, aucun droit conféré. 101 lignes maximum matérialisées sur une requête de sélection ; le coût du tri DB n'est pas démontré borné, index composite éventuel après EXPLAIN sur données synthétiques PostgreSQL. Samsung/réseau réel, cache durable et PostgreSQL restent à qualifier; pas de recette physique revendiquée.
