@@ -322,4 +322,39 @@ void main() {
     expect(await repository.exchangeStore.read('delta'), isEmpty);
     expect(writes, 1);
   });
+
+  test('delta coalescence shares only the same expected owner context', () async {
+    var requests = 0;
+    final bothEntered = Completer<void>();
+    final response = Completer<MockResponse>();
+    reads = (request) async {
+      if (request.url.path.endsWith('/points/shared/entries/sync/')) {
+        requests++;
+        if (requests == 2) bothEntered.complete();
+        return response.future;
+      }
+      if (request.url.path.endsWith('/points/shared/receipts/')) {
+        return const MockResponse('{"entries":[]}', 200);
+      }
+      return const MockResponse('{}', 503);
+    };
+    final correct = repository.refreshExchange('shared', conversationId: 'conv-1');
+    final duplicate = repository.refreshExchange('shared', conversationId: 'conv-1');
+    final wrong = repository.refreshExchange('shared', conversationId: 'other-conversation');
+    expect(identical(correct, duplicate), isTrue);
+    expect(identical(correct, wrong), isFalse);
+    final accepted = expectLater(correct, completes);
+    final rejected = expectLater(wrong, throwsFormatException);
+    // With the previous Point-only key this second transport never starts.
+    await bothEntered.future.timeout(const Duration(seconds: 5));
+    response.complete(MockResponse(jsonEncode({
+      'viewer_profile_id':'profile-a', 'point_id':'shared',
+      'conversation_id':'conv-1', 'scope':'owner-scope',
+      'results':[], 'next_version':0, 'has_more':false,
+    }), 200));
+    await Future.wait([accepted, rejected]);
+    expect(requests, 2);
+    expect(await repository.exchangeStore.conversationOf('shared'), 'conv-1');
+    expect(await repository.exchangeStore.read('shared'), isEmpty);
+  });
 }

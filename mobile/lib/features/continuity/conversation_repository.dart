@@ -89,7 +89,8 @@ class ConversationRepository {
 
   late final exchangeStore = ConversationEntryStore(database, store, profileId);
   ConversationRealtime? _realtime;
-  final Map<String, ({int epoch, Future<void> future})> _exchangeRefreshes = {};
+  final Map<({String pointId, String? conversationId}),
+      ({int epoch, Future<void> future})> _exchangeRefreshes = {};
   int _readEpoch = 0;
   final Map<String, int> _conversationWithdrawalEpoch = {};
   final Map<String, int> _pointRevocationEpoch = {};
@@ -214,15 +215,19 @@ class ConversationRepository {
 
   Future<void> refreshExchange(String pointId, {String? conversationId}) {
     final started = _readEpoch;
-    final pending = _exchangeRefreshes[pointId];
+    // A realtime read without an expected Conversation, or a screen read
+    // expecting a different Conversation, cannot satisfy this caller's
+    // owner-context validation by sharing another caller's Future.
+    final key = (pointId: pointId, conversationId: conversationId);
+    final pending = _exchangeRefreshes[key];
     if (pending != null && pending.epoch == started) return pending.future;
     late final Future<void> task;
     task = _refreshExchange(pointId, started, conversationId).whenComplete(() {
-      if (identical(_exchangeRefreshes[pointId]?.future, task)) {
-        _exchangeRefreshes.remove(pointId);
+      if (identical(_exchangeRefreshes[key]?.future, task)) {
+        _exchangeRefreshes.remove(key);
       }
     });
-    _exchangeRefreshes[pointId] = (epoch: started, future: task);
+    _exchangeRefreshes[key] = (epoch: started, future: task);
     return task;
   }
 
