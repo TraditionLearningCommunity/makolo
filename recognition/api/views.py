@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.shortcuts import get_object_or_404
@@ -9,7 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from recognition.economy import accept_redemption, decline_redemption, redeem_reward
+from recognition.economy import accept_redemption, decline_redemption, find_redemption_replay, redeem_reward
 from recognition.models import RecognitionRedemption, RedemptionStatus
 from recognition.selectors import (
     account_for_profile,
@@ -227,16 +229,14 @@ class RecognitionRewardRedeemAPIView(APIView):
             )
 
         account = get_or_create_account(profile=request.user)
-        existing = (
-            RecognitionRedemption.objects.filter(idempotency_key=key)
-            .select_related("reward", "owner_account")
-            .first()
-        )
+        try:
+            existing = find_redemption_replay(
+                idempotency_key=key, owner_account_id=account.pk, reward_id=reward_id,
+                beneficiary_profile_id=request.user.pk,
+            )
+        except DjangoValidationError as exc:
+            _raise_service(exc)
         if existing is not None:
-            if existing.owner_account_id != account.pk:
-                raise ValidationError(
-                    {"idempotency_key": "Cette clé d'idempotence n'est pas disponible."}
-                )
             response = Response(
                 _redemption_payload(existing),
                 status=status.HTTP_200_OK,
@@ -269,7 +269,7 @@ class RecognitionRewardRedeemAPIView(APIView):
 
         response = Response(
             _redemption_payload(redemption),
-            status=status.HTTP_201_CREATED,
+            status=(status.HTTP_200_OK if getattr(redemption, "_idempotent_replay", False) else status.HTTP_201_CREATED),
         )
         response["Cache-Control"] = "private, no-store"
         return response
@@ -439,14 +439,25 @@ class SpaceRecognitionRewardRedeemAPIView(APIView):
             raise ValidationError({"idempotency_key": "Une clé d'idempotence est obligatoire."})
 
         account = get_or_create_account(space=space)
-        existing = (
-            RecognitionRedemption.objects.filter(idempotency_key=key)
-            .select_related("owner_account", "reward")
-            .first()
-        )
+        profile_id = request.data.get("beneficiary_profile_id")
+        target_space_id = request.data.get("beneficiary_space_id")
+        if profile_id and target_space_id:
+            raise ValidationError({"beneficiary": "Ce bénéficiaire n'est pas disponible pour cette Reward."})
+        try:
+            beneficiary_profile_id = UUID(str(profile_id)) if profile_id else None
+            beneficiary_space_id = None if beneficiary_profile_id else space.pk
+            if target_space_id:
+                beneficiary_space_id = UUID(str(target_space_id))
+        except (ValueError, TypeError, AttributeError):
+            raise ValidationError({"beneficiary": "Ce bénéficiaire n'est pas disponible pour cette Reward."})
+        try:
+            existing = find_redemption_replay(
+                idempotency_key=key, owner_account_id=account.pk, reward_id=reward_id,
+                beneficiary_profile_id=beneficiary_profile_id, beneficiary_space_id=beneficiary_space_id,
+            )
+        except DjangoValidationError as exc:
+            _raise_service(exc)
         if existing is not None:
-            if existing.owner_account_id != account.pk:
-                raise ValidationError({"idempotency_key": "Cette clé d'idempotence n'est pas disponible."})
             response = Response(_redemption_payload(existing))
             response["Cache-Control"] = "private, no-store"
             return response
@@ -460,16 +471,14 @@ class SpaceRecognitionRewardRedeemAPIView(APIView):
 
         beneficiary_profile = None
         beneficiary_space = space
-        profile_id = request.data.get("beneficiary_profile_id")
-        target_space_id = request.data.get("beneficiary_space_id")
         if profile_id or target_space_id:
-            if not reward.beneficiary_allowed or (profile_id and target_space_id):
+            if not reward.beneficiary_allowed:
                 raise ValidationError({"beneficiary": "Ce bénéficiaire n'est pas disponible pour cette Reward."})
             if profile_id:
-                beneficiary_profile = get_object_or_404(get_user_model(), pk=profile_id)
+                beneficiary_profile = get_object_or_404(get_user_model(), pk=beneficiary_profile_id)
                 beneficiary_space = None
             else:
-                beneficiary_space = get_object_or_404(Organization, pk=target_space_id)
+                beneficiary_space = get_object_or_404(Organization, pk=beneficiary_space_id)
 
         try:
             redemption = redeem_reward(
@@ -483,7 +492,7 @@ class SpaceRecognitionRewardRedeemAPIView(APIView):
         except DjangoValidationError as exc:
             _raise_service(exc)
 
-        response = Response(_redemption_payload(redemption), status=status.HTTP_201_CREATED)
+        response = Response(_redemption_payload(redemption), status=(status.HTTP_200_OK if getattr(redemption, "_idempotent_replay", False) else status.HTTP_201_CREATED))
         response["Cache-Control"] = "private, no-store"
         return response
 

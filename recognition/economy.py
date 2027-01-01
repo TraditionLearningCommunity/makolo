@@ -4,14 +4,14 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
 from subscriptions.models import FeatureDefinition
 from subscriptions.runtime_services import create_entitlement_grant
 
-from .models import RecognitionRedemption, RedemptionStatus, RewardDefinition, RewardKind
+from .models import RecognitionAccount, RecognitionLedgerEntry, RecognitionRedemption, RedemptionStatus, RewardDefinition, RewardKind
 from .services import refund_spend, spend_points
 
 
@@ -254,15 +254,52 @@ def fulfill_redemption(redemption, *, actor_profile=None):
     return _delegate_other(redemption)
 
 
+def find_redemption_replay(*, idempotency_key, owner_account_id, reward_id,
+                           beneficiary_profile_id=None, beneficiary_space_id=None):
+    """An existing receipt belongs to exactly the same owner operation."""
+    existing = (RecognitionRedemption.objects.filter(idempotency_key=idempotency_key)
+                .select_related("reward", "owner_account").first())
+    if existing is None:
+        return None
+    if (existing.owner_account_id != owner_account_id or existing.reward_id != reward_id
+            or existing.beneficiary_profile_id != beneficiary_profile_id
+            or existing.beneficiary_space_id != beneficiary_space_id):
+        raise ValidationError({"idempotency_key": "Cette clé d'idempotence n'est pas disponible."})
+    # Transient receipt state for HTTP adapters; not a persisted field.
+    existing._idempotent_replay = True
+    return existing
+
+
 @transaction.atomic
 def redeem_reward(*, owner_account, reward, idempotency_key, actor_profile=None, beneficiary_profile=None, beneficiary_space=None):
     _beneficiary_key(profile=beneficiary_profile, space=beneficiary_space)
     key = (idempotency_key or "").strip()
     if not key: raise ValidationError("Une utilisation de crédits exige une clé d'idempotence.")
-    existing = RecognitionRedemption.objects.filter(idempotency_key=key).select_related("reward").first()
-    if existing: return existing
+    def replay():
+        return find_redemption_replay(
+            idempotency_key=key, owner_account_id=owner_account.pk, reward_id=reward.pk,
+            beneficiary_profile_id=getattr(beneficiary_profile, "pk", None),
+            beneficiary_space_id=getattr(beneficiary_space, "pk", None),
+        )
 
-    reward = RewardDefinition.objects.select_for_update().get(pk=reward.pk); now = timezone.now()
+    existing = replay()
+    if existing is not None:
+        return existing
+    # Preserve the owner lock order Reward -> Account. Re-read the receipt
+    # after both locks, including same-account requests for different rewards.
+    reward = RewardDefinition.objects.select_for_update().get(pk=reward.pk)
+    owner_account = RecognitionAccount.objects.select_for_update().get(pk=owner_account.pk)
+    existing = replay()
+    if existing is not None:
+        return existing
+    spend_key = f"reward-spend:{key}"
+    if RecognitionLedgerEntry.objects.filter(idempotency_key=spend_key).exists():
+        # A pre-existing debit without this exact receipt is not a redemption.
+        existing = replay()
+        if existing is not None:
+            return existing
+        raise ValidationError({"idempotency_key": "Cette clé d'idempotence n'est pas disponible."})
+    now = timezone.now()
     if not reward.is_active or (reward.valid_from and now < reward.valid_from) or (reward.valid_until and now >= reward.valid_until):
         raise ValidationError("Cette Reward n'est pas disponible maintenant.")
     if reward.stock is not None and reward.redemptions.exclude(status=RedemptionStatus.CANCELLED).count() >= reward.stock:
@@ -275,18 +312,34 @@ def redeem_reward(*, owner_account, reward, idempotency_key, actor_profile=None,
         raise ValidationError("Cette Reward ne peut pas être utilisée pour un autre bénéficiaire.")
     _check_eligibility(owner_account=owner_account, reward=reward, beneficiary_profile=beneficiary_profile, beneficiary_space=beneficiary_space)
 
-    spend_points(
-        account=owner_account, points=reward.points_cost, idempotency_key=f"reward-spend:{key}",
-        description=f"Reward : {reward.name}", actor_profile=actor_profile,
-        metadata={"reward_id": str(reward.pk), "beneficiary_profile_id": str(getattr(beneficiary_profile, "pk", "")), "beneficiary_space_id": str(getattr(beneficiary_space, "pk", ""))},
-    )
-    snapshot = dict(reward.fulfillment or {})
-    snapshot.update({"reward_code": reward.code, "reward_version": reward.version, "consent_state": "pending" if (reward.acceptance_required and not owner_is_beneficiary) else "not_required"})
-    redemption = RecognitionRedemption.objects.create(
-        owner_account=owner_account, reward=reward, beneficiary_profile=beneficiary_profile, beneficiary_space=beneficiary_space,
-        points_cost=reward.points_cost, status=RedemptionStatus.REQUESTED, idempotency_key=key, fulfillment_snapshot=snapshot,
-    )
-    return fulfill_redemption(redemption, actor_profile=actor_profile) if snapshot["consent_state"] != "pending" else redemption
+    # Distinct owner/reward locks do not serialize the global unique key.
+    # Keep the debit and receipt in the same savepoint; on a conflicting
+    # concurrent insertion re-read the committed receipt, not a partial debit.
+    try:
+        with transaction.atomic():
+            debit_metadata = {"reward_id": str(reward.pk),
+                              "beneficiary_profile_id": str(getattr(beneficiary_profile, "pk", "")),
+                              "beneficiary_space_id": str(getattr(beneficiary_space, "pk", ""))}
+            debit = spend_points(
+                account=owner_account, points=reward.points_cost, idempotency_key=spend_key,
+                description=f"Reward : {reward.name}", actor_profile=actor_profile,
+                metadata=debit_metadata,
+            )
+            if (debit.account_id != owner_account.pk or debit.points != -reward.points_cost
+                    or debit.metadata != debit_metadata):
+                raise ValidationError({"idempotency_key": "Cette clé d'idempotence n'est pas disponible."})
+            snapshot = dict(reward.fulfillment or {})
+            snapshot.update({"reward_code": reward.code, "reward_version": reward.version, "consent_state": "pending" if (reward.acceptance_required and not owner_is_beneficiary) else "not_required"})
+            redemption = RecognitionRedemption.objects.create(
+                owner_account=owner_account, reward=reward, beneficiary_profile=beneficiary_profile, beneficiary_space=beneficiary_space,
+                points_cost=reward.points_cost, status=RedemptionStatus.REQUESTED, idempotency_key=key, fulfillment_snapshot=snapshot,
+            )
+            return fulfill_redemption(redemption, actor_profile=actor_profile) if snapshot["consent_state"] != "pending" else redemption
+    except (IntegrityError, ValidationError):
+        existing = replay()
+        if existing is not None:
+            return existing
+        raise
 
 
 def _validate_decision_subject(redemption, *, beneficiary_profile=None, beneficiary_space=None):

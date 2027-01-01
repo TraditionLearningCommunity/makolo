@@ -144,6 +144,76 @@ class RecognitionSpendConcurrencyTests(TransactionTestCase):
         )
 
 
+    def _redeem_concurrently(self, barrier, account_id, reward_id, profile_id, key):
+        from .economy import redeem_reward
+        from .models import RecognitionAccount, RewardDefinition
+
+        close_old_connections()
+        try:
+            account = RecognitionAccount.objects.get(pk=account_id)
+            reward = RewardDefinition.objects.get(pk=reward_id)
+            profile = User.objects.get(pk=profile_id)
+            barrier.wait(timeout=10)
+            try:
+                result = redeem_reward(owner_account=account, reward=reward, idempotency_key=key,
+                                       actor_profile=profile, beneficiary_profile=profile)
+            except ValidationError as exc:
+                if "Cette clé d'idempotence n'est pas disponible." not in str(exc):
+                    raise
+                return None
+            return str(result.pk)
+        finally:
+            connection.close()
+
+    def test_simultaneous_exact_redemption_retries_return_one_receipt(self):
+        from .models import RecognitionRedemption, RewardDefinition, RewardKind
+
+        reward = RewardDefinition.objects.create(
+            code="parallel-redemption-fixture", name="Fixture reward",
+            kind=RewardKind.OTHER, points_cost=1, fulfillment={"owner_domain": "fixture"},
+        )
+        barrier = Barrier(2)
+        key = "fixture-parallel-redemption"
+        args = (barrier, self.account.pk, reward.pk, self.profile.pk, key)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = [f.result(timeout=20) for f in (pool.submit(self._redeem_concurrently, *args),
+                                                     pool.submit(self._redeem_concurrently, *args))]
+        self.assertIsNotNone(results[0])
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(RecognitionRedemption.objects.filter(idempotency_key=key).count(), 1)
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.points_balance, self.initial_balance - 1)
+        self.assertEqual(RecognitionLedgerEntry.objects.filter(account=self.account, kind="spend").count(), 1)
+
+    def test_simultaneous_conflicting_redemption_retries_have_one_debit_only(self):
+        from .models import RecognitionRedemption, RewardDefinition, RewardKind
+
+        other = User.objects.create_user(username="recognition-parallel-other")
+        other_account = get_or_create_account(profile=other)
+        other_account.points_balance = self.initial_balance
+        other_account.lifetime_earned = self.initial_balance
+        other_account.save(update_fields=["points_balance", "lifetime_earned", "updated_at"])
+        rewards = [RewardDefinition.objects.create(
+            code=f"parallel-reward-{i}", name=f"Fixture {i}",
+            kind=RewardKind.OTHER, points_cost=1, fulfillment={"owner_domain": "fixture"},
+        ) for i in range(2)]
+        barrier = Barrier(2)
+        key = "fixture-parallel-distinct"
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [
+                pool.submit(self._redeem_concurrently, barrier, self.account.pk, rewards[0].pk, self.profile.pk, key),
+                pool.submit(self._redeem_concurrently, barrier, other_account.pk, rewards[1].pk, other.pk, key),
+            ]
+            results = [f.result(timeout=20) for f in futures]
+        self.assertEqual(results.count(None), 1)
+        receipt = RecognitionRedemption.objects.get(idempotency_key=key)
+        self.assertIn(str(receipt.pk), results)
+        self.account.refresh_from_db()
+        other_account.refresh_from_db()
+        self.assertEqual(self.account.points_balance + other_account.points_balance, 2 * self.initial_balance - 1)
+        self.assertEqual(RecognitionLedgerEntry.objects.filter(account__in=[self.account, other_account], kind="spend").count(), 1)
+
+
 @skipUnless(connection.vendor == "postgresql", "Ce test exerce le verrouillage PostgreSQL réel.")
 class PolicyDraftPreparationConcurrencyTests(TransactionTestCase):
     def test_single_review_creates_only_one_draft_under_parallel_confirmation(self):

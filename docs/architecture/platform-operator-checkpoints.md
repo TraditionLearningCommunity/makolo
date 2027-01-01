@@ -410,3 +410,8 @@ Rappel des tranches depuis a043b4c : F16 (couverture titulaire Recognition et ef
 ### Complément F09 — préparation de révision revue
 
 [Tranche F4](platform-operator-f4-curation-referentiels-2026-12-31.md) sur 520da54, code `d4065c487667bdc163324b710eece7123d243565` : révision préparée dans dossier Platform sur formulaire/service owner, version parent revue et nouvelles révisions legacy invalidant confirmation périmée, publication séparée et précédente version préservée. Reprise après interruption ordinateur : runtime réhydraté par OID, nouvelle base de test 237 migrations. 47 PASS + 5 skips PG sur 52, build canonique 10/10 exacts, aucune migration manquante ; PG/navigateur du candidat non exécutés. Qualification générale de la chaîne reste ouverte après reprise des logiciels, actuellement suspendus pour prioriser recherches. F09/F23 R/P ; aucun déplacement de ref, aucune fusion, aucun déploiement.
+
+
+### Complément F16/F24 — reçu Recognition contextualisé
+
+[Tranche F5](platform-f5-recognition-gouvernance.md), base `b62cae9a2a07d64ef4f720775feaa7167ba2a9fb` : service owner partagé par Web et API refuse un reçu qui ne désigne pas exactement la même utilisation, garde les rejeux légitimes, y compris après pause, sans second débit ni mutation historique. 91 PASS + 5 skips PG (deux nouveaux tests préparés), aucune migration ni modification frontend. PG/navigateur non exécutés sur candidat. F16/F24 R/P ; aucun ref ou déploiement.
