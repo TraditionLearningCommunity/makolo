@@ -13,3 +13,16 @@ Le N3 personnel observait le store Preparation sans appeler l'acquisition du pro
 
 ## Tests préparés et limites
 Nouveau mobile/test/journey_preparation_preview_continuity_test.dart : décodeur commun Profile/Space et couverture partielle, acquisition avant ouverture de profondeur et réutilisation du cache, offline partiel sans faux compte/vide, refus exact et autre Profile, handoff croisé, réponse tardive ancien Profile, liste owner mal formée préservant l'ancienne. space_beneficiary_journey_local_first_test.dart : clé et acquisition de ressource Space isolée. Rejouer aussi journey_n3_2027_experience_test.dart, journey_n3_composition_test.dart, journey_reference_depth_test.dart, pc_preparation_depth_test.dart, journey_universal_composition_test.dart, journey_artifact_silent_refresh_test.dart et les tests Space bénéficiaire. Aucune migration ou modification serveur. Les tests et le format/analyse sont préparés mais non exécutés par l'auteur en profil lecture seule ; exécution intégrée nécessaire avant convergence. Reproduction écran rouge Samsung, réponse owner sur appareil, visuels et navigation physique restent à qualifier. Aucun changement de registres avant qualification, aucune fusion/déploiement.
+
+
+### Qualification de la convergence par la coordination
+
+Les dix blobs de 1275297 ont été réunis sans recouvrement avec la correction CONV-47 déjà qualifiée, par le commit de convergence `05b94a6e33999da99d0b09416120dcd3ceaddc91` (parents d818883 et 1275297). La première passe de formatage a identifié une virgule de paramètre nommé invalide dans PreparationResource ; la première analyse a identifié dix instructions de contrôle sans accolades. Corrections syntaxiques et formatage réalisés, sans modification du contrat de couverture.
+
+Code qualifié : `86b7d1fd09b42114058e3e4ee5a41c646a64eec1` ; arbre `546dd3d38a309ba608a162b9d048820885968028`. Blobs des neuf Dart vérifiés. Format lib : 426 fichiers, zéro modification restante. Analyse des neuf fichiers : aucun problème.
+
+- 8 suites Flutter : 47/47 réussies, exit 0. Préparation preview, space beneficiary journey local-first, Journey N3 2027, composition N3, reference depth, PC preparation depth, universal composition, artifact silent refresh. SHA256 du journal `58065e9e900f773e77a0bcf5837ae5b8e472bf52d7ef0f59e7136c3ec70cfc4a`.
+- Rejeu conjoint des huit suites ci-dessus, sept suites Conversation (explicit leave, exchange stream, mature repository, local delivery, point UX, person context, contact start), contextual_scroll_restoration : **123/123 réussis** en 18 s, exit 0. SHA256 `9c3ca07b5ad26cee69411bacc630814b86ac65a3f203f62f4e4b0ba7a4a4d3e7`. Le dernier test protège les offsets/états booléens dans les transitions Profile/Space, mais ne reproduit pas l'incident Samsung DEM-04.
+- Le code Django n'a pas changé depuis 982c5d8 : ses 40/42 réussites et deux skips restent sur le runtime Python exact qualifié à ce SHA, cf. preuve CONV47. Aucun nouveau test serveur ou navigateur prétendu.
+
+DEM-05 reste partiellement corrigée, notamment parcours Samsung quatre ressources, alternance et offline. DEM-04 reste partielle, incident exact non reproduit. Aucun changement de droit, de données réelles, d'APK, de branche main ou déploiement.
