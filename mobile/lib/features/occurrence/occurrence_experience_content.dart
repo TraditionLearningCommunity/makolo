@@ -223,7 +223,11 @@ class OccurrenceExperienceContent extends StatelessWidget {
         Text(title, style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: MakoloSpacing.xs),
         Text(
-          '${_text(activity['title']) ?? ''} · ${livePhaseExpired ? 'Fenêtre Live terminée — à actualiser' : live && _text(payload['phase']) == 'live' ? 'Fenêtre de suivi ouverte' : _phase(_text(payload['phase']))}',
+          '${_text(activity['title']) ?? ''} · ${livePhaseExpired
+              ? 'Fenêtre Live terminée — à actualiser'
+              : live && _text(payload['phase']) == 'live'
+              ? 'Fenêtre de suivi ouverte'
+              : _phase(_text(payload['phase']))}',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: MakoloSpacing.lg),
@@ -443,8 +447,10 @@ class OccurrenceExperienceContent extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   Text(_liveFactValue(observedFacts.first)),
-                  Text(_liveTruth(observedFacts.first),
-                    style: Theme.of(context).textTheme.bodySmall),
+                  Text(
+                    _liveTruth(observedFacts.first),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ],
                 const SizedBox(height: MakoloSpacing.md),
                 FilledButton.icon(
@@ -712,16 +718,20 @@ class OccurrenceExperienceContent extends StatelessWidget {
       'organizer': 'Opérations',
       'institutional': 'Démarche de mon Espace',
     };
-    final other = facts.where((fact) =>
-      !domains.containsKey(_text(fact['domain']))).toList();
+    final other = facts
+        .where((fact) => !domains.containsKey(_text(fact['domain'])))
+        .toList();
     final start = OccurrenceFactPresentation.time(
-      context, planned['start_at'] ?? planned['start_date'],
+      context,
+      planned['start_at'] ?? planned['start_date'],
     );
     final end = OccurrenceFactPresentation.time(
-      context, planned['end_at'] ?? planned['end_date'],
+      context,
+      planned['end_at'] ?? planned['end_date'],
     );
     final lastRead = OccurrenceFactPresentation.time(
-      context, lastKnownAt?.toUtc().toIso8601String(),
+      context,
+      lastKnownAt?.toUtc().toIso8601String(),
     );
     return [
       Text(
@@ -729,15 +739,19 @@ class OccurrenceExperienceContent extends StatelessWidget {
         style: Theme.of(context).textTheme.titleMedium,
       ),
       if (lastRead != null && (readOnlyReason != null || liveWindowEnded))
-        Text('Dernière lecture : $lastRead',
-          style: Theme.of(context).textTheme.bodySmall),
-      if (facts.isEmpty)
-        const Text('Aucun fait reçu dans cette lecture.'),
+        Text(
+          'Dernière lecture : $lastRead',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      if (facts.isEmpty) const Text('Aucun fait reçu dans cette lecture.'),
       for (final entry in domains.entries)
         if (facts.any((fact) => fact['domain'] == entry.key)) ...[
           const SizedBox(height: MakoloSpacing.lg),
-          _liveFactGroup(context, entry.value,
-            facts.where((fact) => fact['domain'] == entry.key).toList()),
+          _liveFactGroup(
+            context,
+            entry.value,
+            facts.where((fact) => fact['domain'] == entry.key).toList(),
+          ),
         ],
       if (other.isNotEmpty) ...[
         const SizedBox(height: MakoloSpacing.lg),
@@ -745,9 +759,12 @@ class OccurrenceExperienceContent extends StatelessWidget {
       ],
       // Scheduled timing and orientation are useful context, not proof of
       // an actual departure, arrival, position or operational transition.
-      if (start != null || end != null || temporal.isNotEmpty ||
-          spatial.values.any((value) =>
-            _text(_map(_map(value)['destination'])['name']) != null)) ...[
+      if (start != null ||
+          end != null ||
+          temporal.isNotEmpty ||
+          spatial.values.any(
+            (value) => _text(_map(_map(value)['destination'])['name']) != null,
+          )) ...[
         const SizedBox(height: MakoloSpacing.lg),
         MakoloSection(
           title: 'Temps et lieux',
@@ -758,12 +775,18 @@ class OccurrenceExperienceContent extends StatelessWidget {
                 if (start != null) Text('Début prévu : $start'),
                 if (end != null) Text('Fin prévue : $end'),
                 if (temporal.isNotEmpty)
-                  Text('Début réellement observé : ${_truth(_text(temporal['truth']))}'),
+                  Text(
+                    'Début réellement observé : ${_truth(_text(temporal['truth']))}',
+                  ),
                 for (final entry in spatial.entries)
-                  if (_text(_map(_map(entry.value)['destination'])['name']) case final name?) ...[
+                  if (_text(_map(_map(entry.value)['destination'])['name'])
+                      case final name?) ...[
                     const SizedBox(height: MakoloSpacing.sm),
-                    Text(entry.key == 'participant' ? 'Mon orientation'
-                      : 'Orientation opérationnelle'),
+                    Text(
+                      entry.key == 'participant'
+                          ? 'Mon orientation'
+                          : 'Orientation opérationnelle',
+                    ),
                     Text('Destination prévue : $name'),
                   ],
               ],
@@ -778,5 +801,4 @@ class OccurrenceExperienceContent extends StatelessWidget {
       ],
     ];
   }
-
 }
