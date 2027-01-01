@@ -1,13 +1,17 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.urls import reverse
 from django.views.generic import TemplateView
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 
 from discovery.recommendations import activity_destination
 
 from .models import ActionProposalDirection, ActionProposalStatus
 from .profile_search import action_proposals_requiring_actor_response, proposals_for_profile
+from .proposal_presentation import proposal_decision_review
 
 
+@method_decorator(never_cache, name="dispatch")
 class MatureProfileSolicitationsView(LoginRequiredMixin, TemplateView):
     """Action inbox using the canonical authority-aware pending selector.
 
@@ -21,7 +25,7 @@ class MatureProfileSolicitationsView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        pending = list(action_proposals_requiring_actor_response(self.request.user))
+        pending = list(action_proposals_requiring_actor_response(self.request.user).select_related("need__activity_involvement_config"))
         pending_ids = {proposal.pk for proposal in pending}
         history = list(
             proposals_for_profile(self.request.user)
@@ -30,6 +34,7 @@ class MatureProfileSolicitationsView(LoginRequiredMixin, TemplateView):
         )
         proposals = pending + history
         for proposal in proposals:
+            proposal.decision_review = proposal_decision_review(proposal) if proposal.pk in pending_ids else None
             proposal.continuation_label = ""
             proposal.continuation_url = ""
             proposal.response_context_label = "Pour vous"

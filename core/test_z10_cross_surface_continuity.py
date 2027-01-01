@@ -10,7 +10,7 @@ from access.services import issue_access
 from accounts.models import User
 from activities.models import Activity, ActivityStatus, Occurrence, OccurrenceStatus
 from authorization.constants import SystemRoleCode
-from authorization.services import grant_activity_role, grant_space_role
+from authorization.services import grant_activity_role, grant_space_role, revoke_mandate
 from journeys.models import Journey, JourneyStatus, WorkflowKind
 from journeys.services import fulfill_journey
 from objectives.models import DossierLifecycle, ProjectLifecycle
@@ -277,6 +277,7 @@ class Z10CrossSurfaceContinuityTests(TestCase):
             actor=self.user,
             owner_profile=self.user,
             title="Besoin personnel Z10",
+            description="Détails de collaboration réelle",
             match_kind=ActionMatchKind.COLLABORATE,
             visibility=ActionNeedVisibility.PUBLIC,
             intake_policy=ActionNeedIntakePolicy.OPEN,
@@ -287,6 +288,7 @@ class Z10CrossSurfaceContinuityTests(TestCase):
             candidate_profile=self.other,
             direction=ActionProposalDirection.CANDIDATE_TO_OWNER,
             client_reference="z10-personal-proposal",
+            message="Je peux contribuer mardi.",
         )
 
         now = self.client.get("/api/v1/me/now/").json()["data"]["items"]
@@ -299,6 +301,13 @@ class Z10CrossSurfaceContinuityTests(TestCase):
         self.assertEqual(detail.status_code, 200)
         self.assertEqual(detail.json()["identity"]["id"], str(proposal.pk))
         self.assertEqual(detail.json()["acting_context"]["kind"], "profile")
+        review = detail.json()["decision_review"]
+        self.assertEqual(review["title"], need.title)
+        self.assertEqual(review["description"], "Détails de collaboration réelle")
+        self.assertEqual(review["message"], "Je peux contribuer mardi.")
+        self.assertEqual(review["sender_label"], self.other.full_name or self.other.username)
+        self.assertEqual(review["effect"]["kind"], "proposal_response")
+        self.assertIn("no-store", detail["Cache-Control"])
 
         response = self.client.post(
             row["links"]["respond"],
@@ -352,6 +361,23 @@ class Z10CrossSurfaceContinuityTests(TestCase):
         self.assertEqual(detail.json()["acting_context"]["kind"], "space")
         self.assertEqual(detail.json()["acting_context"]["id"], str(space.pk))
         self.assertTrue(detail.json()["acting_context"]["explicit"])
+        self.assertEqual(detail.json()["decision_review"]["sender_label"], self.other.full_name or self.other.username)
+
+        mandate = grant_space_role(
+            profile=self.owner, space=space, role=SystemRoleCode.SPACE_ADMIN,
+            granted_by=self.user, source="z10-review-delegation",
+        )
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.get(detail_url).status_code, 200)
+        revoke_mandate(mandate=mandate, actor=self.user)
+        self.assertEqual(self.client.get(detail_url).status_code, 404)
+        self.assertEqual(self.client.post(
+            f"/api/v1/social/action-proposals/{proposal.pk}/respond/",
+            {"status": ActionProposalStatus.ACCEPTED, "acting_space_id": str(space.pk)}, format="json",
+        ).status_code, 404)
+        proposal.refresh_from_db()
+        self.assertEqual(proposal.status, ActionProposalStatus.PENDING)
+        self.client.force_authenticate(self.user)
 
         respond_url = f"/api/v1/social/action-proposals/{proposal.pk}/respond/"
         missing = self.client.post(
