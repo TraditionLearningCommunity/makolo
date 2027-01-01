@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:makolo_mobile/design/makolo_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/app/runtime/app_runtime.dart';
 import 'package:makolo_mobile/app/runtime/actor_context.dart';
@@ -68,6 +69,11 @@ void main() {
             },
             'items': [],
             'page': {'has_more': false},
+            'coverage': {
+              'state': 'partial',
+              'owners': ['occurrence'],
+              'message': 'Séances passées. D’autres événements ne sont pas encore tous réunis ici.',
+            },
           }),
           200,
         ),
@@ -94,7 +100,117 @@ void main() {
     expect(find.text('Historique · Atelier Rivière'), findsOneWidget);
     expect(find.textContaining('technical-space-slug'), findsNothing);
     expect(find.text('0/120'), findsNothing);
+    expect(
+      find.textContaining(
+        'D’autres événements ne sont pas encore tous réunis ici.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    expect(find.text('Séances passées'), findsOneWidget);
+    expect(find.text('Commandes annulées'), findsNothing);
   });
+
+  testWidgets(
+    'Space History resets revoked order filter after owner revalidation',
+    (tester) async {
+      final actor = SpaceActorContext(
+        space: SpaceActorIdentity(id: 'space-a', slug: 'atelier'),
+      );
+      final actorContext = await ActorContextController.restore(
+        profileId: 'p1',
+        store: _SpaceActorStore(actor),
+      );
+      addTearDown(actorContext.dispose);
+      const session = AuthSession(
+        accessToken: 'token',
+        refreshToken: 'refresh',
+        profileId: 'p1',
+      );
+      final tokens = MemoryTokenStore(session: session);
+      var restricted = false;
+      final kinds = <String>[];
+      final api = MakoloApiClient(
+        baseUri: Uri.parse('https://makolo.invalid/'),
+        tokenStore: tokens,
+        dio: MockClient((request) async {
+          final kind = request.url.queryParameters['kind'] ?? 'all';
+          kinds.add(kind);
+          return MockResponse(
+            jsonEncode({
+              'actor_context': {
+                'kind': 'space',
+                'id': 'space-a',
+                'name': 'Atelier',
+              },
+              'items': restricted && kind == 'all'
+                  ? [
+                      {
+                        'source': {'kind': 'occurrence', 'id': 'occ-1'},
+                        'title': 'Séance autorisée',
+                        'occurred_at': '2026-12-20T12:00:00Z',
+                        'outcome': {'code': 'completed', 'label': 'Terminée'},
+                        'capabilities': ['view_detail'],
+                      },
+                    ]
+                  : [],
+              'page': {
+                'count': restricted && kind == 'all' ? 1 : 0,
+                'has_more': false,
+              },
+              'coverage': {
+                'state': 'partial',
+                'owners': ['occurrence', if (!restricted) 'commerce_order'],
+                'message': restricted
+                    ? 'Séances passées. D’autres événements ne sont pas encore tous réunis ici.'
+                    : 'Séances passées et commandes annulées. D’autres événements ne sont pas encore tous réunis ici.',
+              },
+            }),
+            200,
+          );
+        }).dio,
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMakoloLightTheme(),
+          home: TransverseRetrievalScreen(
+            runtime: AppRuntime(
+              tokens: tokens,
+              session: session,
+              recovery: SessionRecoveryController(),
+              api: api,
+              actorContext: actorContext,
+            ),
+            spaceActor: actor,
+            history: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      expect(find.text('Commandes annulées'), findsOneWidget);
+      restricted = true;
+      await tester.tap(find.text('Commandes annulées'));
+      await tester.pumpAndSettle();
+      expect(kinds, ['all', 'commerce_order', 'all']);
+      expect(find.text('Séance autorisée'), findsOneWidget);
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      expect(find.text('Commandes annulées'), findsNothing);
+      await tester.tap(find.text('Tout').last);
+      await tester.pumpAndSettle();
+      await actorContext.selectPersonal();
+      await tester.pumpAndSettle();
+      expect(find.text('Séance autorisée'), findsNothing);
+      await actorContext.selectSpace(actor.space);
+      await tester.pumpAndSettle();
+      expect(kinds.last, 'all');
+      expect(find.text('Séance autorisée'), findsOneWidget);
+    },
+  );
 
   testWidgets('offline Search only returns synced personal owner results', (
     tester,

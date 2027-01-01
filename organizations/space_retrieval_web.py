@@ -49,6 +49,25 @@ class _SpaceRetrievalWebView(SpaceWebMixin):
         )
         if projection is None:
             raise Http404
+        history_filter_restricted = False
+        if (
+            self.space_page_title == "Historique"
+            and history_kind != "all"
+            and history_kind not in projection["coverage"]["owners"]
+        ):
+            # A bookmarked filter may outlive its owner permission. Reopen
+            # the same authorized collection without that filter, not a new scope.
+            history_filter_restricted = True
+            history_kind = "all"
+            page = 1
+            projection = self.builder(
+                profile=self.request.user, space=self.space, query=query,
+                history_kind=history_kind, start_date=start_date, end_date=end_date,
+                responsibility_key=self.selected_responsibility["key"],
+                offset=0, limit=24,
+            )
+            if projection is None:
+                raise Http404
         selected_ref = (self.request.GET.get("selected") or "")[:120]
         selected = next(
             (
@@ -86,6 +105,7 @@ class _SpaceRetrievalWebView(SpaceWebMixin):
             selected_item=selected, selected_ref=selected_ref,
             retrieval=projection, q=query, page=page,
             history_kind=history_kind,
+            history_filter_restricted=history_filter_restricted,
             history_from=start_date.isoformat() if start_date else "",
             history_to=end_date.isoformat() if end_date else "",
             is_history=self.space_page_title == "Historique",

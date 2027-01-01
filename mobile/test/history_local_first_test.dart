@@ -1,6 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:makolo_mobile/app/runtime/app_runtime.dart';
+import 'package:makolo_mobile/app/session_recovery.dart';
+import 'package:makolo_mobile/design/makolo_theme.dart';
+import 'package:makolo_mobile/features/access/access_repository.dart';
+import 'package:makolo_mobile/features/access/access_collection_screen.dart';
+import 'package:makolo_mobile/features/access/access_routes.dart';
+import 'package:makolo_mobile/features/continuity/continuity_routes.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
@@ -89,6 +97,124 @@ class _OwnerApi implements MakoloApiClient {
 
 void main() {
   setUpAll(() => initializeDateFormatting('fr'));
+  testWidgets(
+    'Mes accès history handoff opens Accès filter and back keeps the route',
+    (tester) async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      final store = ProfileStore(db, 'profile-a');
+      final history = HistoryRepository(
+        database: db,
+        store: store,
+        profileId: 'profile-a',
+      );
+      final accesses = AccessRepository(
+        database: db,
+        store: store,
+        profileId: 'profile-a',
+      );
+      final historyPage = _page(
+        query: '',
+        type: 'all',
+        title: 'Accès terminé A',
+      );
+      (historyPage['items'] as List).add({
+        'kind': 'journey',
+        'source': {'kind': 'journey', 'id': 'journey-b'},
+        'title': 'Démarche terminée B',
+        'occurred_at': '2026-10-09T13:00:00Z',
+        'time_quality': 'owner_event',
+        'outcome': {'code': 'fulfilled', 'label': 'Terminé'},
+        'capabilities': ['view_detail'],
+      });
+      await store.putProjection(
+        kind: HistoryRepository.projectionKind,
+        resourceKey: history.resourceKey(offset: 0, limit: 24),
+        schemaVersion: 1,
+        payload: historyPage,
+      );
+      await store.putProjection(
+        kind: AccessRepository.collectionProjectionKind,
+        resourceKey: accesses.collectionResourceKey(
+          relationship: 'beneficiary',
+          offset: 0,
+        ),
+        schemaVersion: 1,
+        payload: {
+          'relationship': 'beneficiary',
+          'items': [
+            {
+              'identity': {'kind': 'access', 'id': 'active-access'},
+              'relationship': 'beneficiary',
+              'state': {'code': 'valid', 'label': 'Valide'},
+              'activity': {'id': 'activity-a', 'title': 'Accès actif A'},
+              'capabilities': <String>[],
+            },
+          ],
+          'page': {'count': 1, 'offset': 0, 'limit': 24, 'has_more': false},
+        },
+      );
+      const session = AuthSession(
+        accessToken: 'token',
+        refreshToken: 'refresh',
+        profileId: 'profile-a',
+      );
+      final runtime = AppRuntime(
+        tokens: MemoryTokenStore(session: session),
+        session: session,
+        recovery: SessionRecoveryController(),
+        database: db,
+        store: store,
+        accesses: accesses,
+        history: history,
+      );
+      final router = GoRouter(
+        initialLocation: '/accesses',
+        routes: [...accessRoutes(runtime), ...continuityRoutes(runtime)],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: buildMakoloLightTheme(),
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final handoff = find.text('Voir les accès terminés');
+      await tester.ensureVisible(handoff);
+      await tester.tap(handoff);
+      await tester.pumpAndSettle();
+      expect(
+        GoRouterState.of(tester.element(find.byType(HistoryScreen))).uri
+            .toString(),
+        '/history?type=accesses',
+      );
+      final chip = tester.widget<ChoiceChip>(
+        find.ancestor(
+          of: find.text('Accès'),
+          matching: find.byType(ChoiceChip),
+        ),
+      );
+      expect(chip.selected, isTrue);
+      expect(find.text('Accès terminé A'), findsOneWidget);
+      expect(find.text('Démarche terminée B'), findsNothing);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(
+        GoRouterState.of(tester.element(find.byType(AccessCollectionScreen)))
+            .uri
+            .path,
+        '/accesses',
+      );
+      expect(find.text('Accès actif A'), findsOneWidget);
+      router.go('/history?type=journeys');
+      await tester.pumpAndSettle();
+      expect(find.text('Démarche terminée B'), findsOneWidget);
+      expect(find.text('Accès terminé A'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(Duration.zero);
+    },
+  );
   test(
     'server History search survives restart in its own Profile and scope',
     () async {

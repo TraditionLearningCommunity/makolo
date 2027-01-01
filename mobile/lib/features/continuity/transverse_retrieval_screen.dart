@@ -54,6 +54,8 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
   int _version = 0;
   int? _selected;
   String _historyKind = 'all';
+  Set<String> _historyOwners = {};
+  String? _historyCoverageMessage;
   DateTime? _startDate;
   DateTime? _endDate;
 
@@ -102,6 +104,11 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
       _spaceName = null;
       _unavailableSources = [];
       _limitedSources = [];
+      _historyOwners = {};
+      _historyCoverageMessage = null;
+      _historyKind = 'all';
+      _startDate = null;
+      _endDate = null;
       _more = false;
       _offset = 0;
       _selected = null;
@@ -128,6 +135,11 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
       _ownerResultsKnown = false;
       _unavailableSources = [];
       _limitedSources = [];
+      _historyOwners = {};
+      _historyCoverageMessage = null;
+      _historyKind = 'all';
+      _startDate = null;
+      _endDate = null;
       _revoked = !valid;
       _invalidPeriod = false;
       _selected = null;
@@ -345,7 +357,9 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
             rows.add({
               'source': source,
               'title': item['title'],
-              'human_type': 'Séance passée',
+              'human_type': source['kind'] == 'commerce_order'
+                  ? 'Commande annulée'
+                  : 'Séance passée',
               'relation': (item['outcome'] is Map)
                   ? (item['outcome'] as Map)['label']
                   : 'Historique',
@@ -548,7 +562,12 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     final nextOffset = more ? _offset : 0;
     setState(() => _loading = true);
     try {
-      final response = await api.get(_path(query, nextOffset));
+      final response = await api.get(
+        _path(query, nextOffset),
+        expectedProfileId:
+            widget.runtime.session?.profileId ??
+            widget.runtime.store?.profileId,
+      );
       final json = response.jsonObject();
       final payload = _isSpace ? json : json['data'];
       if (payload is! Map) throw const FormatException('Invalid retrieval');
@@ -586,11 +605,28 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                 .map((item) => item.toString())
                 .toList()
           : <String>[];
+      final historyOwners = coverage is Map && coverage['owners'] is List
+          ? (coverage['owners'] as List)
+                .whereType<String>()
+                .where(const {'occurrence', 'commerce_order'}.contains)
+                .toSet()
+          : <String>{};
+      final historyCoverageMessage =
+          coverage is Map && coverage['message'] is String
+          ? coverage['message'] as String
+          : null;
+      final filterRemoved =
+          widget.history &&
+          _isSpace &&
+          _historyKind != 'all' &&
+          !historyOwners.contains(_historyKind);
       if (!mounted || !_actorValid || version != _version) return;
       final store = widget.runtime.store;
       if (widget.history && _isSpace && store != null) {
         final actor = widget.spaceActor!;
-        if (!more) {
+        if (!more ||
+            filterRemoved ||
+            _historyOwners.difference(historyOwners).isNotEmpty) {
           final previous = await store.readProjections('space.history');
           for (final page in previous) {
             if (page.resourceKey.startsWith(_spaceCachePrefix(actor))) {
@@ -609,7 +645,24 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
         );
       }
       if (!mounted || !_actorValid || version != _version) return;
+      if (filterRemoved) {
+        setState(() {
+          _historyKind = 'all';
+          _historyOwners = historyOwners;
+          _historyCoverageMessage = historyCoverageMessage;
+          _local = [];
+          _remote = [];
+          _ownerResultsKnown = false;
+          _selected = null;
+        });
+        unawaited(_submit());
+        return;
+      }
       setState(() {
+        if (widget.history && _isSpace) {
+          _historyOwners = historyOwners;
+          _historyCoverageMessage = historyCoverageMessage;
+        }
         if (ownerSpaceName != null) _spaceName = ownerSpaceName;
         _remote = _deduplicate(more ? [..._remote, ...items] : items);
         // Partial owner coverage with no rows cannot erase a useful known
@@ -656,11 +709,15 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
           );
         }
       }
+      if (!mounted || !_actorValid || version != _version) return;
       setState(() {
         _failed = true;
         if (denied) {
           _unavailableSources = [];
           _limitedSources = [];
+          _historyOwners = {};
+          _historyCoverageMessage = null;
+          _historyKind = 'all';
           _revoked = true;
           _ownerResultsKnown = false;
           _local = [];
@@ -846,22 +903,32 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                         ),
                       if (widget.history && _isSpace) ...[
                         const SizedBox(height: 12),
+                        if (_historyCoverageMessage != null)
+                          Text(_historyCoverageMessage!),
                         DropdownButtonFormField<String>(
+                          key: ValueKey(
+                            'history-kind:$_historyKind:${_historyOwners.join(",")}',
+                          ),
                           initialValue: _historyKind,
                           isExpanded: true,
                           decoration: const InputDecoration(
                             labelText: 'Type de résultat',
                           ),
-                          items: const [
-                            DropdownMenuItem(value: 'all', child: Text('Tout')),
-                            DropdownMenuItem(
-                              value: 'occurrence',
-                              child: Text('Séances passées'),
+                          items: [
+                            const DropdownMenuItem(
+                              value: 'all',
+                              child: Text('Tout'),
                             ),
-                            DropdownMenuItem(
-                              value: 'commerce_order',
-                              child: Text('Commandes annulées'),
-                            ),
+                            if (_historyOwners.contains('occurrence'))
+                              const DropdownMenuItem(
+                                value: 'occurrence',
+                                child: Text('Séances passées'),
+                              ),
+                            if (_historyOwners.contains('commerce_order'))
+                              const DropdownMenuItem(
+                                value: 'commerce_order',
+                                child: Text('Commandes annulées'),
+                              ),
                           ],
                           onChanged: (value) {
                             if (value == null) return;

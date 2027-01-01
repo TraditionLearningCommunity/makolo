@@ -183,6 +183,55 @@ class SpaceHistoryPermissionTests(TestCase):
         self.client.force_login(self.member)
         self.assertEqual(self.client.get(occurrence_url).status_code, 404)
 
+    def test_space_history_types_follow_owner_authority_on_web_and_api(self):
+        from django.urls import reverse
+        history_url = reverse("organizations:space-history", kwargs={"slug": self.space.slug})
+        self.client.force_authenticate(self.scoped)
+        restricted = self.client.get(self.url)
+        self.assertEqual(restricted.status_code, 200)
+        self.assertEqual(restricted.data["coverage"]["owners"], ["occurrence"])
+        self.assertNotIn("commandes", restricted.data["coverage"]["message"].lower())
+        self.assertIn("autres", restricted.data["coverage"]["message"].lower())
+        refused = self.client.get(self.url, {"kind": "commerce_order"})
+        self.assertEqual(refused.status_code, 200)
+        self.assertEqual(refused.data["items"], [])
+        self.client.force_authenticate(None)
+        self.client.force_login(self.scoped)
+        web = self.client.get(history_url)
+        self.assertEqual(web.status_code, 200)
+        self.assertNotContains(web, 'value="commerce_order"')
+        self.assertContains(web, "Séances passées")
+        self.assertContains(web, "D’autres événements ne sont pas encore tous réunis ici.")
+        pasted = self.client.get(history_url, {"kind": "commerce_order"})
+        self.assertEqual(pasted.status_code, 200)
+        self.assertEqual(pasted.context["history_kind"], "all")
+        self.assertContains(pasted, "Voyage passé")
+        self.assertNotContains(pasted, "Voyage secret")
+        self.client.force_login(self.owner)
+        owner = self.client.get(history_url)
+        self.assertContains(owner, 'value="commerce_order"')
+
+    def test_history_options_recheck_revoked_order_authority(self):
+        from django.urls import reverse
+        role = grant_space_role(
+            profile=self.scoped, space=self.space,
+            role=SystemRoleCode.SPACE_ADMIN, granted_by=self.owner,
+        )
+        self.client.force_authenticate(self.scoped)
+        self.assertIn("commerce_order", self.client.get(self.url).data["coverage"]["owners"])
+        revoke_mandate(mandate=role, actor=self.owner)
+        restricted = self.client.get(self.url)
+        self.assertEqual(restricted.status_code, 200)
+        self.assertEqual(restricted.data["coverage"]["owners"], ["occurrence"])
+        self.assertIn("Voyage passé", str(restricted.data))
+        self.assertNotIn("Voyage secret", str(restricted.data))
+        self.client.force_authenticate(None)
+        self.client.force_login(self.scoped)
+        web = self.client.get(reverse("organizations:space-history", kwargs={"slug": self.space.slug}))
+        self.assertNotContains(web, 'value="commerce_order"')
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(reverse("organizations:space-history", kwargs={"slug": self.space.slug})).status_code, 404)
+
     def test_space_history_web_grouped_result_restores_period_and_selection(self):
         from django.urls import reverse
 

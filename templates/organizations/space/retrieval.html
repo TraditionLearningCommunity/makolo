@@ -7,13 +7,14 @@
     <input type="hidden" name="responsibility" value="{{ selected_responsibility.key }}">
     <div class="flex-1"><label class="block font-semibold mb-2" for="space-retrieval-query">Rechercher dans cet Espace</label><input class="mk-input" name="q" id="space-retrieval-query" value="{{ q }}" maxlength="120" placeholder="Activité, séance"></div>
     {% if is_history %}
-    <div><label for="history-kind" class="block font-semibold">Type</label><select id="history-kind" name="kind" class="mk-input"><option value="all"{% if history_kind == 'all' %} selected{% endif %}>Tout</option><option value="occurrence"{% if history_kind == 'occurrence' %} selected{% endif %}>Séances passées</option><option value="commerce_order"{% if history_kind == 'commerce_order' %} selected{% endif %}>Commandes annulées</option></select></div>
+    <div><label for="history-kind" class="block font-semibold">Type</label><select id="history-kind" name="kind" class="mk-input"><option value="all"{% if history_kind == 'all' %} selected{% endif %}>Tout</option>{% if 'occurrence' in retrieval.coverage.owners %}<option value="occurrence"{% if history_kind == 'occurrence' %} selected{% endif %}>Séances passées</option>{% endif %}{% if 'commerce_order' in retrieval.coverage.owners %}<option value="commerce_order"{% if history_kind == 'commerce_order' %} selected{% endif %}>Commandes annulées</option>{% endif %}</select></div>
     <div><label for="history-from" class="block font-semibold">Depuis</label><input id="history-from" class="mk-input" type="date" name="from" value="{{ history_from }}"></div>
     <div><label for="history-to" class="block font-semibold">Jusqu’au</label><input id="history-to" class="mk-input" type="date" name="to" value="{{ history_to }}"></div>
     {% endif %}
     <button class="mk-action-button mk-action-button-primary" data-variant="primary" type="submit">Rechercher</button>
   </form>
   <section class="mk-panel p-5" aria-live="polite" aria-atomic="false">
+    {% if history_filter_restricted %}<p role="status">Ce filtre n’est plus disponible dans ce contexte. Les résultats autorisés sont affichés.</p>{% endif %}
     {% if not is_history and not q %}<p>Recherchez parmi les éléments de cet espace.</p>
     {% elif retrieval.items %}
     <h3 class="font-bold mb-3">Résultats</h3>
@@ -48,7 +49,7 @@
     {% if retrieval.coverage.unavailable_sources %}
     <p role="status">Certains résultats peuvent manquer. Actualisez la recherche.</p>
     {% endif %}
-    <p class="text-sm mt-4" style="color:var(--mk-muted)">Recherche parmi {% if is_history %}les séances terminées et les commandes annulées{% else %}les activités, séances, commandes et relations{% endif %} accessibles.</p>
+    <p class="text-sm mt-4" style="color:var(--mk-muted)">{% if is_history %}{{ retrieval.coverage.message }}{% else %}Recherche parmi les activités, séances, commandes et relations accessibles.{% endif %}</p>
   </section>
   <nav class="flex gap-3" aria-label="Pagination">{% if page > 1 %}<a class="mk-action-button mk-action-button-ghost" data-variant="ghost" href="?q={{ q|urlencode }}&amp;responsibility={{ selected_responsibility.key|urlencode }}&amp;page={{ page|add:-1 }}{% if is_history %}&amp;kind={{ history_kind }}&amp;from={{ history_from }}&amp;to={{ history_to }}{% endif %}">Précédent</a>{% endif %}{% if retrieval.page.has_more %}<a class="mk-action-button mk-action-button-secondary" data-variant="secondary" href="?q={{ q|urlencode }}&amp;responsibility={{ selected_responsibility.key|urlencode }}&amp;page={{ page|add:1 }}{% if is_history %}&amp;kind={{ history_kind }}&amp;from={{ history_from }}&amp;to={{ history_to }}{% endif %}">Afficher la suite</a>{% endif %}</nav>
 </section>

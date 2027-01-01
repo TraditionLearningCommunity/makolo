@@ -250,8 +250,15 @@ List<RouteBase> continuityRoutes(AppRuntime runtime) => [
           message: 'Aucun historique à afficher pour le moment.',
         );
       }
+      final filter = switch (state.uri.queryParameters['type']) {
+        'accesses' => 'access',
+        'journeys' => 'journey',
+        _ => 'all',
+      };
       return HistoryScreen(
+        key: ValueKey('history:${repository.profileId}:$filter'),
         repository: repository,
+        initialFilter: filter,
         onOpenResource: (kind, id) {
           if (kind == 'journey') {
             context.push('/journeys/$id');

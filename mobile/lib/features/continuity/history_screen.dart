@@ -24,9 +24,11 @@ class HistoryScreen extends StatefulWidget {
     super.key,
     required this.repository,
     required this.onOpenResource,
+    this.initialFilter = 'all',
   });
 
   final HistoryRepository repository;
+  final String initialFilter;
   final void Function(String kind, String id) onOpenResource;
 
   @override
@@ -55,7 +57,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   void initState() {
     super.initState();
+    _filter = const {'all', 'access', 'journey'}.contains(widget.initialFilter)
+        ? widget.initialFilter
+        : 'all';
     _scroll.addListener(_checkEnd);
+    if (_filter != 'all') unawaited(_restoreCachedSearch());
     unawaited(_acquireOrRefresh());
   }
 

@@ -201,8 +201,12 @@ def build_space_history_projection(
             "state": "partial",
             "owners": owners,
             "message": (
-                "Expériences terminées et annulations datées visibles. "
-                "D'autres réalités passées peuvent ne pas être couvertes."
+                (
+                    "Recherche parmi les séances terminées et les commandes annulées accessibles. "
+                    if orders_visible
+                    else "Séances passées. "
+                )
+                + "D’autres événements ne sont pas encore tous réunis ici."
             ),
         },
     }
