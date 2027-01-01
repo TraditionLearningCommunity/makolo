@@ -276,6 +276,28 @@ void main() {
     await _unmount(tester);
   });
 
+  testWidgets('A new login of the same Profile cannot reuse a partner form', (
+    tester,
+  ) async {
+    final owner = _Owner();
+    await _mount(tester, owner);
+    await _openForm(tester);
+    final previousReads = owner.workspaceReads;
+    await owner.tokens.writeSession(const AuthSession(
+      accessToken: 'new-access',
+      refreshToken: 'new-refresh',
+      profileId: 'viewer',
+      localSessionId: 'new-lineage',
+    ));
+    await _submit(tester);
+    expect(owner.workspaceReads, previousReads);
+    expect(owner.posts, 0);
+    expect(find.text('Partenaire ajouté.'), findsNothing);
+    expect(find.text('Maison jeunesse'), findsNothing);
+    expect(find.text('Ajouter un partenaire'), findsNothing);
+    await _unmount(tester);
+  });
+
   testWidgets(
     'Uncertain partner creation never displays confirmation or silently resubmits',
     (tester) async {

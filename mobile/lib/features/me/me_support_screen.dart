@@ -9,6 +9,7 @@ import 'appuis_dashboard.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../app/runtime/actor_context.dart';
 import '../../network/api_error.dart';
+import '../../network/makolo_api_client.dart';
 import '../../sync/sync_status.dart';
 import '../../sync/owner_source_state.dart';
 
@@ -166,16 +167,19 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     final generation = ++_generation;
     final actor = _actor;
     final store = widget.runtime.store;
-    if (_denied || store == null || widget.runtime.api == null) {
+    final profileId = widget.runtime.session?.profileId;
+    if (_denied || store == null || widget.runtime.api == null ||
+        profileId == null) {
       if (_current(generation, actor)) setState(() => _loading = false);
       return;
     }
+    if (!await _profileCurrent(profileId, generation, actor)) return;
     if (actor is SpaceActorContext) {
       final workspace = widget.runtime.space;
       final authorized =
           workspace != null &&
           await workspace.hasAcquiredSpaceContext(actor.space);
-      if (!mounted || !_current(generation, actor)) return;
+      if (!await _profileCurrent(profileId, generation, actor)) return;
       if (!authorized) {
         for (final family in families) {
           if (!_current(generation, actor)) return;
@@ -206,7 +210,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
           'appuis.$family',
           resourceKey: _familyScope(family, actor),
         );
-        if (!mounted || !_current(generation, actor)) return;
+        if (!await _profileCurrent(profileId, generation, actor)) return;
         if (saved != null) {
           _snapshots[family] = saved.payload;
           _knownFamilies.add(family);
@@ -215,7 +219,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         // The other family snapshots remain available.
       }
     }
-    if (_current(generation, actor)) setState(() => _loading = false);
+    if (!await _profileCurrent(profileId, generation, actor)) return;
+    setState(() => _loading = false);
     await _refresh();
   }
 
@@ -240,7 +245,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       for (final family in families) {
         if (!_current(generation, actor)) break;
         try {
-          final response = await api.get(_path(family, actor));
+          final response = await _ownedGet(api, _path(family, actor));
           if (!mounted || !_current(generation, actor)) return;
           final decoded = jsonDecode(response.body);
           final body = family == 'partners' && !_space && decoded is Map
@@ -327,7 +332,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     final api = widget.runtime.api;
     if (api == null || !_current(generation, actor)) return null;
     try {
-      final response = await api.get(
+      final response = await _ownedGet(
+        api,
         'api/v1/organizations/workspaces/${Uri.encodeComponent(actor.space.slug)}/',
       );
       if (!_current(generation, actor)) return null;
@@ -369,19 +375,110 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     return null;
   }
 
+  // Runtime.session is immutable for this screen incarnation. A same-Profile
+  // login is not the lineage that opened an old dialog or acquired its facts.
   Future<bool> _profileCurrent(
     String profileId,
     int generation,
     ActorContext actor,
   ) async {
+    final runtime = widget.runtime;
+    final expected = runtime.session;
     if (!_current(generation, actor) ||
-        widget.runtime.session?.profileId != profileId) {
+        expected == null ||
+        expected.profileId != profileId) {
       return false;
     }
-    final active = await widget.runtime.tokens.readSession();
-    return _current(generation, actor) &&
-        widget.runtime.session?.profileId == profileId &&
-        active?.profileId == profileId;
+    final active = await runtime.tokens.readSession();
+    if (!identical(runtime, widget.runtime) ||
+        !_current(generation, actor)) {
+      return false;
+    }
+    if (!expected.sameLineage(active)) {
+      // Invalidate only this incarnation's visible state. The durable cache
+      // belongs to its original Profile; a new login must reacquire it.
+      setState(() {
+        _generation++;
+        _snapshots.clear();
+        _errors.clear();
+        _knownFamilies.clear();
+        _pendingKeys.clear();
+        _partnerCreationPath = null;
+        _loyaltyCreationPath = null;
+        _denied = true;
+        _busy = false;
+        _loading = false;
+      });
+      return false;
+    }
+    return true;
+  }
+
+  Future<ApiResponse> _ownedGet(
+    MakoloApiClient api,
+    String path, {
+    String? expectedProfileId,
+  }) async {
+    final runtime = widget.runtime;
+    final session = runtime.session;
+    final generation = _generation;
+    final actor = _actor;
+    if (session == null ||
+        session.profileId == null ||
+        (expectedProfileId != null &&
+            expectedProfileId != session.profileId) ||
+        !_current(generation, actor) ||
+        _denied ||
+        !await _profileCurrent(session.profileId!, generation, actor)) {
+      throw const MakoloRequestCancelled();
+    }
+    try {
+      final result = await api.getForSession(path, expectedSession: session);
+      if (!await _profileCurrent(session.profileId!, generation, actor)) {
+        throw const MakoloRequestCancelled();
+      }
+      return result;
+    } on Object {
+      if (!await _profileCurrent(session.profileId!, generation, actor)) {
+        throw const MakoloRequestCancelled();
+      }
+      rethrow;
+    }
+  }
+
+  Future<ApiResponse> _ownedPost(
+    MakoloApiClient api,
+    String path, {
+    required String expectedProfileId,
+    required Map<String, dynamic> body,
+  }) async {
+    final runtime = widget.runtime;
+    final session = runtime.session;
+    final generation = _generation;
+    final actor = _actor;
+    if (session == null ||
+        session.profileId != expectedProfileId ||
+        !_current(generation, actor) ||
+        _denied ||
+        !await _profileCurrent(expectedProfileId, generation, actor)) {
+      throw const MakoloRequestCancelled();
+    }
+    try {
+      final result = await api.postForSession(
+        path,
+        expectedSession: session,
+        body: body,
+      );
+      if (!await _profileCurrent(expectedProfileId, generation, actor)) {
+        throw const MakoloRequestCancelled();
+      }
+      return result;
+    } on Object {
+      if (!await _profileCurrent(expectedProfileId, generation, actor)) {
+        throw const MakoloRequestCancelled();
+      }
+      rethrow;
+    }
   }
 
   /// The direct Workspace capacity and an empty owner collection are both
@@ -398,7 +495,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       return null;
     }
     try {
-      final response = await api.get(
+      final response = await _ownedGet(
+        api,
         'api/v1/organizations/workspaces/${Uri.encodeComponent(actor.space.slug)}/',
       );
       if (!await _profileCurrent(profileId, generation, actor)) return null;
@@ -433,7 +531,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
           continue;
         }
         final path = raw.substring(1);
-        final programs = await api.get(path);
+        final programs = await _ownedGet(api, path);
         if (!await _profileCurrent(profileId, generation, actor)) return null;
         final rows = jsonDecode(programs.body);
         if (rows is List && rows.isEmpty) return path;
@@ -483,7 +581,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         }
         return;
       }
-      final response = await api.postForProfile(
+      final response = await _ownedPost(
+        api,
         path,
         expectedProfileId: profileId,
         body: {'organization_id': actor.space.id, ...input},
@@ -587,7 +686,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         );
         return;
       }
-      final response = await api.postForProfile(
+      final response = await _ownedPost(
+        api,
         path,
         expectedProfileId: profileId,
         body: {'organization_id': actor.space.id, ...input},
@@ -703,7 +803,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     for (final family in ['codes', 'commissions', 'payouts']) {
       if (!mounted || !_current(generation, actor)) return;
       try {
-        final response = await api.get('api/v1/partners/$family/$organization');
+        final response = await _ownedGet(api, 'api/v1/partners/$family/$organization');
         if (!mounted || !_current(generation, actor)) return;
         final decoded = jsonDecode(response.body);
         if (decoded is! List) continue;
@@ -722,7 +822,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         .toSet();
     if (campaigns.isNotEmpty && _current(generation, actor)) {
       try {
-        final response = await api.get(
+        final response = await _ownedGet(
+        api,
           'api/v1/partners/campaigns/$organization',
         );
         final decoded = jsonDecode(response.body);
@@ -817,7 +918,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         ? _path('loyalty', actor)
         : 'api/v1/loyalty/me/programs/${Uri.encodeComponent(programId)}/';
     try {
-      final response = await api.get(path, expectedProfileId: profileId);
+      final response = await _ownedGet(api, path, expectedProfileId: profileId);
       if (!await _profileCurrent(profileId, generation, actor)) return null;
       final decoded = response.jsonObject();
       final program = _map(decoded['program']);
@@ -867,7 +968,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       path: path.substring(1),
       queryParameters: {'cursor': ?cursor},
     );
-    final response = await api.get(
+    final response = await _ownedGet(
+        api,
       uri.toString(),
       expectedProfileId: session.profileId,
     );
@@ -925,7 +1027,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
           !await _profileCurrent(profileId, generation, actor)) {
         return false;
       }
-      final response = await api.postForProfile(
+      final response = await _ownedPost(
+        api,
         path.substring(1),
         expectedProfileId: profileId,
         body: body,
@@ -981,7 +1084,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     }
     final path =
         'api/v1/sharing/recipients/?q=${Uri.encodeQueryComponent(query)}';
-    final payload = (await api.get(
+    final payload = (await _ownedGet(
+        api,
       path,
       expectedProfileId: profileId,
     )).jsonObject();
@@ -1045,7 +1149,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     try {
       // An old catalog does not authorize new spending. This direct read
       // does not update the cache until actor and Profile still match.
-      final payload = (await api.get(
+      final payload = (await _ownedGet(
+        api,
         _path('recognition', actor),
         expectedProfileId: profileId,
       )).jsonObject();
@@ -1073,7 +1178,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
         );
         return null;
       }
-      final response = await api.postForProfile(
+      final response = await _ownedPost(
+        api,
         path,
         expectedProfileId: profileId,
         body: {
@@ -1136,7 +1242,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       return null;
     }
     try {
-      final response = await api.get(
+      final response = await _ownedGet(
+        api,
         _path('recognition', actor),
         expectedProfileId: profileId,
       );
@@ -1250,7 +1357,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     });
     setState(() => _busy = true);
     try {
-      final response = await api.postForProfile(
+      final response = await _ownedPost(
+        api,
         path,
         expectedProfileId: profileId,
         body: action == 'redeem'
@@ -1316,11 +1424,13 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     final currentScope = _scope;
     final openingActor = _actor;
     final openingGeneration = _generation;
-    final openingProfile = widget.runtime.session?.profileId;
+    final openingRuntime = widget.runtime;
+    final openingSession = openingRuntime.session;
     bool currentOpening() =>
         mounted &&
         _current(openingGeneration, openingActor) &&
-        widget.runtime.session?.profileId == openingProfile;
+        identical(openingRuntime, widget.runtime) &&
+        openingSession?.sameLineage(widget.runtime.session) == true;
     final canCreatePartner = _space && _partnerCreationPath != null && !offline;
     final canCreateLoyalty = _space && _loyaltyCreationPath != null && !offline;
     return Scaffold(
@@ -1370,7 +1480,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
                         !_busy &&
                         SyncStatusScope.maybeOf(context)?.state !=
                             SyncVisualState.offline &&
-                        _scope == currentScope,
+                        currentOpening() && _scope == currentScope,
                     onRedeemRecognition: (reward) async =>
                         currentOpening() ? _redeemRecognition(reward) : null,
                     onReloadRecognition: () async =>
