@@ -1,14 +1,20 @@
+{% if trust_space_scoped %}
+<p>{% if trust_space_invalid %}<span role="alert">Périmètre non reconnu. Aucun dossier n'est affiché.</span>{% else %}Demandes de vérification d’identité de l’espace sélectionné.{% endif %} <a class="link secondary" href="{% url 'platform_web:trust' %}">Toutes les files de confiance</a></p>
+{% endif %}
+{% if not trust_space_invalid %}
 <nav aria-label="Dossiers de confiance">
-<a class="link secondary" href="?scope=work{% if trust_query %}&amp;q={{ trust_query|urlencode }}{% endif %}"{% if trust_scope == 'work' %} aria-current="page"{% endif %}>À traiter</a>
-<a class="link secondary" href="?scope=history{% if trust_query %}&amp;q={{ trust_query|urlencode }}{% endif %}"{% if trust_scope == 'history' %} aria-current="page"{% endif %}>Historique</a>
+<a class="link secondary" href="?scope=work{% if trust_space_id %}&amp;kind=verification&amp;subject_space={{ trust_space_id }}{% endif %}{% if trust_query %}&amp;q={{ trust_query|urlencode }}{% endif %}"{% if trust_scope == 'work' %} aria-current="page"{% endif %}>À traiter</a>
+<a class="link secondary" href="?scope=history{% if trust_space_id %}&amp;kind=verification&amp;subject_space={{ trust_space_id }}{% endif %}{% if trust_query %}&amp;q={{ trust_query|urlencode }}{% endif %}"{% if trust_scope == 'history' %} aria-current="page"{% endif %}>Historique</a>
 </nav>
 <form method="get" class="section">
 <input type="hidden" name="scope" value="{{ trust_scope }}">
+{% if trust_space_id %}<input type="hidden" name="kind" value="verification"><input type="hidden" name="subject_space" value="{{ trust_space_id }}">{% endif %}
 <label for="trust-space-search">Rechercher un espace</label>
 <input id="trust-space-search" name="q" value="{{ trust_query }}" maxlength="100">
 <button type="submit">Rechercher</button>
 </form>
-{% if trust_kind %}<a class="link secondary" href="?scope={{ trust_scope }}&amp;q={{ trust_query|urlencode }}">Voir toutes les files</a>{% endif %}
+{% if trust_kind and not trust_space_scoped %}<a class="link secondary" href="?scope={{ trust_scope }}&amp;q={{ trust_query|urlencode }}">Voir toutes les files</a>{% endif %}
+{% endif %}
 {% for lane in trust_lanes %}
 <section class="section" aria-labelledby="trust-{{ lane.kind }}">
 <h2 id="trust-{{ lane.kind }}">{{ lane.title }}</h2>
@@ -16,12 +22,12 @@
 <div class="module"><div><strong>{% if lane.kind == 'verification' %}{{ item.get_claim_type_display }}{% elif lane.kind == 'report' %}{{ item.get_category_display }}{% else %}Litige{% endif %}</strong>
 <p class="muted">{{ item.get_status_display }} · {{ item.updated_at|date:'d/m/Y H:i' }} · {% if lane.kind == 'verification' %}{{ item.subject_space.name|default:'Profil concerné' }}{% elif lane.kind == 'report' %}{{ item.space.name|default:'Expérience concernée' }}{% else %}{{ item.respondent_space.name|default:'Partie concernée' }}{% endif %}</p></div>
 <a class="link secondary" href="{% url 'platform_web:trust-case' lane.kind item.pk %}">Ouvrir le dossier</a></div>
-{% empty %}<p>{% if trust_scope == 'history' %}Aucun dossier correspondant dans l’historique.{% else %}Aucun dossier à traiter dans cette file.{% endif %}</p>{% endfor %}
+{% empty %}<p>{% if trust_space_scoped %}Aucune demande correspondant à cette identité dans cette file.{% elif trust_scope == 'history' %}Aucun dossier correspondant dans l’historique.{% else %}Aucun dossier à traiter dans cette file.{% endif %}</p>{% endfor %}
 {% if lane.page.paginator.num_pages > 1 %}
 <nav aria-label="Pages des {{ lane.title }}">
-{% if lane.page.has_previous %}<a class="link secondary" href="?scope={{ trust_scope }}&amp;kind={{ lane.kind }}&amp;q={{ trust_query|urlencode }}&amp;page={{ lane.page.previous_page_number }}">Précédente</a>{% endif %}
+{% if lane.page.has_previous %}<a class="link secondary" href="?scope={{ trust_scope }}&amp;kind={{ lane.kind }}{% if trust_space_id %}&amp;subject_space={{ trust_space_id }}{% endif %}&amp;q={{ trust_query|urlencode }}&amp;page={{ lane.page.previous_page_number }}">Précédente</a>{% endif %}
 <span>Page {{ lane.page.number }} sur {{ lane.page.paginator.num_pages }}</span>
-{% if lane.page.has_next %}<a class="link secondary" href="?scope={{ trust_scope }}&amp;kind={{ lane.kind }}&amp;q={{ trust_query|urlencode }}&amp;page={{ lane.page.next_page_number }}">Suivante</a>{% endif %}
+{% if lane.page.has_next %}<a class="link secondary" href="?scope={{ trust_scope }}&amp;kind={{ lane.kind }}{% if trust_space_id %}&amp;subject_space={{ trust_space_id }}{% endif %}&amp;q={{ trust_query|urlencode }}&amp;page={{ lane.page.next_page_number }}">Suivante</a>{% endif %}
 </nav>{% endif %}
 </section>
 {% endfor %}

@@ -26,7 +26,7 @@
   <div class="tablebox" role="region" aria-label="Organisations à vérifier" tabindex="0">
     <table class="work-table"><thead><tr><th scope="col">Organisation</th><th scope="col">Vérification</th><th scope="col">Depuis</th><th scope="col">Suite</th></tr></thead><tbody>
     {% for space in overview.organization_queue %}
-    <tr><th scope="row">{{ space.name }}</th><td>{% if space.verification_status == 'new' %}Nouvelle{% elif space.verification_status == 'pending' %}En attente{% else %}À examiner{% endif %}</td><td>{{ space.created_at|date:'d/m/Y' }}</td><td><a class="link secondary" href="{% url 'platform_web:space-decision' space.id %}">Examiner les conséquences</a></td></tr>
+    <tr><th scope="row">{{ space.name }}</th><td>{% if space.verification_status == 'new' %}Nouvelle{% elif space.verification_status == 'pending' %}En attente{% else %}À examiner{% endif %}</td><td>{{ space.created_at|date:'d/m/Y' }}</td><td><a class="link secondary" href="{% url 'platform_web:space-decision' space.id %}">Examiner le cycle de vie</a>{% if trust_review_allowed %} <a class="link secondary" href="{% url 'platform_web:trust' %}?kind=verification&amp;subject_space={{ space.id }}">Demandes d’identité</a>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="4">Aucune organisation dans cette file.</td></tr>{% endfor %}
     </tbody></table>
   </div>

@@ -4,7 +4,7 @@
 <section class="section">
 <h2>{% if target_kind == 'space' %}{{ target.name }}{% else %}{{ target.title }}{% endif %}</h2>
 <p>Situation actuelle : <strong>{% if target_kind == 'space' %}{{ target.get_lifecycle_display }}{% else %}{% include "platform/_event_status.html" with event=target only %}{% endif %}</strong></p>
-{% if target_kind == 'space' %}<a class="link" href="{% url 'platform_web:space-decision' target.pk %}">Examiner une décision sur l’organisation</a>
+{% if target_kind == 'space' %}<a class="link" href="{% url 'platform_web:space-decision' target.pk %}">Examiner le cycle de vie</a>{% if trust_review_allowed %} <a class="link secondary" href="{% url 'platform_web:trust' %}?kind=verification&amp;subject_space={{ target.pk }}">Demandes d’identité de cet espace</a>{% endif %}
 {% else %}<a class="link" href="{% url 'platform_web:event-decision' target.pk %}">Examiner une mesure de modération</a>{% endif %}
 <details><summary>Référence</summary><p>{{ target.pk }}</p></details>
 </section>

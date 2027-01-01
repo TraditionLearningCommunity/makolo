@@ -15,6 +15,9 @@ from django.views import View
 from django.views.decorators.cache import never_cache
 from django.views.generic import FormView, TemplateView
 
+from authorization.constants import PermissionCode
+from authorization.services import can
+
 from .forms import (
     EventModerationForm,
     OperationsIncidentCreateForm,
@@ -126,6 +129,7 @@ class OperationsOrganizationsView(StaffOperationsMixin, OperationsReviewRegister
         context.update(organizations=context["page_obj"].object_list,
                        verification_choices=self.verification_choices,
                        selected_verification=verification,
+                       trust_review_allowed=can(self.request.user, PermissionCode.PLATFORM_TRUST_REVIEW),
                        review_form=OrganizationReviewForm())
         return context
 

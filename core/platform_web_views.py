@@ -74,6 +74,7 @@ class PlatformOperationsView(PlatformView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["overview"] = build_product_operations_overview(self.request.user)
+        context["trust_review_allowed"] = can(self.request.user, PermissionCode.PLATFORM_TRUST_REVIEW)
         return context
 
 
@@ -228,8 +229,9 @@ class PlatformSpaceInvestigationView(PlatformView):
         )
         if can(self.request.user, PermissionCode.PLATFORM_TRUST_REVIEW):
             from trust.models import VerificationClaim, Report
-            context["trust_claims"] = VerificationClaim.objects.filter(subject_space=space)[:20]
-            context["trust_reports"] = Report.objects.filter(space=space)[:20]
+            context["trust_review_allowed"] = True
+            context["trust_claims"] = VerificationClaim.objects.filter(subject_space=space).only("id", "claim_type", "status")[:20]
+            context["trust_reports"] = Report.objects.filter(space=space).only("id", "category", "status")[:20]
         if can(self.request.user, PermissionCode.PLATFORM_SUBSCRIPTIONS_VIEW):
             from subscriptions.runtime_models import Subscription
             context["space_subscription"] = Subscription.objects.filter(space=space).first()
