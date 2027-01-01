@@ -22,11 +22,11 @@ from payments.providers import payment_provider_observations
 from .projections import build_interoperability_payload
 
 
-def _owner_service_observations() -> list[dict]:
+def _owner_service_observations(request=None) -> list[dict]:
     rows = []
     # Accounts already uses this owner selector for its login/registration
     # options. It exposes only names and the local configuration test.
-    for provider in social_provider_statuses():
+    for provider in social_provider_statuses(request):
         configured = provider["configured"]
         rows.append({
             "code": f"accounts.{provider['id']}",
@@ -34,10 +34,10 @@ def _owner_service_observations() -> list[dict]:
             "display_name": provider["name"],
             "capability_label": "Connexion à un compte Makolo",
             "configuration_state": "configured" if configured else "unconfigured",
-            "configuration_label": "Configuration détectée" if configured else "Non configuré",
+            "configuration_label": "Configuration détectée" if configured else "Non configuré ou indisponible localement",
             "verification_state": "not_checked",
             "verification_label": "Authentification externe non vérifiée",
-            "usage_label": "Option de connexion proposée par Accounts selon sa configuration.",
+            "usage_label": "Option proposée par Accounts lorsque sa configuration locale est sélectionnable.",
         })
 
     # Only the activation switch is observed: do not inspect credentials,
@@ -58,7 +58,7 @@ def _owner_service_observations() -> list[dict]:
     return rows
 
 
-def build_platform_interoperability_payload(actor) -> dict:
+def build_platform_interoperability_payload(actor, *, request=None) -> dict:
     if not getattr(actor, "is_authenticated", False) or not can(actor, PermissionCode.PLATFORM_MANAGE):
         raise PermissionDenied("Autorité Platform requise.")
     connections = [
@@ -74,7 +74,7 @@ def build_platform_interoperability_payload(actor) -> dict:
     )
     # Additive Platform-only evidence. These are observations of owner
     # configuration, not M7 Providers, Connections, Actions or publication.
-    payload["owner_services"] = _owner_service_observations()
+    payload["owner_services"] = _owner_service_observations(request)
     payload["space_modules_included"] = False
     payload["personal_modules_included"] = False
     return payload

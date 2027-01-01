@@ -122,3 +122,101 @@ class PlatformOwnerServiceObservationTests(TestCase):
         self.client.force_login(self.other)
         self.assertEqual(self.client.get(self.api_url).status_code, 403)
         self.assertEqual(self.client.get(reverse("platform_web:interoperability")).status_code, 403)
+
+    def test_ambiguous_accounts_configuration_is_not_announced_as_available(self):
+        from allauth.socialaccount.adapter import get_adapter
+        from django.core.exceptions import MultipleObjectsReturned
+
+        first = SocialApp.objects.create(
+            provider="google", name="Synthetic first", client_id="test-first-client", secret="test-first-secret",
+        )
+        second = SocialApp.objects.create(
+            provider="google", name="Synthetic second", client_id="test-second-client", secret="test-second-secret",
+        )
+        with self.assertRaises(MultipleObjectsReturned):
+            get_adapter().get_app(None, provider="google")
+
+        def states():
+            public = self.client.get("/api/v1/accounts/auth/providers/")
+            self.assertEqual(public.status_code, 200)
+            google = next(row for row in public.json()["providers"] if row["id"] == "google")
+            self.client.force_login(self.operator)
+            owner = self._payload()
+            row = next(row for row in owner["owner_services"] if row["code"] == "accounts.google")
+            self.assertEqual(row["verification_state"], "not_checked")
+            web = self.client.get(reverse("platform_web:interoperability"))
+            self.assertEqual(web.context["interoperability"]["owner_services"], owner["owner_services"])
+            self.client.logout()
+            login = self.client.get(reverse("core:login"))
+            register = self.client.get(reverse("account:register"))
+            for marker in ("test-first-client", "test-first-secret", "test-second-client", "test-second-secret"):
+                self.assertNotIn(marker, str(owner))
+                self.assertNotContains(web, marker)
+            return google["configured"], row["configuration_state"], login, register
+
+        configured, state, login, register = states()
+        self.assertFalse(configured)
+        self.assertEqual(state, "unconfigured")
+        self.assertNotContains(login, "Continuer avec Google")
+        self.assertNotContains(register, "Continuer avec Google")
+
+        second.settings = {"hidden": True}
+        second.save(update_fields=["settings"])
+        self.assertEqual(get_adapter().get_app(None, provider="google").pk, first.pk)
+        configured, state, login, register = states()
+        self.assertTrue(configured)
+        self.assertEqual(state, "configured")
+        self.assertContains(login, "Continuer avec Google")
+        self.assertContains(register, "Continuer avec Google")
+
+        first.secret = ""
+        first.save(update_fields=["secret"])
+        # The sole visible selected configuration is incomplete: the hidden
+        # complete app must not make the advertised choice look operational.
+        self.assertEqual(get_adapter().get_app(None, provider="google").pk, first.pk)
+        configured, state, login, register = states()
+        self.assertFalse(configured)
+        self.assertEqual(state, "unconfigured")
+        self.assertNotContains(login, "Continuer avec Google")
+        self.assertNotContains(register, "Continuer avec Google")
+
+    @override_settings(SOCIALACCOUNT_PROVIDERS={"google": {"APPS": [{
+        "client_id": "test-settings-client", "secret": "test-settings-secret",
+    }]}})
+    def test_locally_selected_settings_app_is_observed_without_credentials(self):
+        from allauth.socialaccount.adapter import get_adapter
+
+        self.assertIsNone(get_adapter().get_app(None, provider="google").pk)
+        public = self.client.get("/api/v1/accounts/auth/providers/")
+        google = next(row for row in public.json()["providers"] if row["id"] == "google")
+        self.assertTrue(google["configured"])
+        self.assertContains(self.client.get(reverse("core:login")), "Continuer avec Google")
+        self.client.force_login(self.operator)
+        payload = self._payload()
+        google = next(row for row in payload["owner_services"] if row["code"] == "accounts.google")
+        self.assertEqual(google["configuration_state"], "configured")
+        self.assertEqual(google["verification_state"], "not_checked")
+        self.assertNotIn("test-settings-secret", str(payload))
+        self.assertNotIn("test-settings-client", str(payload))
+
+    def test_http_observers_share_request_context_with_owner_adapter(self):
+        from allauth.socialaccount.adapter import get_adapter
+
+        # Current settings do not install django.contrib.sites. If a site
+        # scope is installed, allauth's own on_site(request) remains the source.
+        def assert_request(path):
+            with patch("accounts.social_providers.get_adapter", wraps=get_adapter) as selector:
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(selector.called)
+                for call in selector.call_args_list:
+                    request = call.args[0]
+                    self.assertIsNotNone(request)
+                    self.assertEqual(request.get_host(), "testserver")
+
+        assert_request(reverse("core:login"))
+        assert_request(reverse("account:register"))
+        assert_request("/api/v1/accounts/auth/providers/")
+        self.client.force_login(self.operator)
+        assert_request(self.api_url)
+        assert_request(reverse("platform_web:interoperability"))

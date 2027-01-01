@@ -315,7 +315,7 @@ class PlatformInteroperabilityView(PlatformView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        payload = build_platform_interoperability_payload(self.request.user)
+        payload = build_platform_interoperability_payload(self.request.user, request=self.request)
         context["interoperability"] = payload
         context["connections"] = [present_connection(row) for row in payload["connections"]]
         return context

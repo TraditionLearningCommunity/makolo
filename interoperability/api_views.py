@@ -64,4 +64,4 @@ class PlatformInteroperabilityAPIView(APIView):
         if not can(request.user, PermissionCode.PLATFORM_MANAGE):
             raise PermissionDenied("Autorité Platform requise.")
 
-        return _private_response(build_platform_interoperability_payload(request.user))
+        return _private_response(build_platform_interoperability_payload(request.user, request=request._request))
