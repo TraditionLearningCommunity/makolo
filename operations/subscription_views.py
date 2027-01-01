@@ -21,8 +21,10 @@ from subscriptions.catalog_creation import (
     catalog_version_creation_review, create_catalog_draft, create_catalog_plan,
 )
 from subscriptions.catalog_draft_edit import edit_catalog_draft_billing, edit_catalog_draft_metadata
+from subscriptions.catalog_usage import catalog_version_usage
 from subscriptions.authorization import get_subscription_for_actor, subscriptions_visible_to_actor
-from subscriptions.contracts import PlanVersionStatus, SubscriptionPlanType, SubscriptionSubjectType, SubscriptionTransitionStatus
+from subscriptions.contracts import (PlanVersionStatus, SubscriptionItemStatus, SubscriptionPlanType,
+    SubscriptionSubjectType, SubscriptionTransitionStatus)
 from subscriptions.eligibility_models import EntitlementRequirement, PlanRequirement
 from subscriptions.billing_models import SubscriptionBillingObligation
 from subscriptions.models import PlanBenefit, PlanEntitlement, PlanVersion, SubscriptionPlan
@@ -255,6 +257,8 @@ class OperationsPlanVersionView(SubscriptionCatalogViewMixin, TemplateView):
                 "version": version,
                 "plan": version.plan,
                 "can_manage": can_manage,
+                "can_follow_version_usage": version.status in {PlanVersionStatus.PUBLISHED, PlanVersionStatus.RETIRED}
+                    and any(can(self.request.user, code) for code in SUPPORT_VIEW_PERMISSIONS),
                 "editable": editable,
                 "version_form": PlanVersionForm(instance=version),
                 "billing_terms": billing_terms,
@@ -724,7 +728,17 @@ class OperationsSubscriptionSupportListView(SubscriptionSupportViewMixin, Templa
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        queryset = subscriptions_visible_to_actor(self.request.user).select_related("profile", "space")
+        version_reference = (self.request.GET.get("plan_version") or "").strip()
+        item_status = (self.request.GET.get("item_status") or "").strip()
+        version = None
+        invalid_version_filter = False
+        if version_reference or item_status:
+            version, queryset = catalog_version_usage(actor=self.request.user,
+                version_reference=version_reference, item_status=item_status)
+            invalid_version_filter = version is None
+        else:
+            queryset = subscriptions_visible_to_actor(self.request.user)
+        queryset = queryset.select_related("profile", "space")
         query = (self.request.GET.get("q") or "").strip()[:120]
         status = (self.request.GET.get("status") or "").strip()
         if query:
@@ -737,7 +751,13 @@ class OperationsSubscriptionSupportListView(SubscriptionSupportViewMixin, Templa
         if status:
             queryset = queryset.filter(status=status)
         paginator = Paginator(queryset.order_by("-updated_at", "id"), 30)
-        context.update({"page_obj": paginator.get_page(self.request.GET.get("page")), "query": query, "status_filter": status})
+        context.update({
+            "page_obj": paginator.get_page(self.request.GET.get("page")),
+            "query": query, "status_filter": status, "version_usage": version,
+            "invalid_version_filter": invalid_version_filter,
+            "plan_version_filter": version_reference[:120], "item_status_filter": item_status[:120],
+            "item_status_choices": SubscriptionItemStatus.choices,
+        })
         return context
 
 

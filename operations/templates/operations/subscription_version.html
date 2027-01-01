@@ -7,6 +7,7 @@
     {% if can_manage and version.status == 'published' and plan.current_version_id == version.pk and plan.is_active %}
     <a class="mk-btn mk-btn-secondary" href="{% url 'operations:subscription-version-prepare' version.pk %}">Préparer une version de remplacement</a>
     {% endif %}
+    {% if can_follow_version_usage %}<a class="mk-btn mk-btn-secondary" href="{% url 'operations:subscription-support' %}?plan_version={{ version.pk }}">Abonnements liés à cette version</a>{% endif %}
     <section class="mk-panel p-5 sm:p-6" aria-labelledby="offer-preview-title">
         <h2 id="offer-preview-title">Aperçu de la fiche catalogue</h2>
         <p>Cet aperçu reprend les données de cette version. Il ne sélectionne aucun titulaire, ne calcule aucun droit et ne crée aucune demande.</p>
