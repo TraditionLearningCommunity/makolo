@@ -222,6 +222,7 @@ final class WorkspaceContextRepository {
   final String profileId;
   final ActorContextController actorContext;
   final SyncEngine? sync;
+  final Map<String, Future<void>> _resourceFamilyReads = {};
 
   SyncSourceDefinition inventorySource() {
     return SyncSourceDefinition(
@@ -336,8 +337,10 @@ final class WorkspaceContextRepository {
 
   SyncSourceDefinition resourceFamilySource(
     SpaceActorIdentity space,
-    String kind,
-  ) {
+    String kind, {
+    int offset = 0,
+    DateTime? expectedObservation,
+  }) {
     const allowed = {
       'asset',
       'template',
@@ -348,6 +351,10 @@ final class WorkspaceContextRepository {
     if (!allowed.contains(kind)) {
       throw ArgumentError.value(kind, 'kind', 'unsupported resource family');
     }
+    if (offset < 0 || offset > 100000 ||
+        (offset > 0 && expectedObservation == null)) {
+      throw ArgumentError.value(offset, 'offset', 'invalid resource continuation');
+    }
     return SyncSourceDefinition(
       sourceKey: SpaceSyncKeys.resourceFamilySourceKey(space.id, kind),
       owner: 'SpaceResources',
@@ -355,7 +362,7 @@ final class WorkspaceContextRepository {
       path: _spaceSegmentPath(
         space.slug,
         'us/resources',
-        queryParameters: {'kind': kind, 'offset': '0'},
+        queryParameters: {'kind': kind, 'offset': '$offset'},
       ),
       projectionKind: SpaceSyncKeys.resourceFamilyProjectionKind,
       resourceKey: SpaceSyncKeys.resourceFamilyResourceKey(space.id, kind),
@@ -365,8 +372,37 @@ final class WorkspaceContextRepository {
         response,
         expectedSpaceId: space.id,
         expectedKind: kind,
+        expectedOffset: offset > 0 ? offset : null,
       ),
-      applier: applyProjectionSnapshot,
+      applier: offset == 0 ? applyProjectionSnapshot : (context, page) async {
+        final prior = await context.store.readProjection(
+          context.source.projectionKind, resourceKey: context.source.resourceKey,
+        );
+        if (prior == null || prior.receivedAt != expectedObservation ||
+            prior.payload['next_offset'] != offset) return;
+        final previous = prior.payload['items'] as List;
+        final incoming = page.payload['items'] as List;
+        final priorIds = {for (final item in previous) if (item is Map) item['id']};
+        final duplicate = incoming.any((item) => priorIds.contains((item as Map)['id']));
+        // A changed offset collection cannot safely be appended. Drop it and
+        // acquire the root again; this also removes old rows after a narrowed
+        // owner authority returns a smaller authorized family rather than 403.
+        if (duplicate || prior.payload['count'] != page.payload['count'] || incoming.isEmpty) {
+          await context.store.deleteProjection(context.source.projectionKind,
+            resourceKey: context.source.resourceKey);
+          return;
+        }
+        await applyProjectionSnapshot(context, AcquiredProjection(
+          schemaVersion: page.schemaVersion,
+          payload: {...page.payload, 'items': [...previous, ...incoming],
+            // Exhausting an offset list is not a durable snapshot guarantee.
+            '_offset_traversal': true},
+          sourceGeneratedAt: page.sourceGeneratedAt,
+          sourceUpdatedAt: page.sourceUpdatedAt,
+          freshUntil: page.freshUntil,
+          expiresAt: page.expiresAt,
+        ));
+      },
     );
   }
 
@@ -786,8 +822,49 @@ final class WorkspaceContextRepository {
     }
   }
 
+  Future<void> _resourceRead(
+    SpaceActorIdentity space,
+    String kind,
+    Future<void> Function() operation,
+  ) async {
+    final key = SpaceSyncKeys.resourceFamilyResourceKey(space.id, kind);
+    final existing = _resourceFamilyReads[key];
+    if (existing != null) return existing;
+    final request = operation();
+    _resourceFamilyReads[key] = request;
+    try {
+      await request;
+    } finally {
+      if (identical(_resourceFamilyReads[key], request)) {
+        _resourceFamilyReads.remove(key);
+      }
+    }
+  }
+
   Future<void> refreshResourceFamily(SpaceActorIdentity space, String kind) =>
-      _refresh(resourceFamilySource(space, kind));
+      _resourceRead(space, kind, () => _refresh(resourceFamilySource(space, kind)));
+
+  Future<void> loadMoreResourceFamily(SpaceActorIdentity space, String kind) =>
+      _resourceRead(space, kind, () async {
+        final root = resourceFamilySource(space, kind);
+        final state = await readSource(root);
+        final prior = await readResourceFamily(space, kind);
+        if (state.invalidated || prior == null || prior.payload['has_more'] != true) return;
+        final offset = prior.payload['next_offset'];
+        if (offset is! int || offset <= 0 || offset > 100000) {
+          await _refresh(root);
+          return;
+        }
+        // Same owner source and storage key: scoped owner refusal clears all
+        // acquired pages, and Sync rejects earlier response generations.
+        await _refresh(resourceFamilySource(space, kind, offset: offset,
+          expectedObservation: prior.receivedAt));
+        final after = await readSource(root);
+        if (!after.invalidated && after.lastErrorCode == null &&
+            await readResourceFamily(space, kind) == null) {
+          await _refresh(root);
+        }
+      });
 
   Future<bool> shouldRefreshDocumentDetail(
     SpaceActorIdentity space,
@@ -1227,6 +1304,7 @@ final class WorkspaceContextRepository {
     ApiResponse response, {
     required String expectedSpaceId,
     required String expectedKind,
+    int? expectedOffset,
   }) {
     final payload = response.jsonObject();
     if (payload['space_id']?.toString() != expectedSpaceId) {
@@ -1243,6 +1321,21 @@ final class WorkspaceContextRepository {
         payload['next_offset'] is! num ||
         payload['kind'] != expectedKind) {
       throw const FormatException('Space resources response is incomplete.');
+    }
+    if (expectedOffset != null) {
+      final rows = payload['items'] as List;
+      final next = payload['next_offset'];
+      final ids = <String>{};
+      if (next is! int || next != expectedOffset + rows.length ||
+          rows.length > 20) {
+        throw const FormatException('Invalid resource continuation');
+      }
+      for (final row in rows) {
+        if (row is! Map || row['id'] is! String || (row['id'] as String).isEmpty ||
+            row['kind'] != expectedKind || !ids.add(row['id'] as String)) {
+          throw const FormatException('Invalid resource row');
+        }
+      }
     }
     return AcquiredProjection(schemaVersion: 1, payload: payload);
   }

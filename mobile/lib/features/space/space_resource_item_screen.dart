@@ -42,9 +42,22 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
   @override
   void initState() {
     super.initState();
+    widget.runtime.actorContext?.addListener(_actorChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_ensure());
     });
+  }
+
+  @override
+  void dispose() {
+    widget.runtime.actorContext?.removeListener(_actorChanged);
+    super.dispose();
+  }
+
+  void _actorChanged() {
+    if (!mounted) return;
+    setState(() => _refreshing = false);
+    unawaited(_ensure());
   }
 
   Future<void> _ensure() async {
@@ -128,7 +141,7 @@ class _SpaceResourceItemScreenState extends State<SpaceResourceItemScreen> {
                       ),
                     )
                   : item == null
-                  ? const Center(child: Text('Ressource indisponible.'))
+                  ? const Center(child: Text('Cette ressource n’est pas dans la sélection actuelle. Revenez à la collection.'))
                   : widget.kind == 'asset'
                   ? _MediaResourceBody(
                       api: widget.runtime.api,

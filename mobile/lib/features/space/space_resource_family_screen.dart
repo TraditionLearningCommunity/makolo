@@ -31,6 +31,8 @@ class SpaceResourceFamilyScreen extends StatefulWidget {
 class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
   final _search = TextEditingController();
   bool _refreshing = false;
+  bool _loadingMore = false;
+  int _scopeEpoch = 0;
 
   static const _labels = <String, (String, IconData)>{
     'asset': ('Nos médias', Icons.photo_library_outlined),
@@ -67,7 +69,8 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
 
   void _actorChanged() {
     if (!mounted) return;
-    setState(() {});
+    _scopeEpoch++;
+    setState(() { _refreshing = false; _loadingMore = false; });
     unawaited(_ensure());
   }
 
@@ -88,7 +91,7 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
   }
 
   Future<void> _refresh() async {
-    if (_refreshing) return;
+    if (_refreshing || _loadingMore) return;
     final actor = _actor;
     final repository = widget.runtime.space;
     if (!_supported ||
@@ -98,14 +101,33 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
       return;
     }
     final expected = actor.space.id;
+    final epoch = _scopeEpoch;
     setState(() => _refreshing = true);
     try {
       await repository.refreshResourceFamily(actor.space, widget.kind);
     } on Object {
       // Keep the last acquired projection.
     } finally {
-      if (mounted && _actor?.space.id == expected) {
+      if (mounted && epoch == _scopeEpoch && _actor?.space.id == expected) {
         setState(() => _refreshing = false);
+      }
+    }
+  }
+
+  Future<void> _loadMore() async {
+    final actor = _actor;
+    final repository = widget.runtime.space;
+    if (_loadingMore || _refreshing || actor == null ||
+        repository == null || repository.sync == null) return;
+    final epoch = _scopeEpoch;
+    setState(() => _loadingMore = true);
+    try {
+      await repository.loadMoreResourceFamily(actor.space, widget.kind);
+    } on Object {
+      // Owner source records the failure; retain only its usable projection.
+    } finally {
+      if (mounted && epoch == _scopeEpoch && _actor?.space.id == actor.space.id) {
+        setState(() => _loadingMore = false);
       }
     }
   }
@@ -161,12 +183,15 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
             }
 
             final children = <Widget>[
-              if (payload == null && state.lastSuccessAt == null)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: MakoloSpacing.xl),
-                  child: Center(child: CircularProgressIndicator.adaptive()),
+              if (payload == null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: MakoloSpacing.xl),
+                  child: Center(child: state.lastErrorCode == null &&
+                      repository.sync != null && (_refreshing || state.lastSuccessAt == null)
+                    ? const CircularProgressIndicator.adaptive()
+                    : const Text('Cette collection n’a pas encore pu être consultée.')),
                 )
-              else if (rows.isEmpty)
+              else if (rows.isEmpty && count == 0 && payload['has_more'] != true)
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     vertical: MakoloSpacing.xl,
@@ -220,21 +245,22 @@ class _SpaceResourceFamilyScreenState extends State<SpaceResourceFamilyScreen> {
                       ),
                     ),
                   ),
+              if (rows.isEmpty && payload != null && count != 0)
+                const ListTile(title: Text('La sélection reste à compléter.')),
               if (payload?['has_more'] == true)
-                Padding(
-                  padding: const EdgeInsets.only(top: MakoloSpacing.sm),
-                  child: Text(
-                    'D’autres éléments existent. La suite sera chargée dans cette collection.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                TextButton(
+                  onPressed: _loadingMore || _refreshing || repository.sync == null
+                      ? null : _loadMore,
+                  child: Text(_loadingMore ? 'Chargement…' : 'Voir la suite'),
                 ),
+              if (state.lastErrorCode != null && payload != null)
+                const Text('Les dernières informations disponibles sont conservées.'),
+
             ];
 
             return _scaffold(
               title: descriptor.$1,
-              count: state.lastErrorCode == null ? count : null,
+              count: state.lastErrorCode == null && payload?['_offset_traversal'] != true ? count : null,
               children: children,
             );
           },

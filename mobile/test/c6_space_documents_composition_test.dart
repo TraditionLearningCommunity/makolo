@@ -584,4 +584,77 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+  test('Space resource continuation shares owner projection, rejects drift and scoped refusal', () async {
+    final database = MakoloDatabase.memory();
+    addTearDown(database.close);
+    final store = ProfileStore(database, 'profile-a');
+    final actor = await ActorContextController.restore(
+      profileId: 'profile-a', store: _LocalActorStore(),
+    );
+    addTearDown(actor.dispose);
+    final space = SpaceActorIdentity(id: 'space-a', slug: 'atelier');
+    await actor.selectSpace(space);
+    final tokens = MemoryTokenStore(session: const AuthSession(
+      accessToken: 'access', refreshToken: 'refresh', profileId: 'profile-a',
+    ));
+    var failure = 0;
+    var count = 21;
+    final requests = <int>[];
+    final api = MakoloApiClient(
+      baseUri: Uri.parse('https://makolo.invalid/'), tokenStore: tokens,
+      dio: MockClient((request) async {
+        expect(request.url.path, '/api/v1/organizations/workspaces/atelier/us/resources/');
+        final offset = int.parse(request.url.queryParameters['offset']!);
+        expect(request.url.queryParameters['kind'], 'template');
+        requests.add(offset);
+        if (offset > 0 && failure != 0) {
+          return MockResponse('{"detail":"owner unavailable"}', failure);
+        }
+        final items = [
+          for (var index = offset; index < count && index < offset + 20; index++)
+            {'id': 'row-$index', 'kind': 'template', 'title': 'Modèle $index'},
+        ];
+        return MockResponse(jsonEncode({
+          'space_id': 'space-a', 'kind': 'template', 'visibility': 'visible',
+          'counts': {'template': count}, 'count': count, 'total_count': count,
+          'items': items, 'has_more': offset + items.length < count,
+          'next_offset': offset + items.length,
+        }), 200);
+      }).dio,
+    );
+    addTearDown(api.close);
+    final sync = SyncEngine(api: api, store: store, database: database, profileId: 'profile-a');
+    final repository = WorkspaceContextRepository(
+      database: database, store: store, profileId: 'profile-a', actorContext: actor, sync: sync,
+    );
+    final source = repository.resourceFamilySource(space, 'template');
+    Future<List> rows() async => (await repository.readResourceFamily(space, 'template'))!.payload['items'] as List;
+    await repository.refreshResourceFamily(space, 'template');
+    expect(await rows(), hasLength(20));
+    failure = 503;
+    await repository.loadMoreResourceFamily(space, 'template');
+    expect(await rows(), hasLength(20));
+    failure = 0;
+    await Future.wait([
+      repository.loadMoreResourceFamily(space, 'template'),
+      repository.loadMoreResourceFamily(space, 'template'),
+    ]);
+    expect(await rows(), hasLength(21));
+    expect((await rows()).last['id'], 'row-20');
+    expect(requests, [0, 20, 20]);
+    await repository.loadMoreResourceFamily(space, 'template');
+    expect(requests, [0, 20, 20]);
+    await repository.refreshResourceFamily(space, 'template');
+    count = 0;
+    await repository.loadMoreResourceFamily(space, 'template');
+    expect(await rows(), isEmpty);
+    expect(requests.sublist(requests.length - 2), [20, 0]);
+    count = 21;
+    await repository.refreshResourceFamily(space, 'template');
+    failure = 403;
+    await repository.loadMoreResourceFamily(space, 'template');
+    expect(await repository.readResourceFamily(space, 'template'), isNull);
+    expect((await repository.readSource(source)).invalidated, isTrue);
+  });
+
 }
