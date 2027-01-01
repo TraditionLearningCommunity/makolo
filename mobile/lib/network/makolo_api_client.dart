@@ -231,10 +231,12 @@ class MakoloApiClient {
     String path, {
     required AuthSession expectedSession,
     Map<String, dynamic>? body,
+    Map<String, String>? headers,
   }) => _authorized(
     'POST',
     path,
     bodyFactory: body == null ? null : () => body,
+    extraHeaders: headers,
     expectedSession: expectedSession,
   );
 
