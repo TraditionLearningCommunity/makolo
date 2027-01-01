@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../design/action_controls.dart';
 
 import '../../network/makolo_api_client.dart';
+import '../../auth/token_store.dart';
 import '../../presentation/contracts/now_presentation.dart';
 import 'now_proposal_decision.dart';
 import 'now_display_labels.dart';
@@ -97,19 +98,30 @@ abstract final class NowOwnerAction {
 class NowActionRefreshScope extends InheritedWidget {
   const NowActionRefreshScope({
     super.key,
-    required this.onRefresh,
+    this.onRefresh,
+    this.tokens,
+    this.profileId,
+    this.scopeActive,
     required super.child,
   });
 
-  final Future<void> Function() onRefresh;
+  final Future<void> Function()? onRefresh;
+  final TokenStore? tokens;
+  final String? profileId;
+  final bool Function()? scopeActive;
 
-  static Future<void> Function()? maybeOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<NowActionRefreshScope>()
-      ?.onRefresh;
+  static NowActionRefreshScope? contextOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<NowActionRefreshScope>();
+
+  static Future<void> Function()? maybeOf(BuildContext context) =>
+      contextOf(context)?.onRefresh;
 
   @override
   bool updateShouldNotify(NowActionRefreshScope oldWidget) =>
-      oldWidget.onRefresh != onRefresh;
+      oldWidget.onRefresh != onRefresh ||
+      oldWidget.tokens != tokens ||
+      oldWidget.profileId != profileId ||
+      oldWidget.scopeActive != scopeActive;
 }
 
 class NowActionGroup extends StatefulWidget {
@@ -297,12 +309,16 @@ class _NowActionGroupState extends State<NowActionGroup> {
                       ) !=
                       null;
               if (proposal) {
+                final scope = NowActionRefreshScope.contextOf(context);
                 return NowProposalDecision(
                   key: ValueKey('now-proposal-${widget.situation.identity}'),
                   situation: widget.situation,
                   action: action,
                   api: widget.api!,
-                  onRefresh: NowActionRefreshScope.maybeOf(context),
+                  tokens: scope?.tokens,
+                  profileId: scope?.profileId,
+                  scopeActive: scope?.scopeActive,
+                  onRefresh: scope?.onRefresh,
                 );
               }
               final active =

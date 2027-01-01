@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/local/profile_store.dart';
+import '../../auth/token_store.dart';
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/actor_context_controller.dart';
 import '../../app/sync_lifecycle.dart';
@@ -46,11 +47,13 @@ class NowScreen extends StatefulWidget {
     this.profileId,
     this.sync,
     this.actorContext,
+    this.tokens,
   });
 
   final PersonalRepository repository;
   final SyncEngine? sync;
   final ActorContextController? actorContext;
+  final TokenStore? tokens;
   final MakoloApiClient? api;
   final String? profileId;
   final DateTime Function()? now;
@@ -812,10 +815,25 @@ class _NowScreenState extends State<NowScreen> {
       onRetryMore: retryMore,
     );
     final sync = widget.sync;
-    return sync == null
+    final profileId = widget.profileId;
+    final controller = widget.actorContext;
+    final tokens = widget.tokens;
+    return sync == null && tokens == null
         ? view
         : NowActionRefreshScope(
-            onRefresh: () => sync.pull(SyncEngine.roots.first),
+            onRefresh: sync == null
+                ? null
+                : () => sync.pull(SyncEngine.roots.first),
+            profileId: profileId,
+            tokens: tokens,
+            scopeActive: () =>
+                mounted &&
+                widget.profileId == profileId &&
+                widget.tokens == tokens &&
+                widget.actorContext == controller &&
+                (controller == null ||
+                    (controller.profileId == profileId &&
+                        controller.value is PersonalActorContext)),
             child: view,
           );
   }
