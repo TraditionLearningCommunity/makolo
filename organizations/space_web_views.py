@@ -472,6 +472,18 @@ class SpacePilotView(SpaceWebMixin):
             profile=self.request.user,
             space=self.space,
         )
+        # The owner already projected the separately authorized Work
+        # references. Reuse the existing N2 handoff only for the all lens.
+        if self.selected_responsibility["key"] == "all":
+            from .space_work_web import _activity_owner_url
+            for signal in projection.get("sections", {}).get("analytics", {}).get("signals", []):
+                for row in signal.get("contributors", {}).get("items", []):
+                    ref = row.get("work_ref")
+                    if ref:
+                        row["web_owner_url"] = _activity_owner_url(
+                            self.space, {"source": ref, "capabilities": ["view"]},
+                            profile=self.request.user, section_key=ref["section"],
+                        )
         context["projection"] = projection
         context["pilot_owner_links"] = (
             {"analytics": self._space_url("organizations:console-analytics")}
@@ -479,6 +491,11 @@ class SpacePilotView(SpaceWebMixin):
             else {}
         )
         return context
+
+    def render_to_response(self, context, **response_kwargs):
+        response = super().render_to_response(context, **response_kwargs)
+        response['Cache-Control'] = 'private, no-store'
+        return response
 
 
 class SpaceMarkView(SpaceWebMixin):

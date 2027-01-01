@@ -669,9 +669,76 @@ class ZS4SpaceProjectionTests(TestCase):
         self.assertEqual(signals[0]["evidence"]["value"], 3)
         self.assertEqual(signals[0]["owner"], "Analytics")
         self.assertEqual(signals[0]["coverage"]["limit"], 40)
+        self.assertEqual(signals[0]["contributors"], {"state": "unavailable", "items": []})
         self.assertNotIn("forecast", signals[0])
         self.assertNotIn("trend", signals[0])
         self.assertNotIn("score", response.data)
+
+    def test_pilot_waitlist_contributors_reconcile_and_work_handoff_is_separate(self):
+        from events.models import Event, EventStatus, EventVisibility
+        from tickets.models import TicketType, TicketWaitlistEntry, WaitlistStatus
+        from unittest.mock import patch
+
+        now = timezone.now()
+        foreign = Organization.objects.create(name="Étranger", slug="pilot-foreign", created_by=self.owner)
+        grant_space_role(profile=self.owner, space=foreign, role=SystemRoleCode.SPACE_OWNER, granted_by=self.owner)
+
+        def create_event(space, title, users):
+            event = Event.objects.create(
+                organizer=self.owner, organization=space, title=title,
+                status=EventStatus.PUBLISHED, visibility=EventVisibility.PUBLIC,
+                start_at=now + timedelta(days=10),
+                end_at=now + timedelta(days=10, hours=2), capacity=10,
+            )
+            ticket = TicketType.objects.create(event=event, name="Places", price=0,
+                currency="USD", quantity_total=10)
+            for user in users:
+                TicketWaitlistEntry.objects.create(ticket_type=ticket, user=user,
+                    requested_quantity=1, status=WaitlistStatus.WAITING)
+            return event
+
+        first = create_event(self.space, "Événement A", [self.owner, self.member])
+        second = create_event(self.space, "Événement B", [self.outsider])
+        create_event(foreign, "Événement étranger", [self.owner])
+        path = f"/api/v1/organizations/workspaces/{self.space.slug}/pilot/"
+        work = f"/api/v1/organizations/workspaces/{self.space.slug}/work/"
+        self.client.force_authenticate(self.owner)
+        payload = self.client.get(path).data
+        signal = payload["signals"][0]
+        contributors = signal["contributors"]
+        self.assertEqual(signal["evidence"]["value"], 3)
+        self.assertEqual(contributors["state"], "known")
+        self.assertEqual(sum(row["waiting_requests"] for row in contributors["items"]), 3)
+        by_id = {row["id"]: row for row in contributors["items"]}
+        self.assertEqual(set(by_id), {str(first.pk), str(second.pk)})
+        self.assertEqual(by_id[str(first.pk)]["waiting_requests"], 2)
+        self.assertEqual(by_id[str(first.pk)]["work_ref"]["id"], str(first.activity_id))
+        self.assertNotIn(self.member.email, str(contributors))
+        self.assertNotIn(str(self.member.pk), str(contributors))
+        self.assertNotIn("Événement étranger", str(contributors))
+        selection = self.client.get(work, {"kind": "activity", "id": first.activity_id})
+        self.assertEqual(selection.status_code, 200, selection.data)
+        self.assertEqual(selection.data["selection"]["source"]["id"], str(first.activity_id))
+
+        from analytics_app.services import build_portfolio_analytics
+        observed = build_portfolio_analytics(self.owner, organization=self.space)
+        observed["event_cards"] = [card for card in observed["event_cards"] if card["event"].pk == first.pk]
+        with patch("organizations.api.space_pilot_projection.build_portfolio_analytics", return_value=observed):
+            partial = self.client.get(path).data["signals"][0]["contributors"]
+        self.assertEqual(partial["state"], "partial")
+        self.assertEqual(sum(row["waiting_requests"] for row in partial["items"]), 2)
+
+        finance = User.objects.create_user(username="pilot-only-finance")
+        mandate = grant_space_role(profile=finance, space=self.space,
+            role=SystemRoleCode.FINANCE, granted_by=self.owner)
+        self.client.force_authenticate(finance)
+        visible = self.client.get(path)
+        self.assertEqual(visible.status_code, 200)
+        self.assertTrue(visible.data["signals"][0]["contributors"]["items"])
+        self.assertTrue(all("work_ref" not in row for row in visible.data["signals"][0]["contributors"]["items"]))
+        self.assertEqual(self.client.get(work, {"kind": "activity", "id": first.activity_id}).status_code, 404)
+        revoke_mandate(mandate=mandate, actor=self.owner)
+        self.assertEqual(self.client.get(path).status_code, 404)
 
     def test_team_search_does_not_return_other_members_from_same_team(self):
         self.owner.first_name = "Alice"

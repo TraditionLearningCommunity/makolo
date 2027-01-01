@@ -14,6 +14,7 @@ import 'package:makolo_mobile/app/session_recovery.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/design/makolo_theme.dart';
 import 'package:makolo_mobile/features/space/space_insight_surfaces.dart';
+import 'package:makolo_mobile/features/space/space_insight_screen.dart';
 import 'package:makolo_mobile/features/space/space_work_surface.dart';
 import 'package:makolo_mobile/features/space/space_work_collection_screen.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
@@ -590,4 +591,68 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('Pilot shows owner waitlist evidence, not rights inferred from the count', (tester) async {
+    final opened = <String>[];
+    final payload = <String,dynamic>{
+      'capabilities': {'view_financials': false},
+      'sections': {'analytics': {'state': 'known', 'metrics': [], 'signals': [
+        {'title': 'Attente observée', 'contributors': {'state': 'partial', 'items': [
+          {'title': 'Atelier A', 'waiting_requests': 2,
+           'work_ref': {'kind': 'activity', 'id': 'a-1', 'section': 'activities'}},
+          {'title': 'Atelier B', 'waiting_requests': 1},
+        ]}},
+      ]}},
+    };
+    await tester.pumpWidget(MaterialApp(theme:buildMakoloTheme(), home: Scaffold(
+      body: SpacePilotSurface(payload:payload,onInspectActivity:opened.add),
+    )));
+    await tester.tap(find.text('Attente observée'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Atelier B'), 180);
+    expect(find.text('2 demandes en attente'), findsOneWidget);
+    expect(find.text('1 demande en attente'), findsOneWidget);
+    expect(find.text('Le détail de certaines demandes n’est pas établi.'), findsOneWidget);
+    await tester.tap(find.text('Atelier B'));
+    expect(opened, isEmpty);
+    await tester.ensureVisible(find.text('Atelier A'));
+    await tester.tap(find.text('Atelier A'));
+    expect(opened, ['a-1']);
+  });
+
+  testWidgets('Pilot changes Profile with same Space without retaining old observation', (tester) async {
+    final database = MakoloDatabase.memory();
+    addTearDown(database.close);
+    final space = SpaceActorIdentity(id:'same-space',slug:'atelier');
+    Future<AppRuntime> runtime(String profile,String title) async {
+      final store=ProfileStore(database,profile);
+      final actor=await ActorContextController.restore(profileId:profile,store:_ActorStore());
+      addTearDown(actor.dispose);
+      await actor.selectSpace(space);
+      final repository=WorkspaceContextRepository(database:database,store:store,
+        profileId:profile,actorContext:actor);
+      await store.putProjection(kind:SpaceProjectionKind.pilot.wireValue,
+        resourceKey:SpaceSyncKeys.resourceKey(space.id),schemaVersion:1,
+        payload: {'sections': {'analytics': {'state':'known','metrics':[],
+          'signals':[{'title': title}]}}, 'capabilities': {'view_financials':false}});
+      final session=AuthSession(accessToken:'access-$profile',refreshToken:'refresh-$profile',
+        profileId:profile);
+      return AppRuntime(tokens:MemoryTokenStore(session:session),session:session,
+        recovery:SessionRecoveryController(),actorContext:actor, database:database,
+        store:store,space:repository);
+    }
+    final before=await runtime('profile-a','Seulement A');
+    final after=await runtime('profile-b','Seulement B');
+    Widget screen(AppRuntime r) => MaterialApp(theme:buildMakoloTheme(),
+      home:SpaceInsightScreen(runtime:r,surface:SpaceProjectionKind.pilot,expectedSlug:'atelier'));
+    await tester.pumpWidget(screen(before));
+    await tester.pumpAndSettle();
+    expect(find.text('Seulement A'), findsOneWidget);
+    await tester.pumpWidget(screen(after));
+    expect(find.text('Seulement A'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('Seulement B'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
 }

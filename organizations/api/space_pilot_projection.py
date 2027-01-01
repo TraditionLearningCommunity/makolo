@@ -5,6 +5,7 @@ from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
 
 from .workspace_projection import build_space_workspace
+from .space_work_projection import space_activity_work_inspection_sections
 
 
 def _metric(key, value, *, unit="count", period=None):
@@ -17,11 +18,56 @@ def _metric(key, value, *, unit="count", period=None):
     }
 
 
-def _known_signals(analytics):
+def _waiting_contributors(analytics, *, profile, space, waiting):
+    """Decompose exactly the same owner observation; no second waitlist query."""
+    cards = analytics.get("event_cards")
+    if not isinstance(cards, list) or len(cards) > 40:
+        return {"state": "unavailable", "items": []}
+    rows = []
+    seen = set()
+    consistent = len(cards) == analytics.get("events_count") and len(cards) <= 40
+    for card in cards:
+        if not isinstance(card, dict):
+            consistent = False
+            continue
+        event = card.get("event")
+        quantity = card.get("waitlist_waiting")
+        if (event is None or type(quantity) is not int or quantity < 0
+                or event.activity.space_id != space.pk or event.pk in seen):
+            consistent = False
+            continue
+        seen.add(event.pk)
+        if quantity:
+            rows.append((event, quantity))
+    subtotal = sum(quantity for _, quantity in rows)
+    if subtotal > waiting or not rows:
+        return {"state": "unavailable", "items": []}
+    work_sections = space_activity_work_inspection_sections(
+        profile=profile, space=space,
+        activity_ids=[event.activity_id for event, _ in rows],
+    )
+    items = []
+    for event, quantity in rows:
+        activity_id = str(event.activity_id)
+        section = work_sections.get(activity_id)
+        items.append({
+            "id": str(event.pk),
+            "title": event.activity.title,
+            "waiting_requests": quantity,
+            **({"work_ref": {"kind": "activity", "id": activity_id, "section": section}}
+               if section is not None else {}),
+        })
+    return {
+        "state": "known" if consistent and subtotal == waiting else "partial",
+        "items": items,
+    }
+
+
+def _known_signals(analytics, *, profile, space):
     """Interpret established owner measurements without inferring trends or causes."""
     signals = []
     waiting = analytics.get("waitlist_waiting")
-    if isinstance(waiting, int) and waiting > 0:
+    if type(waiting) is int and waiting > 0:
         signals.append({
             "kind": "observed",
             "title": "Des personnes attendent une place disponible.",
@@ -35,6 +81,7 @@ def _known_signals(analytics):
             "coverage": {"kind": "latest_visible_events", "limit": 40},
             "period": None,
             "links": {"deep": "analytics"},
+            "contributors": _waiting_contributors(analytics, profile=profile, space=space, waiting=waiting),
         })
     return signals
 
@@ -104,7 +151,7 @@ def build_space_pilot_projection(*, profile, space):
                 }
             )
 
-        signals = _known_signals(analytics)
+        signals = _known_signals(analytics, profile=profile, space=space)
         sections["analytics"] = {
             "state": state,
             "metrics": metrics,

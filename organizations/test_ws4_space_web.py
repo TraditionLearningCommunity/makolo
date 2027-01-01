@@ -583,6 +583,38 @@ class WS4SpaceWebTests(TestCase):
         self.assertContains(response, "Données insuffisantes")
         self.assertContains(response, "<strong>0</strong>", html=True)
 
+    def test_pilot_web_renders_only_owner_linked_activity_contributors(self):
+        from uuid import uuid4
+        activity_id = str(uuid4())
+        projection = {
+            "authority": {"scope": "space"},
+            "sections": {"analytics": {
+                "state": "known", "metrics": [], "money": [],
+                "signals": [{"title": "Attente observée", "contributors": {
+                    "state": "partial", "items": [
+                        {"title": "Atelier A", "waiting_requests": 2, "work_ref": {
+                            "kind": "activity", "id": activity_id, "section": "activities",
+                        }},
+                        {"title": "Atelier B", "waiting_requests": 1},
+                    ],
+                }}],
+            }},
+            "capabilities": {"view_analytics": True, "view_financials": False},
+        }
+        self.client.force_login(self.owner)
+        with patch("organizations.space_web_views.build_space_pilot_projection", return_value=projection):
+            response = self.client.get(self.url("organizations:space-pilot"))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response["Cache-Control"])
+        owner_path = reverse("organizations:space-work-depth-g3", kwargs={
+            "slug": self.space.slug, "kind": "activity", "owner_id": activity_id,
+        })
+        self.assertContains(response, owner_path)
+        self.assertContains(response, "Atelier A")
+        self.assertContains(response, "Atelier B : 1 demande en attente")
+        self.assertNotContains(response, ">Atelier B</a>")
+        self.assertContains(response, "Le détail de certaines demandes n’est pas établi.")
+
     def test_foreign_responsibility_never_falls_back_on_ws4_routes(self):
         foreign_space = Organization.objects.create(
             name="Responsabilité étrangère",

@@ -24,6 +24,17 @@
             {% if signal.summary %}<p>{{ signal.summary }}</p>{% endif %}
             {% if signal.why %}<p>{{ signal.why }}</p>{% endif %}
             {% if signal.evidence %}<p>Base observée : {{ signal.evidence.value }} · {{ signal.evidence.unit }}</p>{% endif %}
+            {% if signal.contributors %}
+              {% if signal.contributors.items %}
+                <h4>Événements concernés</h4>
+                <ul>
+                  {% for row in signal.contributors.items %}
+                    <li>{% if row.web_owner_url %}<a href="{{ row.web_owner_url }}">{{ row.title }}</a>{% else %}{{ row.title }}{% endif %} : {{ row.waiting_requests }} demande{{ row.waiting_requests|pluralize }} en attente</li>
+                  {% endfor %}
+                </ul>
+                {% if signal.contributors.state != "known" %}<p>Le détail de certaines demandes n’est pas établi.</p>{% endif %}
+              {% else %}<p>Le détail des événements concernés n’est pas disponible.</p>{% endif %}
+            {% endif %}
             {% if signal.uncertainty %}<p>Limite : {{ signal.uncertainty }}</p>{% endif %}
             {% if signal.coverage.kind == 'latest_visible_events' and signal.coverage.limit %}<small>Constat limité aux {{ signal.coverage.limit }} derniers événements accessibles.</small>{% endif %}
             {% if pilot_owner_links.analytics %}<p><a href="{{ pilot_owner_links.analytics }}">Voir les analyses détaillées</a></p>{% endif %}

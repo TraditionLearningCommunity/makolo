@@ -39,6 +39,7 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
   bool searchFailed = false;
   int searchVersion = 0;
   bool refreshing = false;
+  int _scopeEpoch = 0;
 
   SpaceActorContext? get actor {
     final current = widget.runtime.actorContext?.value;
@@ -74,8 +75,10 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
         oldWidget.surface != widget.surface ||
         oldWidget.expectedSlug != widget.expectedSlug) {
       searchVersion++;
+      _scopeEpoch++;
       results = null;
       searchFailed = false;
+      refreshing = false;
       searchController.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(refresh());
@@ -86,9 +89,11 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
   void onActorChanged() {
     if (!mounted) return;
     searchVersion++;
+    _scopeEpoch++;
     setState(() {
       results = null;
       searchFailed = false;
+      refreshing = false;
       searchController.clear();
     });
     unawaited(refresh());
@@ -99,6 +104,9 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
     final repository = widget.runtime.space;
     if (space == null || repository == null) return;
     final expectedId = space.id;
+    final runtime = widget.runtime;
+    final perspective = actor?.perspective;
+    final epoch = _scopeEpoch;
     setState(() => refreshing = true);
     try {
       if (widget.surface == SpaceProjectionKind.relationships) {
@@ -109,7 +117,8 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
     } on Object {
       // The source state decides whether cached data remains usable.
     } finally {
-      if (mounted && actor?.space.id == expectedId) {
+      if (mounted && epoch == _scopeEpoch && identical(runtime, widget.runtime) &&
+          actor?.space.id == expectedId && actor?.perspective == perspective) {
         setState(() => refreshing = false);
       }
     }
@@ -170,6 +179,8 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
   Widget build(BuildContext context) {
     final space = actor?.space;
     final repository = widget.runtime.space;
+    final openingRuntime = widget.runtime;
+    final openingEpoch = _scopeEpoch;
     final relations = widget.surface == SpaceProjectionKind.relationships;
     final title = relations ? 'Personnes & relations' : 'Piloter';
     if (space == null || repository == null) {
@@ -184,7 +195,7 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: StreamBuilder<OwnerSourceState>(
-        key: ValueKey('${space.id}:${widget.surface.name}'),
+        key: ValueKey((openingRuntime, repository, space.id, widget.surface)),
         stream: repository.watchSource(source),
         initialData: OwnerSourceState.unknown,
         builder: (context, sourceSnapshot) {
@@ -195,7 +206,7 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
             );
           }
           return StreamBuilder<StoredProjection?>(
-            key: ValueKey('${space.id}:${widget.surface.name}'),
+            key: ValueKey((openingRuntime, repository, space.id, widget.surface)),
             stream: relations
                 ? repository.watchRelationships(space)
                 : repository.watchPilot(space),
@@ -231,6 +242,16 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
                               space.id,
                               actor?.perspective.id,
                             ),
+                            onInspectActivity: actor?.perspective.isAll == true
+                                ? (id) {
+                                    if (!mounted || openingEpoch != _scopeEpoch || !identical(widget.runtime, openingRuntime) ||
+                                        !identical(widget.runtime.space, repository) ||
+                                        actor?.space.id != space.id ||
+                                        actor?.perspective.isAll != true) return;
+                                    final route = spaceOwnerRoute(slug:space.slug,kind:'activity',id:id);
+                                    if (route != null) context.push(route);
+                                  }
+                                : null,
                           ),
                   ),
                 ],

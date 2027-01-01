@@ -190,6 +190,31 @@ def _capabilities_for_activity(activity_id, caps):
     return result
 
 
+def _activity_section(status):
+    if status == ActivityStatus.DRAFT:
+        return "preparation"
+    if status == ActivityStatus.PUBLISHED:
+        return "activities"
+    if status in {ActivityStatus.COMPLETED, ActivityStatus.CANCELLED, ActivityStatus.ARCHIVED}:
+        return "completed"
+    return None
+
+
+def space_activity_work_inspection_sections(*, profile, space, activity_ids):
+    """Bounded Work owner handoffs, not Analytics-derived authority."""
+    candidates = set(activity_ids)
+    if not candidates:
+        return {}
+    if not _space_has_activity_portfolio_access(profile, space):
+        candidates &= _mandated_activity_ids(profile, space)
+    return {
+        str(pk): section
+        for pk, status in Activity.objects.filter(space=space, pk__in=candidates)
+        .values_list("pk", "status")
+        if (section := _activity_section(status)) is not None
+    }
+
+
 def _activity_item(activity, caps):
     return {
         "key": f"activity:{activity.pk}",
@@ -675,15 +700,9 @@ def build_space_work_projection(
     activities = Activity.objects.filter(space=space, pk__in=visible_ids).order_by("title", "pk")
     activities = _selected(activities, "activity", source_kind, source_id)
     for activity in activities:
-        if activity.status == ActivityStatus.DRAFT:
-            target = "preparation"
-        elif activity.status == ActivityStatus.PUBLISHED:
-            target = "activities"
-        elif activity.status in {ActivityStatus.COMPLETED, ActivityStatus.CANCELLED, ActivityStatus.ARCHIVED}:
-            target = "completed"
-        else:
-            continue
-        _append(sections[target], _activity_item(activity, caps))
+        target = _activity_section(activity.status)
+        if target is not None:
+            _append(sections[target], _activity_item(activity, caps))
 
     next_occurrence_by_activity = {}
     capacity_pools_for_preview = {}
