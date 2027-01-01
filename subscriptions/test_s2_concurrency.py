@@ -86,6 +86,10 @@ class SubscriptionConcurrencyTests(TransactionTestCase):
         grant_platform_role(profile=actor,role=role)
         plan = SubscriptionPlan.objects.create(code="s2.replacement.concurrent",subject_type="profile",plan_type="addon")
         source = publish_plan_version(PlanVersion.objects.create(plan=plan,version=1,name="Version courante"))
+        # The reviewed GET reloads the published version and its plan. The return
+        # object of publish_plan_version carries the pre-publication related plan,
+        # whose current_version and timestamp are intentionally stale fingerprints.
+        source = PlanVersion.objects.select_related("plan").get(pk=source.pk)
         revision = catalog_revision(source)
         results = []
 
