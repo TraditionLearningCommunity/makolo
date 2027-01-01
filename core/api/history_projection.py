@@ -127,11 +127,12 @@ def _projection_relations(queryset):
         "activity__transport_service",
         "activity__service_details",
         "activity__funding_details",
+        "activity__obtention_details",
     )
 
 
-def _candidate(*, kind_rank, row, payload):
-    return (*history_sort_key(kind_rank=kind_rank, row=row), payload)
+def _candidate(*, kind_rank, row):
+    return (*history_sort_key(kind_rank=kind_rank, row=row), row)
 
 
 def build_personal_history_data(
@@ -169,16 +170,20 @@ def build_personal_history_data(
     if include_accesses:
         for row in access_qs[:window_end]:
             candidates.append(
-                _candidate(kind_rank=0, row=row, payload=_access_item(row))
+                _candidate(kind_rank=0, row=row)
             )
     if include_journeys:
         for row in journey_qs[:window_end]:
             candidates.append(
-                _candidate(kind_rank=1, row=row, payload=_journey_item(row))
+                _candidate(kind_rank=1, row=row)
             )
 
     candidates.sort(key=lambda candidate: candidate[:4])
-    items = [candidate[4] for candidate in candidates[offset:window_end]]
+    # Keep the same merged owner order, but render only the requested page.
+    items = [
+        (_access_item(row) if kind_rank == 0 else _journey_item(row))
+        for _, _, kind_rank, _, row in candidates[offset:window_end]
+    ]
     total = access_count + journey_count
     base = reverse("personal-projections:history")
 
