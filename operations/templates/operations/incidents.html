@@ -9,13 +9,15 @@
             <a href="{% url 'operations:incident-new' %}{% if selected_category and not invalid_filter %}?category={{ selected_category|urlencode }}{% endif %}" class="rounded-xl bg-rose-600 px-4 py-2 font-semibold text-white">Nouvel incident</a>
         </div>
     </div>
+    {% if target_id %}<p class="text-sm">Incidents liés à la situation sélectionnée ({{ target_label }}). <a class="underline" href="{% url 'operations:incidents' %}">Voir le registre entier</a></p>{% endif %}
     <form method="get" aria-label="Filtrer le registre d'incidents" class="grid gap-3 rounded-2xl bg-white p-4 shadow-sm dark:bg-zinc-950 md:grid-cols-2 lg:grid-cols-3">
+        {% if target_id %}<input type="hidden" name="target_type" value="{{ target_type }}"><input type="hidden" name="target_id" value="{{ target_id }}">{% endif %}
         <div><label for="incident-q" class="block mb-1 font-semibold">Recherche</label><input id="incident-q" name="q" maxlength="100" value="{{ query }}" placeholder="Titre ou description" class="w-full rounded-xl border border-zinc-300 bg-transparent px-4 py-3 dark:border-zinc-700"></div>
         <div><label for="incident-status" class="block mb-1 font-semibold">Situation</label><select id="incident-status" name="status" class="w-full rounded-xl border border-zinc-300 bg-transparent px-4 py-3 dark:border-zinc-700"><option value="">Toutes</option>{% for code,label in status_choices %}<option value="{{ code }}" {% if selected_status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
         <div><label for="incident-severity" class="block mb-1 font-semibold">Gravité</label><select id="incident-severity" name="severity" class="w-full rounded-xl border border-zinc-300 bg-transparent px-4 py-3 dark:border-zinc-700"><option value="">Toutes</option>{% for code,label in severity_choices %}<option value="{{ code }}" {% if selected_severity == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
         <div><label for="incident-category" class="block mb-1 font-semibold">Domaine</label><select id="incident-category" name="category" class="w-full rounded-xl border border-zinc-300 bg-transparent px-4 py-3 dark:border-zinc-700"><option value="">Tous</option>{% for code,label in category_choices %}<option value="{{ code }}" {% if selected_category == code %}selected{% endif %}>{% if code == 'support' %}Assistance{% else %}{{ label }}{% endif %}</option>{% endfor %}</select></div>
         <div><label for="incident-population" class="block mb-1 font-semibold">Périmètre</label><select id="incident-population" name="population" class="w-full rounded-xl border border-zinc-300 bg-transparent px-4 py-3 dark:border-zinc-700"><option value="">Tous les incidents</option>{% for code,label in population_choices %}<option value="{{ code }}" {% if selected_population == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-        <div class="flex flex-wrap gap-2 items-end"><button class="rounded-xl bg-zinc-900 px-5 py-3 font-semibold text-white dark:bg-white dark:text-zinc-900">Appliquer</button><a href="{% url 'operations:incidents' %}" class="rounded-xl border border-zinc-300 px-4 py-3 dark:border-zinc-700">Effacer</a></div>
+        <div class="flex flex-wrap gap-2 items-end"><button class="rounded-xl bg-zinc-900 px-5 py-3 font-semibold text-white dark:bg-white dark:text-zinc-900">Appliquer</button><a href="{% url 'operations:incidents' %}{% if target_id %}?target_type={{ target_type }}&amp;target_id={{ target_id }}{% endif %}" class="rounded-xl border border-zinc-300 px-4 py-3 dark:border-zinc-700">Effacer</a></div>
     </form>
     {% if invalid_filter %}
         <p role="alert">Le filtre demandé n'est pas reconnu. Corrigez les critères pour consulter les incidents.</p>
@@ -33,7 +35,8 @@
                             <a class="font-bold text-indigo-500" href="{% url 'operations:incident-detail' incident.pk %}">{{ incident.title }}</a>
                             {% if incident.demo_record %}<span class="block text-xs">Démonstration</span>{% endif %}
                             {% if incident.organization %}<p class="mt-1 text-xs text-zinc-500">{{ incident.organization.name }}</p>{% endif %}
-                            {% if incident.event %}<p class="text-xs text-zinc-500">{{ incident.event.title }}</p>{% endif %}
+                            {% if incident.activity %}<p class="text-xs text-zinc-500">{{ incident.activity.title }}</p>{% elif incident.event %}<p class="text-xs text-zinc-500">{{ incident.event.title }}</p>{% endif %}
+                            {% if incident.occurrence %}<p class="text-xs text-zinc-500">{% include 'operations/_incident_occurrence_label.html' with occurrence=incident.occurrence only %}</p>{% endif %}
                         </th>
                         <td class="px-5 py-4">{% if incident.category == 'support' %}Assistance{% else %}{{ incident.get_category_display }}{% endif %}</td>
                         <td class="px-5 py-4"><span class="rounded-full px-3 py-1 text-xs font-bold {% if incident.severity == 'critical' %}bg-rose-100 text-rose-700{% elif incident.severity == 'high' %}bg-orange-100 text-orange-700{% else %}bg-zinc-100 text-zinc-700{% endif %}">{{ incident.get_severity_display }}</span></td>

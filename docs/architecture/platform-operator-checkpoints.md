@@ -400,3 +400,8 @@ Rappel des tranches depuis a043b4c : F16 (couverture titulaire Recognition et ef
 ### Complément F04/F05 — modification de valeur sans effacer les conditions
 
 [Tranche F2](platform-operator-revision-2026-12-31/F2-offres-abonnements.md) sur `c763901e1b3638442cd46b449dd578866717903b` : nouvelle édition de la valeur d'un Entitlement de brouillon sans cascade ni changement de Feature ou de conditions ; publication séparée, anciens droits et nouvelle acquisition vérifiés. 23/23 SQLite, build canonique 10/10 artefacts inchangés, aucune migration. PG/navigateur et recette non exécutés ; désactivation d'offre entière reste un arbitrage (BASE par défaut, renouvellement, transitions engagées, historique). F04/F05 R/P ; aucun ref/main/deploy.
+
+
+### Complément F13/F14/F20 — historique d'incidents lié à la cible canonique
+
+[Tranche F6](platform-f6-incidents-operations-2026-12-31.md), base `5ed0575c1def0726c5fba6583c385c04e6d80d3f` : continuité Activity/Occurrence réellement liés dans dossier/registre, scope exact et pagination du registre propriétaire, liens Space/Event depuis investigation, aucune résolution de cible privée extérieure. 55 PASS + 1 PG skip, build 10/10 inchangé, aucune migration. PG/navigateur et recette non exécutés, aucun nouveau pouvoir ni action terrain. F13/F14/F20 R/P, aucun ref ni déploiement.

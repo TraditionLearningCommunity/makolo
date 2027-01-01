@@ -18,7 +18,8 @@
 <section class="section"><h2>Dates et séances</h2>
 {% for item in occurrence_rows %}<div class="module"><div><strong>{{ item.label|default:'Date prévue' }}</strong><p class="muted">{{ item.get_status_display }} · {% if item.start_at %}{{ item.start_at|date:'d/m/Y H:i' }}{% elif item.start_date %}{{ item.start_date|date:'d/m/Y' }} · heure non fixée{% else %}Date non renseignée{% endif %}</p></div></div>{% endfor %}
 </section>{% endif %}
-<section class="section"><h2>Incidents</h2>
+<section class="section"><div class="section-heading"><h2>Incidents</h2>
+<a class="link secondary" href="{% url 'operations:incidents' %}?target_type={% if target_kind == 'space' %}organization{% else %}event{% endif %}&amp;target_id={{ target.pk }}">Tous les incidents liés</a></div>
 {% for incident in incident_rows %}<div class="module"><div><strong>{{ incident.title }}</strong><p class="muted">{{ incident.get_status_display }} · {{ incident.get_severity_display }} · détecté {{ incident.detected_at|date:'d/m/Y H:i' }}</p></div><a class="link secondary" href="{% url 'operations:incident-detail' incident.pk %}">Examiner l’incident</a></div>{% empty %}<p>Aucun incident lié à cette situation dans les informations accessibles.</p>{% endfor %}
 </section>
 <section class="section"><h2>Historique de modération</h2>

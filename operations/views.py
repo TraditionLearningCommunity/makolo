@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
@@ -136,6 +138,7 @@ class OperationsIncidentsView(StaffOperationsMixin, TemplateView):
     page_size = 30
     status_choices = [("active", "Non clôturés"), *IncidentStatus.choices]
     population_choices = [("operational", "Hors démonstration"), ("demo", "Démonstration")]
+    incident_targets = {"organization": "organisation", "activity": "activité", "occurrence": "séance", "event": "événement"}
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -145,8 +148,21 @@ class OperationsIncidentsView(StaffOperationsMixin, TemplateView):
         category = (self.request.GET.get("category") or "").strip()
         population = (self.request.GET.get("population") or "").strip()
         query = (self.request.GET.get("q") or "").strip()
+        target_type = (self.request.GET.get("target_type") or "").strip()
+        raw_target_id = (self.request.GET.get("target_id") or "").strip()
+        target_id = None
+        invalid_target = False
+        if target_type or raw_target_id:
+            if target_type not in self.incident_targets:
+                invalid_target = True
+            else:
+                try:
+                    target_id = UUID(raw_target_id)
+                except ValueError:
+                    invalid_target = True
         invalid_filter = (
-            (status and status not in {"active", *IncidentStatus.values})
+            invalid_target
+            or (status and status not in {"active", *IncidentStatus.values})
             or (severity and severity not in IncidentSeverity.values)
             or (category and category not in IncidentCategory.values)
             or (population and population not in {"operational", "demo"})
@@ -156,6 +172,9 @@ class OperationsIncidentsView(StaffOperationsMixin, TemplateView):
             # A malformed filter is not a request for the entire register.
             queryset = queryset.none()
         else:
+            if target_id is not None:
+                # Only filter the admitted incident records; never resolve a private target.
+                queryset = queryset.filter(**{f"{target_type}_id": target_id})
             if status == "active":
                 queryset = queryset.exclude(status__in=TERMINAL_INCIDENT_STATUSES)
             elif status:
@@ -176,10 +195,11 @@ class OperationsIncidentsView(StaffOperationsMixin, TemplateView):
         # still uses the separate owner-protected detail view.
         queryset = (
             queryset.select_related(None)
-            .select_related("organization", "event__activity", "assigned_to")
+            .select_related("organization", "activity", "occurrence", "event__activity", "assigned_to")
             .only(
                 "id", "title", "category", "severity", "status", "created_at",
-                "organization__name", "event__activity__title", "assigned_to__email",
+                "organization__name", "activity__title", "event__activity__title", "assigned_to__email",
+                "occurrence__label", "occurrence__start_date", "occurrence__start_time",
             )
             .annotate(
                 demo_record=Case(
@@ -201,12 +221,16 @@ class OperationsIncidentsView(StaffOperationsMixin, TemplateView):
             selected_severity=severity,
             selected_category=category,
             selected_population=population,
+            target_type=target_type if target_id is not None and not invalid_filter else "",
+            target_id=str(target_id) if target_id is not None and not invalid_filter else "",
+            target_label=self.incident_targets.get(target_type) if target_id is not None and not invalid_filter else "",
             query=query[:100],
             invalid_filter=invalid_filter,
             filter_query=urlencode({
                 key: value for key, value in {
                     "status": status, "severity": severity, "category": category,
                     "population": population, "q": query,
+                    "target_type": target_type, "target_id": str(target_id) if target_id is not None else "",
                 }.items() if value and not invalid_filter
             }),
         )
