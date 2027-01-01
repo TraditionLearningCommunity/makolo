@@ -112,23 +112,25 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     _initialize();
     _restoreDraft();
     _withdrawal = widget.repository.exchangeStore
-        .watchWithdrawal(widget.conversationId).skip(1).listen((_) {
-      if (!mounted) return;
-      // A withdrawal changes the assumed owner audience. Keep the draft,
-      // but do not keep a previous Point capability or search result alive.
-      _searchGeneration++;
-      setState(() {
-        _contextInvalidated = true;
-        _rows = [];
-        _searchRows.clear();
-        _focusedContext = null;
-        _cursor = null;
-        _loaded = false;
-        _clearMentionSearch();
-      });
-      _observe();
-      unawaited(_refresh());
-    });
+        .watchWithdrawal(widget.conversationId)
+        .skip(1)
+        .listen((_) {
+          if (!mounted) return;
+          // A withdrawal changes the assumed owner audience. Keep the draft,
+          // but do not keep a previous Point capability or search result alive.
+          _searchGeneration++;
+          setState(() {
+            _contextInvalidated = true;
+            _rows = [];
+            _searchRows.clear();
+            _focusedContext = null;
+            _cursor = null;
+            _loaded = false;
+            _clearMentionSearch();
+          });
+          _observe();
+          unawaited(_refresh());
+        });
     _pending = _delivery?.watchOutgoing(widget.conversationId).listen((rows) {
       if (!mounted) return;
       setState(
@@ -186,12 +188,16 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
   Future<void> _initialize() async {
     try {
       final entryStore = widget.repository.exchangeStore;
-      final local = await entryStore.localContextUsable(
-        widget.conversationId, widget.pointId,
-      ) ? await entryStore.read(widget.pointId, limit: _limit)
-        : <Map<String, dynamic>>[];
+      final local =
+          await entryStore.localContextUsable(
+            widget.conversationId,
+            widget.pointId,
+          )
+          ? await entryStore.read(widget.pointId, limit: _limit)
+          : <Map<String, dynamic>>[];
       final usable = await entryStore.localContextUsable(
-        widget.conversationId, widget.pointId,
+        widget.conversationId,
+        widget.pointId,
       );
       if (!mounted) return;
       setState(() {
@@ -215,7 +221,9 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     unawaited(_messages?.cancel());
     _messages = widget.repository
         .watchExchange(
-          widget.pointId, limit: _limit, conversationId: widget.conversationId,
+          widget.pointId,
+          limit: _limit,
+          conversationId: widget.conversationId,
         )
         .listen(
           (rows) {
@@ -341,7 +349,8 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     if (_revoked || !_foreground || !_localReadDone) return;
     try {
       await widget.repository.refreshExchange(
-        widget.pointId, conversationId: widget.conversationId,
+        widget.pointId,
+        conversationId: widget.conversationId,
       );
       if (mounted && _readError != null) setState(() => _readError = null);
     } on MakoloApiError catch (error) {
@@ -765,10 +774,13 @@ class _ConversationExchangeSheetState extends State<ConversationExchangeSheet>
     if (_scroll.hasClients) _searchReturnOffset ??= _scroll.offset;
     () async {
       final entryStore = widget.repository.exchangeStore;
-      final rows = await entryStore.localContextUsable(
-        widget.conversationId, widget.pointId,
-      ) ? await entryStore.search(widget.pointId, query)
-        : <Map<String, dynamic>>[];
+      final rows =
+          await entryStore.localContextUsable(
+            widget.conversationId,
+            widget.pointId,
+          )
+          ? await entryStore.search(widget.pointId, query)
+          : <Map<String, dynamic>>[];
       if (!mounted || generation != _searchGeneration) return;
       setState(() {
         for (final row in rows) {

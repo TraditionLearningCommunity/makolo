@@ -175,11 +175,15 @@ class ConversationEntryStore {
   /// Identity is learned from a successful Point owner projection, not from
   /// a route parameter. A context record is not an authorization grant.
   Future<String?> conversationOf(String pointId) async =>
-      (await store.readProjection(pointContextKind, resourceKey: pointId))
-          ?.payload['conversation_id'] as String?;
+      (await store.readProjection(
+            pointContextKind,
+            resourceKey: pointId,
+          ))?.payload['conversation_id']
+          as String?;
 
   Future<bool> withdrawalRecorded(String conversationId) async =>
-      await store.readProjection(withdrawalKind, resourceKey: conversationId) != null;
+      await store.readProjection(withdrawalKind, resourceKey: conversationId) !=
+      null;
 
   Stream<int> watchWithdrawal(String conversationId) => store
       .watchProjection(withdrawalKind, resourceKey: conversationId)
@@ -197,7 +201,10 @@ class ConversationEntryStore {
 
   /// Returns whether older unassociated data was discarded. A delta reader
   /// must then restart at version zero rather than accept a partial delta.
-  Future<bool> rememberOwnerContext(String pointId, String conversationId) async {
+  Future<bool> rememberOwnerContext(
+    String pointId,
+    String conversationId,
+  ) async {
     final prior = await conversationOf(pointId);
     if (prior != null && prior != conversationId) {
       throw const FormatException('Exchange owner context changed');
@@ -221,7 +228,8 @@ class ConversationEntryStore {
     Set<String> knownPointIds = const {},
   }) => database.transaction(() async {
     final previous = await store.readProjection(
-      withdrawalKind, resourceKey: conversationId,
+      withdrawalKind,
+      resourceKey: conversationId,
     );
     final revision = previous?.payload['revision'] as int? ?? 0;
     await store.putProjection(

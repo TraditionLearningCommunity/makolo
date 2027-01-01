@@ -89,8 +89,11 @@ class ConversationRepository {
 
   late final exchangeStore = ConversationEntryStore(database, store, profileId);
   ConversationRealtime? _realtime;
-  final Map<({String pointId, String? conversationId}),
-      ({int epoch, Future<void> future})> _exchangeRefreshes = {};
+  final Map<
+    ({String pointId, String? conversationId}),
+    ({int epoch, Future<void> future})
+  >
+  _exchangeRefreshes = {};
   int _readEpoch = 0;
   final Map<String, int> _conversationWithdrawalEpoch = {};
   final Map<String, int> _pointRevocationEpoch = {};
@@ -100,13 +103,16 @@ class ConversationRepository {
         (conversationId != null &&
             (_conversationWithdrawalEpoch[conversationId] ?? 0) > started) ||
         (pointId != null && (_pointRevocationEpoch[pointId] ?? 0) > started)) {
-      throw StateError('Lecture antérieure à une modification de participation.');
+      throw StateError(
+        'Lecture antérieure à une modification de participation.',
+      );
     }
   }
 
   Future<void> _checkReadSession(AuthSession? expected) async {
     if (tokens != null &&
-        (expected == null || expected.profileId != profileId ||
+        (expected == null ||
+            expected.profileId != profileId ||
             !expected.sameLineage(await tokens!.readSession()))) {
       throw StateError('Compte modifié pendant la lecture.');
     }
@@ -123,17 +129,23 @@ class ConversationRepository {
     final owner = page['conversation_id'];
     final prior = await exchangeStore.conversationOf(pointId);
     if (owner != null &&
-        (owner is! String || owner.isEmpty || page['point_id'] != pointId ||
+        (owner is! String ||
+            owner.isEmpty ||
+            page['point_id'] != pointId ||
             (prior != null && prior != owner) ||
-            (expectedConversationId != null && expectedConversationId != owner))) {
+            (expectedConversationId != null &&
+                expectedConversationId != owner))) {
       throw const FormatException('Contexte de Point non confirmé.');
     }
     final conversationId = owner is String ? owner : prior;
     _checkReadEpoch(started, conversationId, pointId: pointId);
     if (expectedConversationId != null &&
         (conversationId != null && expectedConversationId != conversationId ||
-            owner == null && !await exchangeStore.localContextUsable(
-              expectedConversationId, pointId))) {
+            owner == null &&
+                !await exchangeStore.localContextUsable(
+                  expectedConversationId,
+                  pointId,
+                ))) {
       throw const FormatException('Contexte de Point à vérifier.');
     }
     await _checkReadSession(expectedSession);
@@ -153,26 +165,46 @@ class ConversationRepository {
 
   Future<Set<String>> _cachedOwnerExchangePoints(String conversationId) async {
     final snapshots = [
-      await store.readProjection(detailProjectionKind, resourceKey: conversationId),
-      await store.readProjection(depthProjectionKind, resourceKey: conversationId),
-      await store.readProjection(exchangeDirectoryProjectionKind, resourceKey: conversationId),
+      await store.readProjection(
+        detailProjectionKind,
+        resourceKey: conversationId,
+      ),
+      await store.readProjection(
+        depthProjectionKind,
+        resourceKey: conversationId,
+      ),
+      await store.readProjection(
+        exchangeDirectoryProjectionKind,
+        resourceKey: conversationId,
+      ),
     ];
     final ids = <String>{};
     void add(Object? row) {
-      if (row is Map && row['conversation_id'] == conversationId &&
-          row['kind'] == 'exchange' && row['id'] is String &&
+      if (row is Map &&
+          row['conversation_id'] == conversationId &&
+          row['kind'] == 'exchange' &&
+          row['id'] is String &&
           (row['id'] as String).isNotEmpty) {
         ids.add(row['id'] as String);
       }
     }
+
     for (final snapshot in snapshots) {
       final data = snapshot?.payload;
       if (data == null) continue;
       add(data['focused_point']);
-      for (final key in ['points', 'essential', 'elsewhere', 'timeline', 'results']) {
+      for (final key in [
+        'points',
+        'essential',
+        'elsewhere',
+        'timeline',
+        'results',
+      ]) {
         final rows = data[key];
         if (rows is List) {
-          for (final row in rows) { add(row); }
+          for (final row in rows) {
+            add(row);
+          }
         }
       }
     }
@@ -232,7 +264,9 @@ class ConversationRepository {
   }
 
   Future<void> _refreshExchange(
-    String pointId, int started, String? expectedConversationId,
+    String pointId,
+    int started,
+    String? expectedConversationId,
   ) async {
     final expectedSession = await tokens?.readSession();
     await _checkReadSession(expectedSession);
@@ -245,7 +279,7 @@ class ConversationRepository {
         final response = await engine.api.get(
           'api/v1/conversations/points/$pointId/entries/sync/?after_version=$version&limit=50',
           expectedProfileId: profileId,
-      headers: {'X-Makolo-Profile': profileId},
+          headers: {'X-Makolo-Profile': profileId},
         );
         final page = response.jsonObject();
         if (page['viewer_profile_id'] != profileId ||
@@ -260,13 +294,21 @@ class ConversationRepository {
         var restart = false;
         await database.transaction(() async {
           final context = await _ownerPointContext(
-            pointId, page, started, expectedSession, expectedConversationId: expectedConversationId,
+            pointId,
+            page,
+            started,
+            expectedSession,
+            expectedConversationId: expectedConversationId,
           );
           final priorScope = await exchangeStore.scope(pointId);
-          final scopeChanged = priorScope != scope && (priorScope != null || version > 0);
+          final scopeChanged =
+              priorScope != scope && (priorScope != null || version > 0);
           if (scopeChanged) await exchangeStore.revoke(pointId);
           if (context != null) {
-            restart = await exchangeStore.rememberOwnerContext(pointId, context);
+            restart = await exchangeStore.rememberOwnerContext(
+              pointId,
+              context,
+            );
           }
           restart = restart || scopeChanged;
           _checkReadEpoch(started, context, pointId: pointId);
@@ -283,7 +325,11 @@ class ConversationRepository {
         }
         await database.transaction(() async {
           final context = await _ownerPointContext(
-            pointId, page, started, expectedSession, expectedConversationId: expectedConversationId,
+            pointId,
+            page,
+            started,
+            expectedSession,
+            expectedConversationId: expectedConversationId,
           );
           _checkReadEpoch(started, context, pointId: pointId);
           await exchangeStore.apply(pointId, rows, nextVersion: next);
@@ -298,14 +344,25 @@ class ConversationRepository {
       if (rows.isNotEmpty) {
         // ACK only after Drift committed the authorized projection and cursor.
         final route = 'api/v1/conversations/points/$pointId/receipts/';
-        final body = {'delivered_sequence': rows.last['sequence'], 'read_sequence': 0};
+        final body = {
+          'delivered_sequence': rows.last['sequence'],
+          'read_sequence': 0,
+        };
         await _checkReadSession(expectedSession);
         _checkReadEpoch(started, context, pointId: pointId);
         if (expectedSession != null) {
-          await engine.api.postForSession(route, expectedSession: expectedSession,
-              headers: {'X-Makolo-Profile': profileId}, body: body);
+          await engine.api.postForSession(
+            route,
+            expectedSession: expectedSession,
+            headers: {'X-Makolo-Profile': profileId},
+            body: body,
+          );
         } else {
-          await engine.api.post(route, headers: {'X-Makolo-Profile': profileId}, body: body);
+          await engine.api.post(
+            route,
+            headers: {'X-Makolo-Profile': profileId},
+            body: body,
+          );
         }
       }
       await _checkReadSession(expectedSession);
@@ -384,7 +441,8 @@ class ConversationRepository {
       _checkReadEpoch(started, context, pointId: pointId);
       await exchangeStore.apply(pointId, [
         for (final row in rows)
-          if (byId.containsKey(row['id'])) {...row, 'delivery': byId[row['id']]},
+          if (byId.containsKey(row['id']))
+            {...row, 'delivery': byId[row['id']]},
       ]);
     });
   }
@@ -405,7 +463,7 @@ class ConversationRepository {
       await engine.api.delete(
         'api/v1/conversations/entries/$entryId/',
         expectedProfileId: profileId,
-      headers: {'X-Makolo-Profile': profileId},
+        headers: {'X-Makolo-Profile': profileId},
       );
     } else if (emoji != null) {
       await engine.api.post(
@@ -476,19 +534,29 @@ class ConversationRepository {
     }
     await database.transaction(() async {
       final context = await _ownerPointContext(
-        pointId, page, started, expectedSession, expectedConversationId: conversationId,
+        pointId,
+        page,
+        started,
+        expectedSession,
+        expectedConversationId: conversationId,
       );
       final prior = await exchangeStore.scope(pointId);
       if (prior != null && prior != page['scope']) {
         await exchangeStore.revoke(pointId);
       }
-      if (context != null) await exchangeStore.rememberOwnerContext(pointId, context);
+      if (context != null) {
+        await exchangeStore.rememberOwnerContext(pointId, context);
+      }
       _checkReadEpoch(started, context, pointId: pointId);
       await exchangeStore.setScope(pointId, page['scope'] as String);
       await exchangeStore.apply(pointId, _entriesForStore(page['results']));
     });
     await _ownerPointContext(
-      pointId, page, started, expectedSession, expectedConversationId: conversationId,
+      pointId,
+      page,
+      started,
+      expectedSession,
+      expectedConversationId: conversationId,
     );
     return page;
   }
@@ -525,7 +593,11 @@ class ConversationRepository {
     }
     await database.transaction(() async {
       final context = await _ownerPointContext(
-        pointId, page, started, expectedSession, expectedConversationId: conversationId,
+        pointId,
+        page,
+        started,
+        expectedSession,
+        expectedConversationId: conversationId,
       );
       final priorScope = await exchangeStore.scope(pointId);
       if (priorScope != null && priorScope != page['scope']) {
@@ -539,7 +611,11 @@ class ConversationRepository {
       _checkReadEpoch(started, context, pointId: pointId);
     });
     await _ownerPointContext(
-      pointId, page, started, expectedSession, expectedConversationId: conversationId,
+      pointId,
+      page,
+      started,
+      expectedSession,
+      expectedConversationId: conversationId,
     );
     return page;
   }
@@ -1042,45 +1118,45 @@ class ConversationRepository {
         final now = DateTime.now().toUtc();
         try {
           await database.transaction(() async {
-          await _checkReadSession(expectedSession);
-          _checkReadEpoch(started, conversationId);
-          await store.putProjection(
-            kind: section == 'exchanges'
-                ? exchangeDirectoryProjectionKind
-                : depthProjectionKind,
-            resourceKey: conversationId,
-            schemaVersion: 1,
-            payload: section == 'exchanges'
-                ? {
-                    ...payload,
-                    // A directory needs the Point metadata, not duplicated private
-                    // message previews or attachments already owned by Exchanges.
-                    'results': [
-                      for (final row in payload['results'] as List)
-                        {
-                          for (final key in [
-                            'id',
-                            'conversation_id',
-                            'kind',
-                            'title',
-                            'body',
-                            'lifecycle',
-                            'published_at',
-                            'updated_at',
-                            'author',
-                            'can_respond',
-                            'timeline_compact',
-                          ])
-                            if ((row as Map).containsKey(key)) key: row[key],
-                        },
-                    ],
-                  }
-                : payload,
-            receivedAt: now,
-            freshUntil: now.add(const Duration(minutes: 15)),
-            expiresAt: now.add(const Duration(hours: 12)),
-            freshnessPolicyId: 'conversation-depth-owner',
-          );
+            await _checkReadSession(expectedSession);
+            _checkReadEpoch(started, conversationId);
+            await store.putProjection(
+              kind: section == 'exchanges'
+                  ? exchangeDirectoryProjectionKind
+                  : depthProjectionKind,
+              resourceKey: conversationId,
+              schemaVersion: 1,
+              payload: section == 'exchanges'
+                  ? {
+                      ...payload,
+                      // A directory needs the Point metadata, not duplicated private
+                      // message previews or attachments already owned by Exchanges.
+                      'results': [
+                        for (final row in payload['results'] as List)
+                          {
+                            for (final key in [
+                              'id',
+                              'conversation_id',
+                              'kind',
+                              'title',
+                              'body',
+                              'lifecycle',
+                              'published_at',
+                              'updated_at',
+                              'author',
+                              'can_respond',
+                              'timeline_compact',
+                            ])
+                              if ((row as Map).containsKey(key)) key: row[key],
+                          },
+                      ],
+                    }
+                  : payload,
+              receivedAt: now,
+              freshUntil: now.add(const Duration(minutes: 15)),
+              expiresAt: now.add(const Duration(hours: 12)),
+              freshnessPolicyId: 'conversation-depth-owner',
+            );
           });
         } on Object {
           // Owner-confirmed search results still render if local storage fails.
@@ -1494,7 +1570,7 @@ class ConversationRepository {
       final response = await engine.api.get(
         'api/v1/conversations/points/$pointId/entries/?order=latest&limit=$limit$before',
         expectedProfileId: profileId,
-      headers: {'X-Makolo-Profile': profileId},
+        headers: {'X-Makolo-Profile': profileId},
       );
       final page = response.jsonObject();
       if (page['viewer_profile_id'] != profileId || page['results'] is! List) {
@@ -1505,7 +1581,11 @@ class ConversationRepository {
           .toList();
       await database.transaction(() async {
         final context = await _ownerPointContext(
-          pointId, page, started, expectedSession, expectedConversationId: conversationId,
+          pointId,
+          page,
+          started,
+          expectedSession,
+          expectedConversationId: conversationId,
         );
         final priorScope = await exchangeStore.scope(pointId);
         final scope = page['scope'];
@@ -1515,13 +1595,19 @@ class ConversationRepository {
         if (priorScope != null && priorScope != scope) {
           await exchangeStore.revoke(pointId);
         }
-        if (context != null) await exchangeStore.rememberOwnerContext(pointId, context);
+        if (context != null) {
+          await exchangeStore.rememberOwnerContext(pointId, context);
+        }
         _checkReadEpoch(started, context, pointId: pointId);
         await exchangeStore.setScope(pointId, scope);
         await exchangeStore.apply(pointId, rows);
       });
       await _ownerPointContext(
-        pointId, page, started, expectedSession, expectedConversationId: conversationId,
+        pointId,
+        page,
+        started,
+        expectedSession,
+        expectedConversationId: conversationId,
       );
       return {...page, 'next_cursor': page['before_sequence']?.toString()};
     } on MakoloApiError catch (error) {
