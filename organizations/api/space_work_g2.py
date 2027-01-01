@@ -9,7 +9,9 @@ from uuid import UUID
 from django.urls import reverse
 from urllib.parse import urlencode
 
-from journeys.models import Journey, JourneyRequest, RequestStatus, WorkflowKind
+from journeys.models import (
+    Journey, JourneyRequest, JourneyStatus, RequestStatus, WorkflowKind,
+)
 from journeys.service_authorization import (
     CASE_SCOPE_VIEW_ALL, CASE_SCOPE_VIEW_ASSIGNED, service_case_scope,
 )
@@ -17,6 +19,40 @@ from services.selectors import service_journeys_visible_to
 
 RELATED_LIMIT = 12
 _OPERATOR_SCOPES = {CASE_SCOPE_VIEW_ALL, CASE_SCOPE_VIEW_ASSIGNED}
+
+
+def journey_work_preview(journey):
+    """PII-free reading facts; neither additional authority nor a transition.
+
+    A Journey's lifecycle is not a Request, payment or Occurrence status.
+    Keep unknown timestamps unknown, rather than using created_at/updated_at.
+    """
+    is_service = journey.workflow == WorkflowKind.SERVICE
+    work_label = "Dossier de prestation" if is_service else "Inscription"
+    subject = "Démarche de prestation" if is_service else "Inscription"
+    state_label = f"{subject} : {journey.get_status_display().lower()}"
+    milestone_by_state = {
+        JourneyStatus.SUBMITTED: ("submitted_at", "Soumise le"),
+        JourneyStatus.PENDING_APPROVAL: ("submitted_at", "Soumise le"),
+        JourneyStatus.APPROVED: ("submitted_at", "Soumise le"),
+        JourneyStatus.PENDING_PAYMENT: ("submitted_at", "Soumise le"),
+        JourneyStatus.CONFIRMED: ("confirmed_at", "Confirmée le"),
+        JourneyStatus.IN_PROGRESS: ("started_at", "Commencée le"),
+        JourneyStatus.FULFILLED: ("fulfilled_at", "Réalisée le"),
+        JourneyStatus.CANCELLED: ("cancelled_at", "Annulée le"),
+    }
+    milestone = None
+    field_label = milestone_by_state.get(journey.status)
+    if field_label is not None:
+        field, label = field_label
+        instant = getattr(journey, field)
+        if instant is not None:
+            milestone = {"field": field, "label": label, "at": instant}
+    return {
+        "work_label": work_label,
+        "owner_state_label": state_label,
+        "journey_milestone": milestone,
+    }
 
 
 def related_g2_work(*, profile, space, activity_id, responsibility, offset,
@@ -49,7 +85,7 @@ def related_g2_work(*, profile, space, activity_id, responsibility, offset,
                 "source": {"kind": "journey", "id": str(journey.pk)},
                 "title": "Inscription",
                 "state": journey.status,
-                "work_label": "Inscription",
+                **journey_work_preview(journey),
                 "request_owner": (
                     {"kind": "journey_request", "id": str(request_id)}
                     if request_id else None
@@ -78,7 +114,7 @@ def related_g2_work(*, profile, space, activity_id, responsibility, offset,
                 "source": {"kind": "journey", "id": str(journey.pk)},
                 "title": "Dossier de prestation",
                 "state": journey.status,
-                "work_label": "Dossier de prestation",
+                **journey_work_preview(journey),
                 "has_service_context": hasattr(journey, "service_context"),
             })
     else:

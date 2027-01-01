@@ -33,7 +33,7 @@ from organizations.space_product import (
 from organizations.space_work_composition import compose_space_work_business_world
 from organizations.space_work_g2_creation import g2_creation_available
 from organizations.api.space_work_g2 import (
-    related_g2_work, service_case_native_handoff,
+    journey_work_preview, related_g2_work, service_case_native_handoff,
 )
 from organizations.api.space_work_g3 import g3_owner_depth
 from organizations.space_work_media import attach_space_work_recognition_media
@@ -372,10 +372,7 @@ def _journey_item(journey, caps, *, operator_case_url=None, space_slug=None):
                 "title": journey.activity.title,
             },
             "workflow": journey.workflow,
-            "work_label": (
-                "Dossier de prestation"
-                if journey.workflow == WorkflowKind.SERVICE else "Inscription"
-            ),
+            **journey_work_preview(journey),
         },
         "links": {
             "activity": f"/api/v1/activities/{journey.activity_id}/",

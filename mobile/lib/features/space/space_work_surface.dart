@@ -9,6 +9,7 @@ import '../../design/makolo_components.dart';
 import '../../design/makolo_theme.dart';
 import '../../presentation/contracts/space_presentation.dart';
 import '../../presentation/fields/contextual_loaded_search.dart';
+import '../../presentation/fields/work_journey_milestone.dart';
 
 class SpaceWorkSurface extends StatefulWidget {
   const SpaceWorkSurface({
@@ -405,6 +406,20 @@ class _SpaceWorkSurfaceState extends State<SpaceWorkSurface> {
       );
     }
     final itemContext = _map(item['context']);
+    final journeyStateLabel = source?['kind'] == 'journey'
+        ? _string(itemContext?['owner_state_label'])
+        : null;
+    if (source?['kind'] == 'journey') {
+      final milestone = spaceJourneyMilestoneLine(
+        context,
+        itemContext?['journey_milestone'],
+      );
+      if (milestone != null) {
+        metadataItems.add(
+          MakoloMetadataItem(milestone, icon: Icons.schedule_outlined),
+        );
+      }
+    }
     final passengerCapacity = itemContext?['passenger_capacity'];
     if (passengerCapacity is num) {
       metadataItems.add(
@@ -541,7 +556,7 @@ class _SpaceWorkSurfaceState extends State<SpaceWorkSurface> {
                   ),
                   if (_string(itemContext?['work_label'])
                       case final String workLabel)
-                    if (workLabel != title)
+                    if (workLabel != title && journeyStateLabel == null)
                       Padding(
                         padding: const EdgeInsets.only(top: MakoloSpacing.xs),
                         child: Text(
@@ -564,7 +579,9 @@ class _SpaceWorkSurfaceState extends State<SpaceWorkSurface> {
                   ],
                   if (state != null) ...[
                     const SizedBox(height: MakoloSpacing.xs),
-                    MakoloStatus(label: spaceStateLabel(state)),
+                    MakoloStatus(
+                      label: journeyStateLabel ?? spaceStateLabel(state),
+                    ),
                   ],
                   if (activityTitle != null && activityTitle != title)
                     Text(activityTitle),
