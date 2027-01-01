@@ -8,7 +8,12 @@ import '../../design/expansion_storage_boundary.dart';
 import '../../presentation/contracts/space_presentation.dart';
 
 class SpacePilotSurface extends StatelessWidget {
-  const SpacePilotSurface({super.key, required this.payload, this.scrollScope, this.onInspectActivity});
+  const SpacePilotSurface({
+    super.key,
+    required this.payload,
+    this.scrollScope,
+    this.onInspectActivity,
+  });
   final Map<String, dynamic> payload;
   final Object? scrollScope;
   final void Function(String activityId)? onInspectActivity;
@@ -101,7 +106,8 @@ class SpacePilotSurface extends StatelessWidget {
                           Text(
                             'Constat limité aux ${signalCoverage['limit']} derniers événements accessibles.',
                           ),
-                      if (spaceMap(signal['contributors']) case final Map<String, dynamic> contributors)
+                      if (spaceMap(signal['contributors'])
+                          case final Map<String, dynamic> contributors)
                         _WaitlistContributors(
                           contributors: contributors,
                           onInspectActivity: onInspectActivity,
@@ -178,7 +184,10 @@ class SpacePilotSurface extends StatelessWidget {
 /// The analytics owner provides the rows and any separately authorized
 /// Work references. Presentation never infers a right from a count.
 class _WaitlistContributors extends StatelessWidget {
-  const _WaitlistContributors({required this.contributors, this.onInspectActivity});
+  const _WaitlistContributors({
+    required this.contributors,
+    this.onInspectActivity,
+  });
   final Map<String, dynamic> contributors;
   final void Function(String activityId)? onInspectActivity;
 
@@ -196,25 +205,40 @@ class _WaitlistContributors extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: MakoloSpacing.md),
-        Text('Événements concernés',
-          style: Theme.of(context).textTheme.titleSmall),
+        Text(
+          'Événements concernés',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
         for (final row in rows)
           if (spaceMap(row) case final Map<String, dynamic> item)
             if (spaceText(item['title']) case final String title)
-              if (item['waiting_requests'] is int && (item['waiting_requests'] as int) > 0)
-                Builder(builder: (context) {
-                  final ref = spaceMap(item['work_ref']);
-                  final id = ref?['kind'] == 'activity' ? spaceText(ref?['id']) : null;
-                  final inspect = id != null && onInspectActivity != null;
-                  final waiting = item['waiting_requests'] as int;
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(title),
-                    subtitle: Text(waiting == 1 ? '1 demande en attente' : '$waiting demandes en attente'),
-                    trailing: inspect ? const Icon(Icons.chevron_right_rounded) : null,
-                    onTap: id != null && onInspectActivity != null ? () => onInspectActivity!(id) : null,
-                  );
-                }),
+              if (item['waiting_requests'] is int &&
+                  (item['waiting_requests'] as int) > 0)
+                Builder(
+                  builder: (context) {
+                    final ref = spaceMap(item['work_ref']);
+                    final id = ref?['kind'] == 'activity'
+                        ? spaceText(ref?['id'])
+                        : null;
+                    final inspect = id != null && onInspectActivity != null;
+                    final waiting = item['waiting_requests'] as int;
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(title),
+                      subtitle: Text(
+                        waiting == 1
+                            ? '1 demande en attente'
+                            : '$waiting demandes en attente',
+                      ),
+                      trailing: inspect
+                          ? const Icon(Icons.chevron_right_rounded)
+                          : null,
+                      onTap: id != null && onInspectActivity != null
+                          ? () => onInspectActivity!(id)
+                          : null,
+                    );
+                  },
+                ),
         if (!established)
           const Text('Le détail de certaines demandes n’est pas établi.'),
       ],

@@ -117,8 +117,11 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
     } on Object {
       // The source state decides whether cached data remains usable.
     } finally {
-      if (mounted && epoch == _scopeEpoch && identical(runtime, widget.runtime) &&
-          actor?.space.id == expectedId && actor?.perspective == perspective) {
+      if (mounted &&
+          epoch == _scopeEpoch &&
+          identical(runtime, widget.runtime) &&
+          actor?.space.id == expectedId &&
+          actor?.perspective == perspective) {
         setState(() => refreshing = false);
       }
     }
@@ -206,7 +209,12 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
             );
           }
           return StreamBuilder<StoredProjection?>(
-            key: ValueKey((openingRuntime, repository, space.id, widget.surface)),
+            key: ValueKey((
+              openingRuntime,
+              repository,
+              space.id,
+              widget.surface,
+            )),
             stream: relations
                 ? repository.watchRelationships(space)
                 : repository.watchPilot(space),
@@ -244,11 +252,25 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
                             ),
                             onInspectActivity: actor?.perspective.isAll == true
                                 ? (id) {
-                                    if (!mounted || openingEpoch != _scopeEpoch || !identical(widget.runtime, openingRuntime) ||
-                                        !identical(widget.runtime.space, repository) ||
+                                    if (!mounted ||
+                                        openingEpoch != _scopeEpoch ||
+                                        !identical(
+                                          widget.runtime,
+                                          openingRuntime,
+                                        ) ||
+                                        !identical(
+                                          widget.runtime.space,
+                                          repository,
+                                        ) ||
                                         actor?.space.id != space.id ||
-                                        actor?.perspective.isAll != true) return;
-                                    final route = spaceOwnerRoute(slug:space.slug,kind:'activity',id:id);
+                                        actor?.perspective.isAll != true) {
+                                      return;
+                                    }
+                                    final route = spaceOwnerRoute(
+                                      slug: space.slug,
+                                      kind: 'activity',
+                                      id: id,
+                                    );
                                     if (route != null) context.push(route);
                                   }
                                 : null,
