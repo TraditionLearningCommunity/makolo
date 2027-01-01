@@ -31,7 +31,7 @@ from subscriptions.security_services import (
     complete_subscription_transition_for_actor,
     create_entitlement_grant_for_actor,
 )
-from subscriptions.services import catalog_revision, prepare_plan_replacement, publish_plan_version, retire_plan_version, save_plan_version_billing_terms
+from subscriptions.services import catalog_revision, prepare_plan_replacement, publish_plan_version, remove_draft_plan_version_billing_terms, retire_plan_version, save_plan_version_billing_terms
 from subscriptions.transition_models import OPEN_TRANSITION_STATUSES, SubscriptionRequirementAssessment, SubscriptionTransition
 
 from .services import audit_action
@@ -310,6 +310,29 @@ class OperationsPlanVersionUpdateView(SubscriptionCatalogManageMixin, View):
     @transaction.atomic
     def post(self, request, version_id):
         version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
+        if request.POST.get("section") == "billing-remove":
+            revision = (request.POST.get("expected_revision") or "").strip()
+            reason = (request.POST.get("reason") or "").strip()
+            if request.POST.get("confirmed") != "yes" or not revision or not reason or len(reason) > 500:
+                messages.error(request, "Confirmez le retrait des conditions du brouillon et indiquez sa raison.")
+                return redirect("operations:subscription-version", version_id=version.pk)
+            try:
+                before = remove_draft_plan_version_billing_terms(version, actor=request.user, expected_revision=revision)
+            except ValidationError as exc:
+                messages.error(request, "; ".join(exc.messages))
+            else:
+                audit_action(
+                    actor=request.user,
+                    action="subscription.plan_version.billing_terms_removed",
+                    target_type="plan_version",
+                    target_id=version.pk,
+                    summary="Retrait des conditions tarifaires du brouillon",
+                    before={"billing_terms": before},
+                    after={"billing_terms": None},
+                    metadata={"reason": reason},
+                )
+                messages.success(request, "Les conditions du brouillon ont été retirées.")
+            return redirect("operations:subscription-version", version_id=version.pk)
         if request.POST.get("section") == "billing":
             form = PlanBillingTermsForm(request.POST)
             if form.is_valid():

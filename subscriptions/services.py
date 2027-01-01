@@ -5,6 +5,7 @@ import json
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from django.utils import timezone
 
 from .billing_models import PlanVersionBillingTerms
@@ -36,6 +37,42 @@ def save_plan_version_billing_terms(plan_version, *, amount, currency,
     terms.grace_period_days = grace_period_days
     terms.save()
     return terms
+
+
+@transaction.atomic
+def remove_draft_plan_version_billing_terms(plan_version, *, actor, expected_revision):
+    """Restore an unpublished draft's existing no-terms state, not a zero-price offer."""
+    from authorization.constants import PermissionCode
+    from authorization.services import can
+
+    if not can(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE):
+        raise PermissionDenied("Autorité de gestion du catalogue requise.")
+    version_id = getattr(plan_version, "pk", plan_version)
+    version = PlanVersion.objects.select_for_update().get(pk=version_id)
+    plan = SubscriptionPlan.objects.select_for_update().get(pk=version.plan_id)
+    if not can(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE):
+        raise PermissionDenied("L’autorité de gestion du catalogue a changé.")
+    if version.status != PlanVersionStatus.DRAFT:
+        raise CatalogTransitionError("Les conditions tarifaires historiques ne peuvent pas être retirées.")
+    if not expected_revision or catalog_revision(version, plan=plan) != expected_revision:
+        raise CatalogTransitionError("L’offre a changé. Relisez son brouillon avant de retirer les conditions.")
+    terms = PlanVersionBillingTerms.objects.filter(plan_version=version).first()
+    if terms is None:
+        raise CatalogTransitionError("Ce brouillon n’a plus de conditions tarifaires.")
+    before = {
+        "id": str(terms.pk),
+        "amount": str(terms.amount),
+        "currency": terms.currency,
+        "billing_period_unit": terms.billing_period_unit,
+        "billing_period_count": terms.billing_period_count,
+        "payment_due_days": terms.payment_due_days,
+        "grace_period_days": terms.grace_period_days,
+    }
+    try:
+        terms.delete()
+    except ProtectedError as exc:
+        raise CatalogTransitionError("Ces conditions sont liées à une pièce conservée et ne peuvent pas être retirées.") from exc
+    return before
 
 
 def catalog_revision(version, *, plan=None):
