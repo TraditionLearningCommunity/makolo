@@ -1,0 +1,73 @@
+"""Recognition draft editing through the owner service, never activation."""
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
+from django.shortcuts import get_object_or_404, redirect
+
+from authorization.constants import PermissionCode
+from authorization.services import can
+from recognition.draft_edit_forms import DraftPolicyForm, DraftRuleForm
+from recognition.draft_edit_services import draft_edit_confirmation, edit_policy_draft
+from recognition.models import PolicyStatus, RecognitionPolicy
+
+from .platform_web_views import PlatformView
+
+
+class PlatformRecognitionEditView(PlatformView):
+    module = "recognition_governance"
+    page = "recognition_edit"
+    heading = "Modifier le brouillon Recognition"
+    template_name = "platform/recognition_edit.html"
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
+        if not can(request.user, PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE):
+            raise PermissionDenied("Autorité de préparation Recognition requise.")
+        return super().dispatch(request, *args, **kwargs)
+
+    def _targets(self):
+        policy = get_object_or_404(RecognitionPolicy.objects.filter(status=PolicyStatus.DRAFT),
+                                   pk=self.kwargs["pk"])
+        rule = None
+        if self.kwargs.get("rule_pk"):
+            rule = get_object_or_404(policy.rules, pk=self.kwargs["rule_pk"])
+        return policy, rule
+
+    @staticmethod
+    def _form(policy, rule, data=None):
+        if rule is not None:
+            return DraftRuleForm(data=data, instance=rule)
+        return DraftPolicyForm(data=data, instance=policy)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        policy, rule = self._targets()
+        context.update(policy=policy, rule=rule,
+            form=kwargs.get("form") or self._form(policy, rule),
+            confirmation=draft_edit_confirmation(actor=self.request.user, policy=policy, rule=rule))
+        if rule is None:
+            context["rules"] = Paginator(policy.rules.order_by("priority", "code", "pk"), 40).get_page(
+                self.request.GET.get("rule_page"))
+        return context
+
+    def post(self, request, *args, **kwargs):
+        policy, rule = self._targets()
+        form = self._form(policy, rule, data=request.POST)
+        if request.POST.get("confirm") != "1" or not form.is_valid():
+            return self.render_to_response(self.get_context_data(form=form,
+                error_message="Vérifiez les champs et la confirmation."), status=400)
+        # No undeclared POST controls enter the owner service.
+        permitted = set(form.fields) | {"csrfmiddlewaretoken", "confirm", "reason", "confirmation"}
+        if set(request.POST) - permitted:
+            return self.render_to_response(self.get_context_data(form=form,
+                error_message="Champs d’édition non admis."), status=400)
+        try:
+            edited = edit_policy_draft(actor=request.user, policy_id=policy.pk, rule_id=rule.pk if rule else None,
+                values=form.cleaned_data, confirmation=request.POST.get("confirmation", ""),
+                reason=request.POST.get("reason", ""))
+        except ValidationError as exc:
+            return self.render_to_response(self.get_context_data(form=form, error_message="; ".join(exc.messages)),
+                                           status=409)
+        messages.success(request, "Brouillon modifié. Une simulation et une décision séparées restent nécessaires.")
+        return redirect("platform_web:recognition-edit", pk=edited.pk)

@@ -3,6 +3,7 @@ from .platform_trust_views import PlatformTrustCaseView
 from .platform_community_views import PlatformCommunityQueueView, PlatformCommunityReviewView, PlatformCommunityPreviewView
 from .platform_authority_views import PlatformOwnAuthorityView
 from .platform_recognition_prepare_views import PlatformRecognitionPrepareView
+from .platform_recognition_edit_views import PlatformRecognitionEditView
 from .platform_curation_views import PlatformCurationDecisionView, PlatformCurationDetailView, PlatformSubmissionReviewView
 
 from .platform_web_views import (
@@ -40,5 +41,7 @@ urlpatterns = [
     path("recognition/definitions/<str:kind>/<uuid:pk>/", PlatformRecognitionAvailabilityView.as_view(), name="recognition-availability"),
     path("recognition/<uuid:pk>/simulation/", PlatformRecognitionSimulationView.as_view(), name="recognition-simulation"),
     path("recognition/<uuid:pk>/prepare/", PlatformRecognitionPrepareView.as_view(), name="recognition-prepare"),
+    path("recognition/<uuid:pk>/edit/", PlatformRecognitionEditView.as_view(), name="recognition-edit"),
+    path("recognition/<uuid:pk>/rules/<uuid:rule_pk>/edit/", PlatformRecognitionEditView.as_view(), name="recognition-rule-edit"),
     path("recognition/<uuid:pk>/<str:action>/", PlatformRecognitionActionView.as_view(), name="recognition-action"),
 ]

@@ -72,6 +72,7 @@
 </form>
 <div class="tablebox" role="region" aria-label="Politiques et cycle de vie" tabindex="0"><table><thead><tr><th scope="col">Politique</th><th scope="col">Version</th><th scope="col">État</th><th scope="col">Activation</th><th scope="col">Décision autorisée</th></tr></thead><tbody>{% for policy in policies %}
 <tr><td>{{ policy.name }}</td><td>{{ policy.version_key }}</td><td>{{ policy.get_status_display }}</td><td>{{ policy.effective_from|date:'d/m/Y H:i'|default:'Non planifiée' }}</td><td>
+{% if can_simulate and policy.status == 'draft' %}<a class="link secondary" href="{% url 'platform_web:recognition-edit' policy.pk %}">Modifier le brouillon</a>{% endif %}
 {% if can_simulate and policy.status == 'draft' or can_simulate and policy.status == 'simulated' %}<a class="link secondary" href="{% url 'platform_web:recognition-simulation' policy.pk %}">Prévisualiser</a><a class="link secondary" href="{% url 'platform_web:recognition-action' policy.pk 'simulate' %}">Enregistrer simulation</a>{% endif %}
 {% if can_simulate and policy.status != 'draft' and policy.status != 'simulated' %}<a class="link secondary" href="{% url 'platform_web:recognition-prepare' policy.pk %}">Préparer une nouvelle version</a>{% endif %}
 {% if can_publish and policy.status == 'simulated' %}<a class="link secondary" href="{% url 'platform_web:recognition-action' policy.pk 'publish' %}">Planifier / publier</a>{% endif %}
