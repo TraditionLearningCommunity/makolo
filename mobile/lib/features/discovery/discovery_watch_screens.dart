@@ -421,16 +421,24 @@ class DiscoveryWatchResultsScreen extends StatefulWidget {
       _DiscoveryWatchResultsScreenState();
 }
 
+typedef _WatchPageScope = (DiscoveryRepository, String, int);
+
 class _DiscoveryWatchResultsScreenState
     extends State<DiscoveryWatchResultsScreen> {
   static const _selector = DiscoveryWatchSelector();
-  bool _refreshing = false;
+  final _pending = <_WatchPageScope, Future<void>>{};
   int _page = 1;
+  late Stream<StoredProjection?> _pageStream;
+  late Stream<DiscoverySourceState> _sourceStream;
+
+  _WatchPageScope get _scope => (widget.repository, widget.watchId, _page);
+  bool get _refreshing => _pending.containsKey(_scope);
 
   @override
   void initState() {
     super.initState();
-    unawaited(_acquire());
+    _bindPage();
+    unawaited(_refresh());
   }
 
   @override
@@ -439,144 +447,171 @@ class _DiscoveryWatchResultsScreenState
     if (oldWidget.watchId != widget.watchId ||
         !identical(oldWidget.repository, widget.repository)) {
       _page = 1;
-      _refreshing = false;
-      unawaited(_acquire());
+      _bindPage();
+      unawaited(_refresh());
     }
   }
 
-  Future<void> _acquire() async {
-    // Render the actor-scoped local page first, then refresh quietly.
-    final watchId = widget.watchId;
-    final repository = widget.repository;
-    final page = _page;
-    await repository.readWatchResults(watchId, page: page);
-    if (!mounted ||
-        !identical(repository, widget.repository) ||
-        widget.watchId != watchId ||
-        _page != page) {
-      return;
-    }
-    unawaited(_refresh());
+  void _bindPage() {
+    final (repository, watchId, page) = _scope;
+    // Keep streams stable through refresh state changes. The stored page is
+    // usable immediately and does not wait for acquisition of another page.
+    _pageStream = repository.watchWatchResults(watchId, page: page);
+    _sourceStream = repository.watchSource(
+      repository.watchResultsSource(watchId, page: page),
+    );
   }
 
-  Future<void> _refresh() async {
-    if (_refreshing) return;
-    setState(() => _refreshing = true);
+  Future<void> _refresh() {
+    final scope = _scope;
+    final existing = _pending[scope];
+    if (existing != null) return existing;
+    final request = Future<void>.microtask(() => _refreshPage(scope));
+    setState(() => _pending[scope] = request);
+    return request;
+  }
+
+  Future<void> _refreshPage(_WatchPageScope scope) async {
+    final (repository, watchId, page) = scope;
     try {
-      await widget.repository.refreshWatchResults(widget.watchId, page: _page);
+      await repository.refreshWatchResults(watchId, page: page);
     } on Object {
-      // Preserve any cached replay page.
+      // Preserve any still-authorized local replay page. The owner source
+      // distinguishes a refusal from temporary unavailability.
     } finally {
-      if (mounted) setState(() => _refreshing = false);
+      _pending.remove(scope);
+      if (mounted && scope == _scope) setState(() {});
     }
   }
 
   void _movePage(int page) {
-    if (page < 1) return;
-    setState(() => _page = page);
-    unawaited(_acquire());
+    if (page < 1 || page == _page) return;
+    setState(() {
+      _page = page;
+      _bindPage();
+    });
+    unawaited(_refresh());
   }
+
+  Widget _pageNavigation({required bool hasNext}) => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: MakoloSpacing.sm,
+    runSpacing: MakoloSpacing.sm,
+    children: [
+      MakoloActionButton(
+        label: 'Précédent',
+        onPressed: _page > 1 ? () => _movePage(_page - 1) : null,
+        appearance: MakoloActionAppearance.secondary,
+      ),
+      Text('Page $_page'),
+      MakoloActionButton(
+        label: 'Suivant',
+        onPressed: hasNext ? () => _movePage(_page + 1) : null,
+        appearance: MakoloActionAppearance.primary,
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Résultats de la veille'),
-        actions: [
-          MakoloIconActionButton(
-            tooltip: 'Actualiser',
-            onPressed: _refreshing ? null : _refresh,
-            icon: Icons.refresh_rounded,
-          ),
-        ],
-      ),
-      body: StreamBuilder<StoredProjection?>(
-        // A new Watch or Profile must not inherit a previous snapshot.
-        key: ValueKey(
-          'watch-results-${widget.repository.profileId}-${widget.watchId}-$_page',
-        ),
-        stream: widget.repository.watchWatchResults(
-          widget.watchId,
-          page: _page,
-        ),
+    return StreamBuilder<DiscoverySourceState>(
+      key: ValueKey(_scope),
+      stream: _sourceStream,
+      initialData: DiscoverySourceState.unknown,
+      builder: (context, sourceSnapshot) => StreamBuilder<StoredProjection?>(
+        key: ValueKey(_scope),
+        stream: _pageStream,
         builder: (context, snapshot) {
-          final result = _selector.results(snapshot.data);
-          if (snapshot.data == null) {
-            return Center(
-              child: _refreshing
-                  ? const MakoloSkeleton(lines: 5)
-                  : MakoloActionButton(
-                      label: 'Réessayer',
-                      onPressed: () => unawaited(_refresh()),
-                      appearance: MakoloActionAppearance.secondary,
-                    ),
-            );
+          final source = sourceSnapshot.data ?? DiscoverySourceState.unknown;
+          final unavailable = source.ownerUnavailable;
+          DiscoveryCollectionPresentation? result;
+          if (!unavailable && !sourceSnapshot.hasError && !snapshot.hasError &&
+              snapshot.data != null) {
+            try {
+              final candidate = _selector.results(snapshot.data);
+              if (candidate.page == _page) result = candidate;
+            } on FormatException {
+              // A malformed snapshot is not an empty collection.
+            }
           }
-          if (result.items.isEmpty) {
-            return RefreshIndicator(
+          final page = result;
+          final showRetry = page == null && !_refreshing;
+          final initialLoading = page == null && _refreshing && !unavailable;
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text('Résultats de la veille'),
+              actions: [
+                if (page != null)
+                  MakoloIconActionButton(
+                    tooltip: 'Actualiser',
+                    onPressed: _refreshing ? null : _refresh,
+                    icon: Icons.refresh_rounded,
+                  ),
+              ],
+            ),
+            body: RefreshIndicator(
               onRefresh: _refresh,
               child: ListView(
+                key: PageStorageKey(_scope),
                 physics: const AlwaysScrollableScrollPhysics(),
-                children: const [
-                  SizedBox(height: 120),
-                  Padding(
-                    padding: EdgeInsets.all(MakoloSpacing.inner),
-                    child: Center(
+                padding: const EdgeInsets.all(MakoloSpacing.inner),
+                children: [
+                  if (page == null) ...[
+                    if (initialLoading)
+                      const MakoloSkeleton(lines: 5)
+                    else
+                      Padding(
+                        padding: const EdgeInsets.all(MakoloSpacing.inner),
+                        child: Text(
+                          unavailable
+                            ? 'Cette page de la veille n’est pas disponible.'
+                            : 'Les résultats de cette page ne sont pas encore disponibles.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    if (showRetry)
+                      MakoloActionButton(
+                        label: 'Réessayer',
+                        onPressed: () => unawaited(_refresh()),
+                        appearance: MakoloActionAppearance.secondary,
+                      ),
+                  ] else if (page.items.isEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.all(MakoloSpacing.inner),
                       child: Text(
-                        'Aucune correspondance pour le moment.',
+                        source.lastErrorCode != null || _refreshing ||
+                            source.lastSuccessAt == null
+                          ? 'Aucune correspondance dans cette page conservée.'
+                          : 'Aucune correspondance dans cette page.',
                         textAlign: TextAlign.center,
                       ),
                     ),
-                  ),
+                  ] else ...[
+                    for (final item in page.items) ...[
+                      MakoloCard(
+                        onTap: () {
+                          // Existing owner N2 handoff, never an engagement.
+                          widget.onOpenItem(item.family, item.id);
+                        },
+                        semanticLabel: 'Opportunité. ${item.title}',
+                        child: MakoloStatusMetadataAction(
+                          title: item.title,
+                          subtitle: item.summary.isEmpty ? null : item.summary,
+                          status: item.availability == null
+                              ? null
+                              : MakoloStatus(label: item.availability!),
+                          action: const Icon(Icons.chevron_right_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: MakoloSpacing.sm),
+                    ],
+                  ],
+                  const SizedBox(height: MakoloSpacing.md),
+                  if (_page > 1 || page != null)
+                    _pageNavigation(hasNext: page?.hasNext == true),
                 ],
               ),
-            );
-          }
-          return RefreshIndicator(
-            onRefresh: _refresh,
-            child: ListView(
-              key: ValueKey('watch-${widget.watchId}-page-$_page'),
-              padding: const EdgeInsets.all(MakoloSpacing.inner),
-              children: [
-                for (final item in result.items) ...[
-                  MakoloCard(
-                    onTap: () {
-                      // Watch replays the canonical Discovery N2 identity,
-                      // not an Activity-only depth or an engagement action.
-                      widget.onOpenItem(item.family, item.id);
-                    },
-                    semanticLabel: 'Opportunité. ${item.title}',
-                    child: MakoloStatusMetadataAction(
-                      title: item.title,
-                      subtitle: item.summary.isEmpty ? null : item.summary,
-                      status: item.availability == null
-                          ? null
-                          : MakoloStatus(label: item.availability!),
-                      action: const Icon(Icons.chevron_right_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: MakoloSpacing.sm),
-                ],
-                Row(
-                  children: [
-                    MakoloActionButton(
-                      label: 'Précédent',
-                      onPressed: _page > 1 ? () => _movePage(_page - 1) : null,
-                      appearance: MakoloActionAppearance.secondary,
-                    ),
-                    const Spacer(),
-                    Text('Page $_page'),
-                    const Spacer(),
-                    MakoloActionButton(
-                      label: 'Suivant',
-                      onPressed: result.hasNext
-                          ? () => _movePage(_page + 1)
-                          : null,
-                      appearance: MakoloActionAppearance.primary,
-                    ),
-                  ],
-                ),
-              ],
             ),
           );
         },
