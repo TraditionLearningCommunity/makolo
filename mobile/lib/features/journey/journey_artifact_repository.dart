@@ -239,7 +239,8 @@ class SpaceBeneficiaryResourcesRepository {
           scope['id'] != space.id ||
           scope['slug'] != space.slug ||
           payload['journey_id'] != journeyId ||
-          !PreparationResourceProjection.decodeItems(payload['resources']).complete) {
+          !PreparationResourceProjection.decodeItems(payload['resources'])
+              .complete) {
         throw const FormatException('Unexpected Space Preparation owner');
       }
       return AcquiredProjection(schemaVersion: 1, payload: payload);
@@ -254,22 +255,43 @@ class SpaceBeneficiaryResourcesRepository {
       );
 
   Future<StoredProjection?> read(SpaceActorIdentity space, String journeyId) =>
-      store.readProjection(projectionKind, resourceKey: resourceKey(space, journeyId));
+      store.readProjection(
+        projectionKind,
+        resourceKey: resourceKey(space, journeyId),
+      );
 
-  Stream<OwnerSourceState> watchSource(SpaceActorIdentity space, String journeyId) =>
-      watchOwnerSourceState(database: database, profileId: profileId,
-          sourceKey: sourceFor(space, journeyId).sourceKey);
+  Stream<OwnerSourceState> watchSource(
+    SpaceActorIdentity space,
+    String journeyId,
+  ) => watchOwnerSourceState(
+    database: database,
+    profileId: profileId,
+    sourceKey: sourceFor(space, journeyId).sourceKey,
+  );
 
-  Future<OwnerSourceState> readSource(SpaceActorIdentity space, String journeyId) =>
-      readOwnerSourceState(database: database, profileId: profileId,
-          sourceKey: sourceFor(space, journeyId).sourceKey);
+  Future<OwnerSourceState> readSource(
+    SpaceActorIdentity space,
+    String journeyId,
+  ) => readOwnerSourceState(
+    database: database,
+    profileId: profileId,
+    sourceKey: sourceFor(space, journeyId).sourceKey,
+  );
 
-  Future<void> acquireIfNeeded(SpaceActorIdentity space, String journeyId) async {
+  Future<void> acquireIfNeeded(
+    SpaceActorIdentity space,
+    String journeyId,
+  ) async {
     final local = await read(space, journeyId);
     final source = await readSource(space, journeyId);
     if (PreparationResourceProjection.needsAcquisition(
-      local, source, freshnessPolicy, itemsKey: 'resources',
-    )) await refresh(space, journeyId);
+      local,
+      source,
+      freshnessPolicy,
+      itemsKey: 'resources',
+    )) {
+      await refresh(space, journeyId);
+    }
   }
 
   Future<void> refresh(SpaceActorIdentity space, String journeyId) async {

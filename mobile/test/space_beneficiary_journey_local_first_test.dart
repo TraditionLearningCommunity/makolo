@@ -100,29 +100,52 @@ void main() {
     expect(source.path, contains('beneficiary/journeys/'));
   });
 
-  test('Space Preparation uses owner scope separate from personal resource lists', () async {
-    final database = MakoloDatabase.memory();
-    addTearDown(database.close);
-    final store = ProfileStore(database, 'profile-one');
-    final repository = SpaceBeneficiaryResourcesRepository(
-      database: database, store: store, profileId: 'profile-one',
-    );
-    final first = SpaceActorIdentity(id:'space-a', slug:'espace-a');
-    final second = SpaceActorIdentity(id:'space-b', slug:'espace-b');
-    const id = 'journey-a';
-    final source = repository.sourceFor(first,id);
-    expect(source.actorScope.spaceId, first.id);
-    expect(source.resourceKey, 'space-a:journey-a');
-    await store.putProjection(kind:source.projectionKind, resourceKey:source.resourceKey,
-      schemaVersion:1, payload:const {'resources':[
-        {'id':'r','title':'Consignes','kind':'text','version':1},
-      ]});
-    // Fresh complete list: no transport needed even without an engine.
-    await repository.acquireIfNeeded(first,id);
-    expect((await repository.read(first,id))?.payload['resources'], hasLength(1));
-    expect(await repository.read(second,id), isNull);
-    expect(await store.readProjection('preparation.journey.resources', resourceKey:id), isNull);
-    // A missing owner list in another Space must not borrow the first cache.
-    await expectLater(repository.acquireIfNeeded(second,id), throwsStateError);
-  });
+  test(
+    'Space Preparation uses owner scope separate from personal resource lists',
+    () async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, 'profile-one');
+      final repository = SpaceBeneficiaryResourcesRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-one',
+      );
+      final first = SpaceActorIdentity(id: 'space-a', slug: 'espace-a');
+      final second = SpaceActorIdentity(id: 'space-b', slug: 'espace-b');
+      const id = 'journey-a';
+      final source = repository.sourceFor(first, id);
+      expect(source.actorScope.spaceId, first.id);
+      expect(source.resourceKey, 'space-a:journey-a');
+      await store.putProjection(
+        kind: source.projectionKind,
+        resourceKey: source.resourceKey,
+        schemaVersion: 1,
+        payload: const {
+          'resources': [
+            {'id': 'r', 'title': 'Consignes', 'kind': 'text', 'version': 1},
+          ],
+        },
+      );
+      // Fresh complete list: no transport needed even without an engine.
+      await repository.acquireIfNeeded(first, id);
+      expect(
+        (await repository.read(first, id))?.payload['resources'],
+        hasLength(1),
+      );
+      expect(await repository.read(second, id), isNull);
+      expect(
+        await store.readProjection(
+          'preparation.journey.resources',
+          resourceKey: id,
+        ),
+        isNull,
+      );
+      // A missing owner list in another Space must not borrow the first cache.
+      await expectLater(
+        repository.acquireIfNeeded(second, id),
+        throwsStateError,
+      );
+    },
+  );
 }

@@ -63,13 +63,21 @@ class _PreparationResourcesScreenState
     final source = await repository.readSource(id);
     if (!_sameOwner(revision, repository, id)) return;
     final path = widget.resourcesPath;
-    if (path != null && !PreparationResourcesRepository.acceptsOwnerPath(id, path)) return;
+    if (path != null &&
+        !PreparationResourcesRepository.acceptsOwnerPath(id, path)) {
+      return;
+    }
     await _restoreLocalFiles(
       PreparationResourcesRepository.ownerDenied(source) ? null : local,
     );
     if (!_sameOwner(revision, repository, id)) return;
     if (!PreparationResourceProjection.needsAcquisition(
-        local, source, PreparationResourcesRepository.freshnessPolicy)) return;
+      local,
+      source,
+      PreparationResourcesRepository.freshnessPolicy,
+    )) {
+      return;
+    }
     await _refresh(onlyIfNeeded: true);
   }
 
@@ -257,9 +265,11 @@ class _PreparationResourcesScreenState
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<StoredProjection?>(
-      key: ValueKey(
-        (widget.repository, widget.journeyId, widget.resourcesPath),
-      ),
+      key: ValueKey((
+        widget.repository,
+        widget.journeyId,
+        widget.resourcesPath,
+      )),
       stream: widget.repository.watchResources(widget.journeyId),
       builder: (context, projectionSnapshot) {
         return StreamBuilder<OwnerSourceState>(
@@ -267,14 +277,20 @@ class _PreparationResourcesScreenState
           builder: (context, sourceSnapshot) {
             final source = sourceSnapshot.data ?? OwnerSourceState.unknown;
             final path = widget.resourcesPath;
-            final invalidPath = path != null &&
-                !PreparationResourcesRepository.acceptsOwnerPath(widget.journeyId, path);
-            final ownerDenied = invalidPath ||
+            final invalidPath =
+                path != null &&
+                !PreparationResourcesRepository.acceptsOwnerPath(
+                  widget.journeyId,
+                  path,
+                );
+            final ownerDenied =
+                invalidPath ||
                 PreparationResourcesRepository.ownerDenied(source);
             // Resolve the persisted owner-denial state before showing private
             // local content; a previous snapshot never overrides that denial.
             final projection = ownerDenied || !sourceSnapshot.hasData
-                ? null : projectionSnapshot.data;
+                ? null
+                : projectionSnapshot.data;
             final decoded = PreparationResourceProjection.decode(projection);
             final items = decoded.items;
             final freshness = projection == null
@@ -284,8 +300,8 @@ class _PreparationResourcesScreenState
                     now: DateTime.now(),
                     invalidated: source.invalidated,
                   );
-            final available = projection != null &&
-                (decoded.complete || items.isNotEmpty);
+            final available =
+                projection != null && (decoded.complete || items.isNotEmpty);
             // Only an explicit owner denial withdraws this local depth.
 
             final surface = _surfaceAdapter.adapt(
@@ -335,7 +351,8 @@ class _PreparationResourcesScreenState
                         )
                       : const MakoloEmptyState(
                           title: 'Documents et instructions',
-                          body: 'Les ressources ne sont pas encore disponibles.',
+                          body:
+                              'Les ressources ne sont pas encore disponibles.',
                         ),
                   initialLoading: const MakoloLoadingState(
                     label: 'Chargement des ressources de préparation…',

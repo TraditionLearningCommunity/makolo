@@ -20,16 +20,25 @@ class PreparationResourceProjection {
     OwnerSourceState source,
     FreshnessPolicy policy, {
     String itemsKey = 'items',
-  }) => projection == null || !decode(projection, itemsKey: itemsKey).complete ||
-      policy.evaluate(projection, now: DateTime.now(),
-          invalidated: source.invalidated) != FreshnessState.fresh;
+  }) =>
+      projection == null ||
+      !decode(projection, itemsKey: itemsKey).complete ||
+      policy.evaluate(
+            projection,
+            now: DateTime.now(),
+            invalidated: source.invalidated,
+          ) !=
+          FreshnessState.fresh;
 
   static PreparationResourceProjection decode(
-    StoredProjection? projection, {String itemsKey = 'items'},
-  ) => decodeItems(projection?.payload[itemsKey]);
+    StoredProjection? projection, {
+    String itemsKey = 'items',
+  }) => decodeItems(projection?.payload[itemsKey]);
 
   static PreparationResourceProjection decodeItems(Object? raw) {
-    if (raw is! List) return const PreparationResourceProjection([], complete: false);
+    if (raw is! List) {
+      return const PreparationResourceProjection([], complete: false);
+    }
     final items = <PreparationResource>[];
     final seen = <String>{};
     var complete = true;
@@ -44,28 +53,35 @@ class PreparationResourceProjection {
         continue;
       }
       final kind = _string(value['kind']) ?? 'resource';
-      final version = value['version'] == null ? 1 : _wholeNumber(value['version']);
+      final version = value['version'] == null
+          ? 1
+          : _wholeNumber(value['version']);
       // Missing version means the historical initial version; a corrupt
       // non-positive version is not a legitimate file version or complete list.
       if (version == null || version <= 0) {
         complete = false;
         continue;
       }
-      items.add(PreparationResource(
-        id: id.trim(),
-        title: _string(value['title']) ?? 'Ressource',
-        description: _string(value['description']),
-        kind: kind,
-        version: version,
-        occurrenceId: _string(value['occurrence_id']),
-        text: _string(value['text']),
-        externalUrl: _string(value['external_url']),
-        downloadUrl: _string(value['download_url']),
-        mimeType: _string(value['mime_type']),
-        size: _wholeNumber(value['size']),
-      ));
+      items.add(
+        PreparationResource(
+          id: id.trim(),
+          title: _string(value['title']) ?? 'Ressource',
+          description: _string(value['description']),
+          kind: kind,
+          version: version,
+          occurrenceId: _string(value['occurrence_id']),
+          text: _string(value['text']),
+          externalUrl: _string(value['external_url']),
+          downloadUrl: _string(value['download_url']),
+          mimeType: _string(value['mime_type']),
+          size: _wholeNumber(value['size']),
+        ),
+      );
     }
-    return PreparationResourceProjection(List.unmodifiable(items), complete: complete);
+    return PreparationResourceProjection(
+      List.unmodifiable(items),
+      complete: complete,
+    );
   }
 }
 
@@ -104,7 +120,9 @@ String? _string(Object? value) {
 
 int? _wholeNumber(Object? value) {
   if (value is int) return value;
-  if (value is num && value.isFinite && value == value.truncate()) return value.toInt();
+  if (value is num && value.isFinite && value == value.truncate()) {
+    return value.toInt();
+  }
   if (value is String) return int.tryParse(value);
   return null;
 }

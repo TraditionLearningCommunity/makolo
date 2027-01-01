@@ -39,7 +39,8 @@ class _SpaceBeneficiaryResourcesScreenState
 
   bool get _actorValid {
     final actor = widget.runtime.actorContext?.value;
-    return actor is SpaceActorContext && actor.space == widget.space &&
+    return actor is SpaceActorContext &&
+        actor.space == widget.space &&
         widget.runtime.session?.profileId == _repository.profileId;
   }
 
@@ -63,7 +64,8 @@ class _SpaceBeneficiaryResourcesScreenState
   @override
   void didUpdateWidget(covariant SpaceBeneficiaryResourcesScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.runtime != widget.runtime || oldWidget.space != widget.space ||
+    if (oldWidget.runtime != widget.runtime ||
+        oldWidget.space != widget.space ||
         oldWidget.journeyId != widget.journeyId) {
       oldWidget.runtime.actorContext?.removeListener(_actorChanged);
       _epoch++;
@@ -100,8 +102,12 @@ class _SpaceBeneficiaryResourcesScreenState
     final repository = _repository;
     final space = widget.space;
     final journeyId = widget.journeyId;
-    bool current() => mounted && revision == _epoch && _actorValid &&
-        identical(repository, _repository) && space == widget.space &&
+    bool current() =>
+        mounted &&
+        revision == _epoch &&
+        _actorValid &&
+        identical(repository, _repository) &&
+        space == widget.space &&
         journeyId == widget.journeyId;
     setState(() {
       _loading = true;
@@ -114,14 +120,20 @@ class _SpaceBeneficiaryResourcesScreenState
         await repository.refresh(space, journeyId);
       }
       final source = await repository.readSource(space, journeyId);
-      if (current()) setState(() =>
-          _denied = PreparationResourceProjection.ownerDenied(source));
+      if (current()) {
+        setState(
+          () => _denied = PreparationResourceProjection.ownerDenied(source),
+        );
+      }
     } on MakoloApiError catch (error) {
       if (!current()) return;
       if (error.statusCode == 403 || error.statusCode == 404) {
         await repository.store.deleteProjection(
           SpaceBeneficiaryResourcesRepository.projectionKind,
-          resourceKey: SpaceBeneficiaryResourcesRepository.resourceKey(space, journeyId),
+          resourceKey: SpaceBeneficiaryResourcesRepository.resourceKey(
+            space,
+            journeyId,
+          ),
         );
         if (current()) setState(() => _denied = true);
       } else {
@@ -131,7 +143,9 @@ class _SpaceBeneficiaryResourcesScreenState
       }
     } on Object {
       if (current()) {
-        setState(() => _error = 'Les ressources ne sont pas encore disponibles.');
+        setState(
+          () => _error = 'Les ressources ne sont pas encore disponibles.',
+        );
       }
     } finally {
       if (current()) setState(() => _loading = false);
@@ -158,14 +172,18 @@ class _SpaceBeneficiaryResourcesScreenState
             key: ValueKey((_repository, widget.space.id, widget.journeyId)),
             stream: _repository.watchSource(widget.space, widget.journeyId),
             builder: (context, source) {
-              if (source.hasData && PreparationResourceProjection.ownerDenied(source.data!)) {
-                return const Center(child: Text('Ressources non accessibles pour cet Espace.'));
+              if (source.hasData &&
+                  PreparationResourceProjection.ownerDenied(source.data!)) {
+                return const Center(
+                  child: Text('Ressources non accessibles pour cet Espace.'),
+                );
               }
               return StreamBuilder<StoredProjection?>(
                 stream: _repository.watch(widget.space, widget.journeyId),
                 builder: (context, snapshot) {
                   final decoded = PreparationResourceProjection.decode(
-                    source.hasData ? snapshot.data : null, itemsKey: 'resources',
+                    source.hasData ? snapshot.data : null,
+                    itemsKey: 'resources',
                   );
                   final resources = decoded.items;
                   final usable = decoded.complete || resources.isNotEmpty;
@@ -174,9 +192,14 @@ class _SpaceBeneficiaryResourcesScreenState
                     children: [
                       if (_loading && !usable) const LinearProgressIndicator(),
                       if (!usable && !_loading)
-                        Text(_error ?? 'Les ressources ne sont pas encore disponibles.'),
+                        Text(
+                          _error ??
+                              'Les ressources ne sont pas encore disponibles.',
+                        ),
                       if (decoded.complete && resources.isEmpty)
-                        const Text('Aucune ressource publiée pour cette démarche.'),
+                        const Text(
+                          'Aucune ressource publiée pour cette démarche.',
+                        ),
                       for (final resource in resources)
                         Card(
                           child: ListTile(
@@ -191,7 +214,8 @@ class _SpaceBeneficiaryResourcesScreenState
                               if (resource.kind == 'text') {
                                 _showText(resource.title, resource.text ?? '');
                               } else if (resource.kind == 'file' &&
-                                  path != null && widget.runtime.api != null) {
+                                  path != null &&
+                                  widget.runtime.api != null) {
                                 Navigator.of(context).push(
                                   MaterialPageRoute<void>(
                                     builder: (_) => JourneyOwnerFileReader(
@@ -206,7 +230,10 @@ class _SpaceBeneficiaryResourcesScreenState
                                   ),
                                 );
                               } else if (resource.kind == 'url') {
-                                _showText('Source externe', resource.externalUrl ?? '');
+                                _showText(
+                                  'Source externe',
+                                  resource.externalUrl ?? '',
+                                );
                               }
                             },
                           ),

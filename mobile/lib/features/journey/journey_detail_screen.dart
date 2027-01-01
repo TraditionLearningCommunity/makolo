@@ -354,54 +354,58 @@ class _JourneyDetailScreenState extends State<JourneyDetailScreen> {
                     repository: widget.resourcesRepository,
                     profileId: widget.repository.profileId,
                     journeyId: widget.journeyId,
-                    resourcesLink: available ? presentation.resourcesLink : null,
+                    resourcesLink: available
+                        ? presentation.resourcesLink
+                        : null,
                     refreshRevision: _resourceRefreshRevision,
-                    builder: (context, resourcesPreview, resourcesKnown) => _JourneyContent(
-                      scrollScope: (
-                        widget.repository.profileId,
-                        widget.journeyId,
-                      ),
-                      presentation: presentation,
-                      resourcesPreview: resourcesPreview,
-                      resourcesKnown: resourcesKnown,
-                      onOpenPaymentObligation: widget.onOpenPaymentObligation,
-                      onOpenCommerceOrder: widget.onOpenCommerceOrder,
-                      onOpenArtifacts: widget.onOpenArtifacts,
-                      onOpenIntake: widget.onOpenIntake == null
-                          ? null
-                          : () async {
-                              await widget.onOpenIntake!();
-                              if (mounted) await _refresh();
-                            },
-                      invitationEnabled:
-                          widget.api != null &&
-                          !_respondingInvitation &&
-                          _invitationPhase != MakoloActionPhase.confirmed &&
-                          _invitationPhase != MakoloActionPhase.unavailable,
-                      invitationDecision: _invitationDecision,
-                      invitationPhase: _invitationPhase,
-                      invitationNotice: _invitationNotice,
-                      onInvitationDecision: _respondToInvitation,
-                      onOpenForm: widget.onOpenForm,
-                      onOpenRequirement: widget.onOpenRequirement,
-                      onOpenResources: widget.onOpenResources,
-                      onOpenActivity: widget.onOpenActivity,
-                      onOpenOccurrence: widget.onOpenOccurrence,
-                      onOpenAccess: widget.onOpenAccess,
-                      onOpenDayOf: widget.onOpenDayOf,
-                      onOpenLive: widget.onOpenLive,
-                      conversationEntry:
-                          widget.conversations != null &&
-                              widget.onOpenConversation != null
-                          ? ConversationContextAction(
-                              repository: widget.conversations!,
-                              kind: 'journey',
-                              contextId: widget.journeyId,
-                              onOpen: widget.onOpenConversation!,
-                              iconOnly: true,
-                            )
-                          : null,
-                    ),
+                    builder: (context, resourcesPreview, resourcesKnown) =>
+                        _JourneyContent(
+                          scrollScope: (
+                            widget.repository.profileId,
+                            widget.journeyId,
+                          ),
+                          presentation: presentation,
+                          resourcesPreview: resourcesPreview,
+                          resourcesKnown: resourcesKnown,
+                          onOpenPaymentObligation:
+                              widget.onOpenPaymentObligation,
+                          onOpenCommerceOrder: widget.onOpenCommerceOrder,
+                          onOpenArtifacts: widget.onOpenArtifacts,
+                          onOpenIntake: widget.onOpenIntake == null
+                              ? null
+                              : () async {
+                                  await widget.onOpenIntake!();
+                                  if (mounted) await _refresh();
+                                },
+                          invitationEnabled:
+                              widget.api != null &&
+                              !_respondingInvitation &&
+                              _invitationPhase != MakoloActionPhase.confirmed &&
+                              _invitationPhase != MakoloActionPhase.unavailable,
+                          invitationDecision: _invitationDecision,
+                          invitationPhase: _invitationPhase,
+                          invitationNotice: _invitationNotice,
+                          onInvitationDecision: _respondToInvitation,
+                          onOpenForm: widget.onOpenForm,
+                          onOpenRequirement: widget.onOpenRequirement,
+                          onOpenResources: widget.onOpenResources,
+                          onOpenActivity: widget.onOpenActivity,
+                          onOpenOccurrence: widget.onOpenOccurrence,
+                          onOpenAccess: widget.onOpenAccess,
+                          onOpenDayOf: widget.onOpenDayOf,
+                          onOpenLive: widget.onOpenLive,
+                          conversationEntry:
+                              widget.conversations != null &&
+                                  widget.onOpenConversation != null
+                              ? ConversationContextAction(
+                                  repository: widget.conversations!,
+                                  kind: 'journey',
+                                  contextId: widget.journeyId,
+                                  onOpen: widget.onOpenConversation!,
+                                  iconOnly: true,
+                                )
+                              : null,
+                        ),
                   ),
                 ),
               ),
@@ -431,10 +435,12 @@ class _JourneyResourcesBoundary extends StatefulWidget {
   final String journeyId;
   final String? resourcesLink;
   final int refreshRevision;
-  final Widget Function(BuildContext, List<JourneyResourcePreview>, bool) builder;
+  final Widget Function(BuildContext, List<JourneyResourcePreview>, bool)
+  builder;
 
   @override
-  State<_JourneyResourcesBoundary> createState() => _JourneyResourcesBoundaryState();
+  State<_JourneyResourcesBoundary> createState() =>
+      _JourneyResourcesBoundaryState();
 }
 
 class _JourneyResourcesBoundaryState extends State<_JourneyResourcesBoundary> {
@@ -459,20 +465,24 @@ class _JourneyResourcesBoundaryState extends State<_JourneyResourcesBoundary> {
   void _bind() {
     final repository = widget.repository;
     _projection = _validLink && _sameProfile
-        ? repository?.watchResources(widget.journeyId) : null;
+        ? repository?.watchResources(widget.journeyId)
+        : null;
     _source = _validLink && _sameProfile
-        ? repository?.watchSource(widget.journeyId) : null;
+        ? repository?.watchSource(widget.journeyId)
+        : null;
   }
 
   @override
   void didUpdateWidget(covariant _JourneyResourcesBoundary oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final identityChanged = oldWidget.repository != widget.repository ||
+    final identityChanged =
+        oldWidget.repository != widget.repository ||
         oldWidget.profileId != widget.profileId ||
         oldWidget.journeyId != widget.journeyId ||
         oldWidget.resourcesLink != widget.resourcesLink;
     if (identityChanged) _bind();
-    if (identityChanged || oldWidget.refreshRevision != widget.refreshRevision) {
+    if (identityChanged ||
+        oldWidget.refreshRevision != widget.refreshRevision) {
       unawaited(_acquire());
     }
   }
@@ -480,10 +490,13 @@ class _JourneyResourcesBoundaryState extends State<_JourneyResourcesBoundary> {
   Future<void> _acquire() async {
     final repository = widget.repository;
     final link = widget.resourcesLink;
-    if (repository == null || link == null || !_sameProfile || !_validLink) return;
+    if (repository == null || link == null || !_sameProfile || !_validLink) {
+      return;
+    }
     try {
       await repository.acquireIfNeeded(
-        journeyId: widget.journeyId, resourcesPath: link,
+        journeyId: widget.journeyId,
+        resourcesPath: link,
       );
     } on Object {
       // Preparation is independent from Journey. Already-authorized local
@@ -493,13 +506,20 @@ class _JourneyResourcesBoundaryState extends State<_JourneyResourcesBoundary> {
 
   @override
   Widget build(BuildContext context) {
-    final scope = (widget.repository, widget.profileId, widget.journeyId, widget.resourcesLink);
+    final scope = (
+      widget.repository,
+      widget.profileId,
+      widget.journeyId,
+      widget.resourcesLink,
+    );
     return StreamBuilder<OwnerSourceState>(
       key: ValueKey(scope),
       stream: _source,
       builder: (context, source) {
-        final invalid = !_validLink || (widget.repository != null && !_sameProfile);
-        final denied = source.hasData &&
+        final invalid =
+            !_validLink || (widget.repository != null && !_sameProfile);
+        final denied =
+            source.hasData &&
             PreparationResourcesRepository.ownerDenied(source.data!);
         return StreamBuilder<StoredProjection?>(
           key: ValueKey(scope),
@@ -507,11 +527,17 @@ class _JourneyResourcesBoundaryState extends State<_JourneyResourcesBoundary> {
           builder: (context, snapshot) {
             // Keep the N3 content in the same subtree while source state is
             // acquired, so its scroll and expansion state do not jump.
-            if (invalid || denied) return widget.builder(context, const [], true);
-            if (!source.hasData) return widget.builder(context, const [], false);
+            if (invalid || denied) {
+              return widget.builder(context, const [], true);
+            }
+            if (!source.hasData) {
+              return widget.builder(context, const [], false);
+            }
             final decoded = PreparationResourceProjection.decode(snapshot.data);
-            return widget.builder(context,
-              JourneyResourcePreview.fromResources(decoded.items), decoded.complete,
+            return widget.builder(
+              context,
+              JourneyResourcePreview.fromResources(decoded.items),
+              decoded.complete,
             );
           },
         );

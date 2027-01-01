@@ -138,7 +138,9 @@ class JourneyResourcePreview {
   static List<JourneyResourcePreview> fromProjection(
     StoredProjection? projection,
   ) {
-    return fromResources(PreparationResourceProjection.decode(projection).items);
+    return fromResources(
+      PreparationResourceProjection.decode(projection).items,
+    );
   }
 
   static List<JourneyResourcePreview> fromResources(
@@ -146,8 +148,11 @@ class JourneyResourcePreview {
   ) => List.unmodifiable([
     for (final resource in resources)
       JourneyResourcePreview(
-        id: resource.id, title: resource.title, kind: resource.kind,
-        description: resource.description, mimeType: resource.mimeType,
+        id: resource.id,
+        title: resource.title,
+        kind: resource.kind,
+        description: resource.description,
+        mimeType: resource.mimeType,
       ),
   ]);
 }

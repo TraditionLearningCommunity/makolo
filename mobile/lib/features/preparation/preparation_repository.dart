@@ -182,7 +182,9 @@ class PreparationResourcesRepository {
             })
             .toList(growable: false);
         if (!PreparationResourceProjection.decodeItems(items).complete) {
-          throw const FormatException('Incomplete Preparation owner resources list.');
+          throw const FormatException(
+            'Incomplete Preparation owner resources list.',
+          );
         }
         return AcquiredProjection(schemaVersion: 1, payload: {'items': items});
       },
@@ -211,7 +213,13 @@ class PreparationResourcesRepository {
     }
     final local = await readResources(journeyId);
     final source = await readSource(journeyId);
-    if (!PreparationResourceProjection.needsAcquisition(local, source, freshnessPolicy)) return;
+    if (!PreparationResourceProjection.needsAcquisition(
+      local,
+      source,
+      freshnessPolicy,
+    )) {
+      return;
+    }
     await refresh(journeyId: journeyId, resourcesPath: resourcesPath);
   }
 
