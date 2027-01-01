@@ -21,3 +21,8 @@ Quatre tests widget ajoutés au renderer existant : (1) simultanéité des deux 
 ## Reliquats
 
 Ordre de priorité entre faits d'un même domaine reste celui fourni par le propriétaire, pas de score ou d'inférence locale. Les vrais changements temporels, sources de faits plus riches, observations de positions et médias, couverture de producteurs, fuseau de référence de l'Occurrence, Web et qualification opérateur sur appareil restent à examiner séparément. La nouvelle présentation ne remplace pas la recette Samsung. Pas de main, déploiement, mutation de données réelles ni déplacement de ref par ce candidat.
+
+
+### Qualification effective
+
+Code formaté `98a24769b8e842dead88d7f4833c959afd30e9d3`, arbre `c78fa09c24a8cd1551579245d764fbdae9ad41bf` ; deux blobs Dart formatés et vérifiés, analyse 2 fichiers sans problème. 8 suites Flutter ciblées (occurrence_experience_content, jour_j_live_closeout, occurrence_continuity_l6, occurrence_sync_revocation_l6, occurrence_scope_parser_l6, occurrence_owner_queue_continuity, occurrence_readiness_scope, occurrence_scanner_context_race) **44/44 réussites**, 7s, exit0, journal SHA256 `7e54dae775d343467c5ec8b714665a38618d0b6de8a550b712479285112bf5c0`. Producteur et autorité backend inchangés ; aucun nouveau test serveur/PG, Web ou Samsung exécuté. Matrice 513 entrées conservées, quatre ID concernés uniquement ; aucune clôture physique.
