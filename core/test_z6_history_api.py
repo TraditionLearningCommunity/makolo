@@ -351,6 +351,112 @@ class Z6PersonalHistoryAPIContractTests(TestCase):
         )
         self.assertNotIn("history", response.json()["data"])
 
+    def test_web_history_and_api_share_order(self):
+        from django.test import Client
+        from django.urls import reverse
+
+        happened_at = self.now - timedelta(hours=3)
+        used = Access.objects.create(
+            beneficiary=self.owner, activity=self.activity,
+            occurrence=self.past_occurrence, status=AccessStatus.USED,
+        )
+        AccessUse.objects.create(
+            access=used, result=AccessUseResult.ACCEPTED, used_at=happened_at,
+        )
+        journey = self._journey(status=JourneyStatus.FULFILLED, fulfilled_at=happened_at)
+        Access.objects.filter(pk=used.pk).update(created_at=self.now - timedelta(days=3))
+        Journey.objects.filter(pk=journey.pk).update(created_at=self.now - timedelta(days=1))
+        self.client.force_authenticate(self.owner)
+        api = self.client.get("/api/v1/me/history/").json()["data"]
+        refs = [(row["kind"], row["source"]["id"]) for row in api["items"]]
+        self.assertEqual(refs, [("journey", str(journey.pk)), ("access", str(used.pk))])
+        web_client = Client()
+        web_client.force_login(self.owner)
+        response = web_client.get(reverse("core:participant-history"))
+        self.assertEqual(response.status_code, 200)
+        web_refs = [
+            (item["kind"], str(item["access_card"]["access"].pk if item["kind"] == "access"
+                 else item["journey_card"]["journey"].pk))
+            for item in response.context["history_items"]
+        ]
+        self.assertEqual(web_refs, refs)
+        web_client.force_login(self.other)
+        foreign = web_client.get(reverse("core:participant-history"))
+        self.assertEqual(foreign.context["history_items"], [])
+
+    def test_web_and_api_history_pagination_share_stable_tie_breaks(self):
+        from django.test import Client
+        from django.urls import reverse
+        from core.participant_views import PERSONAL_PAGE_SIZE
+
+        happened_at = self.now - timedelta(hours=1)
+        expected_refs = []
+        for index in range(PERSONAL_PAGE_SIZE + 3):
+            activity = Activity.objects.create(
+                title=f"Mémoire frontière {index}", created_by=self.other,
+                owner_profile=self.other, status=ActivityStatus.PUBLISHED,
+            )
+            if index % 2:
+                row = Journey.objects.create(
+                    initiated_by=self.owner, beneficiary=self.owner, activity=activity,
+                    workflow=WorkflowKind.REGISTRATION, status=JourneyStatus.FULFILLED,
+                    fulfilled_at=happened_at,
+                )
+                kind = "journey"
+            else:
+                row = Access.objects.create(
+                    beneficiary=self.owner, activity=activity, status=AccessStatus.USED,
+                )
+                AccessUse.objects.create(access=row, result=AccessUseResult.ACCEPTED, used_at=happened_at)
+                kind = "access"
+            type(row).objects.filter(pk=row.pk).update(created_at=self.now - timedelta(days=2, seconds=-index))
+            expected_refs.insert(0, (kind, str(row.pk)))
+        self.client.force_authenticate(self.owner)
+        web_client = Client()
+        web_client.force_login(self.owner)
+        all_refs = []
+        for page in (1, 2):
+            offset = (page - 1) * PERSONAL_PAGE_SIZE
+            query = {"q": "Mémoire frontière", "type": "all"}
+            api = self.client.get("/api/v1/me/history/", {
+                **query, "offset": offset, "limit": PERSONAL_PAGE_SIZE,
+            }).json()["data"]
+            web = web_client.get(reverse("core:participant-history"), {**query, "page": page})
+            refs = [(row["kind"], row["source"]["id"]) for row in api["items"]]
+            web_refs = [
+                (item["kind"], str(item["access_card"]["access"].pk if item["kind"] == "access"
+                     else item["journey_card"]["journey"].pk))
+                for item in web.context["history_items"]
+            ]
+            self.assertEqual(web_refs, refs)
+            self.assertEqual(api["page"]["count"], len(expected_refs))
+            self.assertEqual(api["page"]["has_more"], web.context["page_obj"].has_next())
+            all_refs.extend(refs)
+        self.assertEqual(all_refs, expected_refs)
+        self.assertEqual(Access.objects.filter(beneficiary=self.owner).count(),
+                         sum(kind == "access" for kind, _ in expected_refs))
+        self.assertEqual(Journey.objects.filter(beneficiary=self.owner).count(),
+                         sum(kind == "journey" for kind, _ in expected_refs))
+
+    def test_web_history_empty_does_not_claim_full_coverage(self):
+        from django.test import Client
+        from django.urls import reverse
+
+        self.client.force_authenticate(self.owner)
+        api = self.client.get("/api/v1/me/history/").json()["data"]
+        web_client = Client()
+        web_client.force_login(self.owner)
+        response = web_client.get(reverse("core:participant-history"))
+        self.assertEqual(response.context.get("history_coverage"), api["coverage"])
+        self.assertContains(response, "Les autres événements ne sont pas encore tous réunis ici.")
+        empty = web_client.get(reverse("core:participant-history"), {"q": "aucun-resultat-test"})
+        self.assertEqual(empty.context["history_items"], [])
+        self.assertContains(empty, "Les autres événements ne sont pas encore tous réunis ici.")
+        self.assertContains(empty, "Aucun accès ni démarche correspondant.")
+        web_client.force_login(self.other)
+        foreign = web_client.get(reverse("core:participant-history"))
+        self.assertEqual(foreign.context["history_items"], [])
+
     def test_history_coverage_does_not_claim_exhaustiveness(self):
         self.client.force_authenticate(self.owner)
         response = self.client.get("/api/v1/me/history/")

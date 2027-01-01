@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from django.urls import reverse
 
-from core.history_presentation import history_access_label, history_journey_label
+from core.history_presentation import (
+    history_access_label, history_journey_label, history_sort_key, personal_history_coverage,
+)
 from core.participant_selectors import (
     participant_access_search,
     participant_journey_search,
@@ -129,15 +131,7 @@ def _projection_relations(queryset):
 
 
 def _candidate(*, kind_rank, row, payload):
-    history_at = getattr(row, "history_at", row.updated_at)
-    created_at = row.created_at
-    return (
-        -history_at.timestamp(),
-        -created_at.timestamp(),
-        kind_rank,
-        str(row.pk),
-        payload,
-    )
+    return (*history_sort_key(kind_rank=kind_rank, row=row), payload)
 
 
 def build_personal_history_data(
@@ -198,11 +192,7 @@ def build_personal_history_data(
             "limit": limit,
             "has_more": offset + len(items) < total,
         },
-        "coverage": {
-            "state": "partial",
-            "owners": ["journey", "access"],
-            "message": "Historique visible dans les sources actuellement couvertes.",
-        },
+        "coverage": personal_history_coverage(),
         "links": {
             "self": base,
             "current_accesses": reverse("personal-projections:accesses"),

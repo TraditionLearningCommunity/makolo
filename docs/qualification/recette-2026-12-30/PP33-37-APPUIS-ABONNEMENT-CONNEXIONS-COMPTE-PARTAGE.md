@@ -32,3 +32,7 @@ Les owners `subscriptions` et `payments` détiennent plan/version, terms, transi
 - accounts.test_m21_q07_integration.LogoutPreparationBoundaryTests.test_old_session_cleanup_preserves_new_registration_and_private_preparation.
 
 Total **37 tests distincts réussis**. PP33–37 restent partiels : pas de PG nouveau, pas de recette Flutter/Samsung, pas d'exécution provider, pas de migration historique intégrale. Aucun écart reproductible nécessitant modification de source dans les scénarios retenus ; aucune modification applicative ou déploiement.
+
+### Reprise PP34–37 sur convergence 60cc5cd
+
+Les suites existantes d'abonnement, interopérabilité, comptes et partage font partie des **134/134** tests synthétiques SQLite réussis (11,785 s), détail exact dans [PP38–40, reprise PP34–40](PP38-40-HISTORIQUE-CONTINUITE-WEB.md). Aucun nouvel écart de ces quatre références n'a été reproduit dans les scénarios exécutés. Ce résultat ne certifie ni provider, ni paiement réel, ni ouverture native d'un partage entrant ni recette Samsung ; ces parcours restent à qualifier. Aucune nouvelle implémentation ne s'est justifiée ici.

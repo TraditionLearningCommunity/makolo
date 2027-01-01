@@ -31,7 +31,9 @@ from readiness.selectors import participant_readiness_queryset, readiness_querys
 
 from .participant_action_presentation import journey_action_presentation, occurrence_live_presentation
 from .participant_actions import participant_accept_invitation, participant_decline_invitation
-from .history_presentation import history_access_label, history_journey_label
+from .history_presentation import (
+    history_access_label, history_journey_label, history_sort_key, personal_history_coverage,
+)
 from .journey_time_presentation import journey_day_label, additional_place_details
 from conversations.composing import can_ensure_context_conversation
 from conversations.presentation import conversations_for_context
@@ -175,7 +177,11 @@ def _history_items(*, profile, q="", history_filter="all", offset=0, limit=PERSO
         candidates.extend(_history_access_item(access) for access in access_qs[:window_end])
     if history_filter in {"all", "journeys"}:
         candidates.extend(_history_journey_item(journey) for journey in journey_qs[:window_end])
-    candidates.sort(key=lambda item: item["history_at"], reverse=True)
+    candidates.sort(key=lambda item: (
+        history_sort_key(kind_rank=0, row=item["access_card"]["access"])
+        if item["kind"] == "access"
+        else history_sort_key(kind_rank=1, row=item["journey_card"]["journey"])
+    ))
     return candidates[offset:window_end], access_count + journey_count, history_filter
 
 
@@ -215,7 +221,11 @@ def _recent_history_items(profile, *, at=None, limit=HOME_SECTION_LIMIT):
         }
         for journey in journeys
     )
-    items.sort(key=lambda item: item["history_at"], reverse=True)
+    items.sort(key=lambda item: (
+        history_sort_key(kind_rank=0, row=item["access"])
+        if item["kind"] == "access"
+        else history_sort_key(kind_rank=1, row=item["journey"])
+    ))
     return items[:limit]
 
 
@@ -318,9 +328,10 @@ class ParticipantHistoryView(LoginRequiredMixin, TemplateView):
         q = _search_value(self.request)
         requested_filter = (self.request.GET.get("type") or "all").strip().lower()
         page_number = self.request.GET.get("page") or 1
+        observed_at = timezone.now()
 
         access_qs = participant_access_search(
-            participant_unified_history_unique_accesses(profile), q
+            participant_unified_history_unique_accesses(profile, at=observed_at), q
         )
         journey_qs = participant_journey_search(participant_unified_history_journeys(profile), q)
         if requested_filter == "accesses":
@@ -340,6 +351,7 @@ class ParticipantHistoryView(LoginRequiredMixin, TemplateView):
             history_filter=requested_filter,
             offset=offset,
             limit=PERSONAL_PAGE_SIZE,
+            at=observed_at,
         )
         page_obj.object_list = items
         selected_ref = (self.request.GET.get("selected") or "")[:120]
@@ -357,6 +369,7 @@ class ParticipantHistoryView(LoginRequiredMixin, TemplateView):
                 "q": q,
                 "history_filter": history_filter,
                 "history_items": items,
+                "history_coverage": personal_history_coverage(),
                 "page_obj": page_obj,
                 "pagination_query": _pagination_query(self.request, "page", "selected"),
                 "selected_history": selected_history,
