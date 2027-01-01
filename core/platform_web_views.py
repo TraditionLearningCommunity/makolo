@@ -447,14 +447,11 @@ class PlatformSubscriptionsView(PlatformView):
                 .order_by("-created_at")[:40]
             )
         if context["review_allowed"]:
-            from subscriptions.transition_models import SubscriptionRequirementAssessment
-            from requirements.contracts import RequirementAssessmentState, RequirementMode
+            from subscriptions.review_services import pending_platform_reviews
             context["subscription_reviews"] = (
-                SubscriptionRequirementAssessment.objects.filter(
-                    plan_requirement__mode=RequirementMode.REVIEW,
-                    state__in=[RequirementAssessmentState.UNASSESSED, RequirementAssessmentState.PENDING],
-                ).select_related("transition", "plan_requirement")
-                .order_by("created_at")[:30]
+                pending_platform_reviews(actor=self.request.user)
+                .select_related("transition", "plan_requirement")
+                .order_by("created_at", "pk")[:30]
             )
         return context
 

@@ -17,14 +17,13 @@ from django.views.generic import TemplateView
 from authorization.constants import PermissionCode
 from authorization.services import can
 from core.platform_workshop import PlatformSubscriptionWorkshopMixin
-from requirements.contracts import RequirementAssessmentState, RequirementMode
 from subscriptions.authorization import get_subscription_for_actor, subscriptions_visible_to_actor
 from subscriptions.contracts import PlanVersionStatus, SubscriptionPlanType, SubscriptionSubjectType, SubscriptionTransitionStatus
 from subscriptions.eligibility_models import EntitlementRequirement, PlanRequirement
 from subscriptions.billing_models import SubscriptionBillingObligation
 from subscriptions.models import PlanBenefit, PlanEntitlement, PlanVersion, SubscriptionPlan
 from subscriptions.product_read import billing_terms_display, build_offer_preparation_preview, build_subscription_product_view
-from subscriptions.review_services import review_subscription_requirement
+from subscriptions.review_services import pending_platform_reviews, review_subscription_requirement
 from subscriptions.runtime_models import EntitlementGrant
 from subscriptions.security_services import (
     cancel_subscription_transition_for_actor,
@@ -756,11 +755,8 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
         pending_reviews = SubscriptionRequirementAssessment.objects.none()
         if can_reviews:
             pending_reviews = (
-                SubscriptionRequirementAssessment.objects.filter(
+                pending_platform_reviews(actor=self.request.user).filter(
                     transition__subscription=subscription,
-                    transition__status__in=OPEN_TRANSITION_STATUSES,
-                    plan_requirement__mode=RequirementMode.REVIEW,
-                    state__in=[RequirementAssessmentState.UNASSESSED, RequirementAssessmentState.PENDING],
                 )
                 .select_related("plan_requirement", "transition")
                 .order_by("created_at", "pk")
@@ -850,11 +846,7 @@ class OperationsSubscriptionReviewQueueView(SubscriptionOperationsPermissionMixi
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         queryset = (
-            SubscriptionRequirementAssessment.objects.filter(
-                transition__status__in=OPEN_TRANSITION_STATUSES,
-                plan_requirement__mode=RequirementMode.REVIEW,
-                state__in=[RequirementAssessmentState.UNASSESSED, RequirementAssessmentState.PENDING],
-            )
+            pending_platform_reviews(actor=self.request.user)
             .select_related(
                 "plan_requirement",
                 "transition__subscription__profile",
