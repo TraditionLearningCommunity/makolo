@@ -77,8 +77,6 @@ def _visible_activity_queryset(user):
         "space",
         "owner_profile",
         "event_vertical",
-    ).prefetch_related(
-        "occurrences__place_links__place",
     )
     public = _public_activity_detail_filter()
     if not _authenticated(user):
@@ -298,9 +296,7 @@ class ActivityDetailAPIView(APIView):
             request.user,
             activity,
         )
-        occurrence_queryset = activity.occurrences.prefetch_related(
-            "place_links__place"
-        ).order_by(
+        occurrence_queryset = activity.occurrences.order_by(
             "start_date",
             "start_time",
             "id",
@@ -317,11 +313,11 @@ class ActivityDetailAPIView(APIView):
         )
         occurrences = occurrence_rows[:ACTIVITY_DETAIL_OCCURRENCE_LIMIT]
         visible_occurrence_ids = {row.pk for row in occurrences}
-        pools = [
-            pool
-            for pool in pools_for_activity(activity)
-            if pool.occurrence_id is None or pool.occurrence_id in visible_occurrence_ids
-        ]
+        # Bound the database read by the same visible window as the response.
+        # Inactive pools never contribute to _capacity_rows.
+        pools = pools_for_activity(activity).select_related(None).filter(is_active=True).filter(
+            Q(occurrence_id__isnull=True) | Q(occurrence_id__in=visible_occurrence_ids)
+        )
         capacity = _capacity_rows(pools, now=observed_at)
         availability = (
             "cancelled"
@@ -404,13 +400,14 @@ class OccurrenceDetailAPIView(APIView):
             request.user,
             activity,
         )
-        pools = list(pools_for_occurrence(occurrence))
+        pools = list(pools_for_occurrence(occurrence).select_related(None))
         if not pools:
-            pools = [
-                pool
-                for pool in pools_for_activity(activity)
-                if pool.occurrence_id is None
-            ]
+            # No occurrence-specific pool exists (including inactive pools).
+            # Read only the active general pools, rather than materializing
+            # capacity attached to other occurrences.
+            pools = pools_for_activity(activity).select_related(None).filter(
+                occurrence_id__isnull=True, is_active=True
+            )
         capacity = _capacity_rows(pools, now=observed_at)
         availability = (
             "cancelled"
