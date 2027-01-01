@@ -23,6 +23,7 @@ from subscriptions.catalog_creation import (
 from subscriptions.catalog_addition import (BENEFIT_FIELDS, REQUIREMENT_FIELDS, PLAN_REQUIREMENT_FIELDS, add_draft_catalog_content)
 from subscriptions.catalog_draft_edit import edit_catalog_draft_billing, edit_catalog_draft_metadata
 from subscriptions.catalog_usage import catalog_version_usage
+from subscriptions.grant_review import grant_attribution_review, create_reviewed_grant
 from subscriptions.catalog_removal import draft_content_removal_review, remove_draft_catalog_content
 from subscriptions.authorization import get_subscription_for_actor, subscriptions_visible_to_actor
 from subscriptions.contracts import (PlanVersionStatus, SubscriptionItemStatus, SubscriptionPlanType,
@@ -32,11 +33,10 @@ from subscriptions.billing_models import SubscriptionBillingObligation
 from subscriptions.models import FeatureDefinition, PlanBenefit, PlanEntitlement, PlanVersion, SubscriptionPlan
 from subscriptions.product_read import billing_terms_display, build_offer_preparation_preview, build_subscription_product_view
 from subscriptions.review_services import pending_platform_reviews, review_subscription_requirement, review_decisions_for_subscription
-from subscriptions.runtime_models import EntitlementGrant
+from subscriptions.runtime_models import EntitlementGrant, Subscription
 from subscriptions.security_services import (
     cancel_subscription_transition_for_actor,
     complete_subscription_transition_for_actor,
-    create_entitlement_grant_for_actor,
 )
 from subscriptions.services import CatalogTransitionError, catalog_revision, edit_draft_plan_benefit, edit_draft_requirement, prepare_plan_replacement, publish_plan_version, remove_draft_plan_version_billing_terms, retire_plan_version, update_draft_entitlement_value
 from subscriptions.transition_models import OPEN_TRANSITION_STATUSES, SubscriptionRequirementAssessment, SubscriptionTransition
@@ -796,6 +796,7 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
                 "pending_reviews": reviews_page,
                 "review_history": review_history,
                 "grant_form": EntitlementGrantForm(subscription=subscription),
+                "grant_revision": grant_attribution_review(actor=self.request.user, subscription_id=subscription.pk) if can_grants else None,
                 "review_form": SubscriptionReviewForm(),
             }
         )
@@ -806,28 +807,25 @@ class OperationsEntitlementGrantCreateView(SubscriptionOperationsPermissionMixin
     required_permissions = (PermissionCode.PLATFORM_SUBSCRIPTIONS_GRANTS_MANAGE,)
 
     def post(self, request, subscription_id):
+        if not any(can(request.user, code) for code in SUPPORT_VIEW_PERMISSIONS):
+            raise PermissionDenied("Autorité de support Subscription requise.")
         subscription = get_subscription_for_actor(request.user, subscription_id)
         form = EntitlementGrantForm(request.POST, subscription=subscription)
         if form.is_valid():
-            kwargs = {
-                "actor": request.user,
-                "feature": form.cleaned_data["feature"],
-                "value": form.cleaned_data["normalized_value"],
-                "reason": form.cleaned_data["reason"],
-                "valid_until": form.cleaned_data["valid_until"],
-            }
-            if subscription.profile_id:
-                kwargs["profile"] = subscription.profile
-            else:
-                kwargs["space"] = subscription.space
             try:
-                create_entitlement_grant_for_actor(**kwargs)
+                create_reviewed_grant(actor=request.user, subscription_id=subscription.pk,
+                    feature_id=form.cleaned_data["feature"].pk, value=form.cleaned_data["normalized_value"],
+                    reason=form.cleaned_data["reason"], valid_until=form.cleaned_data["valid_until"],
+                    expected_revision=request.POST.get("expected_revision", ""),
+                    confirmed=request.POST.get("confirmed") == "yes")
+            except (Subscription.DoesNotExist, FeatureDefinition.DoesNotExist) as exc:
+                raise Http404 from exc
             except ValidationError as exc:
                 messages.error(request, "; ".join(exc.messages))
             else:
-                messages.success(request, "Grant créé et audité.")
+                messages.success(request, "Droit exceptionnel attribué et audité.")
         else:
-            messages.error(request, "Le Grant n’a pas été créé.")
+            messages.error(request, "Vérifiez les champs du droit exceptionnel.")
         return redirect("operations:subscription-detail", subscription_id=subscription.pk)
 
 

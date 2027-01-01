@@ -1,16 +1,23 @@
 """Vertical synthetic offer/usage/grant withdrawal on one owner review."""
+from threading import Barrier, Lock, Thread
+from unittest import skipUnless
+from unittest.mock import patch
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.core.exceptions import ValidationError
+from django.db import close_old_connections, connection, connections
+from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 
 from authorization.constants import PermissionCode, SystemRoleCode
 from authorization.models import RolePermission
 from authorization.platform_services import grant_platform_role
 from authorization.services import grant_space_role
+from operations.models import OperationsAuditLog
 from organizations.models import Organization, OrganizationRole
 from organizations.services import add_or_update_member
 from payments.models import PaymentObligation
 from subscriptions.entitlements import resolve_entitlement
+from subscriptions.grant_review import create_reviewed_grant, grant_attribution_review
 from subscriptions.models import FeatureDefinition, PlanEntitlement, PlanVersion, SubscriptionPlan
 from subscriptions.runtime_models import EntitlementGrant, Subscription, SubscriptionItem
 from subscriptions.transition_models import SubscriptionTransition
@@ -54,7 +61,8 @@ class SubscriptionGrantContinuationTests(TestCase):
         self.usage = base.usage
         self.support = reverse("operations:subscription-detail", args=[self.sub.pk])
         response = self.staff.post(reverse("operations:subscription-grant-create", args=[self.sub.pk]),
-            {"feature":str(self.feature.pk),"value":"4","reason":"Attribution de recette"})
+            {"feature":str(self.feature.pk),"value":"4","reason":"Attribution de recette",
+             "expected_revision":self.staff.get(self.support).context["grant_revision"],"confirmed":"yes"})
         self.assertEqual(response.status_code,302)
         self.grant = EntitlementGrant.objects.get(space=self.space, feature=self.feature)
         self.review = reverse("operations:subscription-grant-detail", args=[self.grant.pk])
@@ -108,3 +116,89 @@ class SubscriptionGrantContinuationTests(TestCase):
         self.assertFalse(response.context["support_url"])
         self.assertNotContains(response,"Retour au dossier d’abonnement")
         self.assertEqual(self.staff.get(self.support).status_code,403)
+
+
+    def test_reviewed_grant_replay_and_context_authority(self):
+        self._publish_acquire_and_grant()
+        action = reverse("operations:subscription-grant-create", args=[self.sub.pk])
+        page = self.staff.get(self.support)
+        self.assertContains(page, "Je confirme cette attribution pour le titulaire de ce dossier.")
+        revision = page.context["grant_revision"]
+        payload = {"feature": str(self.feature.pk), "value": "4", "reason": "Attribution additionnelle de recette",
+                   "expected_revision": revision, "confirmed": "yes"}
+        self.staff.post(action, {**payload, "confirmed": ""})
+        self.assertEqual(resolve_entitlement(self.space, self.feature.code).effective_value, 12)
+        self.staff.post(action, payload)
+        self.staff.post(action, payload)
+        self.assertEqual(resolve_entitlement(self.space, self.feature.code).effective_value, 16)
+        self.assertEqual(EntitlementGrant.objects.filter(space=self.space, feature=self.feature).count(), 2)
+        self.assertEqual(OperationsAuditLog.objects.filter(action="subscription.grant.attributed").count(), 2)
+        # A fresh reviewed decision can legitimately add another grant.
+        fresh = {**payload, "expected_revision": self.staff.get(self.support).context["grant_revision"]}
+        with patch("operations.services.audit_action", side_effect=RuntimeError("Synthetic audit rollback")):
+            with self.assertRaises(RuntimeError):
+                self.staff.post(action, fresh)
+        self.assertEqual(resolve_entitlement(self.space, self.feature.code).effective_value, 16)
+        self.assertEqual(EntitlementGrant.objects.filter(space=self.space, feature=self.feature).count(), 2)
+        self.staff.post(action, fresh)
+        self.assertEqual(resolve_entitlement(self.space, self.feature.code).effective_value, 20)
+        RolePermission.objects.filter(role=self.mandate.role).exclude(
+            permission__code=PermissionCode.PLATFORM_SUBSCRIPTIONS_GRANTS_MANAGE).delete()
+        self.assertEqual(self.staff.post(action, fresh).status_code, 403)
+        self.assertEqual(resolve_entitlement(self.space, self.feature.code).effective_value, 20)
+
+    def test_grant_review_rejects_changed_owner_state_and_foreign_dossier(self):
+        self._publish_acquire_and_grant()
+        action = reverse("operations:subscription-grant-create", args=[self.sub.pk])
+        payload = {"feature": str(self.feature.pk), "value": "4", "reason": "Attribution de recette",
+                   "expected_revision": self.staff.get(self.support).context["grant_revision"], "confirmed": "yes"}
+        foreign = Organization.objects.create(name="Autre espace de recette", created_by=self.holder)
+        foreign_sub = Subscription.objects.get(space=foreign)
+        self.staff.post(reverse("operations:subscription-grant-create", args=[foreign_sub.pk]), payload)
+        self.assertFalse(EntitlementGrant.objects.filter(space=foreign, feature=self.feature).exists())
+        from subscriptions.runtime_services import create_entitlement_grant
+        create_entitlement_grant(feature=self.feature, value=2, reason="Owner contribution synthetic", space=self.space)
+        self.staff.post(action, payload)
+        self.assertEqual(resolve_entitlement(self.space, self.feature.code).effective_value, 14)
+        self.assertEqual(EntitlementGrant.objects.filter(space=self.space, feature=self.feature).count(), 2)
+        self.assertEqual(OperationsAuditLog.objects.filter(action="subscription.grant.attributed").count(), 1)
+
+@skipUnless(connection.vendor == "postgresql", "Grant attribution serialization requires PostgreSQL")
+class GrantAttributionConcurrencyTests(TransactionTestCase):
+    serialized_rollback = True
+
+    def test_concurrent_reviewed_attribution_one_winner(self):
+        User = get_user_model()
+        actor = User.objects.create_user(username="grant-race-operator")
+        holder = User.objects.create_user(username="grant-race-holder")
+        grant_platform_role(profile=actor, role=SystemRoleCode.PLATFORM_ADMIN)
+        space = Organization.objects.create(name="Grant race synthetic Space", created_by=holder)
+        sub = Subscription.objects.get(space=space)
+        feature = FeatureDefinition.objects.get(code="team.members")
+        token = grant_attribution_review(actor=actor, subscription_id=sub.pk)
+        barrier, lock = Barrier(2), Lock()
+        results = []
+
+        def grant():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                create_reviewed_grant(actor=actor, subscription_id=sub.pk, feature_id=feature.pk, value=4,
+                    reason="Synthetic reviewed attribution", valid_until=None, expected_revision=token, confirmed=True)
+                result = "ok"
+            except ValidationError:
+                result = "stale"
+            except Exception as exc:
+                result = repr(exc)
+            finally:
+                connections.close_all()
+            with lock:
+                results.append(result)
+
+        threads = [Thread(target=grant), Thread(target=grant)]
+        for thread in threads: thread.start()
+        for thread in threads: thread.join(timeout=20)
+        self.assertFalse(any(thread.is_alive() for thread in threads))
+        self.assertCountEqual(results, ["ok", "stale"])
+        self.assertEqual(EntitlementGrant.objects.filter(space=space, feature=feature).count(), 1)
+        self.assertEqual(OperationsAuditLog.objects.filter(action="subscription.grant.attributed").count(), 1)

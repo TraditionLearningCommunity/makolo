@@ -246,7 +246,7 @@ class EntitlementRequirementForm(RequirementFormBase):
 class EntitlementGrantForm(forms.Form):
     feature = forms.ModelChoiceField(queryset=FeatureDefinition.objects.none())
     value = forms.CharField(max_length=240)
-    reason = forms.CharField(max_length=500, widget=forms.Textarea(attrs={"rows": 3}))
+    reason = forms.CharField(max_length=320, widget=forms.Textarea(attrs={"rows": 3}))
     valid_until = forms.DateTimeField(required=False, widget=forms.DateTimeInput(attrs={"type": "datetime-local"}))
 
     def __init__(self, *args, subscription, **kwargs):
