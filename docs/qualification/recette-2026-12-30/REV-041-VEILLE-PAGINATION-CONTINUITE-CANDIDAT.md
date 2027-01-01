@@ -20,3 +20,9 @@ Nouveau fichier de tests widgets `discovery_watch_page_continuity_test.dart` : v
 ## Limites
 
 Pas de prétention à refonte de la veille, à surveillance périodique/IA effective, à intégration externe, ni à une recette Samsung. Une veille et ses possibilités de recherche ne sont pas des droits d'engagement. Les cas de changement des critères pendant lecture, transport réel, rendu physique et résultats multi-pages sur appareils restent à qualifier. Aucune ref, déploiement ou donnée réelle modifiée.
+
+### Qualification effective
+
+Le premier rejeu a reproduit un défaut du candidat : le callback de setState retournait le Future affecté à la map de requêtes, provoquant une exception de widget sur les quatre nouveaux scénarios. Correction par bloc synchrone sans modifier la requête. Format des deux fichiers et quatre lint accolades de la fixture. Contre-revue : DiscoveryRepository conserve identité d'objet, streams et ValueKey no cross context, refus page-local, aucun autre défaut de concurrence trouvé dans ce périmètre.
+
+Code exact `2be4b5dbbda0444a5c12ad12f7a78cdfbe8b3c16`, arbre `21622f28ba2aec1d550c0ce45ca6883bdc4e0e14`. Quatre widgets 4/4 au rejeu ciblé puis **101/101** dans 6 suites discovery_watch_page_continuity, discovery_mature_screen, discovery_mature_selector, discovery_stage08_local_first, discovery_space_shared_flow, discovery_wire (8 s, exit0). Analyse deux fichiers propre, format stable, SHA256 journal `fe4638acd07603b2ec46a125099ec60f85b3d799278ed299a14b5a2c98972df7`. Les 513 lignes du registre sont conservées ; sept IDs enrichis, restent partiels. PP28 couverture conditionnelle (pas de schéma, de moteur, de cadence ni d'autorité ajoutés). Pas de test réseau HTTP réel, backend, PG, Web, Samsung ni changement des critères pendant GET.
