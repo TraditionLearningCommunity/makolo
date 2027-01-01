@@ -20,6 +20,7 @@ from core.platform_workshop import PlatformSubscriptionWorkshopMixin
 from subscriptions.catalog_creation import (
     catalog_version_creation_review, create_catalog_draft, create_catalog_plan,
 )
+from subscriptions.catalog_draft_edit import edit_catalog_draft_billing, edit_catalog_draft_metadata
 from subscriptions.authorization import get_subscription_for_actor, subscriptions_visible_to_actor
 from subscriptions.contracts import PlanVersionStatus, SubscriptionPlanType, SubscriptionSubjectType, SubscriptionTransitionStatus
 from subscriptions.eligibility_models import EntitlementRequirement, PlanRequirement
@@ -33,7 +34,7 @@ from subscriptions.security_services import (
     complete_subscription_transition_for_actor,
     create_entitlement_grant_for_actor,
 )
-from subscriptions.services import catalog_revision, edit_draft_plan_benefit, edit_draft_requirement, prepare_plan_replacement, publish_plan_version, remove_draft_plan_version_billing_terms, retire_plan_version, save_plan_version_billing_terms, update_draft_entitlement_value
+from subscriptions.services import catalog_revision, edit_draft_plan_benefit, edit_draft_requirement, prepare_plan_replacement, publish_plan_version, remove_draft_plan_version_billing_terms, retire_plan_version, update_draft_entitlement_value
 from subscriptions.transition_models import OPEN_TRANSITION_STATUSES, SubscriptionRequirementAssessment, SubscriptionTransition
 
 from .services import audit_action
@@ -340,28 +341,29 @@ class OperationsPlanVersionUpdateView(SubscriptionCatalogManageMixin, View):
                 )
                 messages.success(request, "Les conditions du brouillon ont été retirées.")
             return redirect("operations:subscription-version", version_id=version.pk)
-        if request.POST.get("section") == "billing":
-            form = PlanBillingTermsForm(request.POST)
-            if form.is_valid():
-                try:
-                    save_plan_version_billing_terms(version, **form.cleaned_data)
-                except ValidationError as exc:
-                    messages.error(request, "; ".join(exc.messages))
-                else:
-                    messages.success(request, "Conditions tarifaires du brouillon enregistrées.")
-            else:
-                messages.error(request, "Conditions tarifaires non enregistrées : vérifiez les valeurs.")
+        section = request.POST.get("section", "")
+        if section not in ("", "billing"):
+            messages.error(request, "Section du brouillon inconnue.")
             return redirect("operations:subscription-version", version_id=version.pk)
-        form = PlanVersionForm(request.POST, instance=version)
-        if form.is_valid():
+        billing = section == "billing"
+        form = PlanBillingTermsForm(request.POST) if billing else PlanVersionForm(request.POST, instance=version)
+        permitted = set(form.fields) | {"csrfmiddlewaretoken", "section", "expected_revision", "reason"}
+        if not set(request.POST) - permitted and form.is_valid():
+            editor = edit_catalog_draft_billing if billing else edit_catalog_draft_metadata
             try:
-                form.save()
+                changed = editor(actor=request.user, version_id=version.pk, values=form.cleaned_data,
+                    expected_revision=request.POST.get("expected_revision", ""),
+                    reason=request.POST.get("reason", ""))
             except ValidationError as exc:
                 messages.error(request, "; ".join(exc.messages))
             else:
-                messages.success(request, "Draft mis à jour.")
+                if changed:
+                    messages.success(request, "Conditions tarifaires du brouillon enregistrées." if billing
+                                     else "Présentation du brouillon enregistrée.")
+                else:
+                    messages.info(request, "Le brouillon est inchangé.")
         else:
-            messages.error(request, "Le draft contient des erreurs.")
+            messages.error(request, "Vérifiez les champs du brouillon et le motif de modification.")
         return redirect("operations:subscription-version", version_id=version.pk)
 
 

@@ -57,8 +57,10 @@ class F2CatalogWorkshopTests(TestCase):
             "feature": feature.pk, "value": value,
         })
         self.assertTrue(version.entitlements.filter(feature=feature).exists())
+        detail = self.staff.get(reverse("operations:subscription-version", args=[version.pk]))
         self.staff.post(reverse("operations:subscription-version-edit", args=[version.pk]), {
             "section": "billing", "amount": amount, "currency": "usd",
+            "expected_revision": detail.context["publication_revision"], "reason": "Conditions synthétiques",
             "billing_period_unit": "month", "billing_period_count": 1,
             "payment_due_days": 0, "grace_period_days": 3,
         })
@@ -186,6 +188,7 @@ class F2CatalogWorkshopTests(TestCase):
         self.assertEqual(version.status, PlanVersionStatus.DRAFT)
         self.staff.post(reverse("operations:subscription-version-edit", args=[version.pk]), {
             "section": "billing", "amount": "3.00", "currency": "USD",
+            "expected_revision": revision, "reason": "Conditions synthétiques",
             "billing_period_unit": "month", "billing_period_count": 1,
             "payment_due_days": 0, "grace_period_days": 3,
         })
