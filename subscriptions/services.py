@@ -106,6 +106,44 @@ def update_draft_entitlement_value(plan_version, entitlement_id, *, actor, expec
 
 
 
+@transaction.atomic
+def edit_draft_requirement(plan_version, requirement_id, *, actor, expected_revision, changes, entitlement_id=None):
+    """Edit an existing unpublished condition without replacing its identity."""
+    from authorization.constants import PermissionCode
+    from authorization.services import can
+    from .eligibility_models import EntitlementRequirement, PlanRequirement
+    from .models import PlanEntitlement
+
+    if not can(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE):
+        raise PermissionDenied("Autorité de gestion du catalogue requise.")
+    version = PlanVersion.objects.select_for_update().get(pk=getattr(plan_version, "pk", plan_version))
+    plan = SubscriptionPlan.objects.select_for_update().get(pk=version.plan_id)
+    if not can(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE):
+        raise PermissionDenied("L’autorité de gestion du catalogue a changé.")
+    if version.status != PlanVersionStatus.DRAFT:
+        raise CatalogTransitionError("Les conditions des versions publiées sont immuables.")
+    if not expected_revision or catalog_revision(version, plan=plan) != expected_revision:
+        raise CatalogTransitionError("L’offre a changé. Relisez le brouillon avant de modifier cette condition.")
+    allowed = {"title", "description", "mode", "evaluator_key", "config", "is_mandatory", "position", "disclosure"}
+    if entitlement_id is None:
+        allowed |= {"phase", "failure_policy", "grace_period_days"}
+        requirement = PlanRequirement.objects.select_for_update().get(pk=requirement_id, plan_version=version)
+    else:
+        entitlement = PlanEntitlement.objects.select_for_update().get(pk=entitlement_id, plan_version=version)
+        requirement = EntitlementRequirement.objects.select_for_update().get(pk=requirement_id, plan_entitlement=entitlement)
+    if not changes.keys() <= allowed:
+        raise CatalogTransitionError("Un champ de cette condition ne peut pas être modifié.")
+    before = {key: deepcopy(getattr(requirement, key)) for key in sorted(allowed)}
+    for key, value in changes.items():
+        setattr(requirement, key, value)
+    requirement.full_clean()
+    after = {key: deepcopy(getattr(requirement, key)) for key in sorted(allowed)}
+    if before == after:
+        return None
+    requirement.save()
+    return before, after
+
+
 def catalog_revision(version, *, plan=None):
     """Fingerprint the owner data shown for publication, including child edits."""
     plan = plan or version.plan

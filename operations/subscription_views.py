@@ -31,7 +31,7 @@ from subscriptions.security_services import (
     complete_subscription_transition_for_actor,
     create_entitlement_grant_for_actor,
 )
-from subscriptions.services import catalog_revision, prepare_plan_replacement, publish_plan_version, remove_draft_plan_version_billing_terms, retire_plan_version, save_plan_version_billing_terms, update_draft_entitlement_value
+from subscriptions.services import catalog_revision, edit_draft_requirement, prepare_plan_replacement, publish_plan_version, remove_draft_plan_version_billing_terms, retire_plan_version, save_plan_version_billing_terms, update_draft_entitlement_value
 from subscriptions.transition_models import OPEN_TRANSITION_STATUSES, SubscriptionRequirementAssessment, SubscriptionTransition
 
 from .services import audit_action
@@ -485,6 +485,65 @@ class OperationsPlanRequirementCreateView(SubscriptionCatalogManageMixin, View):
                 messages.success(request, "Requirement ajouté.")
         else:
             messages.error(request, "Le Requirement n’a pas été ajouté.")
+        return redirect("operations:subscription-version", version_id=version.pk)
+
+
+class OperationsRequirementEditView(SubscriptionCatalogManageMixin, TemplateView):
+    template_name = "operations/subscription_requirement_edit.html"
+
+    @transaction.atomic
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=self.kwargs["version_id"], status=PlanVersionStatus.DRAFT)
+        entitlement_id = self.kwargs.get("entitlement_id")
+        if entitlement_id is None:
+            requirement = get_object_or_404(PlanRequirement, pk=self.kwargs["requirement_id"], plan_version=version)
+            form_class = PlanRequirementForm
+        else:
+            entitlement = get_object_or_404(PlanEntitlement, pk=entitlement_id, plan_version=version)
+            requirement = get_object_or_404(EntitlementRequirement, pk=self.kwargs["requirement_id"], plan_entitlement=entitlement)
+            form_class = EntitlementRequirementForm
+        form = form_class(requirement=requirement)
+        # Only offer configurations that the existing form can represent faithfully.
+        config = requirement.config
+        editable = (not requirement.evaluator_key or requirement.evaluator_key in dict(form.fields["evaluator_key"].choices))
+        editable = editable and set(config) <= {"operator", "value"}
+        context.update(version=version, requirement=requirement, editable=editable,
+                       form=kwargs.get("bound_form", form),
+                       expected_revision=kwargs.get("review_token", catalog_revision(version)))
+        return context
+
+    @transaction.atomic
+    def post(self, request, **kwargs):
+        context = self.get_context_data()
+        version, requirement = context["version"], context["requirement"]
+        token = (request.POST.get("expected_revision") or "").strip()
+        reason = (request.POST.get("reason") or "").strip()
+        form = type(context["form"])(request.POST, requirement=requirement)
+        if not context["editable"] or not token or not reason or len(reason) > 500 or not form.is_valid():
+            return self.render_to_response(self.get_context_data(bound_form=form, review_token=token,
+                error_message="Vérifiez cette condition et son motif."), status=400)
+        fields = ("title", "description", "mode", "evaluator_key", "config", "position", "disclosure")
+        if kwargs.get("entitlement_id") is None:
+            fields += ("phase", "failure_policy", "grace_period_days")
+        changes = {field: form.cleaned_data[field] for field in fields}
+        changes["is_mandatory"] = form.cleaned_data["mandatory"]
+        try:
+            result = edit_draft_requirement(version, requirement.pk, actor=request.user,
+                expected_revision=token, changes=changes, entitlement_id=kwargs.get("entitlement_id"))
+        except ValidationError as exc:
+            stale = catalog_revision(PlanVersion.objects.get(pk=version.pk)) != token
+            return self.render_to_response(self.get_context_data(bound_form=form, review_token=token,
+                error_message="; ".join(exc.messages)), status=409 if stale else 400)
+        if result is not None:
+            before, after = result
+            audit_action(actor=request.user, action="subscription.requirement.edited",
+                target_type="entitlement_requirement" if kwargs.get("entitlement_id") else "plan_requirement",
+                target_id=requirement.pk, summary="Condition modifiée dans le brouillon",
+                before=before, after=after, metadata={"reason": reason, "plan_version_id": str(version.pk)})
+            messages.success(request, "Condition enregistrée dans le brouillon.")
+        else:
+            messages.info(request, "La condition est inchangée.")
         return redirect("operations:subscription-version", version_id=version.pk)
 
 

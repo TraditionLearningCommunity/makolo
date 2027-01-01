@@ -167,8 +167,31 @@ class RequirementFormBase(forms.Form):
     mandatory = forms.BooleanField(required=False, initial=True)
     disclosure = forms.ChoiceField(choices=RequirementDisclosure.choices)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, requirement=None, **kwargs):
+        if requirement is not None:
+            initial = {key: getattr(requirement, key) for key in (
+                "key", "title", "description", "mode", "evaluator_key", "disclosure", "position"
+            )}
+            initial.update(mandatory=requirement.is_mandatory, operator=requirement.config.get("operator", ""),
+                           threshold=requirement.config.get("value"))
+            for key in ("phase", "failure_policy", "grace_period_days"):
+                if hasattr(requirement, key):
+                    initial[key] = getattr(requirement, key)
+            kwargs.setdefault("initial", initial)
         super().__init__(*args, **kwargs)
+        if requirement is not None:
+            self.fields["key"].disabled = True
+            self.fields["key"].help_text = "Référence conservée pour cette condition."
+            labels = {
+                "key": "Référence", "title": "Intitulé", "description": "Description",
+                "mode": "Mode de vérification", "evaluator_key": "Critère automatique",
+                "operator": "Comparaison", "mandatory": "Condition obligatoire", "disclosure": "Visibilité",
+                "position": "Ordre", "phase": "Moment de vérification",
+                "failure_policy": "Si la condition n’est pas satisfaite", "grace_period_days": "Délai de grâce (jours)",
+            }
+            for field, label in labels.items():
+                if field in self.fields:
+                    self.fields[field].label = label
         _style_fields(self)
 
     def clean(self):
