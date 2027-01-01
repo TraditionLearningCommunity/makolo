@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import ActivityCreateView, PersonalActivityListView, PersonalActivityDraftView
+from .views import ActivityCreateView, PersonalActivityListView, PersonalActivityDraftView, PersonalActivityPublishView
 
 
 app_name = "activities"
@@ -25,5 +25,6 @@ urlpatterns = [
     path("personal/<uuid:activity_id>/occurrences/<uuid:pk>/", PersonalOccurrenceFormView.as_view(), name="personal-occurrence-draft"),
     path("personal/", PersonalActivityListView.as_view(), name="personal"),
     path("personal/<uuid:pk>/draft/", PersonalActivityDraftView.as_view(), name="personal-draft"),
+    path("personal/<uuid:pk>/publish/", PersonalActivityPublishView.as_view(), name="personal-publish"),
     path("new/", ActivityCreateView.as_view(), name="create"),
 ]

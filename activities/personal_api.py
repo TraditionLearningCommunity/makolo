@@ -15,6 +15,10 @@ from services.personal_provider import has_personal_service_operator_scope
 from .models import ActivityStatus, ActivityVisibility
 from .personal_projection import personal_activity_item, personal_activity_manage_ids
 from .personal_occurrence import can_prepare_personal_occurrences
+from .personal_publication import (
+    StalePersonalActivityDraft, can_manage_personal_generic_activity,
+    publish_personal_activity_draft,
+)
 from scanner.personal_contexts import personal_scanner_occurrences
 from journeys.personal_requests import personal_received_requests
 from access.personal_access import personal_managed_accesses
@@ -94,12 +98,7 @@ class PersonalActivityDraftAPIView(APIView):
         manage_ids = personal_activity_manage_ids(request.user)
         if activity.pk not in manage_ids:
             raise PermissionDenied("Modification non autorisée.")
-        item = personal_activity_item(activity, profile=request.user, manage_ids=manage_ids)
-        if can_prepare_personal_occurrences(request.user, activity):
-            item["links"]["occurrences"] = reverse("activities_api:personal-occurrences", kwargs={"activity_id": activity.pk})
-        response = Response(item)
-        response["Cache-Control"] = "private, no-store"
-        return response
+        return _personal_draft_response(activity, request.user, manage_ids)
 
     def patch(self, request, pk):
         command = PersonalActivityInput(data=request.data, partial=True)
@@ -108,4 +107,52 @@ class PersonalActivityDraftAPIView(APIView):
             activity = update_personal_activity_draft(actor=request.user, activity_id=pk, **command.validated_data)
         except DomainValidationError as exc:
             raise serializers.ValidationError({"detail": exc.messages}) from exc
-        return Response(personal_activity_item(activity, profile=request.user, manage_ids=personal_activity_manage_ids(request.user)))
+        return _personal_draft_response(
+            activity, request.user, personal_activity_manage_ids(request.user),
+        )
+
+
+def _personal_draft_response(activity, profile, manage_ids):
+    item = personal_activity_item(activity, profile=profile, manage_ids=manage_ids)
+    item["revision"] = activity.updated_at.isoformat()
+    if can_prepare_personal_occurrences(profile, activity):
+        item["links"]["occurrences"] = reverse(
+            "activities_api:personal-occurrences", kwargs={"activity_id": activity.pk},
+        )
+    if can_manage_personal_generic_activity(profile, activity) and activity.status == ActivityStatus.DRAFT:
+        item["links"]["publish"] = reverse(
+            "activities_api:personal-publish", kwargs={"pk": activity.pk},
+        )
+        item["capabilities"].append("publish_draft")
+    else:
+        item["links"]["publish"] = None
+    response = Response(item)
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+class PersonalActivityPublishAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        data = request.data
+        if (
+            not isinstance(data, Mapping)
+            or set(data) != {"revision", "confirm"}
+            or not isinstance(data.get("revision"), str)
+            or data.get("confirm") is not True
+        ):
+            raise serializers.ValidationError("Confirmez explicitement la publication du brouillon enregistré.")
+        try:
+            activity = publish_personal_activity_draft(
+                actor=request.user, activity_id=pk, revision=data["revision"],
+            )
+        except StalePersonalActivityDraft as exc:
+            response = Response({"detail": exc.messages}, status=409)
+            response["Cache-Control"] = "private, no-store"
+            return response
+        except DomainValidationError as exc:
+            raise serializers.ValidationError({"detail": exc.messages}) from exc
+        return _personal_draft_response(
+            activity, request.user, personal_activity_manage_ids(request.user),
+        )
