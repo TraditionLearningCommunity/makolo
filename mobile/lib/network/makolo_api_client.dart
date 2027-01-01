@@ -186,6 +186,7 @@ class MakoloApiClient {
     Map<String, String>? headers,
     MakoloCancelHandle? cancel,
     String? expectedProfileId,
+    AuthSession? expectedSession,
   }) {
     return _authorized(
       'GET',
@@ -193,6 +194,7 @@ class MakoloApiClient {
       extraHeaders: headers,
       cancel: cancel,
       expectedProfileId: expectedProfileId,
+      expectedSession: expectedSession,
     );
   }
 
