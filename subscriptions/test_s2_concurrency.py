@@ -68,3 +68,38 @@ class SubscriptionConcurrencyTests(TransactionTestCase):
         subscription = Subscription.objects.get(space=space)
         self.assertEqual(Subscription.objects.filter(space=space).count(), 1)
         self.assertEqual(SubscriptionItem.objects.filter(subscription=subscription, status="active", item_type="base").count(), 1)
+
+
+    def test_replacement_preparation_concurrency_keeps_unique_next_draft(self):
+        from authorization.constants import PermissionCode, SystemRoleCode
+        from authorization.models import AuthorityScope, Permission, Role, RolePermission
+        from authorization.platform_services import grant_platform_role
+        from .models import PlanVersion, SubscriptionPlan
+        from .services import CatalogTransitionError, catalog_revision, prepare_plan_replacement, publish_plan_version
+
+        role, _ = Role.objects.get_or_create(code=SystemRoleCode.PLATFORM_ADMIN, is_system=True,
+            defaults={"name":"Plateforme","scope_type":AuthorityScope.PLATFORM})
+        permission, _ = Permission.objects.get_or_create(code=PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE,
+            defaults={"name":"Gérer catalogue","domain":"subscriptions","scope_type":AuthorityScope.PLATFORM})
+        RolePermission.objects.get_or_create(role=role,permission=permission)
+        actor = User.objects.create_user(username="s2-replacement-concurrency")
+        grant_platform_role(profile=actor,role=role)
+        plan = SubscriptionPlan.objects.create(code="s2.replacement.concurrent",subject_type="profile",plan_type="addon")
+        source = publish_plan_version(PlanVersion.objects.create(plan=plan,version=1,name="Version courante"))
+        revision = catalog_revision(source)
+        results = []
+
+        def prepare(pk):
+            try:
+                draft = prepare_plan_replacement(pk, actor=User.objects.get(pk=actor.pk), expected_revision=revision)
+                results.append(draft.pk)
+            except CatalogTransitionError as exc:
+                if "prochaine version existe" not in str(exc):
+                    raise
+                results.append("already_exists")
+
+        self._run_concurrently(prepare,source.pk)
+        self.assertEqual(results.count("already_exists"),1)
+        self.assertEqual(plan.versions.filter(version=2,status="draft").count(),1)
+        plan.refresh_from_db()
+        self.assertEqual(plan.current_version_id,source.pk)

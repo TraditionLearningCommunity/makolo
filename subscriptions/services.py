@@ -1,7 +1,8 @@
+from copy import deepcopy
 import hashlib
 import json
 
-from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from django.utils import timezone
@@ -73,6 +74,60 @@ def catalog_revision(version, *, plan=None):
         "billing": stamp(billing, PlanVersionBillingTerms.IMMUTABLE_FIELDS) if billing is not None else None,
     }
     return hashlib.sha256(json.dumps(payload, cls=DjangoJSONEncoder, sort_keys=True).encode()).hexdigest()
+
+
+@transaction.atomic
+def prepare_plan_replacement(plan_version, *, actor, expected_revision):
+    """Copy the current owner composition into its next unpublished version."""
+    from authorization.constants import PermissionCode
+    from authorization.services import can
+    from .eligibility_models import EntitlementRequirement, PlanRequirement
+    from .models import PlanBenefit, PlanEntitlement
+
+    if not can(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE):
+        raise PermissionDenied("Autorité de préparation du catalogue requise.")
+    version_id = getattr(plan_version, "pk", plan_version)
+    # Preserve the same order as publication; the plan serialises next-version creation.
+    source = PlanVersion.objects.select_for_update().get(pk=version_id)
+    plan = SubscriptionPlan.objects.select_for_update().get(pk=source.plan_id)
+    if not can(actor, PermissionCode.PLATFORM_SUBSCRIPTIONS_CATALOG_MANAGE):
+        raise PermissionDenied("L’autorité de préparation a changé.")
+    if not plan.is_active or plan.current_version_id != source.pk or source.status != PlanVersionStatus.PUBLISHED:
+        raise CatalogTransitionError("Seule la version courante publiée d’une offre active peut être reprise.")
+    if catalog_revision(source, plan=plan) != expected_revision:
+        raise CatalogTransitionError("La version de référence a changé. Relisez-la avant de préparer le brouillon.")
+    next_number = source.version + 1
+    if PlanVersion.objects.filter(plan=plan, version=next_number).exists():
+        raise CatalogTransitionError("La prochaine version existe déjà. Reprenez son dossier.")
+    draft = PlanVersion.objects.create(
+        plan=plan, version=next_number, created_by=actor, name=source.name,
+        short_description=source.short_description, description=source.description,
+        catalog_visibility=source.catalog_visibility, acquisition_mode=source.acquisition_mode,
+        display_order=source.display_order,
+    )
+
+    def copy_values(row, fields):
+        return {field: deepcopy(getattr(row, field)) for field in fields}
+
+    for benefit in source.benefits.all():
+        PlanBenefit.objects.create(plan_version=draft, **copy_values(
+            benefit, ("title", "description", "icon", "position", "is_highlighted")))
+    requirement_fields = ("key", "title", "description", "mode", "evaluator_key",
+                          "config", "is_mandatory", "position", "disclosure")
+    for requirement in source.requirements.all():
+        PlanRequirement.objects.create(plan_version=draft, **copy_values(requirement, (
+            *requirement_fields, "phase", "failure_policy", "grace_period_days")))
+    for entitlement in source.entitlements.select_related("feature").prefetch_related("requirements"):
+        target = PlanEntitlement.objects.create(plan_version=draft, feature=entitlement.feature,
+                                                value=deepcopy(entitlement.value))
+        for requirement in entitlement.requirements.all():
+            EntitlementRequirement.objects.create(plan_entitlement=target, **copy_values(
+                requirement, requirement_fields))
+    if hasattr(source, "billing_terms"):
+        save_plan_version_billing_terms(draft, **copy_values(
+            source.billing_terms, ("amount", "currency", "billing_period_unit", "billing_period_count",
+                                   "payment_due_days", "grace_period_days")))
+    return draft
 
 
 @transaction.atomic

@@ -31,7 +31,7 @@ from subscriptions.security_services import (
     complete_subscription_transition_for_actor,
     create_entitlement_grant_for_actor,
 )
-from subscriptions.services import catalog_revision, publish_plan_version, retire_plan_version, save_plan_version_billing_terms
+from subscriptions.services import catalog_revision, prepare_plan_replacement, publish_plan_version, retire_plan_version, save_plan_version_billing_terms
 from subscriptions.transition_models import OPEN_TRANSITION_STATUSES, SubscriptionRequirementAssessment, SubscriptionTransition
 
 from .services import audit_action
@@ -264,6 +264,46 @@ class OperationsPlanVersionView(SubscriptionCatalogViewMixin, TemplateView):
             }
         )
         return context
+
+
+class OperationsPlanVersionPrepareView(SubscriptionCatalogManageMixin, TemplateView):
+    template_name = "operations/subscription_version_prepare.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        source = get_object_or_404(PlanVersion.objects.select_related("plan"), pk=self.kwargs["version_id"])
+        eligible = (source.status == PlanVersionStatus.PUBLISHED and source.plan.is_active
+                    and source.plan.current_version_id == source.pk)
+        next_version = source.plan.versions.filter(version=source.version + 1).first() if eligible else None
+        context.update(
+            source=source, eligible=eligible, next_version=next_version,
+            expected_revision=catalog_revision(source) if eligible and not next_version else None,
+            billing_display=billing_terms_display(source),
+        )
+        return context
+
+    @transaction.atomic
+    def post(self, request, version_id):
+        source = get_object_or_404(PlanVersion, pk=version_id)
+        reason = (request.POST.get("reason") or "").strip()
+        revision = (request.POST.get("expected_revision") or "").strip()
+        if request.POST.get("confirmed") != "yes" or not revision or not reason or len(reason) > 500:
+            return self.render_to_response(self.get_context_data(
+                error_message="Confirmez la préparation de la prochaine version et indiquez sa raison."
+            ), status=400)
+        try:
+            draft = prepare_plan_replacement(source, actor=request.user, expected_revision=revision)
+        except ValidationError as exc:
+            return self.render_to_response(self.get_context_data(error_message="; ".join(exc.messages)), status=409)
+        audit_action(
+            actor=request.user, action="subscription.plan_version.prepare", target_type="plan_version",
+            target_id=draft.pk, summary="Brouillon de remplacement préparé",
+            before={"current_version_id": str(source.pk), "status": source.status},
+            after={"current_version_id": str(source.pk), "status": draft.status, "version": draft.version},
+            metadata={"reason": reason, "source_version_id": str(source.pk)},
+        )
+        messages.success(request, f"Brouillon v{draft.version} préparé. Aucune publication.")
+        return redirect("operations:subscription-version", version_id=draft.pk)
 
 
 class OperationsPlanVersionUpdateView(SubscriptionCatalogManageMixin, View):
