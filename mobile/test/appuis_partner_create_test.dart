@@ -283,12 +283,14 @@ void main() {
     await _mount(tester, owner);
     await _openForm(tester);
     final previousReads = owner.workspaceReads;
-    await owner.tokens.writeSession(const AuthSession(
-      accessToken: 'new-access',
-      refreshToken: 'new-refresh',
-      profileId: 'viewer',
-      localSessionId: 'new-lineage',
-    ));
+    await owner.tokens.writeSession(
+      const AuthSession(
+        accessToken: 'new-access',
+        refreshToken: 'new-refresh',
+        profileId: 'viewer',
+        localSessionId: 'new-lineage',
+      ),
+    );
     await _submit(tester);
     expect(owner.workspaceReads, previousReads);
     expect(owner.posts, 0);

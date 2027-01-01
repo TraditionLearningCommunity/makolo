@@ -168,7 +168,9 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     final actor = _actor;
     final store = widget.runtime.store;
     final profileId = widget.runtime.session?.profileId;
-    if (_denied || store == null || widget.runtime.api == null ||
+    if (_denied ||
+        store == null ||
+        widget.runtime.api == null ||
         profileId == null) {
       if (_current(generation, actor)) setState(() => _loading = false);
       return;
@@ -390,8 +392,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       return false;
     }
     final active = await runtime.tokens.readSession();
-    if (!identical(runtime, widget.runtime) ||
-        !_current(generation, actor)) {
+    if (!identical(runtime, widget.runtime) || !_current(generation, actor)) {
       return false;
     }
     if (!expected.sameLineage(active)) {
@@ -425,8 +426,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     final actor = _actor;
     if (session == null ||
         session.profileId == null ||
-        (expectedProfileId != null &&
-            expectedProfileId != session.profileId) ||
+        (expectedProfileId != null && expectedProfileId != session.profileId) ||
         !_current(generation, actor) ||
         _denied ||
         !await _profileCurrent(session.profileId!, generation, actor)) {
@@ -803,7 +803,10 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     for (final family in ['codes', 'commissions', 'payouts']) {
       if (!mounted || !_current(generation, actor)) return;
       try {
-        final response = await _ownedGet(api, 'api/v1/partners/$family/$organization');
+        final response = await _ownedGet(
+          api,
+          'api/v1/partners/$family/$organization',
+        );
         if (!mounted || !_current(generation, actor)) return;
         final decoded = jsonDecode(response.body);
         if (decoded is! List) continue;
@@ -823,7 +826,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     if (campaigns.isNotEmpty && _current(generation, actor)) {
       try {
         final response = await _ownedGet(
-        api,
+          api,
           'api/v1/partners/campaigns/$organization',
         );
         final decoded = jsonDecode(response.body);
@@ -969,7 +972,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
       queryParameters: {'cursor': ?cursor},
     );
     final response = await _ownedGet(
-        api,
+      api,
       uri.toString(),
       expectedProfileId: session.profileId,
     );
@@ -1085,7 +1088,7 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
     final path =
         'api/v1/sharing/recipients/?q=${Uri.encodeQueryComponent(query)}';
     final payload = (await _ownedGet(
-        api,
+      api,
       path,
       expectedProfileId: profileId,
     )).jsonObject();
@@ -1480,7 +1483,8 @@ class _MeSupportScreenState extends State<MeSupportScreen> {
                         !_busy &&
                         SyncStatusScope.maybeOf(context)?.state !=
                             SyncVisualState.offline &&
-                        currentOpening() && _scope == currentScope,
+                        currentOpening() &&
+                        _scope == currentScope,
                     onRedeemRecognition: (reward) async =>
                         currentOpening() ? _redeemRecognition(reward) : null,
                     onReloadRecognition: () async =>

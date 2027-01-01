@@ -194,63 +194,71 @@ void main() {
     expect(find.text('Nouveau club'), findsOneWidget);
   });
 
-  testWidgets('A late Appuis response cannot enter another login of the same Profile', (
-    tester,
-  ) async {
-    final database = MakoloDatabase.memory();
-    addTearDown(database.close);
-    final store = ProfileStore(database, 'profile-a');
-    const first = AuthSession(
-      accessToken: 'old-access',
-      refreshToken: 'old-refresh',
-      profileId: 'profile-a',
-      localSessionId: 'original-lineage',
-    );
-    final tokens = MemoryTokenStore(session: first);
-    final started = Completer<void>();
-    final delayed = Completer<MockResponse>();
-    var reads = 0;
-    final api = MakoloApiClient(
-      baseUri: Uri.parse('https://makolo.invalid/'),
-      tokenStore: tokens,
-      dio: MockClient((request) {
-        reads++;
-        if (!started.isCompleted) started.complete();
-        return delayed.future;
-      }).dio,
-    );
-    addTearDown(api.close);
-    final runtime = AppRuntime(
-      tokens: tokens,
-      session: first,
-      recovery: SessionRecoveryController(),
-      store: store,
-      database: database,
-      api: api,
-    );
-    await tester.pumpWidget(MaterialApp(home: MeSupportScreen(runtime: runtime)));
-    for (var attempt = 0; attempt < 30 && !started.isCompleted; attempt++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(started.isCompleted, isTrue);
-    await tokens.writeSession(const AuthSession(
-      accessToken: 'new-access',
-      refreshToken: 'new-refresh',
-      profileId: 'profile-a',
-      localSessionId: 'new-lineage',
-    ));
-    delayed.complete(MockResponse('{"summary":{"available_credits":99}}', 200));
-    await tester.pumpAndSettle();
-    expect(reads, 1);
-    expect(find.text('Ces appuis ne sont plus accessibles.'), findsOneWidget);
-    expect(find.text('99'), findsNothing);
-    final persisted = await tester.runAsync(
-      () => store.readProjection('appuis.recognition', resourceKey: 'personal'),
-    );
-    expect(persisted, isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-  });
+  testWidgets(
+    'A late Appuis response cannot enter another login of the same Profile',
+    (tester) async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, 'profile-a');
+      const first = AuthSession(
+        accessToken: 'old-access',
+        refreshToken: 'old-refresh',
+        profileId: 'profile-a',
+        localSessionId: 'original-lineage',
+      );
+      final tokens = MemoryTokenStore(session: first);
+      final started = Completer<void>();
+      final delayed = Completer<MockResponse>();
+      var reads = 0;
+      final api = MakoloApiClient(
+        baseUri: Uri.parse('https://makolo.invalid/'),
+        tokenStore: tokens,
+        dio: MockClient((request) {
+          reads++;
+          if (!started.isCompleted) started.complete();
+          return delayed.future;
+        }).dio,
+      );
+      addTearDown(api.close);
+      final runtime = AppRuntime(
+        tokens: tokens,
+        session: first,
+        recovery: SessionRecoveryController(),
+        store: store,
+        database: database,
+        api: api,
+      );
+      await tester.pumpWidget(
+        MaterialApp(home: MeSupportScreen(runtime: runtime)),
+      );
+      for (var attempt = 0; attempt < 30 && !started.isCompleted; attempt++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(started.isCompleted, isTrue);
+      await tokens.writeSession(
+        const AuthSession(
+          accessToken: 'new-access',
+          refreshToken: 'new-refresh',
+          profileId: 'profile-a',
+          localSessionId: 'new-lineage',
+        ),
+      );
+      delayed.complete(
+        MockResponse('{"summary":{"available_credits":99}}', 200),
+      );
+      await tester.pumpAndSettle();
+      expect(reads, 1);
+      expect(find.text('Ces appuis ne sont plus accessibles.'), findsOneWidget);
+      expect(find.text('99'), findsNothing);
+      final persisted = await tester.runAsync(
+        () =>
+            store.readProjection('appuis.recognition', resourceKey: 'personal'),
+      );
+      expect(persisted, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
 
   testWidgets('Appuis reports revoked access once, not for each family', (
     tester,
