@@ -83,7 +83,19 @@
 <p><label><input type="checkbox" name="confirm" value="1" required style="width:auto;min-width:auto"> Je confirme le constat de cette source.</label></p>
 <button type="submit">Enregistrer le contrôle</button>
 </form>
-{% endif %}</div>{% empty %}<p>Pas de source enregistrée ; publication indisponible tant qu'une source primaire active manque.</p>{% endfor %}
+{% endif %}
+{% if can_manage and not has_active_primary and not row.item.is_primary and row.item.status == 'active' and opportunity.publication_status != 'merged' %}
+<form method="post" action="{% url 'platform_web:curation-decision' opportunity.pk %}{% if focused_source_id %}?source={{ focused_source_id }}{% endif %}">
+{% csrf_token %}
+<input type="hidden" name="action" value="promote_source"><input type="hidden" name="expected_state" value="{{ opportunity.publication_status }}"><input type="hidden" name="expected_version" value="{{ version_token }}">
+<input type="hidden" name="target_id" value="{{ row.item.pk }}"><input type="hidden" name="target_version" value="{{ row.version }}">
+<p>Il n’y a aucune source principale active. Désigner cette référence conserve ses contrôles ; ce n’est pas une vérification ni une publication.</p>
+{% if opportunity.publication_status == 'published' %}<p>Elle deviendra la source présentée sur la version publique actuelle.</p>{% endif %}
+<p><label>Motif <input name="reason" required minlength="5" maxlength="2000"></label></p>
+<p><label><input type="checkbox" name="confirm" value="1" required style="width:auto;min-width:auto"> Je confirme la désignation de cette source principale.</label></p>
+<button type="submit">Désigner comme source principale</button>
+</form>{% endif %}
+</div>{% empty %}<p>Pas de source enregistrée ; publication indisponible tant qu'une source primaire active manque.</p>{% endfor %}
 {% if can_manage and not focused_source_id and opportunity.publication_status != 'merged' %}
 <form method="post" action="{% url 'platform_web:curation-decision' opportunity.pk %}">
 {% csrf_token %}

@@ -18,7 +18,7 @@ from core.platform_presentation import platform_modules_for
 from operations.services import audit_action
 from opportunities.models import Opportunity, OpportunityRevision, OpportunitySource
 from opportunities.services import (
-    archive_opportunity, create_opportunity, create_opportunity_revision, create_opportunity_source, publish_opportunity_revision, record_source_check,
+    archive_opportunity, create_opportunity, create_opportunity_revision, create_opportunity_source, publish_opportunity_revision, record_source_check, promote_opportunity_source,
     withdraw_opportunity,
 )
 from opportunities.staff_forms import OpportunityCreateForm, OpportunityRevisionForm, OpportunitySourceCheckForm, OpportunitySourceForm
@@ -37,6 +37,7 @@ class CurationDecisionForm(forms.Form):
         ("publish_revision", "Publier une révision"),
         ("check_source", "Enregistrer un contrôle de source"),
         ("create_source", "Ajouter une source"),
+        ("promote_source", "Désigner une source principale"),
         ("create_revision", "Préparer une révision"),
     ))
     expected_state = forms.CharField(max_length=20)
@@ -138,6 +139,7 @@ class PlatformCurationDetailView(PlatformCurationAccessView):
             opportunity=opportunity,
             revision_page=revision_page,
             source_page=source_page,
+            has_active_primary=opportunity.sources.filter(is_primary=True, status="active").exists(),
             focused_source_id=focused_source_id,
             revision_rows=[{"item": row, "version": row.created_at.isoformat()} for row in revision_page],
             source_rows=[{"item": row, "version": row.updated_at.isoformat()} for row in source_page],
@@ -190,13 +192,13 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
         data = form.cleaned_data
         action = data["action"]
         focused_source_id = self.source_focus()
-        if focused_source_id is not None and (action != "check_source" or data["target_id"] != focused_source_id):
+        if focused_source_id is not None and (action not in {"check_source", "promote_source"} or data["target_id"] != focused_source_id):
             raise Http404
         code = (PermissionCode.OPPORTUNITIES_SOURCES_VERIFY if action == "check_source"
                 else PermissionCode.OPPORTUNITIES_MANAGE)
         if not can(request.user, code):
             raise PermissionDenied("Cette action Opportunity n'est pas autorisée.")
-        if action in {"check_source", "publish_revision"} and (
+        if action in {"check_source", "publish_revision", "promote_source"} and (
             not data["target_id"] or not data["target_version"]
         ):
             return self.render_to_response(self.get_context_data(
@@ -235,7 +237,7 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
                     return self.render_to_response(self.get_context_data(
                         error_message="La transition a déjà été appliquée ou n'est plus autorisée."
                     ), status=409)
-            elif action in {"publish_revision", "check_source"}:
+            elif action in {"publish_revision", "check_source", "promote_source"}:
                 if action == "publish_revision":
                     target = get_object_or_404(
                         OpportunityRevision.objects.select_for_update(),
@@ -254,13 +256,14 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
                         return self.render_to_response(self.get_context_data(
                             error_message="La source a été modifiée depuis son contrôle."
                         ), status=409)
-                    check = OpportunitySourceCheckForm({
-                        "result": data["source_result"], "note": data["reason"]
-                    })
-                    if not check.is_valid():
-                        return self.render_to_response(self.get_context_data(
-                            error_message="Le résultat du contrôle de source est invalide."
-                        ), status=400)
+                    if action == "check_source":
+                        check = OpportunitySourceCheckForm({
+                            "result": data["source_result"], "note": data["reason"]
+                        })
+                        if not check.is_valid():
+                            return self.render_to_response(self.get_context_data(
+                                error_message="Le résultat du contrôle de source est invalide."
+                            ), status=400)
             try:
                 if action == "withdraw":
                     withdraw_opportunity(opportunity=op, actor=request.user)
@@ -277,6 +280,12 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
                     target = create_opportunity_source(
                         opportunity=op, actor=request.user, expected_opportunity_version=data["expected_version"],
                         **source_form.cleaned_data,
+                    )
+                elif action == "promote_source":
+                    target = promote_opportunity_source(
+                        opportunity=op, source=target, actor=request.user,
+                        expected_opportunity_version=data["expected_version"],
+                        expected_source_version=data["target_version"],
                     )
                 else:
                     record_source_check(
@@ -295,8 +304,9 @@ class PlatformCurationDecisionView(PlatformCurationDetailView):
                 actor=request.user, action=f"platform.opportunity.{action}",
                 target_type="opportunity", target_id=op.pk,
                 summary=f"Décision de curation : {action}",
-                before={"state": before},
-                after={"state": op.publication_status, "owner_target": str(target.pk) if target else None},
+                before={"state": before, **({"source_primary": False} if action == "promote_source" else {})},
+                after={"state": op.publication_status, "owner_target": str(target.pk) if target else None,
+                       **({"source_primary": True, "source_status": target.status} if action == "promote_source" else {})},
                 metadata={"reason": data["reason"]},
             )
         messages.success(request, "Décision enregistrée par le domaine Opportunity et auditée.")

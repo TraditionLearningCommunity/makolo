@@ -282,6 +282,41 @@ def create_opportunity_source(*, opportunity, actor, source_type, source_name, u
 
 
 @transaction.atomic
+def promote_opportunity_source(*, opportunity, source, actor, expected_opportunity_version,
+                               expected_source_version):
+    """Select an existing active reference when no active primary remains."""
+    if not can(actor, PermissionCode.OPPORTUNITIES_MANAGE):
+        raise PermissionDenied("Une autorité de gestion Opportunity est requise.")
+    opportunity = Opportunity.objects.select_for_update(of=("self",)).order_by().get(pk=opportunity.pk)
+    source = OpportunitySource.objects.select_for_update(of=("self",)).order_by().filter(
+        pk=source.pk, opportunity=opportunity,
+    ).first()
+    if not can(actor, PermissionCode.OPPORTUNITIES_MANAGE):
+        raise PermissionDenied("L’autorité de gestion Opportunity a changé.")
+    if (source is None or not expected_opportunity_version or not expected_source_version
+            or opportunity.updated_at.isoformat() != expected_opportunity_version
+            or source.updated_at.isoformat() != expected_source_version):
+        raise ValidationError("Le dossier ou la source a changé. Relisez-les.")
+    if opportunity.publication_status == OpportunityPublicationStatus.MERGED:
+        raise ValidationError("Utilisez l’Opportunity canonique.")
+    if source.status != OpportunitySourceStatus.ACTIVE or source.is_primary:
+        raise ValidationError("Choisissez une source secondaire active.")
+    if OpportunitySource.objects.filter(opportunity=opportunity, is_primary=True,
+                                        status=OpportunitySourceStatus.ACTIVE).exists():
+        raise ValidationError("Une source principale active existe déjà. Aucun remplacement implicite.")
+    # Preserve reference, verification, historical checks and the flags of
+    # previous unavailable primary references. This is designation, not a check.
+    source.is_primary = True
+    try:
+        with transaction.atomic():
+            source.save(update_fields=["is_primary", "updated_at"])
+    except IntegrityError as exc:
+        raise ValidationError("Une source principale active existe déjà. Relisez le dossier.") from exc
+    opportunity.save(update_fields=["updated_at"])
+    return source
+
+
+@transaction.atomic
 def publish_opportunity_revision(*, opportunity, revision, actor):
     _ensure_curator(actor)
     opportunity = Opportunity.objects.select_for_update(of=("self",)).order_by().get(pk=opportunity.pk)
@@ -325,6 +360,11 @@ def record_source_check(*, source, result, checked_by=None, fingerprint="", note
     source = OpportunitySource.objects.select_for_update(of=("self",)).order_by().get(
         pk=source.pk, opportunity=opportunity,
     )
+    if (result == OpportunitySourceCheckResult.UNCHANGED and source.is_primary
+            and source.status != OpportunitySourceStatus.ACTIVE
+            and OpportunitySource.objects.filter(opportunity=opportunity, is_primary=True,
+                status=OpportunitySourceStatus.ACTIVE).exclude(pk=source.pk).exists()):
+        raise ValidationError("Une autre source principale active est désormais désignée. La réactivation exige un arbitrage ; aucune modification enregistrée.")
     checked_at = timezone.now()
     check = OpportunitySourceCheck.objects.create(source=source, result=result, checked_at=checked_at, checked_by=checked_by, fingerprint=(fingerprint or "").strip(), note=note or "")
     status_map = {

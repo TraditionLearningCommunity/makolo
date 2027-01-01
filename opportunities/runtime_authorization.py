@@ -56,6 +56,7 @@ def install_opportunity_authorization_policy():
         "update_requirement",
         "remove_requirement",
         "create_opportunity_source",
+        "promote_opportunity_source",
         "publish_opportunity_revision",
         "withdraw_opportunity",
         "archive_opportunity",
