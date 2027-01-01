@@ -13,6 +13,7 @@ from core.api.projections import projection_envelope
 from commerce.personal_offer_authoring import personal_offer_activity_ids
 from services.personal_provider import has_personal_service_operator_scope
 from .models import ActivityStatus, ActivityVisibility
+from .personal_creation import PersonalCreationConflict, create_referenced_personal_draft
 from .personal_projection import personal_activity_item, personal_activity_manage_ids
 from .personal_occurrence import can_prepare_personal_occurrences
 from .personal_publication import (
@@ -37,6 +38,10 @@ class PersonalActivityInput(serializers.Serializer):
         if isinstance(data, Mapping) and set(data) - set(self.fields):
             raise serializers.ValidationError({"non_field_errors": ["Le propriétaire et l'état sont déterminés par le serveur."]})
         return super().to_internal_value(data)
+
+
+class PersonalActivityCreateInput(PersonalActivityInput):
+    creation_id = serializers.UUIDField(required=False)
 
 
 class PersonalActivitiesAPIView(APIView):
@@ -78,16 +83,33 @@ class PersonalActivitiesAPIView(APIView):
         return response
 
     def post(self, request):
-        command = PersonalActivityInput(data=request.data)
+        command = PersonalActivityCreateInput(data=request.data)
         command.is_valid(raise_exception=True)
+        fields = dict(command.validated_data)
+        creation_id = fields.pop("creation_id", None)
         try:
-            activity = create_activity(
-                created_by=request.user, owner_profile=request.user,
-                status=ActivityStatus.DRAFT, **command.validated_data,
-            )
+            if creation_id is None:
+                activity = create_activity(
+                    created_by=request.user, owner_profile=request.user,
+                    status=ActivityStatus.DRAFT, **fields,
+                )
+                created = True
+            else:
+                activity, created = create_referenced_personal_draft(
+                    actor=request.user, creation_id=creation_id, **fields,
+                )
+        except PersonalCreationConflict as exc:
+            response = Response({"detail": exc.messages}, status=409)
+            response["Cache-Control"] = "private, no-store"
+            return response
         except DomainValidationError as exc:
             raise serializers.ValidationError({"detail": exc.messages}) from exc
-        return Response(personal_activity_item(activity, profile=request.user, manage_ids=personal_activity_manage_ids(request.user)), status=status.HTTP_201_CREATED)
+        response = Response(
+            personal_activity_item(activity, profile=request.user, manage_ids=personal_activity_manage_ids(request.user)),
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class PersonalActivityDraftAPIView(APIView):
