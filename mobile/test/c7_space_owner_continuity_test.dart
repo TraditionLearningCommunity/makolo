@@ -205,4 +205,77 @@ void main() {
       ]),
     );
   });
+  testWidgets(
+    'late private Space projection is not rendered after same Profile new login',
+    (tester) async {
+      final old = Completer<MockResponse>();
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
+        expect(request.url.path, endsWith('/interoperability/'));
+        return old.future;
+      });
+      const session = AuthSession(
+        accessToken: 'token',
+        refreshToken: 'refresh',
+        profileId: 'p1',
+        localSessionId: 'one',
+      );
+      final tokens = MemoryTokenStore(session: session);
+      final api = MakoloApiClient(
+        baseUri: Uri.parse('https://makolo.invalid/'),
+        dio: client.dio,
+        tokenStore: tokens,
+      );
+      addTearDown(api.close);
+      final space = SpaceActorIdentity(id: 'a', slug: 'alpha');
+      final actor = await ActorContextController.restore(
+        profileId: 'p1',
+        store: _ActorStore(SpaceActorContext(space: space)),
+      );
+      addTearDown(actor.dispose);
+      final runtime = AppRuntime(
+        tokens: tokens,
+        session: session,
+        recovery: SessionRecoveryController(),
+        actorContext: actor,
+        api: api,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SpaceConnectionsScreen(runtime: runtime, slug: 'alpha'),
+        ),
+      );
+      for (var i = 0; i < 30 && calls == 0; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      expect(calls, 1);
+      tokens.session = session.copyWith(localSessionId: 'two');
+      old.complete(
+        MockResponse(
+          jsonEncode({
+            'schema_version': 'z16.v1',
+            'context': 'space',
+            'connections': [
+              {
+                'id': 'former',
+                'scope': 'space',
+                'owner': 'intelligence',
+                'display_name': 'Connexion ancienne session',
+              },
+            ],
+            'domain_integrations': [],
+          }),
+          200,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Connexion ancienne session'), findsNothing);
+      expect(
+        find.text('Impossible d’afficher les connexions de cet Espace.'),
+        findsOneWidget,
+      );
+      expect(calls, 1);
+    },
+  );
 }

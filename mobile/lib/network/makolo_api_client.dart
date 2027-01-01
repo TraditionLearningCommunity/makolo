@@ -307,6 +307,22 @@ class MakoloApiClient {
     );
   }
 
+  /// A credential removal cannot be sent using a replacement login.
+  Future<ApiResponse> deleteForSession(
+    String path, {
+    required AuthSession expectedSession,
+    Map<String, dynamic>? body,
+    Map<String, String>? headers,
+    MakoloCancelHandle? cancel,
+  }) => _authorized(
+    'DELETE',
+    path,
+    bodyFactory: body == null ? null : () => body,
+    extraHeaders: headers,
+    cancel: cancel,
+    expectedSession: expectedSession,
+  );
+
   Future<ApiResponse> upload(
     String path, {
     String method = 'POST',
