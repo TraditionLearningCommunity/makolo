@@ -58,6 +58,8 @@ class CapabilityConditionJourneyTests(TestCase):
             "key": key, "title": title, "description": detail, "disclosure": disclosure,
             "mode": RequirementMode.AUTOMATIC, "evaluator_key": "space.member_count",
             "operator": ">=", "threshold": threshold, "mandatory": "on", "position": 0,
+            "expected_revision": self.client.get(reverse("operations:subscription-version", args=[version.pk])).context["publication_revision"],
+            "reason": "Condition synthétique",
         }
         self.assertEqual(self.holder.post(route, payload).status_code, 403)
         self.assertEqual(self.client.post(route, payload).status_code, 302)

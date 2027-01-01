@@ -55,6 +55,8 @@ class F2CatalogWorkshopTests(TestCase):
         feature = FeatureDefinition.objects.get(code=feature_code)
         self.staff.post(reverse("operations:subscription-entitlement-create", args=[version.pk]), {
             "feature": feature.pk, "value": value,
+            "expected_revision": self.staff.get(reverse("operations:subscription-version", args=[version.pk])).context["publication_revision"],
+            "reason": "Ajout synthétique",
         })
         self.assertTrue(version.entitlements.filter(feature=feature).exists())
         detail = self.staff.get(reverse("operations:subscription-version", args=[version.pk]))

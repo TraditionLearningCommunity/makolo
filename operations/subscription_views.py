@@ -20,6 +20,7 @@ from core.platform_workshop import PlatformSubscriptionWorkshopMixin
 from subscriptions.catalog_creation import (
     catalog_version_creation_review, create_catalog_draft, create_catalog_plan,
 )
+from subscriptions.catalog_addition import (BENEFIT_FIELDS, REQUIREMENT_FIELDS, PLAN_REQUIREMENT_FIELDS, add_draft_catalog_content)
 from subscriptions.catalog_draft_edit import edit_catalog_draft_billing, edit_catalog_draft_metadata
 from subscriptions.catalog_usage import catalog_version_usage
 from subscriptions.catalog_removal import draft_content_removal_review, remove_draft_catalog_content
@@ -28,7 +29,7 @@ from subscriptions.contracts import (PlanVersionStatus, SubscriptionItemStatus, 
     SubscriptionSubjectType, SubscriptionTransitionStatus)
 from subscriptions.eligibility_models import EntitlementRequirement, PlanRequirement
 from subscriptions.billing_models import SubscriptionBillingObligation
-from subscriptions.models import PlanBenefit, PlanEntitlement, PlanVersion, SubscriptionPlan
+from subscriptions.models import FeatureDefinition, PlanBenefit, PlanEntitlement, PlanVersion, SubscriptionPlan
 from subscriptions.product_read import billing_terms_display, build_offer_preparation_preview, build_subscription_product_view
 from subscriptions.review_services import pending_platform_reviews, review_subscription_requirement, review_decisions_for_subscription
 from subscriptions.runtime_models import EntitlementGrant
@@ -372,23 +373,43 @@ class OperationsPlanVersionUpdateView(SubscriptionCatalogManageMixin, View):
         return redirect("operations:subscription-version", version_id=version.pk)
 
 
-class OperationsPlanBenefitCreateView(SubscriptionCatalogManageMixin, View):
-    @transaction.atomic
-    def post(self, request, version_id):
-        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
-        form = PlanBenefitForm(request.POST)
+class OperationsDraftContentCreateView(SubscriptionCatalogManageMixin, View):
+    kind = None
+    form_class = None
+
+    def post(self, request, version_id, entitlement_id=None):
+        version = get_object_or_404(PlanVersion, pk=version_id, status=PlanVersionStatus.DRAFT)
+        if entitlement_id is not None:
+            get_object_or_404(PlanEntitlement, pk=entitlement_id, plan_version=version)
+        form_args = {"plan_version": version} if self.kind == "entitlement" else {}
+        form = self.form_class(request.POST, **form_args)
         if form.is_valid():
-            benefit = form.save(commit=False)
-            benefit.plan_version = version
+            data = form.cleaned_data
+            if self.kind == "entitlement":
+                values = {"feature": data["feature"], "value": data["normalized_value"]}
+            elif self.kind == "benefit":
+                values = {field: data[field] for field in BENEFIT_FIELDS}
+            else:
+                fields = PLAN_REQUIREMENT_FIELDS if self.kind == "plan_requirement" else REQUIREMENT_FIELDS
+                values = {field: data["mandatory" if field == "is_mandatory" else field] for field in fields}
             try:
-                benefit.save()
+                add_draft_catalog_content(actor=request.user, version_id=version.pk, kind=self.kind,
+                    values=values, entitlement_id=entitlement_id,
+                    expected_revision=request.POST.get("expected_revision", ""), reason=request.POST.get("reason", ""))
+            except (PlanVersion.DoesNotExist, PlanEntitlement.DoesNotExist, FeatureDefinition.DoesNotExist) as exc:
+                raise Http404 from exc
             except ValidationError as exc:
                 messages.error(request, "; ".join(exc.messages))
             else:
-                messages.success(request, "Benefit ajouté.")
+                messages.success(request, "Contenu ajouté au brouillon.")
         else:
-            messages.error(request, "Le Benefit n’a pas été ajouté.")
+            messages.error(request, "Vérifiez les champs du contenu à ajouter au brouillon.")
         return redirect("operations:subscription-version", version_id=version.pk)
+
+
+class OperationsPlanBenefitCreateView(OperationsDraftContentCreateView):
+    kind = "benefit"
+    form_class = PlanBenefitForm
 
 
 class OperationsPlanBenefitEditView(SubscriptionCatalogManageMixin, TemplateView):
@@ -488,27 +509,9 @@ class OperationsPlanBenefitDeleteView(OperationsDraftContentDeleteView):
     object_kwarg = "benefit_id"
 
 
-class OperationsPlanEntitlementCreateView(SubscriptionCatalogManageMixin, View):
-    @transaction.atomic
-    def post(self, request, version_id):
-        version = get_object_or_404(PlanVersion.objects.select_for_update().select_related("plan"), pk=version_id, status=PlanVersionStatus.DRAFT)
-        form = PlanEntitlementForm(request.POST, plan_version=version)
-        if form.is_valid():
-            entitlement = PlanEntitlement(
-                plan_version=version,
-                feature=form.cleaned_data["feature"],
-                value=form.cleaned_data["normalized_value"],
-            )
-            try:
-                entitlement.save()
-            except ValidationError as exc:
-                messages.error(request, "; ".join(exc.messages))
-            else:
-                messages.success(request, "Entitlement ajouté.")
-        else:
-            messages.error(request, "L’Entitlement n’a pas été ajouté.")
-        return redirect("operations:subscription-version", version_id=version.pk)
-
+class OperationsPlanEntitlementCreateView(OperationsDraftContentCreateView):
+    kind = "entitlement"
+    form_class = PlanEntitlementForm
 
 
 class OperationsPlanEntitlementEditView(SubscriptionCatalogManageMixin, View):
@@ -551,36 +554,9 @@ class OperationsPlanEntitlementDeleteView(OperationsDraftContentDeleteView):
     object_kwarg = "entitlement_id"
 
 
-class OperationsPlanRequirementCreateView(SubscriptionCatalogManageMixin, View):
-    @transaction.atomic
-    def post(self, request, version_id):
-        version = get_object_or_404(PlanVersion.objects.select_for_update().select_related("plan"), pk=version_id, status=PlanVersionStatus.DRAFT)
-        form = PlanRequirementForm(request.POST)
-        if form.is_valid():
-            requirement = PlanRequirement(
-                plan_version=version,
-                key=form.cleaned_data["key"],
-                title=form.cleaned_data["title"],
-                description=form.cleaned_data["description"],
-                phase=form.cleaned_data["phase"],
-                mode=form.cleaned_data["mode"],
-                evaluator_key=form.cleaned_data["evaluator_key"],
-                config=form.cleaned_data["config"],
-                is_mandatory=form.cleaned_data["mandatory"],
-                position=form.cleaned_data["position"],
-                failure_policy=form.cleaned_data["failure_policy"],
-                grace_period_days=form.cleaned_data["grace_period_days"],
-                disclosure=form.cleaned_data["disclosure"],
-            )
-            try:
-                requirement.save()
-            except ValidationError as exc:
-                messages.error(request, "; ".join(exc.messages))
-            else:
-                messages.success(request, "Requirement ajouté.")
-        else:
-            messages.error(request, "Le Requirement n’a pas été ajouté.")
-        return redirect("operations:subscription-version", version_id=version.pk)
+class OperationsPlanRequirementCreateView(OperationsDraftContentCreateView):
+    kind = "plan_requirement"
+    form_class = PlanRequirementForm
 
 
 class OperationsRequirementEditView(SubscriptionCatalogManageMixin, TemplateView):
@@ -647,34 +623,9 @@ class OperationsPlanRequirementDeleteView(OperationsDraftContentDeleteView):
     object_kwarg = "requirement_id"
 
 
-class OperationsEntitlementRequirementCreateView(SubscriptionCatalogManageMixin, View):
-    @transaction.atomic
-    def post(self, request, version_id, entitlement_id):
-        version = get_object_or_404(PlanVersion.objects.select_for_update(), pk=version_id, status=PlanVersionStatus.DRAFT)
-        entitlement = get_object_or_404(PlanEntitlement, pk=entitlement_id, plan_version=version)
-        form = EntitlementRequirementForm(request.POST)
-        if form.is_valid():
-            requirement = EntitlementRequirement(
-                plan_entitlement=entitlement,
-                key=form.cleaned_data["key"],
-                title=form.cleaned_data["title"],
-                description=form.cleaned_data["description"],
-                mode=form.cleaned_data["mode"],
-                evaluator_key=form.cleaned_data["evaluator_key"],
-                config=form.cleaned_data["config"],
-                is_mandatory=form.cleaned_data["mandatory"],
-                position=form.cleaned_data["position"],
-                disclosure=form.cleaned_data["disclosure"],
-            )
-            try:
-                requirement.save()
-            except ValidationError as exc:
-                messages.error(request, "; ".join(exc.messages))
-            else:
-                messages.success(request, "Condition d’Entitlement ajoutée.")
-        else:
-            messages.error(request, "La condition d’Entitlement n’a pas été ajoutée.")
-        return redirect("operations:subscription-version", version_id=version.pk)
+class OperationsEntitlementRequirementCreateView(OperationsDraftContentCreateView):
+    kind = "entitlement_requirement"
+    form_class = EntitlementRequirementForm
 
 
 class OperationsEntitlementRequirementDeleteView(OperationsDraftContentDeleteView):
