@@ -396,6 +396,8 @@ jobs:
           operations.test_product_observation
           operations.test_platform_review_registers
           core.test_platform_space_verification_handoff
+          core.test_platform_investigation_continuation
+          interoperability.test_platform_connection_configuration
           analytics_app.test_canonical_metrics
       - name: Run operational readiness PostgreSQL tests
         run: >-

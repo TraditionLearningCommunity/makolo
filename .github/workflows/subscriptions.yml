@@ -143,7 +143,7 @@ jobs:
         run: python manage.py test subscriptions.test_s3_eligibility subscriptions.test_s3_requirement_validation requirements operations.test_subscription_requirement_edit operations.test_subscription_benefit_edit
       - name: Run Subscription S4 transition regressions
         if: ${{ matrix.shard == 'transitions-security' }}
-        run: python manage.py test subscriptions.test_s4_transitions subscriptions.test_s4_validation subscriptions.test_s4_payment_bridge subscriptions.test_s4_preview operations.test_subscription_transition_decision operations.test_subscription_review_deadline
+        run: python manage.py test subscriptions.test_s4_transitions subscriptions.test_s4_validation subscriptions.test_s4_payment_bridge subscriptions.test_s4_preview operations.test_subscription_transition_decision operations.test_subscription_review_deadline operations.test_subscription_review_history
       - name: Run Subscription S5 security events automation regressions
         if: ${{ matrix.shard == 'transitions-security' }}
         run: python manage.py test subscriptions.test_s5_security_events subscriptions.test_s5_authorized_facade notifications automation domain_events authorization
@@ -152,4 +152,4 @@ jobs:
         run: python manage.py test subscriptions.test_s6_product_ux subscriptions.test_s6_performance analytics_app.test_subscription_analytics
       - name: Run Subscription PostgreSQL concurrency regressions
         if: ${{ matrix.shard == 'ux-concurrency' }}
-        run: python manage.py test subscriptions.test_s2_concurrency subscriptions.test_s4_concurrency operations.test_subscription_catalog_creation
+        run: python manage.py test subscriptions.test_s2_concurrency subscriptions.test_s4_concurrency operations.test_subscription_catalog_creation operations.test_subscription_draft_edit
