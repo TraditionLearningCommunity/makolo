@@ -84,12 +84,22 @@ class PlatformCommunityPublicationTests(TestCase):
         self.assertIn("no-store", response["Cache-Control"])
         self.assertEqual(self.client.post(self.detail, payload).status_code, 409)
         audit = OperationsAuditLog.objects.get(action="presentation.community_template.suspend", target_id=str(self.version.pk))
-        self.assertEqual(audit.before["publication_decision_note"], "Décision de publication originale")
-        self.assertEqual(audit.before["publication_reviewed_by"], str(self.operator.pk))
-        self.assertEqual(audit.before["publication_reviewed_at"], old_date.isoformat())
+        self.assertEqual(audit.before["prior_decision_note"], "Décision de publication originale")
+        self.assertEqual(audit.before["prior_reviewed_by"], str(self.operator.pk))
+        self.assertEqual(audit.before["prior_reviewed_at"], old_date.isoformat())
         self.assertEqual(audit.after, {"status": VersionStatus.SUSPENDED})
         self.assertEqual(audit.metadata["reason"], payload["reason"])
         self.assertEqual(self.moderation.decision_note, payload["reason"])
+
+    def test_audit_preserves_last_recorded_decision_without_inventing_original_review(self):
+        # A legacy record may already have a more recent decision. The current
+        # owner row cannot establish which note belongs to initial publication.
+        self.moderation.decision_note = "Décision antérieure enregistrée"
+        self.moderation.save(update_fields=["decision_note"])
+        self.assertRedirects(self.client.post(self.detail, self.payload()), self.detail)
+        audit = OperationsAuditLog.objects.get(action="presentation.community_template.suspend", target_id=str(self.version.pk))
+        self.assertEqual(audit.before["prior_decision_note"], "Décision antérieure enregistrée")
+        self.assertNotIn("publication_decision_note", audit.before)
 
     def test_publication_register_is_scoped_and_paginates(self):
         private, private_version = duplicate_template(actor=self.owner, source_version=self.templates["formal"],

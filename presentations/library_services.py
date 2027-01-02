@@ -275,7 +275,7 @@ def community_publication_revision(moderation, version, template):
 
 @transaction.atomic
 def suspend_reviewed_community_publication(*, actor, moderation, expected_revision, reason):
-    """Suspend only a reviewed public contribution, with the prior review preserved."""
+    """Suspend only a reviewed public contribution, with the prior recorded review preserved."""
     from operations.services import audit_action
     from .selectors import community_publications
 
@@ -295,9 +295,9 @@ def suspend_reviewed_community_publication(*, actor, moderation, expected_revisi
             or expected_revision != community_publication_revision(current, version, template)):
         raise ValidationError("La contribution a changé. Relisez-la avant de décider.")
     previous = {
-        "status": version.status, "publication_reviewed_by": str(current.reviewed_by_id),
-        "publication_reviewed_at": current.reviewed_at.isoformat(),
-        "publication_decision_note": current.decision_note,
+        "status": version.status, "prior_reviewed_by": str(current.reviewed_by_id),
+        "prior_reviewed_at": current.reviewed_at.isoformat(),
+        "prior_decision_note": current.decision_note,
     }
     # The historical service records the latest moderation decision. Capture its
     # previous recorded review in the same audit transaction before it changes.
