@@ -424,6 +424,10 @@ jobs:
           scanner.tests
           tickets.tests
           tickets.test_security
+      - name: Run personal capacity and placement PostgreSQL concurrency tests
+        run: >-
+          python manage.py test
+          operations.test_pp10_personal_concurrency
       - name: Run operational readiness PostgreSQL tests
         run: >-
           python manage.py test
