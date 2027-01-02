@@ -5,6 +5,8 @@ owner and Activity Operations permission on every read and command. Route,
 vehicle, capacity and access remain owned by their existing domains.
 """
 from decimal import Decimal
+from hashlib import sha256
+import json
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -13,15 +15,17 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from activities.models import OccurrenceStatus
+from activities.models import Activity, ActivityStatus, Occurrence, OccurrenceStatus
 from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
 from authorization.services import can
+from commerce.models import OfferStatus
 from organizations.models import SpaceArchetype
+from organizations.services import space_is_operational
 from transport.models import TransportDeparture, Vehicle
 from transport.selectors import departure_capacity_snapshot
 from transport.services import (
-    assign_vehicle, cancel_transport_departure,
+    assign_vehicle, cancel_transport_departure, publish_transport_departure,
     reschedule_transport_departure,
 )
 
@@ -75,7 +79,66 @@ def transport_departure_actions(profile, space, responsibility, departure):
         "can_assign_vehicle": bool(current and fleet),
         "can_reschedule": bool(current),
         "can_cancel": bool(current),
+        # Publication is the same Space-level authority as create+publish.
+        # Operations-only or a selected Activity mandate is not enough.
+        "can_publish": bool(
+            fleet and departure.occurrence.status == OccurrenceStatus.DRAFT
+            and departure.occurrence.activity.status in {
+                ActivityStatus.DRAFT, ActivityStatus.PUBLISHED,
+            }
+            and space_is_operational(space)
+        ),
     }
+
+
+def transport_departure_publication_revision(departure):
+    """Fingerprint the current owner review, not an authority or new owner state."""
+    occurrence = departure.occurrence
+    activity = occurrence.activity
+    service = activity.transport_service
+    route = service.route
+    pool = departure.passenger_capacity_pool
+    vehicle = departure.vehicle
+    # Existing owner revisions plus route stops and active tariff identities.
+    # The publication service remains the owner of the route/tariff checks.
+    facts = [
+        departure.pk, departure.updated_at, occurrence.pk, occurrence.updated_at,
+        activity.pk, activity.updated_at, service.pk, service.updated_at,
+        route.pk, route.updated_at, route.active,
+        list(route.stops.order_by("position", "pk").values_list(
+            "pk", "place_id", "position", "boarding_allowed", "alighting_allowed",
+        )),
+        pool.pk, pool.updated_at, pool.total_quantity,
+        [vehicle.pk, vehicle.updated_at, vehicle.active] if vehicle else None,
+        list(occurrence.offers.filter(status=OfferStatus.ACTIVE).order_by("pk").values_list(
+            "pk", "updated_at",
+        )),
+    ]
+    return sha256(json.dumps(facts, default=str, separators=(",", ":")).encode()).hexdigest()
+
+
+@transaction.atomic
+def _publish_reviewed_departure(*, departure, actor, space, responsibility, data):
+    # Serialize this owner action and re-read Activity/Occurrence under their
+    # current row locks before the owner service applies the transition.
+    departure = TransportDeparture.objects.select_for_update(of=("self",)).get(pk=departure.pk)
+    activity_id = departure.occurrence.activity_id
+    activity = Activity.objects.select_for_update(of=("self",)).get(pk=activity_id)
+    occurrence = Occurrence.objects.select_for_update(of=("self",)).get(
+        pk=departure.occurrence_id, activity=activity,
+    )
+    current = transport_departure_owner(
+        profile=actor, space=space, responsibility=responsibility, departure_id=departure.pk,
+    )
+    occurrence.activity = activity
+    current.occurrence = occurrence
+    if not transport_departure_actions(actor, space, responsibility, current)["can_publish"]:
+        raise ValidationError({"action": "Cette publication est indisponible."})
+    if data.get("confirmed") is not True:
+        raise ValidationError({"confirmed": "Confirmation explicite requise."})
+    if data.get("revision") != transport_departure_publication_revision(current):
+        raise ValidationError({"revision": "Le départ a changé. Consultez son état avant de confirmer."})
+    publish_transport_departure(departure=current)
 
 
 def perform_transport_departure_action(*, departure, actor, space,
@@ -84,7 +147,12 @@ def perform_transport_departure_action(*, departure, actor, space,
     if not isinstance(data, dict):
         raise ValidationError({"body": "Objet attendu."})
     action = data.get("action")
-    if action == "assign_vehicle" and actions["can_assign_vehicle"]:
+    if action == "publish" and actions["can_publish"]:
+        _publish_reviewed_departure(
+            departure=departure, actor=actor, space=space,
+            responsibility=responsibility, data=data,
+        )
+    elif action == "assign_vehicle" and actions["can_assign_vehicle"]:
         vehicle_id = _uuid(data.get("vehicle"), "vehicle")
         vehicle = Vehicle.objects.filter(
             pk=vehicle_id, space=space, active=True,
@@ -195,6 +263,10 @@ class SpaceG3TransportDepartureOperationsAPIView(APIView):
                 "basis": "capacity_pool",
             },
             "actions": actions,
+            "publication_revision": (
+                transport_departure_publication_revision(departure)
+                if actions["can_publish"] else None
+            ),
             "vehicles": {
                 "items": vehicles, "offset": offset, "limit": 60,
                 "has_more": has_more,

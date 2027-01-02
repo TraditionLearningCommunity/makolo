@@ -29,6 +29,22 @@
     {% if mt5_departure.vehicle %}<p>{{ mt5_departure.vehicle.label }} : {{ mt5_departure.vehicle.passenger_capacity }} places physiques</p>{% endif %}
   </section>
 
+  {% if mt5_actions.can_publish %}
+  <section class="mk-panel p-5 sm:p-6 space-y-4" aria-labelledby="mt5-publish-title">
+    <h3 id="mt5-publish-title" class="text-xl font-extrabold">Publier ce départ</h3>
+    <p class="text-sm" style="color:var(--mk-muted)">
+      La route doit rester active et un tarif actif doit exister. Le départ sera planifié
+      et son activité sera publiée si nécessaire, sans confirmer de réservation ni paiement.
+    </p>
+    <form method="post" class="flex flex-wrap items-center gap-3">
+      {% csrf_token %}<input type="hidden" name="action" value="publish">
+      <input type="hidden" name="revision" value="{{ mt5_publication_revision }}">
+      <label class="text-sm"><input type="checkbox" name="confirmed" value="yes" required> Je confirme la publication de ce départ.</label>
+      <button type="submit" class="mk-action-button" data-variant="primary">Publier le départ</button>
+    </form>
+  </section>
+  {% endif %}
+
   {% if mt5_actions.can_assign_vehicle %}
   <section class="mk-panel p-5 sm:p-6 space-y-4" aria-labelledby="mt5-vehicle-title">
     <h3 id="mt5-vehicle-title" class="text-xl font-extrabold">Affecter un véhicule</h3>
@@ -85,7 +101,7 @@
   </section>
   {% endif %}
 
-  {% if not mt5_actions.can_assign_vehicle and not mt5_actions.can_reschedule and not mt5_actions.can_cancel %}
+  {% if not mt5_actions.can_assign_vehicle and not mt5_actions.can_reschedule and not mt5_actions.can_cancel and not mt5_actions.can_publish %}
     <section class="mk-panel p-5" role="status">
       <p class="font-semibold">Ce départ est terminé ou annulé.</p>
       <p class="mt-1 text-sm" style="color:var(--mk-muted)">Aucune nouvelle modification n'est disponible ici.</p>
