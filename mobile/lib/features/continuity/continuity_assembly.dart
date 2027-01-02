@@ -1,3 +1,4 @@
+import '../../auth/token_store.dart';
 import '../../data/local/makolo_database.dart';
 import '../../data/local/profile_store.dart';
 import '../../sync/sync_engine.dart';
@@ -22,6 +23,8 @@ ContinuityAssembly buildContinuityAssembly({
   required ProfileStore store,
   required String profileId,
   required SyncEngine? sync,
+  TokenStore? tokens,
+  AuthSession? session,
 }) => ContinuityAssembly(
   objectives: ObjectiveRepository(
     database: database,
@@ -40,5 +43,7 @@ ContinuityAssembly buildContinuityAssembly({
     store: store,
     profileId: profileId,
     sync: sync,
+    tokens: tokens,
+    boundSession: session,
   ),
 );

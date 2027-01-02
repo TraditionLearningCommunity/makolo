@@ -5,6 +5,7 @@ import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -17,11 +18,11 @@ from journeys.collaboration_models import (
     JourneyArtifact, JourneyArtifactKind, JourneyArtifactSensitivity, JourneyArtifactStatus,
     JourneyNoteVisibility, JourneyStep,
 )
-from journeys.collaboration_services import create_artifact, create_note, validate_artifact_upload
-from journeys.models import Journey
+from journeys.collaboration_services import SAFE_MIME_TYPES, create_artifact, create_note, validate_artifact_upload
+from journeys.models import Journey, TERMINAL_JOURNEY_STATUSES
 
 from .analytics import emit_capture_event
-from .inbound_models import InboundCapture, InboundCaptureSourceKind, InboundCaptureStatus
+from .inbound_models import InboundCapture, InboundCaptureBundle, InboundCaptureSourceKind, InboundCaptureStatus
 
 EXPORTABLE_ARTIFACT_KINDS = {JourneyArtifactKind.CV, JourneyArtifactKind.COVER_LETTER, JourneyArtifactKind.CERTIFICATE, JourneyArtifactKind.TRANSCRIPT, JourneyArtifactKind.RECOMMENDATION, JourneyArtifactKind.FORM}
 BLOCKED_ARTIFACT_KINDS = {JourneyArtifactKind.IDENTITY_DOCUMENT, JourneyArtifactKind.PAYMENT_RECEIPT, JourneyArtifactKind.OTHER}
@@ -109,7 +110,9 @@ def create_inbound_capture(*, actor, source_kind, source_url="", text="", upload
 def capture_for_actor(*, actor, capture_id, for_update=False):
     qs = InboundCapture.objects
     if for_update: qs = qs.select_for_update(of=("self",)).order_by()
-    capture = qs.filter(pk=capture_id, created_by=actor).first()
+    capture = qs.filter(pk=capture_id, created_by=actor, absorbed_space_document__isnull=True).exclude(
+        bundles__space__isnull=False,
+    ).exclude(absorbed_artifact__journey__beneficiary_space__isnull=False).first()
     if capture is None: raise PermissionDenied("Capture inaccessible.")
     return capture
 
@@ -130,12 +133,21 @@ def _mark_expired(capture):
 
 
 @transaction.atomic
-def absorb_capture_into_journey(*, actor, capture_id, journey_id, step_id=None, kind=JourneyArtifactKind.OTHER, sensitivity=JourneyArtifactSensitivity.SENSITIVE, title=""):
+def absorb_capture_into_journey(*, actor, capture_id, journey_id, step_id=None, kind=JourneyArtifactKind.OTHER, sensitivity=JourneyArtifactSensitivity.SENSITIVE, title="", active_only=False):
     capture = capture_for_actor(actor=actor, capture_id=capture_id, for_update=True)
-    if capture.status == InboundCaptureStatus.ABSORBED: return capture.absorbed_artifact or capture.absorbed_note
+    if capture.status == InboundCaptureStatus.ABSORBED:
+        result = capture.absorbed_artifact or capture.absorbed_note
+        _lock_owned_journey(actor, journey_id)
+        if str(result.journey_id) != str(journey_id) or (
+            str(result.step_id or "") != str(step_id or "")
+        ):
+            raise ValidationError("Cette Capture a déjà été ajoutée à une autre destination.")
+        return result
     if capture.status != InboundCaptureStatus.PENDING: raise ValidationError("Cette Capture ne peut plus être utilisée.")
     if capture.expires_at <= timezone.now(): _mark_expired(capture); raise ValidationError("Cette Capture a expiré.")
     journey = _lock_owned_journey(actor, journey_id); step = None
+    if active_only and journey.status in TERMINAL_JOURNEY_STATUSES:
+        raise ValidationError("Cette démarche est terminée.")
     if step_id:
         step = JourneyStep.objects.select_for_update(of=("self",)).filter(pk=step_id, journey=journey).first()
         if step is None: raise ValidationError("L’étape sélectionnée n’appartient pas à cette démarche.")
@@ -161,6 +173,154 @@ def absorb_capture_into_journey(*, actor, capture_id, journey_id, step_id=None, 
 
 
 @transaction.atomic
+def absorb_capture_into_space_document(*, actor, space, receipt_id, capture_id):
+    """Consume a staged file only into its explicitly represented Space.
+
+    Space Assets owns the document/version and validates the bytes. Lock the
+    receipt and capture to serialize replay; receiving alone never publishes.
+    """
+    from space_assets.models import SpaceDocumentVisibility
+    from space_assets.services import can_manage_documents, create_document
+
+    if not can_manage_documents(actor, space) or space.lifecycle != "active":
+        raise PermissionDenied("Document inaccessible.")
+    receipt = InboundCaptureBundle.objects.select_for_update(of=("self",)).filter(
+        pk=receipt_id, created_by=actor, space=space,
+    ).first()
+    if receipt is None or receipt.is_expired:
+        raise PermissionDenied("Capture inaccessible.")
+    capture = InboundCapture.objects.select_for_update(of=("self",)).filter(
+        pk=capture_id, created_by=actor, bundles=receipt,
+    ).first()
+    if capture is None or capture.bundles.exclude(space=space).exists():
+        raise PermissionDenied("Capture inaccessible.")
+    # Recheck the direct mandate in the current transaction, including replay.
+    if not can_manage_documents(actor, space):
+        raise PermissionDenied("Document inaccessible.")
+    if capture.status == InboundCaptureStatus.ABSORBED:
+        document = capture.absorbed_space_document
+        if document is None or document.space_id != space.pk:
+            raise ValidationError("Cette Capture a déjà une destination.")
+        return document
+    max_size = int(getattr(settings, "DATA_UPLOAD_MAX_MEMORY_SIZE", 12 * 1024 * 1024))
+    if (
+        capture.source_kind != InboundCaptureSourceKind.FILE
+        or capture.status != InboundCaptureStatus.PENDING
+        or capture.is_expired or not capture.file
+        or capture.mime_type not in SAFE_MIME_TYPES
+        or not 0 < capture.size <= max_size
+    ):
+        raise ValidationError("Cette pièce ne peut pas être conservée.")
+    with capture.file.open("rb") as stream:
+        data = stream.read(max_size + 1)
+    if len(data) != capture.size:
+        raise ValidationError("La taille réelle de la pièce ne correspond pas à sa réception.")
+    upload = SimpleUploadedFile(capture.original_filename, data, content_type=capture.mime_type)
+    document, version = create_document(
+        actor=actor, space=space, title=(capture.original_filename or "Document importé")[:220],
+        uploaded_file=upload, visibility=SpaceDocumentVisibility.RESTRICTED,
+    )
+    try:
+        capture.absorbed_space_document = document
+        capture.status = InboundCaptureStatus.ABSORBED
+        capture.absorbed_at = timezone.now()
+        capture.source_url = ""
+        capture.text = ""
+        staged_name, staged_storage = capture.file.name, capture.file.storage
+        capture.file = ""
+        capture.save()
+        emit_capture_event(
+            event_type=DomainEventType.CAPTURE_ABSORBED, capture=capture,
+            idempotency_suffix="absorbed", resulting_type="space_document",
+            resulting_id=document.pk,
+        )
+        transaction.on_commit(lambda: staged_storage.delete(staged_name))
+    except Exception:
+        version.file.storage.delete(version.file.name)
+        raise
+    return document
+
+
+@transaction.atomic
+def absorb_capture_into_space_beneficiary_journey(*, actor, space, receipt_id, capture_id, journey_id):
+    """Explicit applicant-side attachment, never a provider case operation.
+
+    Same Sharing receipt lock and immutable Journey Artifact as other intake
+    paths; no new Journey, note, Requirement, mandate or document transfer.
+    """
+    from authorization.constants import PermissionCode
+    from authorization.selectors import has_direct_space_permission
+    from journeys.collaboration_services import can_write_space_beneficiary_artifact
+    from journeys.models import WorkflowKind
+    from services.space_beneficiary import can_act_for_space_service_journey
+
+    if not has_direct_space_permission(actor, space, PermissionCode.SPACE_MANAGE) or space.lifecycle != "active":
+        raise PermissionDenied("Démarche inaccessible.")
+    receipt = InboundCaptureBundle.objects.select_for_update(of=("self",)).filter(
+        pk=receipt_id, created_by=actor, space=space,
+    ).first()
+    if receipt is None or receipt.is_expired:
+        raise PermissionDenied("Capture inaccessible.")
+    capture = InboundCapture.objects.select_for_update(of=("self",)).filter(
+        pk=capture_id, created_by=actor, bundles=receipt,
+    ).first()
+    if capture is None or capture.bundles.exclude(space=space).exists():
+        raise PermissionDenied("Capture inaccessible.")
+    journey = Journey.objects.select_for_update(of=("self",)).filter(
+        pk=journey_id, beneficiary_space=space, workflow=WorkflowKind.SERVICE,
+        service_context__isnull=False,
+    ).first()
+    if (
+        journey is None or not has_direct_space_permission(actor, space, PermissionCode.SPACE_MANAGE)
+        or not can_act_for_space_service_journey(actor, journey)
+        or not can_write_space_beneficiary_artifact(actor, journey)
+    ):
+        raise PermissionDenied("Démarche inaccessible.")
+    if capture.status == InboundCaptureStatus.ABSORBED:
+        existing = capture.absorbed_artifact
+        if existing is None or existing.journey_id != journey.pk:
+            raise ValidationError("Cette Capture a déjà une destination.")
+        return existing
+    max_size = int(getattr(settings, "DATA_UPLOAD_MAX_MEMORY_SIZE", 12 * 1024 * 1024))
+    if (
+        journey.status in TERMINAL_JOURNEY_STATUSES
+        or capture.status != InboundCaptureStatus.PENDING or capture.is_expired
+        or capture.source_kind != InboundCaptureSourceKind.FILE or not capture.file
+        or capture.mime_type not in SAFE_MIME_TYPES or not 0 < capture.size <= max_size
+    ):
+        raise ValidationError("Cette pièce ne peut pas être ajoutée à cette démarche.")
+    with capture.file.open("rb") as stream:
+        data = stream.read(max_size + 1)
+    if len(data) != capture.size:
+        raise ValidationError("La taille réelle de la pièce ne correspond pas à sa réception.")
+    upload = SimpleUploadedFile(capture.original_filename, data, content_type=capture.mime_type)
+    artifact = create_artifact(
+        journey=journey, uploaded_file=upload, uploaded_by=actor,
+        title=(capture.original_filename or "Document importé")[:220],
+        kind=JourneyArtifactKind.OTHER, sensitivity=JourneyArtifactSensitivity.SENSITIVE,
+    )
+    try:
+        capture.absorbed_artifact = artifact
+        capture.status = InboundCaptureStatus.ABSORBED
+        capture.absorbed_at = timezone.now()
+        capture.source_url = ""
+        capture.text = ""
+        staged_name, staged_storage = capture.file.name, capture.file.storage
+        capture.file = ""
+        capture.save()
+        emit_capture_event(
+            event_type=DomainEventType.CAPTURE_ABSORBED, capture=capture,
+            idempotency_suffix="absorbed", resulting_type="journey_artifact",
+            resulting_id=artifact.pk,
+        )
+        transaction.on_commit(lambda: staged_storage.delete(staged_name))
+    except Exception:
+        artifact.file.storage.delete(artifact.file.name)
+        raise
+    return artifact
+
+
+@transaction.atomic
 def discard_capture(*, actor, capture_id):
     capture = capture_for_actor(actor=actor, capture_id=capture_id, for_update=True)
     if capture.status == InboundCaptureStatus.ABSORBED: raise ValidationError("Une Capture déjà absorbée ne peut pas être ignorée.")
@@ -180,4 +340,7 @@ def expire_captures(*, limit=500):
             capture = InboundCapture.objects.select_for_update(of=("self",)).filter(pk=capture_id, status=InboundCaptureStatus.PENDING).first()
             if capture is None or capture.expires_at > timezone.now(): continue
             _mark_expired(capture); expired_count += 1
+    # Bundles hold private source text/links only while their captures are live.
+    # The staging owner purges expired receipt metadata on the existing schedule.
+    InboundCaptureBundle.objects.filter(expires_at__lte=timezone.now()).delete()
     return expired_count

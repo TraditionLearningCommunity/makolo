@@ -55,7 +55,7 @@ def quote_promotion(
 
     now = now or timezone.now()
     code = (
-        PromotionCode.objects.select_for_update()
+        PromotionCode.objects.select_for_update(of=("self",))
         .select_related("promotion", "promotion__organization", "promotion__event", "crm_campaign")
         .filter(code=normalized_code)
         .first()
@@ -70,6 +70,10 @@ def quote_promotion(
         raise ValidationError("Ce code promotionnel n'est pas valable pour cet organisateur.")
     if promotion.event_id and promotion.event_id != event.pk:
         raise ValidationError("Ce code promotionnel n'est pas valable pour cet événement.")
+    from .canonical_models import PromotionTargeting, PromotionOffer
+    targeting = PromotionTargeting.objects.filter(promotion=promotion).first()
+    if targeting and targeting.activity_id and targeting.activity_id != event.activity_id:
+        raise ValidationError("Ce code promotionnel n'est pas valable pour cette activité.")
 
     _validate_window(starts_at=promotion.starts_at, ends_at=promotion.ends_at, now=now, label="Cette offre")
     _validate_window(starts_at=code.starts_at, ends_at=code.ends_at, now=now, label="Ce code")
@@ -96,9 +100,12 @@ def quote_promotion(
         raise ValidationError("Vous avez déjà utilisé cette offre le nombre maximum de fois autorisé.")
 
     eligible_ids = set(promotion.eligible_ticket_types.values_list("pk", flat=True))
+    offer_ids = set(PromotionOffer.objects.filter(promotion=promotion).values_list("offer_id", flat=True))
     eligible_amount = Decimal("0.00")
     for ticket_type, quantity in selections:
         if eligible_ids and ticket_type.pk not in eligible_ids:
+            continue
+        if offer_ids and ticket_type.offer_id not in offer_ids:
             continue
         eligible_amount += ticket_type.price * quantity
     eligible_amount = _money(eligible_amount)
@@ -236,11 +243,32 @@ def promotion_metrics(promotion, *, include_financials=False):
     return metrics
 
 
+def set_promotion_targeting(*, promotion, activity=None, audience=None):
+    """Set the explicitly selected canonical owners; caller owns transaction."""
+    from .canonical_models import PromotionTargeting
+    if promotion.event_id:
+        event_activity = promotion.event.activity
+        if activity is not None and activity.pk != event_activity.pk:
+            raise ValidationError("L'Activity doit correspondre à l'événement.")
+        activity = event_activity
+    target = PromotionTargeting.objects.filter(promotion=promotion).first() or PromotionTargeting(promotion=promotion)
+    target.activity = activity
+    target.audience = audience
+    target.full_clean()
+    if activity is not None and promotion.offer_targets.exclude(offer__activity=activity).exists():
+        raise ValidationError("Les Offers ciblées doivent appartenir à l'Activity.")
+    target.save()
+    return target
+
+
 @transaction.atomic
 def create_promotion(*, actor, organization, **data):
     if not user_can_manage_promotions(actor, organization):
         raise PermissionDenied("Vous ne pouvez pas créer d'offre pour cette organisation.")
     eligible_ticket_types = data.pop("eligible_ticket_types", [])
+    has_target = "activity" in data or "audience" in data
+    activity = data.pop("activity", None)
+    audience = data.pop("audience", None)
     promotion = Promotion(organization=organization, created_by=actor, **data)
     promotion.full_clean()
     promotion.save()
@@ -251,6 +279,8 @@ def create_promotion(*, actor, organization, **data):
             if promotion.event_id and ticket_type.event_id != promotion.event_id:
                 raise ValidationError("Un type de billet sélectionné appartient à un autre événement.")
         promotion.eligible_ticket_types.set(eligible_ticket_types)
+    if has_target:
+        set_promotion_targeting(promotion=promotion, activity=activity, audience=audience)
     return promotion
 
 

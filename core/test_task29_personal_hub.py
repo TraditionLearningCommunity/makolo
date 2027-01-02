@@ -243,7 +243,10 @@ class Task29PersonalHubTests(TestCase):
         response = self.client.get(reverse("core:participant-me"))
         self.assertContains(response, reverse("organizations:list"))
         self.assertContains(response, reverse("personal_assets:list"))
-        self.assertContains(response, reverse("discovery:bookmarks"))
+        self.assertContains(response, reverse("core:participant-me-choices"))
+        choices = self.client.get(reverse("core:participant-me-choices"))
+        self.assertEqual(choices.status_code, 200)
+        self.assertContains(choices, reverse("discovery:bookmarks"))
         self.assertContains(response, reverse("core:participant-history"))
 
     def test_hub_query_count_does_not_scale_with_recent_history_rows(self):

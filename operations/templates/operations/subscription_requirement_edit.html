@@ -1,0 +1,20 @@
+{% extends 'operations/subscription_base.html' %}
+{% block subscription_content %}
+<a class="mk-btn mk-btn-secondary" href="{% url 'operations:subscription-version' version.pk %}">Retour au brouillon</a>
+<section class="mk-panel p-5 sm:p-6">
+<h2 class="text-xl font-extrabold">Modifier une condition</h2>
+<p class="mt-2">{{ version.name }} · version {{ version.version }} · {{ requirement.title }}</p>
+{% if error_message %}<p role="alert" class="mt-2">{{ error_message }}</p>{% endif %}
+{% if editable %}
+<p class="mt-2">La modification concerne uniquement le brouillon. La publication reste une décision distincte.</p>
+<form method="post" class="mt-4 space-y-3">{% csrf_token %}
+<input type="hidden" name="expected_revision" value="{{ expected_revision }}">
+{% include 'operations/_subscription_form_fields.html' %}
+<label class="block text-sm">Motif de la modification<input type="text" name="reason" required maxlength="500" class="w-full rounded-xl border px-3 py-2 text-sm" value="{{ request.POST.reason }}"></label>
+<button class="mk-btn mk-btn-primary" type="submit">Enregistrer la condition</button>
+</form>
+{% else %}
+<p>Cette condition utilise une configuration que cet atelier ne permet pas de modifier.</p>
+{% endif %}
+</section>
+{% endblock %}

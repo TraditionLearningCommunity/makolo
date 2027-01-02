@@ -102,7 +102,7 @@ class IntelligenceProviderRegistryTests(TestCase):
             gateway = IntelligenceGateway(
                 build_runtime_registry(capability=IntelligenceCapability.STRUCTURED_GENERATE)
             )
-            with patch("intelligence.providers.openai_compatible._open_url", side_effect=TimeoutError("slow provider")):
+            with patch("intelligence.providers.openai_compatible._open_url", side_effect=TimeoutError("slow provider")) as opener:
                 result = gateway.execute(
                     IntelligenceRequest(
                         capability=IntelligenceCapability.STRUCTURED_GENERATE,
@@ -110,7 +110,11 @@ class IntelligenceProviderRegistryTests(TestCase):
                     )
                 )
         self.assertFalse(result.available)
-        self.assertEqual(result.reason, "ProviderUnavailable")
+        # C5/C8 expose a stable, non-sensitive public failure category.
+        self.assertEqual(result.reason, "network_unavailable")
+        self.assertIsNone(result.output)
+        self.assertEqual(result.provider_key, "")
+        opener.assert_called_once()
 
     def test_provider_redirects_are_not_followed(self):
         handler = _NoRedirectHandler()

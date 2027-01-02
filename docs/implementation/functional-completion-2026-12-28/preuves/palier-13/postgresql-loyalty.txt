@@ -1,0 +1,8 @@
+PostgreSQL 16.16, Django 5.2.20, Python 3.12.16 — local synthetic
+python manage.py test loyalty.test_membership_concurrency --noinput --keepdb (DJANGO_DATABASE_ENGINE=postgresql)
+Ran 1 test in 1.741s
+OK
+Preserving test database for alias 'default'...
+Found 1 test(s).
+System check identified no issues (0 silenced).
+LOG:  database system is shut down

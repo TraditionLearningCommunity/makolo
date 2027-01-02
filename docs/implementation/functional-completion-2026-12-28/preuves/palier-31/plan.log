@@ -1,0 +1,5 @@
+360 objects imported automatically (use -v 2 for details).
+
+ORIGINAL 83 [('authorization', '0019_merge_project_scope_recognition', True), ('authorization', '0018_project_scope', True), ('authorization', '0018_recognition_permissions', True), ('authorization', '0017_conversation_permissions', True), ('authorization', '0016_action_network_permissions', True), ('authorization', '0015_dossier_scope', True)]
+TARGETED 4 [('funding', '0001_initial', True), ('payments', '0011_alter_payout_amount_alter_settlement_amount', True), ('payments', '0010_fund_flow_settlement_payout', True), ('commerce', '0003_financial_quote_snapshot', True)]
+SEEDED [('dossier', 'dossier-admin'), ('dossier', 'dossier-viewer'), ('dossier', 'dossier-communication-manager'), ('dossier', 'dossier-manager'), ('project', 'project-admin'), ('project', 'project-viewer'), ('project', 'project-manager')]

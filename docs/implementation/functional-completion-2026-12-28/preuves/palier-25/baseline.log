@@ -1,0 +1,53 @@
+Makolo E2E fixtures prepared.
+[Mot de passe de fixture omis]
+Paid event: festival-makolo-e2e
+Paid ticket type: 48cef5e5-80b6-4a00-8ba2-5e85c3957c49
+Canonical non-event activity: 12398729-f83e-44ee-b294-d10b2e99ec4c
+On-site reservation activity: 521c269c-5e2d-49e3-a846-956b3a628581
+Pending invitation activity: 4e7ccffd-af9d-4303-9f9e-f74c185dbb32
+{"status":"ok","api_version":"v1"}
+Running 2 tests using 1 worker
+
+[1/2] [chromium-desktop] › e2e/specs/account.spec.mjs:152:1 › deletion anonymizes a participant but blocks the sole organization owner
+  1) [chromium-desktop] › e2e/specs/account.spec.mjs:152:1 › deletion anonymizes a participant but blocks the sole organization owner 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText(/Ajoutez ou transférez la propriété/i)
+    Expected: visible
+    Timeout: 7000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 7000ms
+      - waiting for getByText(/Ajoutez ou transférez la propriété/i)
+
+
+      162 |   await page.goto('/account/delete/');
+      163 |   await expect(page.getByText(/dernier propriétaire/i)).toBeVisible();
+    > 164 |   await expect(page.getByText(/Ajoutez ou transférez la propriété/i)).toBeVisible();
+          |                                                                       ^
+      165 |   await expect(page.getByRole('button', { name: 'Confirmer la suppression' })).toBeDisabled();
+      166 |   await expect(page).toHaveURL('/account/delete/');
+      167 | });
+        at /workspace/scratch/8c5255c688af/makolo-current/e2e/specs/account.spec.mjs:164:71
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/playwright/account-deletion-anonymize-f369c-the-sole-organization-owner-chromium-desktop/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/playwright/account-deletion-anonymize-f369c-the-sole-organization-owner-chromium-desktop/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/playwright/account-deletion-anonymize-f369c-the-sole-organization-owner-chromium-desktop/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/playwright/account-deletion-anonymize-f369c-the-sole-organization-owner-chromium-desktop/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[2/2] [chromium-desktop] › e2e/specs/manual-access-grant.spec.mjs:5:1 › authorized manager grants and revokes a canonical Access without payment
+  1 failed
+    [chromium-desktop] › e2e/specs/account.spec.mjs:152:1 › deletion anonymizes a participant but blocks the sole organization owner 
+  1 passed (44.3s)

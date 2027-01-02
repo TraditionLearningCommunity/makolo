@@ -1,0 +1,66 @@
+{
+  "W01": {
+    "result": "FAIL_REVIEW",
+    "evidence": "Page.wait_for_url: Timeout 30000ms exceeded.\n=========================== logs ===========================\nwaiting for navigation to \"**/o/makolo-e2e-events/\" until \"load\"\n============================================================"
+  },
+  "W04": {
+    "result": "PASS",
+    "evidence": "/transport/departures/e3ad27c4-3f23-45fd-9b2c-b1c60d32bc82/"
+  },
+  "W03": {
+    "result": "PASS",
+    "evidence": "/me/moi/"
+  },
+  "W05": {
+    "result": "PASS",
+    "evidence": {
+      "button": "J’enregistre",
+      "persisted": true
+    }
+  },
+  "W06": {
+    "result": "PASS",
+    "evidence": "already submitted from original scenario; resource and Now attention independently verified on fixture copy"
+  },
+  "R12a": {
+    "result": "FAIL_REVIEW",
+    "evidence": "Locator expected to be visible\nActual value: hidden \nCall log:\n  - Expect \"to_be_visible\" get_by_text(\"Confirmer votre choix\").first with timeout 5000ms\n  - waiting for get_by_text(\"Confirmer votre choix\").first\n    14 × locator resolved to <li>Confirmer votre choix · En attente · Une action r…</li>\n       - unexpected value \"hidden\"\n\nAria snapshot:\n- link \"Aller au contenu principal\":\n  - /url: \"#main-content\"\n- complementary:\n  - paragraph: Makolo\n  - button \"Réduire ou développer la navigatio"
+  },
+  "W13": {
+    "result": "PASS",
+    "evidence": [
+      [
+        320,
+        0
+      ],
+      [
+        360,
+        0
+      ],
+      [
+        390,
+        0
+      ],
+      [
+        430,
+        0
+      ],
+      [
+        480,
+        0
+      ],
+      [
+        768,
+        0
+      ],
+      [
+        1440,
+        0
+      ]
+    ]
+  },
+  "W12": {
+    "result": "PASS",
+    "evidence": "http://127.0.0.1:8875/spaces/makolo-e2e-events/us/"
+  }
+}

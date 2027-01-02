@@ -6,6 +6,7 @@ import '../../presentation/mps/mps_access_presentation_screen.dart';
 import 'access_collection_screen.dart';
 import 'access_credential_screen.dart';
 import 'access_detail_screen.dart';
+import 'access_transfer_web.dart';
 
 List<RouteBase> accessRoutes(AppRuntime runtime) => [
   GoRoute(
@@ -22,7 +23,7 @@ List<RouteBase> accessRoutes(AppRuntime runtime) => [
       return AccessCollectionScreen(
         repository: repository,
         onOpenAccess: (id) => context.push('/accesses/$id'),
-        onOpenHistory: () => context.push('/history'),
+        onOpenHistory: () => context.push('/history?type=accesses'),
       );
     },
   ),
@@ -43,7 +44,17 @@ List<RouteBase> accessRoutes(AppRuntime runtime) => [
         repository: repository,
         onOpenDayOf: (handoff) =>
             context.push('/occurrences/${handoff.occurrenceId}/day-of'),
+        onOpenTicketTransfer: (path, stillCurrent) => openAccessTransferWeb(
+          runtime: runtime,
+          accessId: accessId,
+          observedPath: path,
+          stillCurrent: stillCurrent,
+        ),
         onOpenJourney: (journeyId) => context.push('/journeys/$journeyId'),
+        onOpenCredential: (credentialPath) => context.push(
+          '/accesses/$accessId/credential',
+          extra: credentialPath,
+        ),
         onOpenPresentation: runtime.mps == null
             ? null
             : () => context.push('/accesses/$accessId/presentation'),
@@ -80,16 +91,17 @@ List<RouteBase> accessRoutes(AppRuntime runtime) => [
       final credentialPath = state.extra is String
           ? state.extra! as String
           : null;
-      if (repository == null || credentialPath == null) {
+      if (repository == null) {
         return const MakoloSecondaryScreen(
           title: 'QR d’accès',
-          message: 'Rouvrez ce QR depuis le Jour J afin de revalider son lien propriétaire.',
+          message: 'Cet accès n’est pas disponible sur cet appareil.',
         );
       }
       return AccessCredentialScreen(
         accessId: state.pathParameters['id']!,
         credentialPath: credentialPath,
         repository: repository,
+        actorContext: runtime.actorContext,
       );
     },
   ),

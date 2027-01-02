@@ -21,6 +21,8 @@ on:
       - ".github/workflows/mobile-*.yml"
       - "specs/*mobile-*/**"
 
+# Run once per PR revision (plus main pushes), not twice for a PR branch push.
+# Cancel superseded PR matrices; the newest commit owns the quality result.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -63,6 +65,12 @@ jobs:
           python -m pip check
       - name: Check runtime dependency profiles
         run: python scripts/check_dependency_profiles.py
+      - name: Verify Makolo web runtime autonomy
+        run: |
+          python -m unittest scripts.test_check_dependency_profiles
+          python scripts/check_dependency_profiles.py --verify-web-runtime
+      - name: Test CI scope and exact APK provenance policy
+        run: python -m unittest scripts.test_ci_qualification_reuse scripts.test_ci_apk_artifact
       - name: Check modular monolith architecture boundaries
         run: python scripts/check_architecture_boundaries.py
       - name: Run fast Django contract checks
@@ -94,6 +102,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-agents.txt
           python -m pip check
+      - name: Enforce shared Group 1 interaction components
+        run: python scripts/check_group1_interactions.py
       - name: Install locked frontend dependencies
         run: npm ci
       - name: Build production frontend
@@ -105,6 +115,7 @@ jobs:
           test ! -s /tmp/frontend-status.txt
       - name: Reject critical runtime CDN and inline-script regressions
         run: npm run check:runtime-deps
+
       - name: Run Django system checks
         run: python manage.py check
       - name: Check production security settings
@@ -191,7 +202,10 @@ jobs:
         run: |
           python manage.py check
           python manage.py migrate --noinput
-      - name: Run authority, Groups, geography, Activities and Discovery PostgreSQL tests
+      # Identity's two former invocations have identical ordered test IDs
+      # when combined. The first contains no TransactionTestCase-only classes;
+      # run once on a fresh DB instead of recreating the same schema.
+      - name: Run identity, Discovery, Journey, Request and Access PostgreSQL tests
         if: ${{ matrix.shard == 'identity' }}
         run: >-
           python manage.py test
@@ -199,20 +213,28 @@ jobs:
           authorization.test_group_scope
           authorization.test_activity_scope
           organizations.tests
+          organizations.test_z15_workspace_api
+          organizations.test_team_responsibilities
+          organizations.test_space_ownership_options
+          organizations.test_q07_space_owner_guard
+          sharing.test_passport_reader_api
           organizations.test_manual_access_grants
           groups.tests
           groups.test_identity_security
           groups.test_account_continuity
           geography.tests
           activities.tests
+          activities.test_personal_activity_publication
+          activities.test_personal_activity_publication_concurrency
+          activities.test_personal_activity_creation
+          organizations.test_space_work_blocker_cost
+          organizations.test_space_resource_uses_cost
+          core.test_transverse_search_objectives
+          core.test_history_window_cost
           discovery.tests
           discovery.test_manual_access_grants
           events.test_activity_bridge
           core.test_manual_access_attribution
-      - name: Run Journey, Request and Access PostgreSQL tests
-        if: ${{ matrix.shard == 'identity' }}
-        run: >-
-          python manage.py test
           authorization.test_journey_access_scope
           journeys.tests
           access.tests
@@ -223,7 +245,11 @@ jobs:
           tickets.test_journey_access_backfill
           tickets.test_journey_access_bridge
           scanner.test_access_bridge
-      - name: Run Services T31 PostgreSQL tests
+      # The three former invocations restore the same schema three times.
+      # Locally executed on PostgreSQL 16.16: identical 96 collected test IDs,
+      # 96 PASS with one fresh database. Django's class grouping changes the
+      # interleaving across former invocations, not the test set.
+      - name: Run Services T31, Requirements T34A and Opportunities T32 PostgreSQL tests
         if: ${{ matrix.shard == 'services' }}
         run: >-
           python manage.py test
@@ -231,28 +257,31 @@ jobs:
           journeys.test_task31_concurrency
           services.tests
           services.test_task31_concurrency
-      - name: Run horizontal Requirements T34A PostgreSQL tests
-        if: ${{ matrix.shard == 'services' }}
-        run: >-
-          python manage.py test
           requirements
           opportunities.test_task34a_requirements_kernel_consumer
           services.test_task34a_requirements
           services.test_task34a_concurrency
-      - name: Run Opportunities and Services T32 PostgreSQL tests
-        if: ${{ matrix.shard == 'services' }}
-        run: >-
-          python manage.py test
           opportunities.tests
+          opportunities.test_public_source_knowledge
+          core.test_platform_curation_source_preparation
+          core.test_platform_curation_source_history
+          core.test_platform_curation_source_focus
+          core.test_platform_curation_initial_preparation
+          core.test_platform_curation_queue
           services.test_task32_opportunities
           services.test_task32_concurrency
+          services.test_owner_relations
+          services.test_native_start_api
       - name: Run Payments and Services T33 PostgreSQL tests
         if: ${{ matrix.shard == 'commerce' }}
         run: >-
           python manage.py test
           payments.test_task33_obligations
+          payments.test_provider_configuration
           payments.test_task33_concurrency
           services.test_task33_external_flows
+          services.test_operator_external_outcome
+          services.test_participant_submission_web
           services.test_task33_concurrency
       - name: Run Commerce and Capacity PostgreSQL tests
         if: ${{ matrix.shard == 'commerce' }}
@@ -260,9 +289,13 @@ jobs:
           python manage.py test
           capacity.tests
           capacity.test_access_bridge
+          core.test_capacity_projection_bounds
           capacity.test_concurrency
           commerce.tests
+          commerce.test_offer_price_facts
           commerce.test_order_edge_cases
+          commerce.test_native_activity_checkout_api
+          commerce.test_native_checkout_api
           transport.tests
           transport.test_task25_booking
           transport.test_task25_concurrency
@@ -322,10 +355,12 @@ jobs:
           core.test_domain_events
           core.test_domain_event_concurrency
           notifications.test_domain_events
+          notifications.test_inbox_read_cost
           notifications.test_manual_access_grants
           automation.test_domain_events
           automation.test_domain_event_concurrency
           automation.test_r3_proactive_preparation
+          intelligence.test_c8_platform_creation_concurrency
       - name: Run automation PostgreSQL tests
         run: >-
           python manage.py test
@@ -384,24 +419,40 @@ jobs:
           crm.test_audiences
           promotions.test_commerce_promotions
           promotions.test_concurrency
-      - name: Run Scanner, Operations and Analytics PostgreSQL tests
+      # Keep ordinary owner TestCases together; concurrency and backup
+      # qualification retain their independent database lifecycles.
+      - name: Run Scanner, Operations, Analytics and ticket PostgreSQL tests
         run: >-
           python manage.py test
           scanner.test_canonical_scope
           operations.test_canonical_scope
+          operations.test_product_observation
+          operations.test_platform_review_registers
+          core.test_platform_space_verification_handoff
+          core.test_platform_investigation_continuation
+          core.test_platform_system_failure_register
+          core.test_platform_worker_observation
+          core.test_platform_curation_zones
+          core.test_platform_curation_primary_source
+          operations.test_platform_incident_failure_handoff
+          core.test_platform_trust_decision_history
+          core.test_platform_community_publications
+          presentations.test_suspended_retirement
+          interoperability.test_platform_connection_configuration
           analytics_app.test_canonical_metrics
+          scanner.tests
+          tickets.tests
+          tickets.test_security
+      - name: Run personal capacity and placement PostgreSQL concurrency tests
+        run: >-
+          python manage.py test
+          operations.test_pp10_personal_concurrency
       - name: Run operational readiness PostgreSQL tests
         run: >-
           python manage.py test
           core.test_operational_readiness
           accounts.test_operational_hardening
           events.test_operational_hardening
-      - name: Run ticket and scanner PostgreSQL tests
-        run: >-
-          python manage.py test
-          scanner.tests
-          tickets.tests
-          tickets.test_security
 
   postgresql-ops-commerce:
     if: ${{ github.event_name == 'push' || github.event.pull_request.draft == false }}
@@ -454,13 +505,14 @@ jobs:
           payments.test_task25_manual
           payments.test_task25_concurrency
           payments.tests
-      - name: Run Subscription S1/S2 PostgreSQL regressions
+      - name: Run Subscription and Membership PostgreSQL regressions
         run: >-
           python manage.py test
           subscriptions.tests
           subscriptions.test_s2_runtime
           subscriptions.test_s2_grant_regressions
           subscriptions.test_s2_concurrency
+          loyalty.test_membership_concurrency
 
   e2e:
     if: ${{ github.event_name == 'push' || github.event.pull_request.draft == false }}
@@ -517,6 +569,12 @@ jobs:
         env:
           E2E_SKIP_PREP: "1"
         run: npm run test:e2e
+      - name: Summarize Django errors on failed E2E
+        if: failure()
+        run: |
+          if [[ -f /tmp/makolo-e2e-server.log ]]; then
+            grep -A 24 -m 5 -E 'Internal Server Error: /me/ongoing/|Traceback \(most recent call last\)' /tmp/makolo-e2e-server.log | head -n 140 || true
+          fi
       - name: Upload Playwright diagnostics
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

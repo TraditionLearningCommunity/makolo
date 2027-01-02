@@ -1,0 +1,104 @@
+
+Running 1 test using 1 worker
+
+(node:30) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/1] soft-screenshot.spec.mjs:2:1 › mismatches remain blocking and both are attached
+soft-screenshot.spec.mjs:2:1 › mismatches remain blocking and both are attached
+BOTH_MISMATCHES_REACHED_HARD_ASSERTIONS_PASSED
+
+  1) soft-screenshot.spec.mjs:2:1 › mismatches remain blocking and both are attached ───────────────
+
+    Error: expect(page).toHaveScreenshot(expected) failed
+
+      9886 pixels (ratio 0.99 of all image pixels) are different.
+
+      Snapshot: first.png
+
+    Call log:
+      - Expect "soft toHaveScreenshot(first.png)" with timeout 7000ms
+        - verifying given screenshot expectation
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - 9886 pixels (ratio 0.99 of all image pixels) are different.
+      - waiting 100ms before taking screenshot
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - captured a stable screenshot
+      - 9886 pixels (ratio 0.99 of all image pixels) are different.
+
+
+      1 | import { test, expect } from '/workspace/scratch/8c5255c688af/makolo-current/node_modules/@playwright/test/index.mjs';
+      2 | test('mismatches remain blocking and both are attached', async ({page}) => {
+    > 3 |  const shot = async name=>expect.soft(page).toHaveScreenshot(name,{fullPage:true,animations:'disabled',caret:'hide',maxDiffPixelRatio:.01});
+        |                                             ^
+      4 |  await page.setContent('<style>html,body{margin:0;background:lime;width:100%;height:100%}</style><p>First</p>');
+      5 |  await shot('first.png');
+      6 |  await expect(page.getByText('First')).toBeVisible();
+        at shot (/workspace/scratch/8c5255c688af/makolo-p41-proof/witness/soft-screenshot.spec.mjs:3:45)
+        at /workspace/scratch/8c5255c688af/makolo-p41-proof/witness/soft-screenshot.spec.mjs:5:8
+
+    Error: expect(page).toHaveScreenshot(expected) failed
+
+      9821 pixels (ratio 0.99 of all image pixels) are different.
+
+      Snapshot: second.png
+
+    Call log:
+      - Expect "soft toHaveScreenshot(second.png)" with timeout 7000ms
+        - verifying given screenshot expectation
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - 9821 pixels (ratio 0.99 of all image pixels) are different.
+      - waiting 100ms before taking screenshot
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - captured a stable screenshot
+      - 9821 pixels (ratio 0.99 of all image pixels) are different.
+
+
+      1 | import { test, expect } from '/workspace/scratch/8c5255c688af/makolo-current/node_modules/@playwright/test/index.mjs';
+      2 | test('mismatches remain blocking and both are attached', async ({page}) => {
+    > 3 |  const shot = async name=>expect.soft(page).toHaveScreenshot(name,{fullPage:true,animations:'disabled',caret:'hide',maxDiffPixelRatio:.01});
+        |                                             ^
+      4 |  await page.setContent('<style>html,body{margin:0;background:lime;width:100%;height:100%}</style><p>First</p>');
+      5 |  await shot('first.png');
+      6 |  await expect(page.getByText('First')).toBeVisible();
+        at shot (/workspace/scratch/8c5255c688af/makolo-p41-proof/witness/soft-screenshot.spec.mjs:3:45)
+        at /workspace/scratch/8c5255c688af/makolo-p41-proof/witness/soft-screenshot.spec.mjs:8:8
+
+    attachment #1: first (image/png) ───────────────────────────────────────────────────────────────
+    Expected: references/first.png
+    Received: output/soft-screenshot-mismatches-b89d2-cking-and-both-are-attached/first-actual.png
+    Diff:     output/soft-screenshot-mismatches-b89d2-cking-and-both-are-attached/first-diff.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: second (image/png) ──────────────────────────────────────────────────────────────
+    Expected: references/second.png
+    Received: output/soft-screenshot-mismatches-b89d2-cking-and-both-are-attached/second-actual.png
+    Diff:     output/soft-screenshot-mismatches-b89d2-cking-and-both-are-attached/second-diff.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: output/soft-screenshot-mismatches-b89d2-cking-and-both-are-attached/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    output/soft-screenshot-mismatches-b89d2-cking-and-both-are-attached/trace.zip
+    Usage:
+
+        npx playwright show-trace output/soft-screenshot-mismatches-b89d2-cking-and-both-are-attached/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    soft-screenshot.spec.mjs:2:1 › mismatches remain blocking and both are attached ────────────────

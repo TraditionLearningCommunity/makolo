@@ -1,0 +1,54 @@
+{% for item in items %}
+<article class="mk-now-unit mk-now-unit--{{ item.topology }}" id="now-{{ item.identity }}" data-now-identity="{{ item.identity }}" data-now-response="{{ item.response_type }}" data-now-timing="{{ item.deadline_label }}" aria-labelledby="now-heading-{{ item.identity }}">
+  <div class="mk-now-unit__head" data-now-search-text>
+    {% if item.deadline_label %}<p class="mk-now-label">{{ item.deadline_label }}</p>{% endif %}
+    {% if item.source_label %}<p class="mk-now-unit__subject">{{ item.source_label }}</p>{% endif %}
+    <div class="mk-now-unit__title-row">
+      <h2 id="now-heading-{{ item.identity }}">{{ item.context_label }}</h2>
+      {% if item.why_now and item.why_now != item.state and item.why_now != item.summary or item.consequence and item.consequence != item.state and item.consequence != item.summary or item.preparation or item.relation_members or item.exit_condition and item.response_type != "wait" and item.response_type != "waiting" and item.response_type != "monitor" or item.url and item.response_type == "understand" or item.url and item.response_type == "wait" or item.url and item.response_type == "waiting" or item.url and item.response_type == "monitor" %}
+      <button type="button" class="mk-now-n2-trigger mk-action-button mk-disclosure-trigger" data-variant="ghost" data-now-focus-trigger="{{ item.identity }}" aria-controls="now-n2-focus" aria-expanded="false" aria-label="Approfondir : {{ item.context_label }}" title="Approfondir">
+        <span>Détails</span>
+      </button>
+      {% endif %}
+    </div>
+    {% if item.subject and item.subject != item.context_label %}<p class="mk-now-unit__subject">{{ item.subject }}</p>{% endif %}
+    {% if item.delta and item.delta != item.state %}<p class="mk-now-unit__delta">{{ item.delta }}</p>{% endif %}
+    {% if item.state %}<p class="mk-now-unit__meaning">{{ item.state }}</p>{% elif item.summary %}<p class="mk-now-unit__meaning">{{ item.summary }}</p>{% endif %}
+  </div>
+  {% if item.inline_media %}
+    <div class="mk-now-unit__media" aria-label="Médias de cette situation">
+      {% for media in item.inline_media %}
+      <figure class="mk-now-unit__hero">
+        {% include "core/_now_media_preview.html" with media=media only %}
+        <figcaption>{{ media.label }}{% if media.download_url %} <a href="{{ media.download_url }}" download aria-label="Enregistrer : {{ media.label }}">Enregistrer sur l’appareil</a>{% endif %}</figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+  {% endif %}
+  {% if item.response_type == "wait" or item.response_type == "monitor" or item.response_type == "waiting" %}
+    <div class="mk-now-unit__monitor" data-now-search-text>
+      {% if item.turn %}<p class="mk-now-wait">{{ item.turn }}</p>{% else %}<p class="mk-now-wait">En attente de la prochaine réponse.</p>{% endif %}
+      {% if item.horizon %}<p>{{ item.horizon }}</p>{% endif %}
+      {% if item.exit_condition %}<p class="mk-now-unit__exit">{{ item.exit_condition }}</p>{% endif %}
+    </div>
+  {% endif %}
+  {% if item.relation_summaries and item.relation_members %}
+    <div class="mk-now-unit__relations" data-now-search-text>
+      {% for summary in item.relation_summaries %}<p class="mk-now-relation">{{ summary }}</p>{% endfor %}
+      <ul aria-label="Éléments concernés">
+        {% for member in item.relation_members %}<li>{{ member.label }}{% if member.subtext %} — {{ member.subtext }}{% endif %}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+  {% if item.knowledge_state and item.knowledge_state != "known" and item.knowledge_state != "fresh" %}
+    <p class="mk-now-unit__knowledge">Information à vérifier</p>
+  {% endif %}
+  {% if item.direct_actions or item.domain_actions or item.url and item.response_type != "understand" and item.response_type != "wait" and item.response_type != "monitor" and item.response_type != "waiting" %}
+    {% include "core/_now_actions.html" with item=item %}
+  {% endif %}
+  <template data-now-focus="{{ item.identity }}">
+    {% include "core/_now_n2_focus.html" with item=item %}
+  </template>
+
+</article>
+{% endfor %}

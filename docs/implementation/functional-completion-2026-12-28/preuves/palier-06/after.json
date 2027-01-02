@@ -1,0 +1,17 @@
+{
+  "tag": "after",
+  "events": [
+    [
+      "held_pre_send_snapshot",
+      3
+    ],
+    [
+      "owner_ack",
+      4,
+      4
+    ]
+  ],
+  "visible_within_5s": true,
+  "matching_bubbles": 1,
+  "page_errors": []
+}

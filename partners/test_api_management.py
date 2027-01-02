@@ -83,6 +83,117 @@ class PartnerManagementAPITests(TestCase):
         self.assertEqual(code_response.status_code, 201)
         self.assertEqual(code_response.json()["code"], "APICREATOR8")
 
+    def test_explicit_space_partner_reads_do_not_inherit_personal_or_platform_rights(self):
+        from authorization.constants import SystemRoleCode
+        from authorization.platform_services import grant_platform_role
+        from authorization.services import grant_space_role
+
+        personal = Partner.objects.create(
+            organization=self.organization, name="Personal partner",
+            user=self.buyer, created_by=self.owner,
+        )
+        Partner.objects.create(
+            organization=self.organization, name="Other partner",
+            created_by=self.owner,
+        )
+        self.client.force_login(self.buyer)
+        url = reverse("partners_api:partners")
+        query = {"organization": self.organization.slug}
+        # Unscoped personal owner path remains usable.
+        personal_response = self.client.get(url, query)
+        self.assertEqual(personal_response.status_code, 200)
+        self.assertEqual([row["id"] for row in personal_response.json()], [str(personal.pk)])
+        scoped = dict(query, scope="space")
+        self.assertEqual(self.client.get(url, scoped).status_code, 404)
+        grant_platform_role(
+            profile=self.buyer, role=SystemRoleCode.PLATFORM_ADMIN,
+            granted_by=self.owner,
+        )
+        self.assertEqual(self.client.get(url, scoped).status_code, 404)
+        self.assertEqual(self.client.get(url, {"scope": "space"}).status_code, 404)
+
+        self.client.force_login(self.marketing)
+        grant_platform_role(
+            profile=self.marketing, role=SystemRoleCode.PLATFORM_ADMIN,
+            granted_by=self.owner,
+        )
+        response = self.client.get(url, scoped)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()), 2)
+        # Even combined Platform and Marketing permissions do not establish
+        # a direct Finance mandate for this collective context.
+        for route in ("partners_api:commissions", "partners_api:payouts"):
+            self.assertEqual(self.client.get(reverse(route), scoped).status_code, 404)
+        self.client.force_login(self.finance)
+        for route in ("partners_api:commissions", "partners_api:payouts"):
+            response = self.client.get(reverse(route), scoped)
+            self.assertEqual(response.status_code, 200)
+
+    def test_explicit_space_mutation_uses_direct_permission_and_same_owner(self):
+        from authorization.constants import SystemRoleCode
+        from authorization.platform_services import grant_platform_role
+        url = reverse("partners_api:partners")
+        scoped_url = f"{url}?organization={self.organization.slug}&scope=space"
+        payload = {
+            "organization_id": str(self.organization.pk),
+            "name": "Owner backed partner",
+        }
+        grant_platform_role(
+            profile=self.buyer, role=SystemRoleCode.PLATFORM_ADMIN,
+            granted_by=self.owner,
+        )
+        self.client.force_login(self.buyer)
+        response = self.client.post(scoped_url, payload, content_type="application/json")
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(Partner.objects.filter(organization=self.organization, name=payload["name"]).exists())
+        denied = self.client.post(
+            scoped_url, {**payload, "account_email": "unknown@example.test"},
+            content_type="application/json",
+        )
+        self.assertEqual(denied.status_code, 404)
+        self.client.force_login(self.marketing)
+        response = self.client.post(
+            f"{url}?organization=foreign&scope=space", payload,
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 404)
+        response = self.client.post(scoped_url, payload, content_type="application/json")
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(Partner.objects.filter(organization=self.organization, name=payload["name"]).exists())
+
+    def test_space_partner_handoff_and_creation_by_marketing_not_finance(self):
+        hub = reverse("organizations:console-partners", kwargs={"slug": self.organization.slug})
+        workspace_url = reverse("partners:organization", kwargs={"slug": self.organization.slug})
+        create_url = reverse("partners:partner-create", kwargs={"slug": self.organization.slug})
+        self.client.force_login(self.marketing)
+        page = self.client.get(hub)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, workspace_url)
+        owner_page = self.client.get(workspace_url)
+        self.assertContains(owner_page, create_url)
+        form = self.client.get(create_url)
+        self.assertEqual(form.status_code, 200)
+        result = self.client.post(create_url, {
+            "name": "Réseau jeunesse Web", "kind": "community",
+            "email": "partenaire-test@example.test",
+            "phone": "", "notes": "", "public_label": "", "account_email": "",
+        }, follow=True)
+        self.assertEqual(result.status_code, 200)
+        self.assertContains(result, "Réseau jeunesse Web")
+        partner = Partner.objects.get(organization=self.organization, name="Réseau jeunesse Web")
+        self.assertEqual(partner.created_by, self.marketing)
+        self.assertIsNone(partner.user_id)
+        self.client.force_login(self.finance)
+        self.assertEqual(self.client.get(hub).status_code, 200)
+        self.assertNotContains(self.client.get(workspace_url), create_url)
+        self.assertEqual(self.client.get(create_url).status_code, 403)
+        scoped = reverse("partners_api:partners") + f"?organization={self.organization.pk}&scope=space"
+        denied = self.client.post(scoped, {
+            "organization_id": str(self.organization.pk), "name": "Interdit",
+        }, content_type="application/json")
+        self.assertEqual(denied.status_code, 404)
+        self.assertFalse(Partner.objects.filter(name="Interdit").exists())
+
     def test_finance_cannot_create_marketing_campaign_via_api(self):
         self.client.force_login(self.finance)
         response = self.client.post(

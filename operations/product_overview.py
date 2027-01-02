@@ -1,7 +1,8 @@
 from datetime import timedelta
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count, Q
+from django.core.paginator import Paginator
+from django.db.models import Count
 from django.utils import timezone
 
 from automation.models import (
@@ -11,8 +12,10 @@ from automation.models import (
     CRMWorkflowActionRunStatus,
 )
 from events.models import Event, EventStatus
-from notifications.models import DeliveryStatus, NotificationDelivery
-from organizations.models import Organization, OrganizationVerificationStatus, SpaceLifecycle
+from core.demo_markers import DEMO_SEED, without_demo_seed as _without_demo_seed
+from notifications.models import NotificationDelivery
+from notifications.selectors import operator_delivery_observation
+from organizations.models import Organization, SpaceLifecycle
 from payments.models import Payment, PaymentEvent, PaymentStatus, Refund, RefundStatus
 from scanner.models import ScanLog, ScanResult
 
@@ -25,23 +28,10 @@ from .models import (
     WorkerState,
 )
 from .permissions import user_can_access_operations
+from .selectors import get_worker_heartbeats, pending_organization_verifications
 
 
-DEMO_SEED = "makolo-demo"
 TERMINAL_INCIDENT_STATUSES = {IncidentStatus.RESOLVED, IncidentStatus.DISMISSED}
-
-
-def _without_demo_seed(queryset, json_prefix="metadata"):
-    """Keep records without a demo marker, including rows where the key is absent.
-
-    The explicit is-null branch matters on SQLite because negating a JSON key
-    comparison alone does not reliably retain objects whose key is missing.
-    """
-    lookup = f"{json_prefix}__seed"
-    return queryset.filter(
-        Q(**{f"{lookup}__isnull": True}) | ~Q(**{lookup: DEMO_SEED})
-    )
-
 
 def _signal(code, severity, domain, title, detail, count=0, action_url=""):
     return {
@@ -52,6 +42,65 @@ def _signal(code, severity, domain, title, detail, count=0, action_url=""):
         "detail": detail,
         "count": count,
         "action_url": action_url,
+    }
+
+
+def _observed_counts(queryset, *, field, choices, start, end):
+    """One grouped query per source; only recognized labels and counts leave Operations."""
+    counts = dict(queryset.order_by().values_list(field).annotate(total=Count("pk")))
+    total = sum(counts.values())
+    rows = [{"label": label, "count": counts.get(code, 0)} for code, label in choices]
+    other = total - sum(row["count"] for row in rows)
+    if other:
+        rows.append({"label": "Autres états enregistrés", "count": other})
+    return counts, {"total": total, "rows": rows, "start": start, "end": end}
+
+
+WORKER_PAGE_SIZE = 30
+WORKER_STALE_AFTER = timedelta(minutes=2)
+
+
+def _operational_worker_population(user):
+    return _without_demo_seed(get_worker_heartbeats(user))
+
+
+def _stale_workers(queryset, *, at):
+    return queryset.filter(last_seen_at__lt=at - WORKER_STALE_AFTER).exclude(
+        state=WorkerState.STOPPED
+    )
+
+
+def _worker_values(queryset):
+    # Raw errors and metadata belong to technical tools, not this product view.
+    return queryset.order_by("worker_name", "instance_id", "pk").values(
+        "id", "worker_name", "instance_id", "state", "last_seen_at",
+    )
+
+
+def _worker_rows(rows, *, at):
+    return [
+        dict(row, stale=row["last_seen_at"] < at - WORKER_STALE_AFTER
+             and row["state"] != WorkerState.STOPPED)
+        for row in rows
+    ]
+
+
+def operator_worker_observation(user, *, at=None, status="", page=None):
+    if not user_can_access_operations(user):
+        raise PermissionDenied("Autorité Operations requise.")
+    at = at or timezone.now()
+    population = _operational_worker_population(user)
+    status = status or "all"
+    invalid = status not in {"all", "stale"}
+    queryset = (
+        population.none() if invalid else
+        _stale_workers(population, at=at) if status == "stale" else population
+    )
+    result = Paginator(_worker_values(queryset), WORKER_PAGE_SIZE).get_page(page)
+    result.object_list = _worker_rows(result, at=at)
+    return {
+        "worker_page": result, "worker_filter": status if not invalid else "",
+        "worker_filter_invalid": invalid, "worker_observed_at": at,
     }
 
 
@@ -71,27 +120,24 @@ def build_product_operations_overview(user):
     since_15m = now - timedelta(minutes=15)
     stale_webhook_before = now - timedelta(minutes=10)
     stale_queue_before = now - timedelta(minutes=15)
-    stale_worker_before = now - timedelta(minutes=2)
 
     incidents = _without_demo_seed(OperationsIncident.objects.all())
     open_incidents = incidents.exclude(status__in=list(TERMINAL_INCIDENT_STATUSES))
     critical_incidents = open_incidents.filter(severity=IncidentSeverity.CRITICAL).count()
 
     organizations = _without_demo_seed(Organization.objects.all(), "created_by__metadata")
-    pending_orgs = organizations.filter(
-        verification_status__in=[
-            OrganizationVerificationStatus.NEW,
-            OrganizationVerificationStatus.PENDING,
-        ]
-    )
+    pending_orgs = pending_organization_verifications(organizations)
     suspended_orgs = organizations.filter(
         lifecycle=SpaceLifecycle.SUSPENDED
     ).count()
 
     payments = _without_demo_seed(Payment.objects.all())
-    recent_payments = payments.filter(created_at__gte=since_24h)
-    payment_attempts = recent_payments.count()
-    failed_payments = recent_payments.filter(status=PaymentStatus.FAILED).count()
+    recent_payments = payments.filter(created_at__range=(since_24h, now))
+    payment_counts, payment_observation = _observed_counts(
+        recent_payments, field="status", choices=PaymentStatus.choices, start=since_24h, end=now,
+    )
+    payment_attempts = payment_observation["total"]
+    failed_payments = payment_counts.get(PaymentStatus.FAILED, 0)
     pending_payments = payments.filter(
         status__in=[PaymentStatus.PENDING, PaymentStatus.PROCESSING],
         created_at__lt=stale_queue_before,
@@ -117,17 +163,16 @@ def build_product_operations_overview(user):
     ).count()
 
     scans = _without_demo_seed(ScanLog.objects.all())
-    recent_scans = scans.filter(scanned_at__gte=since_15m)
-    scan_total = recent_scans.count()
-    rejected_scans = recent_scans.exclude(result=ScanResult.ACCEPTED).count()
-    duplicate_scans = recent_scans.filter(result=ScanResult.DUPLICATE).count()
-    invalid_scans = recent_scans.filter(
-        result__in=[
-            ScanResult.INVALID_TOKEN,
-            ScanResult.UNKNOWN_TICKET,
-            ScanResult.WRONG_EVENT,
-        ]
-    ).count()
+    recent_scans = scans.filter(scanned_at__range=(since_15m, now))
+    scan_counts, scan_observation = _observed_counts(
+        recent_scans, field="result", choices=ScanResult.choices, start=since_15m, end=now,
+    )
+    scan_total = scan_observation["total"]
+    rejected_scans = scan_total - scan_counts.get(ScanResult.ACCEPTED, 0)
+    duplicate_scans = scan_counts.get(ScanResult.DUPLICATE, 0)
+    invalid_scans = sum(scan_counts.get(result, 0) for result in (
+        ScanResult.INVALID_TOKEN, ScanResult.UNKNOWN_TICKET, ScanResult.WRONG_EVENT,
+    ))
     scan_rejection_rate = (
         round((rejected_scans / scan_total) * 100, 1) if scan_total else 0.0
     )
@@ -150,27 +195,17 @@ def build_product_operations_overview(user):
         scheduled_for__lt=stale_queue_before,
     ).count()
 
-    deliveries = _without_demo_seed(
-        NotificationDelivery.objects.all(), "notification__metadata"
-    )
-    failed_deliveries = deliveries.filter(
-        status=DeliveryStatus.FAILED,
-        updated_at__gte=since_24h,
-    ).count()
-    overdue_deliveries = deliveries.filter(
-        status__in=[DeliveryStatus.QUEUED, DeliveryStatus.PROCESSING],
-        scheduled_for__lt=stale_queue_before,
-    ).count()
+    notification_observation = operator_delivery_observation(user, at=now)
+    failed_deliveries = notification_observation["failed_24h"]
+    overdue_deliveries = notification_observation["overdue"]
 
-    workers = _without_demo_seed(WorkerHeartbeat.objects.all())
-    stale_workers = workers.filter(last_seen_at__lt=stale_worker_before).exclude(
-        state=WorkerState.STOPPED
-    )
+    workers = _operational_worker_population(user)
+    stale_workers = _stale_workers(workers, at=now)
     stale_worker_count = stale_workers.count()
 
     signals = []
     if critical_incidents:
-        signals.append(_signal("critical_incidents", "critical", "incidents", "Incidents critiques ouverts", "Des incidents critiques nécessitent une prise en charge immédiate.", critical_incidents, "/operations/incidents/"))
+        signals.append(_signal("critical_incidents", "critical", "incidents", "Incidents critiques ouverts", "Des incidents critiques nécessitent une prise en charge immédiate.", critical_incidents, "/operations/incidents/?status=active&severity=critical&population=operational"))
     if invalid_webhooks:
         signals.append(_signal("invalid_webhooks", "critical", "payments", "Signatures webhook invalides", "Des événements de paiement ont été reçus avec une signature invalide. Aucun payload brut n'est exposé ici.", invalid_webhooks, "/operations/"))
     if stuck_webhooks:
@@ -196,7 +231,7 @@ def build_product_operations_overview(user):
     if stale_worker_count:
         signals.append(_signal("stale_workers", "critical", "workers", "Worker sans heartbeat", "Un worker déclaré actif n'a plus émis de heartbeat depuis plus de 2 minutes.", stale_worker_count, "/operations/"))
     if pending_orgs.exists():
-        signals.append(_signal("verification_queue", "medium", "moderation", "Organisations à vérifier", "La file de vérification contient des organisations réelles nouvelles ou en attente.", pending_orgs.count(), "/operations/organizations/"))
+        signals.append(_signal("verification_queue", "medium", "moderation", "Organisations à vérifier", "La file de vérification contient des organisations réelles nouvelles ou en attente.", pending_orgs.count(), "/operations/organizations/?verification=to_review&population=operational"))
 
     severity_rank = {"critical": 4, "high": 3, "medium": 2, "low": 1}
     signals.sort(key=lambda row: (-severity_rank[row["severity"]], row["domain"], row["code"]))
@@ -235,19 +270,8 @@ def build_product_operations_overview(user):
             "created_at",
         )[:12]
     )
-    worker_rows = [
-        {
-            "id": heartbeat.pk,
-            "worker_name": heartbeat.worker_name,
-            "instance_id": heartbeat.instance_id,
-            "state": heartbeat.state,
-            "last_seen_at": heartbeat.last_seen_at,
-            "last_error": heartbeat.last_error[:300],
-            "stale": heartbeat.last_seen_at < stale_worker_before
-            and heartbeat.state != WorkerState.STOPPED,
-        }
-        for heartbeat in workers
-    ]
+    worker_preview = list(_worker_values(workers)[:WORKER_PAGE_SIZE + 1])
+    worker_rows = _worker_rows(worker_preview[:WORKER_PAGE_SIZE], at=now)
     recent_audit = list(
         _without_demo_seed(OperationsAuditLog.objects.all())
         .values("id", "action", "target_type", "target_id", "summary", "created_at")[:12]
@@ -270,6 +294,9 @@ def build_product_operations_overview(user):
         "generated_at": now,
         "demo_data_present": demo_data_present,
         "demo_summary": demo_summary,
+        "notification_delivery_observation": notification_observation,
+        "payment_observation": payment_observation,
+        "scan_observation": scan_observation,
         "metrics": {
             "open_incidents": open_incidents.count(),
             "critical_incidents": critical_incidents,
@@ -298,5 +325,6 @@ def build_product_operations_overview(user):
         "organization_queue": org_queue,
         "incidents": incident_rows,
         "workers": worker_rows,
+        "workers_truncated": len(worker_preview) > WORKER_PAGE_SIZE,
         "recent_audit": recent_audit,
     }

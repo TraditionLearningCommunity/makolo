@@ -1,0 +1,13 @@
+00:00 +0: loading mobile/test/notification_inbox_loading_test.dart
+00:00 +0: mobile/test/notification_inbox_loading_test.dart: no cache and API failure never leave a permanent spinner
+00:02 +1: loading mobile/test/notification_inbox_presentation_test.dart
+00:04 +1: mobile/test/notification_inbox_presentation_test.dart: contextual inbox and empty unread stay readable
+00:05 +2: mobile/test/notification_inbox_presentation_test.dart: offline cached inbox uses only the slim network line
+00:06 +3: mobile/test/notification_inbox_presentation_test.dart: switching filter and Profile does not wait for a prior notification refresh
+00:06 +4: loading mobile/test/notification_repository_test.dart
+00:08 +4: mobile/test/notification_repository_test.dart: notification list stays owner-backed and mark read reprojections
+00:08 +5: mobile/test/notification_repository_test.dart: preferences remain local until a remote patch is confirmed
+00:08 +6: mobile/test/notification_repository_test.dart: continuation loads all rows once and read keeps the loaded window
+00:08 +7: mobile/test/notification_repository_test.dart: unread filter uses server scope and continues beyond the first 15
+00:08 +8: mobile/test/notification_repository_test.dart: rejects a continuation that points to another owner path
+00:08 +9: All tests passed!

@@ -187,6 +187,44 @@ class Z12ProjectionPerformanceTests(TestCase):
                 linked_by=self.user,
             )
 
+    def test_now_dossier_readiness_is_shared_across_sections(self):
+        """Real owner selectors and resolver; no mocked permissions or SQL."""
+        from time import perf_counter
+        from core.api.personal_projections import build_personal_now_projection
+        from objectives.readiness import resolve_owned_dossiers_readiness
+
+        foreign = create_dossier(
+            actor=self.other, owner_profile=self.other, title="Private foreign Dossier Z12",
+        )
+        foreign = set_dossier_lifecycle(
+            actor=self.other, dossier=foreign, lifecycle=DossierLifecycle.ACTIVE,
+        )
+        counts = []
+        for added, total in ((2, 2), (8, 10)):
+            self._dossiers(added)
+            with patch(
+                "core.home_presentation.resolve_owned_dossiers_readiness",
+                wraps=resolve_owned_dossiers_readiness,
+            ) as home_resolver, patch(
+                "core.api.now_composition_projection.resolve_owned_dossiers_readiness",
+                wraps=resolve_owned_dossiers_readiness,
+            ) as composition_resolver:
+                start = perf_counter()
+                with CaptureQueriesContext(connection) as queries:
+                    data = build_personal_now_projection(self.user)
+                elapsed = perf_counter() - start
+            calls = home_resolver.call_count + composition_resolver.call_count
+            counts.append((calls, len(queries)))
+            print(
+                f"NOW_DOSSIER_BATCH dossiers={total} calls={calls} "
+                f"queries={len(queries)} elapsed_ms={elapsed * 1000:.2f}"
+            )
+            self.assertNotIn(str(foreign.pk), str(data))
+        # The old implementation independently resolved up to three Dossiers
+        # and then up to eighteen. Both presentations now share one owner batch.
+        self.assertEqual([calls for calls, _ in counts], [1, 1])
+        self.assertLessEqual(counts[1][1], counts[0][1] + 2)
+
     def test_ongoing_dossier_readiness_query_growth_is_batched(self):
         self._dossiers(2)
         with CaptureQueriesContext(connection) as small:
@@ -238,6 +276,7 @@ class Z12ProjectionPerformanceTests(TestCase):
             status=OccurrenceStatus.SCHEDULED,
             start_at=observed_at,
             end_at=observed_at + timedelta(hours=1),
+            live_enabled=True,
         )
         journey = Journey.objects.create(
             initiated_by=self.user,

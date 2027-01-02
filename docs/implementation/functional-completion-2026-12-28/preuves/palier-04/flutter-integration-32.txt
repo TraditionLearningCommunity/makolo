@@ -1,0 +1,38 @@
+00:00 +0: loading mobile/test/notification_inbox_loading_test.dart
+00:00 +0: mobile/test/notification_inbox_loading_test.dart: no cache and API failure never leave a permanent spinner
+00:01 +1: loading mobile/test/notification_inbox_presentation_test.dart
+00:02 +1: mobile/test/notification_inbox_presentation_test.dart: contextual inbox and empty unread stay readable
+00:04 +2: mobile/test/notification_inbox_presentation_test.dart: offline cached inbox uses only the slim network line
+00:04 +3: mobile/test/notification_inbox_presentation_test.dart: switching filter and Profile does not wait for a prior notification refresh
+00:04 +4: loading mobile/test/c6_push_device_controls_test.dart
+00:06 +4: mobile/test/c6_push_device_controls_test.dart: FCM registration, inventory and Z16 have distinct confirmations
+00:06 +5: mobile/test/c6_push_device_controls_test.dart: owned push device can be revoked only through owner DELETE
+00:07 +6: mobile/test/c6_push_device_controls_test.dart: owner denial does not confirm device removal
+00:07 +7: mobile/test/c6_push_device_controls_test.dart: stale projection has read-only device actions
+00:07 +8: mobile/test/c6_push_device_controls_test.dart: account change during confirmation prevents DELETE (rebuild=false)
+00:07 +9: mobile/test/c6_push_device_controls_test.dart: account change during confirmation prevents DELETE (rebuild=true)
+00:08 +10: loading mobile/test/api_client_test.dart
+00:09 +10: mobile/test/api_client_test.dart: public login uses JSON and stores the returned session
+00:09 +11: mobile/test/api_client_test.dart: authenticated GET carries the current access token
+00:09 +12: mobile/test/api_client_test.dart: authenticated POST preserves owner idempotency headers
+00:09 +13: mobile/test/api_client_test.dart: concurrent 401 responses share a single rotating refresh
+00:09 +14: mobile/test/api_client_test.dart: late 401 reuses an already rotated access token
+00:09 +15: mobile/test/api_client_test.dart: a late 401 never retries a mutation as another Profile
+00:09 +16: mobile/test/api_client_test.dart: late refresh 200 preserves the newly active Profile
+00:09 +17: mobile/test/api_client_test.dart: late refresh 401 preserves the newly active Profile
+00:09 +18: mobile/test/api_client_test.dart: refresh rotation is persisted before the retried mutation
+00:09 +19: mobile/test/api_client_test.dart: invalid refresh removes credentials without touching local data
+00:09 +20: mobile/test/api_client_test.dart: server errors are normalized through MakoloApiError
+00:09 +21: mobile/test/api_client_test.dart: connection failure is Makolo reachability, not proof of offline
+00:09 +22: mobile/test/api_client_test.dart: transport timeout remains distinguishable from server errors
+00:09 +23: mobile/test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.connectionTimeout
+00:09 +24: mobile/test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.sendTimeout
+00:09 +25: mobile/test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.receiveTimeout
+00:09 +26: mobile/test/api_client_test.dart: cancellation is exposed without leaking Dio CancelToken
+00:09 +27: mobile/test/api_client_test.dart: avatar multipart sends the owner-validated image MIME type
+00:09 +28: mobile/test/api_client_test.dart: multipart upload keeps transport generic and owner path explicit
+00:09 +29: mobile/test/api_client_test.dart: download writes through a partial file and commits the destination
+00:09 +30: mobile/test/api_client_test.dart: logout after access expiry blacklists the rotated refresh
+00:09 +31: mobile/test/api_client_test.dart: remote logout cannot recreate a locally cleared session
+00:09 +32: All tests passed!
+rc=0

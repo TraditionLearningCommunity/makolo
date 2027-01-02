@@ -1,0 +1,15 @@
+{% extends 'base/app.html' %}
+{% block title %}Dates | {{ activity.title }} | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-5 pb-10">
+  <a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal-draft' activity.pk %}">{{ activity.title }}</a>
+  <header class="flex flex-wrap justify-between gap-3"><h1 class="mk-page-title">Dates</h1><a class="mk-btn mk-btn-primary" href="{% url 'activities:personal-occurrence-new' activity.pk %}">Préparer une date</a></header>
+  <section class="mk-panel p-4">
+  {% for occurrence in page_obj %}
+    <article class="border-b p-3 last:border-b-0"><h2 class="font-bold">{{ occurrence.start_date }}{% if occurrence.start_time %} · {{ occurrence.start_time }}{% endif %}</h2><p>{{ occurrence.get_status_display }} · {{ occurrence.get_timing_kind_display }} · {{ occurrence.timezone }}</p>
+    {% if occurrence.status == 'draft' %}<a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal-occurrence-draft' activity.pk occurrence.pk %}">Reprendre cette date</a>{% endif %}</article>
+  {% empty %}<p>Aucune date préparée.</p>{% endfor %}
+  </section>
+  {% if page_obj.paginator.num_pages > 1 %}<nav class="flex justify-between" aria-label="Pagination">{% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">Précédent</a>{% endif %}<span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Suivant</a>{% endif %}</nav>{% endif %}
+</div>
+{% endblock %}

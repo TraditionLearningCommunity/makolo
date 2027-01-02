@@ -1,0 +1,7 @@
+old label count 0
+wide geometry {"listRight":854.09375,"listTop":879.265625,"mapLeft":874.09375,"mapTop":879.265625,"columns":"590.094px 533.891px"}
+{"url":"/discover/?q=&lat=-11.6647&lon=27.4794&place=&when=&period=&vertical=&price=&radius_km=10&date=&date_from=&date_to=","status":"Résultats autour de vous.","heading":"AUTOUR DE VOUS\n\nRayon 10 km · 4 résultats sur la carte, sur 4 au total","results":["Lubumbashi → Kolwezi E2E","Discovery Event E2E","Festival Makolo E2E","Atelier Makolo Visuel"],"mapSource":true,"canvas":true,"width":[1440,1440],"theme":"h-full dark"}
+page errors []
+PASS: actual owner data and geolocated map, not pixel baseline certification
+mobile geometry {"viewport":390,"scrollWidth":390,"columns":"358px"}
+PASS: 390px list-first and map/list switch

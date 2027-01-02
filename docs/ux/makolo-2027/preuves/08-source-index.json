@@ -1,0 +1,1954 @@
+{
+  "commit": "c150120d4f91f98c2f1fde636338512ef2d52aa5",
+  "source_index": {
+    "mobile/lib/app/runtime/backend_storage_binding.dart": {
+      "sha": "149edf6d9719d1d5efb3513a71a5d8349a0c3036",
+      "n": 145,
+      "lines": [
+        [
+          10,
+          "class BackendStorageBindingRequired implements Exception {"
+        ],
+        [
+          11,
+          "const BackendStorageBindingRequired();"
+        ],
+        [
+          14,
+          "/// A persistent, write-once installation binding. No identifiers, credentials"
+        ],
+        [
+          15,
+          "/// or owner data are read to infer which backend owns legacy data."
+        ],
+        [
+          16,
+          "class BackendStorageBinding {"
+        ],
+        [
+          17,
+          "const BackendStorageBinding({"
+        ],
+        [
+          19,
+          "required this.hasLegacyInstallation,"
+        ],
+        [
+          23,
+          "final Future<bool> Function() hasLegacyInstallation;"
+        ],
+        [
+          25,
+          "static const _fileName = 'makolo-backend-binding-v1';"
+        ],
+        [
+          26,
+          "static final Map<String, Future<void>> _tails = {};"
+        ],
+        [
+          28,
+          "static Future<void> verify(MakoloRuntimeConfig config) async {"
+        ],
+        [
+          30,
+          "final binding = BackendStorageBinding("
+        ],
+        [
+          32,
+          "hasLegacyInstallation: () => detectLegacyData("
+        ],
+        [
+          39,
+          "await binding.ensure(config);"
+        ],
+        [
+          43,
+          "static Future<bool> detectLegacyData({"
+        ],
+        [
+          45,
+          "required Future<Directory> Function() documents,"
+        ]
+      ]
+    },
+    "mobile/lib/app/runtime/runtime_builder.dart": {
+      "sha": "d58c9423bcd37b7a0c8ea43e617d449ad6f0c2bd",
+      "n": 396,
+      "lines": [
+        [
+          25,
+          "import '../../platform/location/geo_search_gateway_factory.dart';"
+        ],
+        [
+          26,
+          "import '../../platform/routing/routing_gateway_factory.dart';"
+        ],
+        [
+          38,
+          "import 'actor_context_controller.dart';"
+        ],
+        [
+          40,
+          "import 'backend_storage_binding.dart';"
+        ],
+        [
+          42,
+          "typedef LocationCapabilityFactory = LocationCapability Function("
+        ],
+        [
+          50,
+          "required LocationCapabilityFactory locationFactory,"
+        ],
+        [
+          65,
+          "final publicDatabase = await MakoloDatabase.openForProfile(publicScope);"
+        ],
+        [
+          98,
+          "location: locationFactory(config),"
+        ],
+        [
+          104,
+          "// The persisted actor is a local preference, not server authority."
+        ],
+        [
+          107,
+          "final actorContext = await ActorContextController.restore("
+        ],
+        [
+          113,
+          "actorContext.value,"
+        ],
+        [
+          117,
+          "final database = await MakoloDatabase.openForProfile(profileId);"
+        ],
+        [
+          121,
+          "final outbox = OutboxRepository(database, profileId);"
+        ],
+        [
+          129,
+          ": SyncEngine("
+        ],
+        [
+          276,
+          "actorContext: actorContext,"
+        ],
+        [
+          350,
+          "location: locationFactory(config),"
+        ]
+      ]
+    },
+    "mobile/lib/app/runtime/app_runtime.dart": {
+      "sha": "0dcc362811ed302f169d88057cb544f27c2e4683",
+      "n": 141,
+      "lines": [
+        [
+          34,
+          "import '../session_recovery.dart';"
+        ],
+        [
+          40,
+          "required this.session,"
+        ],
+        [
+          82,
+          "final AuthSession? session;"
+        ],
+        [
+          122,
+          "final ActorContextController? actorContext;"
+        ],
+        [
+          127,
+          "bool get isAuthenticated => session?.profileId != null;"
+        ],
+        [
+          130,
+          "Future<void> close() async {"
+        ],
+        [
+          133,
+          "api?.close();"
+        ],
+        [
+          134,
+          "routing?.close();"
+        ],
+        [
+          135,
+          "preferences?.dispose();"
+        ],
+        [
+          136,
+          "actorContext?.dispose();"
+        ],
+        [
+          137,
+          "await database?.close();"
+        ],
+        [
+          138,
+          "await publicDatabase?.close();"
+        ]
+      ]
+    },
+    "mobile/lib/app/runtime/actor_context_controller.dart": {
+      "sha": "36376963a3e80dd21c7ade0a354ccfe87a3f352b",
+      "n": 129,
+      "lines": [
+        [
+          8,
+          "Future<ActorContext> readActorContext(String profileId);"
+        ],
+        [
+          9,
+          "Future<void> writeActorContext(String profileId, ActorContext context);"
+        ],
+        [
+          10,
+          "Future<void> removeActorContext(String profileId);"
+        ],
+        [
+          15,
+          "required this.profileId,"
+        ],
+        [
+          21,
+          "final String profileId;"
+        ],
+        [
+          30,
+          "static Future<ActorContextController> restore({"
+        ],
+        [
+          31,
+          "required String profileId,"
+        ],
+        [
+          34,
+          "final stored = await store.readActorContext(profileId);"
+        ],
+        [
+          41,
+          "await store.writeActorContext(profileId, initial);"
+        ],
+        [
+          44,
+          "profileId: profileId,"
+        ],
+        [
+          50,
+          "Future<void> selectPersonal() {"
+        ],
+        [
+          54,
+          "Future<void> selectSpace("
+        ],
+        [
+          84,
+          "await selectPersonal();"
+        ],
+        [
+          95,
+          "await _store.removeActorContext(profileId);"
+        ],
+        [
+          113,
+          "await _store.writeActorContext(profileId, next);"
+        ]
+      ]
+    },
+    "mobile/lib/app/router.dart": {
+      "sha": "58d9c22e3e4dac6d12c0a9bd646b6a23cc8c9988",
+      "n": 1108,
+      "lines": [
+        [
+          180,
+          "redirect: (context, state) {"
+        ],
+        [
+          229,
+          "path: '/passport/verify/:token',"
+        ],
+        [
+          237,
+          "path: '/passport/shared/:token',"
+        ],
+        [
+          245,
+          "path: '/s/:token',"
+        ],
+        [
+          252,
+          "path: '/shares/:id',"
+        ],
+        [
+          285,
+          "path: '/welcome',"
+        ],
+        [
+          289,
+          "path: '/discover',"
+        ],
+        [
+          302,
+          "path: '/discover/map',"
+        ],
+        [
+          310,
+          "path: '/discover/items/:family/:id',"
+        ],
+        [
+          323,
+          "path: '/spaces',"
+        ],
+        [
+          327,
+          "path: '/spaces/:slug',"
+        ],
+        [
+          336,
+          "path: '/spaces',"
+        ],
+        [
+          340,
+          "path: '/spaces/:slug',"
+        ],
+        [
+          347,
+          "path: '/services/:id/start',"
+        ],
+        [
+          358,
+          "path: '/space/:slug/services/:id/start',"
+        ],
+        [
+          382,
+          "path: '/obtention/:id/choose',"
+        ],
+        [
+          389,
+          "path: '/funding/:id/contribute',"
+        ],
+        [
+          397,
+          "path: '/payments/obligations/:id',"
+        ],
+        [
+          404,
+          "path: '/commerce/activities/:id/checkout',"
+        ],
+        [
+          412,
+          "path: '/commerce/journeys/:id/checkout',"
+        ],
+        [
+          419,
+          "path: '/commerce/orders/:id',"
+        ],
+        [
+          427,
+          "path: '/events/:slug/tickets',"
+        ],
+        [
+          435,
+          "path: '/tickets/orders/:id',"
+        ],
+        [
+          442,
+          "path: '/people/:id',"
+        ],
+        [
+          449,
+          "path: '/login',"
+        ],
+        [
+          457,
+          "path: '/create-account',"
+        ],
+        [
+          469,
+          "path: '/accounts',"
+        ],
+        [
+          495,
+          "path: '/billing',"
+        ],
+        [
+          499,
+          "path: '/account',"
+        ],
+        [
+          507,
+          "path: '/account/password',"
+        ],
+        [
+          514,
+          "path: '/settings',"
+        ],
+        [
+          523,
+          "path: '/space/create',"
+        ],
+        [
+          528,
+          "path: '/space/:slug/connections',"
+        ],
+        [
+          548,
+          "path: '/space/requests/:id',"
+        ],
+        [
+          565,
+          "path: '/space/:slug/work/g3/departures/:id/operate',"
+        ],
+        [
+          583,
+          "path: '/space/:slug/work/g3/transport/new',"
+        ],
+        [
+          598,
+          "path: '/space/:slug/work/g3/activities/:activityId/offers/new',"
+        ],
+        [
+          616,
+          "path: '/space/:slug/work/g3/offers/:offerId/edit',"
+        ],
+        [
+          634,
+          "path: '/space/:slug/work/g2/new',"
+        ],
+        [
+          654,
+          "path: '/space/:slug/work/activities/new',"
+        ],
+        [
+          674,
+          "path: '/space/:slug/work/:section',"
+        ],
+        [
+          692,
+          "path: '/me/orders/:id',"
+        ],
+        [
+          700,
+          "path: '/space/:slug/services/cases/:id',"
+        ],
+        [
+          718,
+          "path: '/space/:slug/retrieval/:kind/:id',"
+        ],
+        [
+          740,
+          "path: '/search',"
+        ]
+      ]
+    },
+    "mobile/lib/app/app_shell.dart": {
+      "sha": "4a09d49d81bcaf1ffb1630053f63209b668dc7e9",
+      "n": 373,
+      "lines": [
+        [
+          12,
+          "import '../navigation/primary_navigation.dart';"
+        ],
+        [
+          17,
+          "import 'runtime/actor_context.dart';"
+        ],
+        [
+          18,
+          "import 'runtime/actor_context_controller.dart';"
+        ],
+        [
+          21,
+          "export '../navigation/primary_navigation.dart' show MakoloMarkPrimaryNavigation;"
+        ],
+        [
+          33,
+          "final StatefulNavigationShell navigationShell;"
+        ],
+        [
+          47,
+          "ActorContextController? _actorController;"
+        ],
+        [
+          61,
+          "_actorController?.removeListener(_onActorContextChanged);"
+        ],
+        [
+          62,
+          "_actorController = widget.runtime.actorContext;"
+        ],
+        [
+          63,
+          "_actorController?.addListener(_onActorContextChanged);"
+        ],
+        [
+          72,
+          "if (oldWidget.runtime.actorContext != widget.runtime.actorContext) {"
+        ],
+        [
+          77,
+          "ActorContext get _actor =>"
+        ],
+        [
+          78,
+          "widget.runtime.actorContext?.value ?? const PersonalActorContext();"
+        ],
+        [
+          84,
+          "return MakoloDestination.forActor(_actor, branch.door);"
+        ],
+        [
+          104,
+          "final target = MakoloDestination.forActor(_actor, current.door);"
+        ],
+        [
+          188,
+          "widget.runtime.actorContext?.profileId ??"
+        ],
+        [
+          203,
+          "_goDestination(MakoloDestination.forActor(_actor, door));"
+        ]
+      ]
+    },
+    "mobile/lib/sync/sync_engine.dart": {
+      "sha": "0a737b5e32b4c17e0947ba51cab8ae684e3d3e06",
+      "n": 1505,
+      "lines": [
+        [
+          128,
+          "if (state?.invalidated == true &&"
+        ],
+        [
+          130,
+          "'permission_denied',"
+        ],
+        [
+          146,
+          "state.invalidated ||"
+        ],
+        [
+          183,
+          "completed.invalidated &&"
+        ],
+        [
+          184,
+          "const {'permission_denied', 'not_found'}.contains(errorCode)) {"
+        ],
+        [
+          219,
+          "code == 'permission_denied' || code == 'not_found';"
+        ],
+        [
+          230,
+          "if (inventory?.invalidated == true &&"
+        ],
+        [
+          241,
+          "return workspace?.invalidated == true &&"
+        ],
+        [
+          253,
+          "return inventory?.invalidated == true &&"
+        ],
+        [
+          317,
+          "if (!row.invalidated || !_deniedOwnerState(row.lastErrorCode)) continue;"
+        ],
+        [
+          563,
+          "invalidated: const Value(true),"
+        ],
+        [
+          669,
+          "Future<void> pull(SyncRoot root) => pullSource(_rootSource(root));"
+        ],
+        [
+          671,
+          "Future<void> pullInteroperability() => pullSource(_interoperabilitySource);"
+        ],
+        [
+          676,
+          "Future<void> pullSource(SyncSourceDefinition source) {"
+        ],
+        [
+          713,
+          "Future<void> _pullSourceOnce(SyncSourceDefinition source) async {"
+        ],
+        [
+          744,
+          "final response = await api.get(source.path, expectedProfileId: profileId);"
+        ]
+      ]
+    },
+    "mobile/lib/sync/outbox/outbox_repository.dart": {
+      "sha": "c21d5b90280a0c0a064e4324a1b093bbc961dd03",
+      "n": 535,
+      "lines": [
+        [
+          7,
+          "enum OutboxState {"
+        ],
+        [
+          20,
+          "enum ReplayPolicy {"
+        ],
+        [
+          84,
+          "OutboxRepository(this.database, this.profileId) {"
+        ],
+        [
+          85,
+          "if (profileId.trim().isEmpty) {"
+        ],
+        [
+          86,
+          "throw ArgumentError.value(profileId, 'profileId');"
+        ],
+        [
+          99,
+          "final String profileId;"
+        ],
+        [
+          101,
+          "Future<void> enqueue({"
+        ],
+        [
+          108,
+          "required ReplayPolicy replayPolicy,"
+        ],
+        [
+          131,
+          "row.profileId.equals(profileId) &"
+        ],
+        [
+          145,
+          "sameIntent.single.replayPolicy != replayPolicy.wireValue ||"
+        ],
+        [
+          148,
+          "'An outbox intent cannot be changed or replayed as new',"
+        ],
+        [
+          158,
+          "profileId: profileId,"
+        ],
+        [
+          169,
+          "replayPolicy: replayPolicy.wireValue,"
+        ],
+        [
+          180,
+          "row.profileId.equals(profileId) &"
+        ],
+        [
+          209,
+          "row.profileId.equals(profileId) &"
+        ],
+        [
+          218,
+          "state: row.state,"
+        ]
+      ]
+    },
+    "mobile/lib/data/local/profile_store.dart": {
+      "sha": "3505a7bdb86cd42625497d488973012b1c65afb3",
+      "n": 356,
+      "lines": [
+        [
+          52,
+          "ProfileStore(this.database, this.profileId);"
+        ],
+        [
+          55,
+          "final String profileId;"
+        ],
+        [
+          57,
+          "Stream<StoredProjection?> watchProjection("
+        ],
+        [
+          64,
+          "row.profileId.equals(profileId) &"
+        ],
+        [
+          73,
+          "Stream<List<StoredProjection>> watchProjections(String kind) {"
+        ],
+        [
+          77,
+          "row.profileId.equals(profileId) & row.projectionKind.equals(kind),"
+        ],
+        [
+          87,
+          "Future<List<StoredProjection>> readProjections(String kind) async {"
+        ],
+        [
+          91,
+          "row.profileId.equals(profileId) & row.projectionKind.equals(kind),"
+        ],
+        [
+          100,
+          "Future<StoredProjection?> readProjection("
+        ],
+        [
+          107,
+          "row.profileId.equals(profileId) &"
+        ],
+        [
+          132,
+          "profileId: profileId,"
+        ],
+        [
+          167,
+          "Variable.withString(profileId),"
+        ],
+        [
+          209,
+          "Future<void> putProjection({"
+        ],
+        [
+          222,
+          "if (kind == 'personal.access.credential') {"
+        ],
+        [
+          224,
+          "'AccessCredential secrets belong only in the protected credential vault',"
+        ],
+        [
+          232,
+          "profileId: profileId,"
+        ]
+      ]
+    },
+    "mobile/lib/data/local/encrypted_profile_database.dart": {
+      "sha": "411b07e8596cb77ce5469fa81acbebb3e7608bbd",
+      "n": 242,
+      "lines": [
+        [
+          8,
+          "/// No recovery path may replace a user's database when its key is unavailable."
+        ],
+        [
+          16,
+          "abstract interface class ProfileDatabaseKeys {"
+        ],
+        [
+          18,
+          "Future<void> write(String profileId, String key);"
+        ],
+        [
+          21,
+          "class SecureProfileDatabaseKeys implements ProfileDatabaseKeys {"
+        ],
+        [
+          22,
+          "const SecureProfileDatabaseKeys();"
+        ],
+        [
+          27,
+          "_storage.read(key: _name(profileId));"
+        ],
+        [
+          29,
+          "Future<void> write(String profileId, String key) =>"
+        ],
+        [
+          30,
+          "_storage.write(key: _name(profileId), value: key);"
+        ],
+        [
+          34,
+          "EncryptedProfileDatabase(this.file, this._key);"
+        ],
+        [
+          36,
+          "final String _key;"
+        ],
+        [
+          41,
+          "if (database.select('PRAGMA cipher').isEmpty) {"
+        ],
+        [
+          44,
+          "database.execute(\"PRAGMA key = '$_key'\");"
+        ],
+        [
+          50,
+          "// SQLite exceptions can contain SQL text. Never propagate a key pragma."
+        ],
+        [
+          55,
+          "static Future<EncryptedProfileDatabase> prepare({"
+        ],
+        [
+          58,
+          "ProfileDatabaseKeys keys = const SecureProfileDatabaseKeys(),"
+        ],
+        [
+          63,
+          "() => _prepare(profileId: profileId, directory: directory, keys: keys)"
+        ]
+      ]
+    },
+    "mobile/lib/features/now/now_screen.dart": {
+      "sha": "b8d8aabebbd15e73482a3bcf51482be4de2ebb6e",
+      "n": 1435,
+      "lines": [
+        [
+          18,
+          "import '../../navigation/refresh_boundary.dart';"
+        ],
+        [
+          34,
+          "class NowScreen extends StatefulWidget {"
+        ],
+        [
+          119,
+          "class _NowScreenState extends State<NowScreen> {"
+        ],
+        [
+          343,
+          "_projectionStream = widget.repository.watchNow();"
+        ],
+        [
+          344,
+          "_sourceStream = widget.repository.watchNowSource();"
+        ],
+        [
+          350,
+          "child: StreamBuilder<OwnerSourceState>("
+        ],
+        [
+          355,
+          "return StreamBuilder<StoredProjection?>("
+        ],
+        [
+          393,
+          "onRetry: () => SyncRefreshScope.maybeOf(context)?.refresh(),"
+        ],
+        [
+          421,
+          "refreshing: syncStatus?.state == SyncVisualState.syncing,"
+        ],
+        [
+          432,
+          "refreshErrorMessage: null,"
+        ],
+        [
+          433,
+          "onRetry: () => SyncRefreshScope.maybeOf(context)?.refresh(),"
+        ],
+        [
+          434,
+          "onOpenOwner: (destination) => _openOwner(context, destination),"
+        ],
+        [
+          478,
+          "this.onOpenOwner,"
+        ],
+        [
+          482,
+          "this.refreshErrorMessage,"
+        ],
+        [
+          495,
+          "final String? refreshErrorMessage;"
+        ],
+        [
+          500,
+          "final ValueChanged<StructuredDestination>? onOpenOwner;"
+        ]
+      ]
+    },
+    "mobile/lib/features/discovery/discovery_repository.dart": {
+      "sha": "81b623f4555a301d98e2d2c1ac20b5d901d3761e",
+      "n": 2114,
+      "lines": [
+        [
+          419,
+          "Future<DiscoverySourceResearch> researchSources(String text) async {"
+        ],
+        [
+          736,
+          "final saved = await store.readProjection("
+        ],
+        [
+          851,
+          "final previous = await store.readProjection("
+        ],
+        [
+          929,
+          "final window = await store.readProjection("
+        ],
+        [
+          1099,
+          "await store.readProjection("
+        ],
+        [
+          1239,
+          "await store.readProjection("
+        ],
+        [
+          1284,
+          "final pages = await store.readProjections(itemsProjectionKind);"
+        ],
+        [
+          1392,
+          "await store.readProjection("
+        ],
+        [
+          1412,
+          "await store.readProjection("
+        ],
+        [
+          1475,
+          "store.readProjection(activityProjectionKind, resourceKey: id);"
+        ],
+        [
+          1481,
+          "store.readProjection(occurrenceProjectionKind, resourceKey: id);"
+        ],
+        [
+          1487,
+          "store.readProjection(activityPreviewProjectionKind, resourceKey: id);"
+        ],
+        [
+          1493,
+          "store.readProjection(occurrencePreviewProjectionKind, resourceKey: id);"
+        ],
+        [
+          1515,
+          "await store.readProjection("
+        ],
+        [
+          1556,
+          "Future<void> refreshItems(DiscoveryQuery query) async {"
+        ],
+        [
+          1600,
+          "Future<void> refreshMap(DiscoveryQuery query) async {"
+        ]
+      ]
+    },
+    "mobile/lib/features/discovery/discovery_screens.dart": {
+      "sha": "49c0311a6a6902edc5d29fff0f952f7178cb3c01",
+      "n": 3246,
+      "lines": [
+        [
+          78,
+          "/// Device presentation cursor only; the signed server continuation stays"
+        ],
+        [
+          89,
+          "final continuation = marker.payload['continuation'];"
+        ],
+        [
+          92,
+          "continuation is! String ||"
+        ],
+        [
+          93,
+          "continuation.isEmpty) {"
+        ],
+        [
+          96,
+          "return initialQuery.copyWith(page: page, continuation: continuation);"
+        ],
+        [
+          120,
+          "class DiscoveryScreen extends StatefulWidget {"
+        ],
+        [
+          138,
+          "class _DiscoveryScreenState extends State<DiscoveryScreen> {"
+        ],
+        [
+          339,
+          "source.lastErrorCode != 'continuation_rejected') {"
+        ],
+        [
+          368,
+          "'continuation': current.continuation,"
+        ],
+        [
+          431,
+          "if (source.lastErrorCode == 'continuation_rejected') {"
+        ],
+        [
+          519,
+          "final token = collection.continuationToken;"
+        ],
+        [
+          521,
+          "throw const FormatException('Missing Discovery continuation');"
+        ],
+        [
+          527,
+          "continuation: token,"
+        ],
+        [
+          541,
+          "throw StateError('Discovery continuation unavailable');"
+        ],
+        [
+          547,
+          "throw const FormatException('Incompatible local continuation');"
+        ],
+        [
+          812,
+          "class DiscoverySearchScreen extends StatefulWidget {"
+        ]
+      ]
+    },
+    "mobile/lib/features/ongoing/ongoing_screen.dart": {
+      "sha": "f052bcfdcd55bfb0cb8757b69b001213e534778f",
+      "n": 1935,
+      "lines": [
+        [
+          33,
+          "class OngoingScreen extends StatefulWidget {"
+        ],
+        [
+          53,
+          "class _OngoingScreenState extends State<OngoingScreen> {"
+        ],
+        [
+          85,
+          "widget.projectionStream ?? widget.repository.watchOngoing();"
+        ],
+        [
+          87,
+          "? widget.repository.watchOngoingSource()"
+        ],
+        [
+          145,
+          "child: StreamBuilder<OwnerSourceState>("
+        ],
+        [
+          149,
+          "builder: (context, sourceSnapshot) => StreamBuilder<StoredProjection?>("
+        ],
+        [
+          1333,
+          "onOpen: onTap,"
+        ]
+      ]
+    },
+    "mobile/lib/features/me/me_screen.dart": {
+      "sha": "09e43c5d861ac9c46892001fceb5f80914839f92",
+      "n": 1089,
+      "lines": [
+        [
+          25,
+          "class MeScreen extends StatefulWidget {"
+        ],
+        [
+          31,
+          "this.onOpenDestination,"
+        ],
+        [
+          37,
+          "final bool Function(StructuredDestination destination)? onOpenDestination;"
+        ],
+        [
+          43,
+          "class _MeScreenState extends State<MeScreen> {"
+        ],
+        [
+          62,
+          "_projectionStream = widget.repository.watchMe();"
+        ],
+        [
+          63,
+          "_sourceStream = widget.repository.watchMeSource();"
+        ],
+        [
+          69,
+          "child: StreamBuilder<OwnerSourceState>("
+        ],
+        [
+          74,
+          "return StreamBuilder<StoredProjection?>("
+        ],
+        [
+          121,
+          "onOpenDestination: widget.onOpenDestination,"
+        ],
+        [
+          147,
+          "this.onOpenDestination,"
+        ],
+        [
+          155,
+          "final bool Function(StructuredDestination destination)? onOpenDestination;"
+        ],
+        [
+          192,
+          "hasOwnerNavigation: widget.onOpenDestination != null,"
+        ],
+        [
+          201,
+          "widget.onOpenDestination?.call(item.destination);"
+        ],
+        [
+          660,
+          "final onOpen = firstItem != null && firstItem.canOpen && hasOwnerNavigation"
+        ],
+        [
+          666,
+          "onOpen: onOpen,"
+        ]
+      ]
+    },
+    "mobile/lib/features/mark/mark_repository.dart": {
+      "sha": "16441b0110452682cda0247beff3c872749d762e",
+      "n": 743,
+      "lines": [
+        [
+          8,
+          "import '../../repositories/draft_repository.dart';"
+        ],
+        [
+          39,
+          "final Map<String, Future<void>> _draftWrites = {};"
+        ],
+        [
+          41,
+          "String _draftId(ActorContext actor) => switch (actor) {"
+        ],
+        [
+          46,
+          "String _owner(ActorContext actor) => switch (actor) {"
+        ],
+        [
+          51,
+          "Future<void> saveDraft({"
+        ],
+        [
+          64,
+          "final drafts = runtime.drafts;"
+        ],
+        [
+          65,
+          "if (drafts == null) return Future<void>.value();"
+        ],
+        [
+          66,
+          "final id = _draftId(actor);"
+        ],
+        [
+          85,
+          "final previous = _draftWrites[id] ?? Future<void>.value();"
+        ],
+        [
+          89,
+          "(_) => drafts.saveLocal("
+        ],
+        [
+          90,
+          "draftId: id,"
+        ],
+        [
+          91,
+          "owner: _owner(actor),"
+        ],
+        [
+          97,
+          "_draftWrites[id] = write;"
+        ],
+        [
+          101,
+          "Future<Map<String, dynamic>?> readDraft(ActorContext actor) async {"
+        ],
+        [
+          102,
+          "final drafts = runtime.drafts;"
+        ],
+        [
+          103,
+          "if (drafts == null) return null;"
+        ]
+      ]
+    },
+    "mobile/lib/features/space/space_work_surface.dart": {
+      "sha": "929777a24848f8833c0ae347416815ee1cb61df6",
+      "n": 605,
+      "lines": [
+        [
+          12,
+          "class SpaceWorkSurface extends StatelessWidget {"
+        ],
+        [
+          32,
+          "final archetype = _string(payload['archetype']);"
+        ],
+        [
+          37,
+          "(archetype == 'generic' ||"
+        ],
+        [
+          38,
+          "archetype == 'community' ||"
+        ],
+        [
+          39,
+          "archetype == 'creative' ||"
+        ],
+        [
+          40,
+          "archetype == 'media') &&"
+        ],
+        [
+          44,
+          "final canPrepareCommerce ="
+        ],
+        [
+          45,
+          "archetype == 'commerce' &&"
+        ],
+        [
+          50,
+          "(archetype == 'education' || archetype == 'service_provider') &&"
+        ],
+        [
+          54,
+          "final canCreateTransport ="
+        ],
+        [
+          55,
+          "archetype == 'transport_operator' &&"
+        ],
+        [
+          92,
+          "if (canCreateTransport)"
+        ],
+        [
+          96,
+          "label: 'Planifier dans Transport',"
+        ],
+        [
+          101,
+          "if (canPrepareCommerce)"
+        ],
+        [
+          107,
+          "'/space/${Uri.encodeComponent(spaceSlug)}/work/activities/new?archetype=commerce',"
+        ],
+        [
+          114,
+          "label: archetype == 'education'"
+        ]
+      ]
+    },
+    "mobile/lib/features/space/space_shell_routes.dart": {
+      "sha": "a8b27e821bd029094fda55ef77f3abb4b79f0040",
+      "n": 1537,
+      "lines": [
+        [
+          37,
+          "path: '/space/now',"
+        ],
+        [
+          43,
+          "path: '/space/discover',"
+        ],
+        [
+          49,
+          "path: '/space/work',"
+        ],
+        [
+          55,
+          "path: '/space/us',"
+        ],
+        [
+          66,
+          "path: path,"
+        ],
+        [
+          68,
+          "SpaceShellRootScreen(runtime: runtime, surface: surface),"
+        ],
+        [
+          73,
+          "class SpaceShellRootScreen extends StatefulWidget {"
+        ],
+        [
+          74,
+          "const SpaceShellRootScreen({"
+        ],
+        [
+          84,
+          "State<SpaceShellRootScreen> createState() => _SpaceShellRootScreenState();"
+        ],
+        [
+          87,
+          "class _SpaceShellRootScreenState extends State<SpaceShellRootScreen> {"
+        ],
+        [
+          96,
+          "void didUpdateWidget(covariant SpaceShellRootScreen oldWidget) {"
+        ],
+        [
+          112,
+          "// Space-only attention snapshot. It refreshes through DiscoveryScreen."
+        ],
+        [
+          186,
+          "path: '/discover/items/activity/${Uri.encodeComponent(id)}',"
+        ],
+        [
+          192,
+          "path:"
+        ],
+        [
+          481,
+          "class SpaceNousDepthScreen extends StatefulWidget {"
+        ],
+        [
+          482,
+          "const SpaceNousDepthScreen({"
+        ]
+      ]
+    },
+    "mobile/lib/features/journey/journey_detail_screen.dart": {
+      "sha": "03da7c6f98841aa7d14cd4c9a7cb1ed988375c0a",
+      "n": 2159,
+      "lines": [
+        [
+          32,
+          "class JourneyDetailScreen extends StatefulWidget {"
+        ],
+        [
+          39,
+          "this.onOpenPaymentObligation,"
+        ],
+        [
+          40,
+          "this.onOpenCommerceOrder,"
+        ],
+        [
+          41,
+          "this.onOpenArtifacts,"
+        ],
+        [
+          42,
+          "this.onOpenIntake,"
+        ],
+        [
+          43,
+          "required this.onOpenForm,"
+        ],
+        [
+          44,
+          "required this.onOpenRequirement,"
+        ],
+        [
+          45,
+          "required this.onOpenResources,"
+        ],
+        [
+          46,
+          "required this.onOpenActivity,"
+        ],
+        [
+          47,
+          "required this.onOpenOccurrence,"
+        ],
+        [
+          48,
+          "required this.onOpenAccess,"
+        ],
+        [
+          49,
+          "required this.onOpenDayOf,"
+        ],
+        [
+          50,
+          "required this.onOpenLive,"
+        ],
+        [
+          52,
+          "this.onOpenConversation,"
+        ],
+        [
+          56,
+          "final ValueChanged<String>? onOpenConversation;"
+        ],
+        [
+          61,
+          "final ValueChanged<String>? onOpenPaymentObligation;"
+        ]
+      ]
+    },
+    "mobile/lib/features/day_of/day_of_screen.dart": {
+      "sha": "ee682e6aaf0e109f4205981510d9b56f8a1df7aa",
+      "n": 315,
+      "lines": [
+        [
+          21,
+          "class DayOfScreen extends StatefulWidget {"
+        ],
+        [
+          27,
+          "required this.onOpenAccess,"
+        ],
+        [
+          29,
+          "this.onOpenLive,"
+        ],
+        [
+          30,
+          "this.onOpenScanner,"
+        ],
+        [
+          31,
+          "this.onOpenDepth,"
+        ],
+        [
+          32,
+          "this.onOpenHistory,"
+        ],
+        [
+          38,
+          "final void Function(String accessId, String detailPath) onOpenAccess;"
+        ],
+        [
+          41,
+          "final void Function(String livePath)? onOpenLive;"
+        ],
+        [
+          42,
+          "final VoidCallback? onOpenScanner;"
+        ],
+        [
+          43,
+          "final ValueChanged<String>? onOpenDepth;"
+        ],
+        [
+          44,
+          "final VoidCallback? onOpenHistory;"
+        ],
+        [
+          50,
+          "class _DayOfScreenState extends State<DayOfScreen> with WidgetsBindingObserver {"
+        ],
+        [
+          54,
+          "bool _refreshing = false;"
+        ],
+        [
+          67,
+          "setState(() => _refreshing = false);"
+        ],
+        [
+          68,
+          "if (_actorValid) unawaited(_refresh());"
+        ],
+        [
+          76,
+          "if (timer.tick.isEven) unawaited(_refresh());"
+        ]
+      ]
+    },
+    "mobile/lib/features/live/live_screen.dart": {
+      "sha": "66d4cedd23a6e3944895062189908e9909a3b9f8",
+      "n": 256,
+      "lines": [
+        [
+          19,
+          "class LiveScreen extends StatefulWidget {"
+        ],
+        [
+          26,
+          "this.onOpenDepth,"
+        ],
+        [
+          33,
+          "final ValueChanged<String>? onOpenDepth;"
+        ],
+        [
+          39,
+          "class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {"
+        ],
+        [
+          40,
+          "bool refreshing = false;"
+        ],
+        [
+          53,
+          "setState(() => refreshing = false);"
+        ],
+        [
+          54,
+          "if (_actorValid) unawaited(_refresh());"
+        ],
+        [
+          62,
+          "unawaited(_refresh());"
+        ],
+        [
+          72,
+          "unawaited(_refresh());"
+        ],
+        [
+          93,
+          "unawaited(_refresh());"
+        ],
+        [
+          109,
+          "Future<void> _refresh() async {"
+        ],
+        [
+          110,
+          "if (refreshing || !_actorValid) return;"
+        ],
+        [
+          114,
+          "setState(() => refreshing = true);"
+        ],
+        [
+          116,
+          "await repository.refresh(id);"
+        ],
+        [
+          118,
+          "// The source separates owner refusal from transport unavailability."
+        ],
+        [
+          121,
+          "setState(() => refreshing = false);"
+        ]
+      ]
+    },
+    "mobile/lib/features/access/access_repository.dart": {
+      "sha": "b8db9678c1c9aea70efcfebe6249b3f4065cd2a2",
+      "n": 670,
+      "lines": [
+        [
+          11,
+          "import 'access_credential_vault.dart';"
+        ],
+        [
+          32,
+          "class AccessCredentialData {"
+        ],
+        [
+          33,
+          "const AccessCredentialData({"
+        ],
+        [
+          35,
+          "required this.credentialType,"
+        ],
+        [
+          44,
+          "final String credentialType;"
+        ],
+        [
+          59,
+          "AccessCredentialVault? credentialVault,"
+        ],
+        [
+          60,
+          "}) : credentialVault = credentialVault ?? SecureAccessCredentialVault() {"
+        ],
+        [
+          76,
+          "static const credentialProjectionKind = 'personal.access.credential';"
+        ],
+        [
+          86,
+          "final AccessCredentialVault credentialVault;"
+        ],
+        [
+          87,
+          "final Map<String, int> _credentialGenerations = {};"
+        ],
+        [
+          90,
+          "static final Expando<Map<String, int>> _credentialDenialEpochs ="
+        ],
+        [
+          91,
+          "Expando<Map<String, int>>('access-credential-denials-per-database');"
+        ],
+        [
+          93,
+          "String _credentialScopeKey(String accessId) => '$profileId|$accessId';"
+        ],
+        [
+          95,
+          "_credentialDenialEpochs[database]?[_credentialScopeKey(accessId)] ?? 0;"
+        ],
+        [
+          98,
+          "final epochs = _credentialDenialEpochs[database] ??= <String, int>{};"
+        ],
+        [
+          99,
+          "final key = _credentialScopeKey(accessId);"
+        ]
+      ]
+    },
+    "mobile/lib/features/occurrence/occurrence_scanner_screen.dart": {
+      "sha": "9a6e2c9e78fee71dc46b1bfdf9a0ebcb1aae32a2",
+      "n": 471,
+      "lines": [
+        [
+          134,
+          "Future<void> _load() async {"
+        ],
+        [
+          196,
+          "Future<void> _offerToken(String raw) async {"
+        ],
+        [
+          246,
+          "Future<void> _submit(String token, String profile) async {"
+        ],
+        [
+          265,
+          "// Reconfirm owner authority immediately before every sensitive mutation."
+        ]
+      ]
+    },
+    "mobile/lib/features/settings/account_screen.dart": {
+      "sha": "49559ee365894e0581d1bf3ad1211267ee6bfba9",
+      "n": 132,
+      "lines": [
+        [
+          8,
+          "import 'account_merge_preparation_screen.dart';"
+        ],
+        [
+          10,
+          "class AccountScreen extends StatelessWidget {"
+        ],
+        [
+          11,
+          "const AccountScreen({"
+        ],
+        [
+          15,
+          "required this.onRememberedAccounts,"
+        ],
+        [
+          20,
+          "final VoidCallback onRememberedAccounts;"
+        ],
+        [
+          22,
+          "Future<DeviceAccount?> _currentAccount() async {"
+        ],
+        [
+          23,
+          "final profileId = runtime.session?.profileId;"
+        ],
+        [
+          25,
+          "final accounts = await runtime.tokens.listAccounts();"
+        ],
+        [
+          26,
+          "for (final account in accounts) {"
+        ],
+        [
+          27,
+          "if (account.profileId == profileId) return account;"
+        ],
+        [
+          49,
+          "FutureBuilder<DeviceAccount?>("
+        ],
+        [
+          50,
+          "future: _currentAccount(),"
+        ],
+        [
+          52,
+          "final account = snapshot.data;"
+        ],
+        [
+          53,
+          "if (account == null) {"
+        ],
+        [
+          63,
+          "title: Text(account.publicIdentifier),"
+        ],
+        [
+          87,
+          "if (runtime.api != null && runtime.session?.profileId != null)"
+        ]
+      ]
+    },
+    "mobile/lib/features/resources/resource_detail_screen.dart": {
+      "sha": "9e5e674d1064239792311875d02bec77f531881c",
+      "n": 827,
+      "lines": [
+        [
+          293,
+          "onPressed: () => Navigator.of(dialogContext).pop(false),"
+        ],
+        [
+          297,
+          "onPressed: () => Navigator.of(dialogContext).pop(true),"
+        ],
+        [
+          341,
+          "final ownerAvailable = !source.invalidated && !source.ownerDenied;"
+        ],
+        [
+          344,
+          "final canUseNetworkActions = ownerAvailable && networkAvailable;"
+        ],
+        [
+          345,
+          "final canDownload = canUseNetworkActions;"
+        ],
+        [
+          355,
+          "onPressed: _scrollToVersions,"
+        ],
+        [
+          358,
+          "ownerAvailable)"
+        ],
+        [
+          367,
+          "onPressed: !canDownload || _downloading || _sharing"
+        ],
+        [
+          372,
+          "ownerAvailable)"
+        ],
+        [
+          376,
+          "onPressed:"
+        ],
+        [
+          377,
+          "!canUseNetworkActions || _sharing || _downloading"
+        ],
+        [
+          394,
+          "if (detail.reusePath != null && ownerAvailable)"
+        ],
+        [
+          397,
+          "enabled: canUseNetworkActions,"
+        ],
+        [
+          404,
+          "if (detail.archivePath != null && ownerAvailable)"
+        ],
+        [
+          407,
+          "enabled: canUseNetworkActions && !_archiving,"
+        ],
+        [
+          439,
+          "onPressed: _refresh,"
+        ]
+      ]
+    },
+    "mobile/lib/features/discovery/discovery_routes.dart": {
+      "sha": "26869049db79a2878216825c6236e62d47597d03",
+      "n": 261,
+      "lines": [
+        [
+          36,
+          "path:"
+        ],
+        [
+          46,
+          "path: '/discover',"
+        ],
+        [
+          47,
+          "builder: (context, state) {"
+        ],
+        [
+          51,
+          "child: PlaceholderScreen("
+        ],
+        [
+          73,
+          "path: '/discover/search',"
+        ],
+        [
+          74,
+          "builder: (context, state) {"
+        ],
+        [
+          107,
+          "path: '/discover/map',"
+        ],
+        [
+          108,
+          "builder: (context, state) {"
+        ],
+        [
+          146,
+          "path: '/discover/watches',"
+        ],
+        [
+          147,
+          "builder: (context, state) {"
+        ],
+        [
+          163,
+          "path: '/discover/watches/:id',"
+        ],
+        [
+          164,
+          "builder: (context, state) {"
+        ],
+        [
+          182,
+          "path: '/discover/items/:family/:id',"
+        ],
+        [
+          183,
+          "builder: (context, state) {"
+        ],
+        [
+          213,
+          "path: '/activities/:id',"
+        ],
+        [
+          214,
+          "builder: (context, state) {"
+        ]
+      ]
+    },
+    "mobile/lib/features/space/space_work_collection_screen.dart": {
+      "sha": "cc18a932180880d0f86896515f78b8e2326e9e16",
+      "n": 260,
+      "lines": [
+        [
+          7,
+          "import '../../app/runtime/actor_context.dart';"
+        ],
+        [
+          20,
+          "required this.actor,"
+        ],
+        [
+          24,
+          "final SpaceActorContext actor;"
+        ],
+        [
+          38,
+          "bool get actorValid => widget.runtime.actorContext?.value == widget.actor;"
+        ],
+        [
+          43,
+          "widget.runtime.actorContext?.addListener(onActorChanged);"
+        ],
+        [
+          50,
+          "widget.runtime.actorContext?.removeListener(onActorChanged);"
+        ],
+        [
+          57,
+          "if (oldWidget.runtime.actorContext != widget.runtime.actorContext) {"
+        ],
+        [
+          58,
+          "oldWidget.runtime.actorContext?.removeListener(onActorChanged);"
+        ],
+        [
+          59,
+          "widget.runtime.actorContext?.addListener(onActorChanged);"
+        ],
+        [
+          62,
+          "oldWidget.actor != widget.actor ||"
+        ],
+        [
+          64,
+          "onActorChanged();"
+        ],
+        [
+          68,
+          "void onActorChanged() {"
+        ],
+        [
+          78,
+          "if (actorValid) unawaited(_bootstrap());"
+        ],
+        [
+          81,
+          "/// Reuse the owner-validated Space Work snapshot already acquired by the"
+        ],
+        [
+          88,
+          "final actor = widget.actor;"
+        ],
+        [
+          89,
+          "if (repository != null && store != null && actorValid) {"
+        ]
+      ]
+    },
+    "mobile/lib/features/settings/notification_preferences_screen.dart": {
+      "sha": "a1ea15ea0f156b486e7f210ba737952abb5370a9",
+      "n": 326,
+      "lines": [
+        [
+          38,
+          "bool get _offline =>"
+        ],
+        [
+          39,
+          "SyncStatusScope.maybeOf(context)?.state == SyncVisualState.offline;"
+        ],
+        [
+          80,
+          "if (_saving || repository.sync == null || _offline) return;"
+        ],
+        [
+          119,
+          "if (_saving || repository.sync == null || _offline) return;"
+        ],
+        [
+          136,
+          "final offline = _offline;"
+        ],
+        [
+          174,
+          "widget.repository.sync != null && !_saving && !offline;"
+        ],
+        [
+          183,
+          "onChanged: editable ? (value) => _change(key, value) : null,"
+        ],
+        [
+          203,
+          "if (widget.repository.sync == null || offline)"
+        ],
+        [
+          262,
+          "onChanged: editable && quietStart != null && quietEnd != null"
+        ],
+        [
+          307,
+          "!offline &&"
+        ],
+        [
+          311,
+          "onChanged: () async {"
+        ]
+      ]
+    }
+  },
+  "method": "fichiers ciblés récupérés via GitHub fetch_file au SHA exact; extraits non exhaustifs"
+}

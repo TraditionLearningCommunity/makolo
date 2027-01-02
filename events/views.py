@@ -1,3 +1,5 @@
+from urllib.parse import urlencode
+
 from datetime import datetime
 
 from django.contrib import messages
@@ -10,10 +12,14 @@ from django.views import View
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from activities.models import OccurrenceScheduleFrequency, OccurrenceStatus, OccurrenceTimingKind
+from authorization.constants import PermissionCode
+from authorization.services import can
+from organizations.models import Organization
 from automation.services import ensure_policy
 from presentations.participant_state import resolve_participant_activity_state
 from core.participant_selectors import participant_state_context
 from discovery.presentation import availability_presentation, presenter_for, price_presentation
+from subscriptions.ux_continuation import action_subscription_handoff, is_subscription_denial
 
 from .forms import EventForm
 from .models import Event, EventStatus
@@ -84,6 +90,38 @@ class EventCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
         kwargs["user"] = self.request.user
         return kwargs
 
+    def get_initial(self):
+        initial = super().get_initial()
+        slug = (self.request.GET.get("space") or "").strip()
+        if slug:
+            # Navigation is a hint, not authority. Verify the same Mandate that
+            # determines the form's available Espace choices.
+            space = Organization.objects.filter(slug=slug).first()
+            if space is not None and can(
+                self.request.user, PermissionCode.SPACE_ACTIVITIES_MANAGE, space
+            ):
+                initial["organization"] = space
+        return initial
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        if getattr(self, "_subscription_handoff", None):
+            context["subscription_handoff"] = self._subscription_handoff
+        return context
+
+    def _creation_failure(self, form, error, values):
+        if is_subscription_denial(error):
+            self._subscription_handoff = action_subscription_handoff(
+                self.request, space=values.get("organization"),
+                action_url=(
+                    reverse("events:create")
+                    + ("?" + urlencode({"space": values["organization"].slug})
+                       if values.get("organization") is not None else "")
+                ),
+            )
+        form.add_error(None, "; ".join(getattr(error, "messages", [str(error)])))
+        return self.form_invalid(form)
+
     def form_valid(self, form):
         values = dict(form.cleaned_data)
         schedule_values = _pop_schedule_values(values)
@@ -92,7 +130,10 @@ class EventCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
                 key: values.pop(key, None)
                 for key in ("start_at", "end_at", "start_date", "start_time", "end_date", "end_time", "timing_kind", "timezone")
             }
-            self.object = create_event(actor=self.request.user, **values)
+            try:
+                self.object = create_event(actor=self.request.user, **values)
+            except ValidationError as exc:
+                return self._creation_failure(form, exc, values)
             start_date = occurrence_values["start_date"]
             frequency = schedule_values["frequency"]
             month_day = start_date.day if frequency in {OccurrenceScheduleFrequency.MONTHLY, OccurrenceScheduleFrequency.YEARLY} else None
@@ -117,7 +158,10 @@ class EventCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
         else:
             values["start_at"] = values.get("start_at") or None
             values["end_at"] = values.get("end_at") or None
-            self.object = create_event(actor=self.request.user, **values)
+            try:
+                self.object = create_event(actor=self.request.user, **values)
+            except ValidationError as exc:
+                return self._creation_failure(form, exc, values)
         ensure_policy(self.object)
         messages.success(self.request, "Événement créé en brouillon avec ses dates Makolo.")
         return redirect(self.get_success_url())
@@ -179,6 +223,17 @@ class EventDetailView(DetailView):
             ):
                 base_url = reverse("tickets:order-create", kwargs={"event_slug": self.object.slug})
                 acquisition_url = f"{base_url}?occurrence={selected.pk}"
+            # A full public session may still admit a waitlist. Keep this
+            # separate from acquiring a ticket or an Access right.
+            from groups.community_services import profile_is_eligible_for_activity
+            from tickets.selectors import get_public_ticket_types_for_event
+            from tickets.services import waitlist_available
+            if profile_is_eligible_for_activity(self.request.user, self.object.activity) and any(
+                waitlist_available(ticket_type)
+                for ticket_type in get_public_ticket_types_for_event(self.object).filter(offer__occurrence=selected)
+            ):
+                base_url = reverse("tickets:order-create", kwargs={"event_slug": self.object.slug})
+                context["waitlist_url"] = f"{base_url}?occurrence={selected.pk}"
             participant_context = participant_state_context(self.request.user, [selected])
             context["participant_presentation"] = resolve_participant_activity_state(
                 profile=self.request.user,

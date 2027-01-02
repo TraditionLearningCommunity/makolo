@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from activities.models import Activity
+from core.api.privacy import PrivateNoStoreMixin
 from discovery.recommendations import build_activity_recommendations
 from groups.models import Group
 from trust.models import ReportCategory
@@ -20,6 +21,7 @@ from .models import (
     ContributionKind,
 )
 from .profile_search import action_proposals_requiring_actor_response
+from .proposal_presentation import proposal_decision_review
 from .reporting import report_contribution_to_trust
 from .services import create_contribution, share_activity_to_group
 
@@ -51,6 +53,7 @@ def _proposal_for_response(actor, proposal_id):
     proposal = (
         action_proposals_requiring_actor_response(actor)
         .filter(pk=proposal_id)
+        .select_related("need__activity_involvement_config")
         .first()
     )
     if proposal is None:
@@ -100,10 +103,12 @@ def _proposal_payload(proposal, *, actor, respondable=True):
         "acting_context": acting_context,
         "capabilities": capabilities,
         "links": links,
+        **({"decision_review": proposal_decision_review(proposal)}
+           if respondable and proposal.status == ActionProposalStatus.PENDING else {}),
     }
 
 
-class ActionProposalDetailAPIView(APIView):
+class ActionProposalDetailAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, proposal_id):
@@ -111,7 +116,7 @@ class ActionProposalDetailAPIView(APIView):
         return Response(_proposal_payload(proposal, actor=request.user))
 
 
-class ActionProposalRespondAPIView(APIView):
+class ActionProposalRespondAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, proposal_id):

@@ -6,10 +6,11 @@ from time import perf_counter
 from django.conf import settings
 from django.db import connection
 
-from .request_context import get_request_context
+from .request_context import diagnostic_route_name, get_request_context
 
 
 logger = logging.getLogger("makolo.performance")
+_SAFE_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT"})
 
 
 def _response_size(response) -> int | None:
@@ -55,10 +56,8 @@ class PerformanceEnvelopeMiddleware:
         finally:
             elapsed_ms = (perf_counter() - started) * 1000
             request_context = get_request_context(request)
-            match = getattr(request, "resolver_match", None)
-            namespace = (match.namespace or "") if match else ""
-            url_name = (match.url_name or "") if match else ""
-            route = f"{namespace}:{url_name}" if namespace else (url_name or "<unresolved>")
+            route = diagnostic_route_name(request)
+            method = request.method if request.method in _SAFE_METHODS else "OTHER"
             size = _response_size(response) if response is not None else None
             size_kb = (size / 1024) if size is not None else None
 
@@ -75,7 +74,7 @@ class PerformanceEnvelopeMiddleware:
                 "request_perf route=%s method=%s status=%s duration_ms=%.1f "
                 "sql_queries=%s sql_ms=%.1f response_bytes=%s mode=%s request_id=%s",
                 route,
-                request.method,
+                method,
                 status,
                 elapsed_ms,
                 sql_count,

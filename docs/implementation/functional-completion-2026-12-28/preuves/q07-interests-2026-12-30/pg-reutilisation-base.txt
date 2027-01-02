@@ -1,0 +1,17 @@
+Using existing test database for alias 'default'...
+ERROR: test_target_can_review_consequences_without_exposing_internal_plan (accounts.test_account_merge_preparation.AccountMergePreparationTests.test_target_can_review_consequences_without_exposing_internal_plan)
+ERROR: test_partial_plan_preserves_actual_owner_originals_and_target_rows (accounts.test_account_merge_plan.MergeDryRunPlanTests.test_partial_plan_preserves_actual_owner_originals_and_target_rows)
+ERROR: test_refusal_and_cap (accounts.test_account_merge_plan.MergeDryRunPlanTests.test_refusal_and_cap)
+ERROR: test_expired_future_or_inactive_other_owners_and_personal_groups (accounts.test_account_merge_preflight.AccountMergePreflightTests.test_expired_future_or_inactive_other_owners_and_personal_groups)
+ERROR: test_owner_continuity_collective_removal_is_not_individual_removal (accounts.test_account_merge_preflight.AccountMergePreflightTests.test_owner_continuity_collective_removal_is_not_individual_removal)
+ERROR: test_ownership_review_cap_is_not_complete_or_executable (accounts.test_account_merge_preflight.AccountMergePreflightTests.test_ownership_review_cap_is_not_complete_or_executable)
+ERROR: test_mandate_alone_cannot_be_selected_as_collective_audience (accounts.test_passport_visibility_integration.PassportVisibilityIntegrationTests.test_mandate_alone_cannot_be_selected_as_collective_audience)
+ERROR: test_space_mandate_alone_does_not_grant_my_collectives_visibility (accounts.test_passport_visibility_integration.PassportVisibilityIntegrationTests.test_space_mandate_alone_does_not_grant_my_collectives_visibility)
+django.core.exceptions.ValidationError: ["Le rôle système « space-owner » n'est pas disponible."]
+----------------------------------------------------------------------
+Ran 89 tests in 19.880s
+
+FAILED (errors=8)
+Preserving test database for alias 'default'...
+Found 89 test(s).
+System check identified no issues (0 silenced).

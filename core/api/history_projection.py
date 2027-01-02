@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from django.urls import reverse
 
-from core.history_presentation import history_access_label, history_journey_label
+from core.history_presentation import (
+    history_access_label, history_journey_label, history_sort_key, personal_history_coverage,
+)
 from core.participant_selectors import (
     participant_access_search,
     participant_journey_search,
@@ -125,19 +127,12 @@ def _projection_relations(queryset):
         "activity__transport_service",
         "activity__service_details",
         "activity__funding_details",
+        "activity__obtention_details",
     )
 
 
-def _candidate(*, kind_rank, row, payload):
-    history_at = getattr(row, "history_at", row.updated_at)
-    created_at = row.created_at
-    return (
-        -history_at.timestamp(),
-        -created_at.timestamp(),
-        kind_rank,
-        str(row.pk),
-        payload,
-    )
+def _candidate(*, kind_rank, row):
+    return (*history_sort_key(kind_rank=kind_rank, row=row), row)
 
 
 def build_personal_history_data(
@@ -175,16 +170,20 @@ def build_personal_history_data(
     if include_accesses:
         for row in access_qs[:window_end]:
             candidates.append(
-                _candidate(kind_rank=0, row=row, payload=_access_item(row))
+                _candidate(kind_rank=0, row=row)
             )
     if include_journeys:
         for row in journey_qs[:window_end]:
             candidates.append(
-                _candidate(kind_rank=1, row=row, payload=_journey_item(row))
+                _candidate(kind_rank=1, row=row)
             )
 
     candidates.sort(key=lambda candidate: candidate[:4])
-    items = [candidate[4] for candidate in candidates[offset:window_end]]
+    # Keep the same merged owner order, but render only the requested page.
+    items = [
+        (_access_item(row) if kind_rank == 0 else _journey_item(row))
+        for _, _, kind_rank, _, row in candidates[offset:window_end]
+    ]
     total = access_count + journey_count
     base = reverse("personal-projections:history")
 
@@ -198,11 +197,7 @@ def build_personal_history_data(
             "limit": limit,
             "has_more": offset + len(items) < total,
         },
-        "coverage": {
-            "state": "partial",
-            "owners": ["journey", "access"],
-            "message": "Historique visible dans les sources actuellement couvertes.",
-        },
+        "coverage": personal_history_coverage(),
         "links": {
             "self": base,
             "current_accesses": reverse("personal-projections:accesses"),

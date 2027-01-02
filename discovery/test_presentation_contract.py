@@ -236,7 +236,8 @@ class DiscoveryPresentationWebTests(TestCase):
         response = self.client.get(reverse("discovery:home"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Voir plus de possibilités")
+        self.assertContains(response, "Voir plus")
+        self.assertContains(response, "continuation=")
         self.assertContains(response, 'rel="next"')
         self.assertNotContains(response, "Précédent")
         self.assertNotContains(response, "Page 1 / 2")
@@ -244,7 +245,7 @@ class DiscoveryPresentationWebTests(TestCase):
     def test_unauthenticated_discovery_has_explicit_save_primary_share_fallback(self):
         response = self.client.get(reverse("discovery:home"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Enregistrer")
+        self.assertContains(response, "Enregistrer</span>")
         self.assertContains(response, "Partager")
         self.assertContains(response, reverse("core:login"))
         self.assertNotContains(response, "personnes intéressées")

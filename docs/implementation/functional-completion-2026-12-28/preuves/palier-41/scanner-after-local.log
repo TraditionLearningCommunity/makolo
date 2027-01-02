@@ -1,0 +1,35 @@
+[
+  {
+    text: 'Smart Access Live',
+    fg: 'rgb(255, 255, 255)',
+    bg: 'rgb(82, 50, 219)',
+    border: 'rgb(154, 135, 255)',
+    box: {
+      x: 1028.703125,
+      y: 148,
+      width: 183.40625,
+      height: 44,
+      top: 148,
+      right: 1212.109375,
+      bottom: 192,
+      left: 1028.703125
+    }
+  },
+  {
+    text: 'Vérifier le billet',
+    fg: 'rgb(255, 255, 255)',
+    bg: 'rgb(82, 50, 219)',
+    border: 'rgb(154, 135, 255)',
+    box: {
+      x: 977.796875,
+      y: 993,
+      width: 345.203125,
+      height: 44,
+      top: 993,
+      right: 1323,
+      bottom: 1037,
+      left: 977.796875
+    }
+  }
+]
+PASS scanner local actual screenshot captured, no provider call, camera stopped.

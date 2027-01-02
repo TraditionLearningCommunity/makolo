@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views import View
 from django.views.generic import FormView, TemplateView
 
@@ -13,6 +14,7 @@ from authorization.constants import PermissionCode, STANDARD_ACTIVITY_ROLE_CODES
 from authorization.models import AuthorityScope, Mandate, Role, RolePermission
 from authorization.selectors import current_mandates
 from authorization.services import can
+from subscriptions.ux_continuation import action_subscription_handoff, is_subscription_denial
 
 from .console_views import SpaceConsoleMixin
 from .models import Organization, Team, TeamMembership, TeamMembershipStatus
@@ -37,6 +39,7 @@ from .team_responsibilities import (
     grant_member_activity_responsibility,
     remove_member_from_space,
     revoke_member_activity_responsibility,
+    space_ownership_options,
     transfer_space_ownership,
     update_member_space_responsibility,
 )
@@ -76,6 +79,7 @@ class OrganizationMemberCreateView(View):
         if not user_can_manage_organization_team(request.user, space):
             raise PermissionDenied("Vous ne pouvez pas gérer cette équipe.")
         form = TeamMemberCreateForm(request.POST, actor=request.user, space=space)
+        subscription_handoff = None
         if form.is_valid():
             try:
                 user = find_user_for_team(email=form.cleaned_data["email"])
@@ -86,6 +90,14 @@ class OrganizationMemberCreateView(View):
                     role=form.cleaned_data["role"],
                 )
             except (ValidationError, PermissionDenied) as exc:
+                if is_subscription_denial(exc):
+                    subscription_handoff = action_subscription_handoff(
+                        request, space=space,
+                        action_url=reverse(
+                            "organizations:team-member-create",
+                            kwargs={"slug": space.slug},
+                        ),
+                    )
                 form.add_error(None, "; ".join(getattr(exc, "messages", [str(exc)])))
             else:
                 messages.success(request, "Collaborateur et responsabilité ajoutés à l’Espace.")
@@ -93,7 +105,8 @@ class OrganizationMemberCreateView(View):
         return render(
             request,
             "organizations/member_form.html",
-            {"organization": space, "space": space, "form": form},
+            {"organization": space, "space": space, "form": form,
+             "subscription_handoff": subscription_handoff},
             status=400,
         )
 
@@ -221,30 +234,38 @@ class SpaceConsoleMemberResponsibilitiesView(SpaceConsoleMixin, TemplateView):
             .select_related("role", "activity")
             .order_by("activity__title", "role__name", "pk")
         )
-        standard_space = next(
-            (
-                mandate
-                for mandate in mandates
-                if mandate.scope_type == AuthorityScope.SPACE
-                and mandate.role.is_system
-                and mandate.role.code in STANDARD_SPACE_ROLE_CODES
-            ),
-            None,
-        )
+        standard_space_mandates = [
+            mandate for mandate in mandates
+            if mandate.scope_type == AuthorityScope.SPACE
+            and mandate.role.is_system
+            and mandate.role.code in STANDARD_SPACE_ROLE_CODES
+        ]
+        standard_space = next(iter(standard_space_mandates), None)
         custom_space = [
             mandate
             for mandate in mandates
             if mandate.scope_type == AuthorityScope.SPACE and not mandate.role.is_system
         ]
         activity = [mandate for mandate in mandates if mandate.scope_type == AuthorityScope.ACTIVITY]
-        return standard_space, custom_space, activity
+        return standard_space, standard_space_mandates, custom_space, activity
 
     def _context(self, *, space_form=None, activity_form=None):
         membership = self.get_membership()
-        standard_space, custom_space, activity_mandates = self._responsibilities(membership)
+        standard_space, standard_space_mandates, custom_space, activity_mandates = self._responsibilities(membership)
         current_role_code = standard_space.role.code if standard_space else None
         can_manage_ownership = can(self.request.user, PermissionCode.SPACE_OWNERSHIP_MANAGE, self.space)
         current_is_owner = current_role_code == SystemRoleCode.SPACE_OWNER
+        ownership_candidate = None
+        if can_manage_ownership:
+            try:
+                options = space_ownership_options(
+                    actor=self.request.user, space=self.space, membership_id=membership.pk,
+                )
+                ownership_candidate = next(iter(options["candidates"]), None)
+            except (PermissionDenied, ValidationError):
+                # This is an optional owner action, not a reason to remove the
+                # independently authorized team/role reading surface.
+                pass
         if space_form is None:
             space_form = MemberSpaceResponsibilityForm(
                 actor=self.request.user,
@@ -262,11 +283,13 @@ class SpaceConsoleMemberResponsibilitiesView(SpaceConsoleMixin, TemplateView):
             {
                 "membership": membership,
                 "standard_space_mandate": standard_space,
+                "standard_space_mandates": standard_space_mandates,
                 "custom_space_mandates": custom_space,
                 "activity_mandates": activity_mandates,
                 "space_form": space_form,
                 "activity_form": activity_form,
                 "can_manage_ownership": can_manage_ownership,
+                "ownership_candidate": ownership_candidate,
                 "can_edit_space_role": membership.status == TeamMembershipStatus.ACTIVE and (not current_is_owner or can_manage_ownership),
                 "space_role_catalog": _role_catalog(scope_type=AuthorityScope.SPACE, codes=STANDARD_SPACE_ROLE_CODES).exclude(code=SystemRoleCode.SPACE_OWNER) if not can_manage_ownership else _role_catalog(scope_type=AuthorityScope.SPACE, codes=STANDARD_SPACE_ROLE_CODES),
                 "activity_role_catalog": _role_catalog(scope_type=AuthorityScope.ACTIVITY, codes=STANDARD_ACTIVITY_ROLE_CODES),
@@ -285,7 +308,7 @@ class SpaceConsoleMemberResponsibilitiesView(SpaceConsoleMixin, TemplateView):
         action = (request.POST.get("action") or "").strip()
 
         if action == "space-role":
-            current_standard, _, _ = self._responsibilities(membership)
+            current_standard, _, _, _ = self._responsibilities(membership)
             current_role_code = current_standard.role.code if current_standard else None
             form = MemberSpaceResponsibilityForm(
                 request.POST,
@@ -310,17 +333,23 @@ class SpaceConsoleMemberResponsibilitiesView(SpaceConsoleMixin, TemplateView):
 
         if action == "ownership-transfer":
             try:
+                expected_profile = request.POST.get("expected_target_profile_id")
+                expected_owner = request.POST.get("expected_target_owner")
+                if expected_profile != str(membership.user_id) or expected_owner not in {"true", "false"}:
+                    raise ValidationError("La confirmation du destinataire n'est plus valable. Consultez à nouveau la propriété.")
                 transfer_space_ownership(
                     membership=membership,
                     actor=request.user,
                     relinquish_current_owner=True,
+                    expected_target_owner=expected_owner == "true",
+                    expected_target_profile_id=membership.user_id,
                 )
             except (PermissionDenied, ValidationError) as exc:
                 messages.error(request, "; ".join(getattr(exc, "messages", [str(exc)])))
             else:
                 messages.success(
                     request,
-                    "Ownership transféré atomiquement. Vous restez administrateur de l’Espace.",
+                    "Transmission confirmée. Vous restez administrateur de l’Espace.",
                 )
             return redirect("organizations:console-team", slug=self.space.slug)
 

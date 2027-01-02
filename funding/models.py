@@ -79,6 +79,10 @@ class FundingDetails(models.Model):
         errors = {}
         if len(self.currency) != 3 or not self.currency.isalpha():
             errors["currency"] = "La devise doit être un code ISO 4217 de trois lettres."
+        if self.pk and not self._state.adding:
+            previous = FundingDetails.objects.filter(pk=self.pk).values_list("currency", flat=True).first()
+            if previous is not None and previous != self.currency and self.contributions.exists():
+                errors["currency"] = "La devise ne peut plus changer après une contribution."
         if self.target_amount is not None and self.target_amount <= 0:
             errors["target_amount"] = "L’objectif, lorsqu’il existe, doit être strictement positif."
         if self.minimum_contribution is not None and self.minimum_contribution <= 0:

@@ -1,0 +1,18 @@
+Candidat fixtures seul sur PostgreSQL 16.16 réel, 273 migrations, Python3.12.16/Django5.2.20. Les trois résiduels historiques passent; les tests adjacents reproduisent un défaut PostgreSQL réel.
+
+intelligence.test_connection_management_api.ConnectionManagementAPITests.test_missing_server_encryption_config_never_stores_plain_key — ok
+intelligence.test_i2_provider_registry.IntelligenceProviderRegistryTests.test_provider_timeout_is_controlled_unavailability — ok
+intelligence.test_c8_platform_creation_concurrency.PlatformConcurrentConnectionTests.test_distinct_platform_operators_cannot_create_duplicate_provider — ok
+core.test_domain_event_concurrency.DomainEventProcessorConcurrencyTests.test_two_processors_do_not_deliver_same_event_twice — ok
+
+Found 23 test(s).
+ERROR: test_catalog_and_profile_lifecycle_are_real_but_secret_free (intelligence.test_connection_management_api.ConnectionManagementAPITests.test_catalog_and_profile_lifecycle_are_real_but_secret_free)
+ERROR: test_owner_scoped_connection_is_consumable_by_existing_runtime_registry (intelligence.test_connection_management_api.ConnectionManagementAPITests.test_owner_scoped_connection_is_consumable_by_existing_runtime_registry)
+ERROR: test_reactivation_and_rotation_invalidate_stale_health_checks (intelligence.test_connection_management_api.ConnectionManagementAPITests.test_reactivation_and_rotation_invalidate_stale_health_checks)
+Ran 23 tests in 9.424s
+FAILED (errors=3)
+System check identified no issues (0 silenced).
+Cause exacte des trois erreurs (update_connection, ligne 219 pré-correction) :
+django.db.utils.NotSupportedError: FOR UPDATE cannot be applied to the nullable side of an outer join
+
+Temps wall 325s, exit 1. Base test détruite, instance arrêtée.

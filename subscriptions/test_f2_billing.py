@@ -107,6 +107,27 @@ class F2SubscriptionBillingTests(TestCase):
             self.assertIsNone(obligation.commerce_order_id)
             self.assertIsNone(obligation.step_id)
 
+    def test_standalone_billing_settlement_does_not_require_transition(self):
+        _, terms = self.plan_with_terms(
+            code="f2.standalone.profile",
+            subject_type=SubscriptionSubjectType.PROFILE,
+            amount="13.00",
+        )
+        obligation = create_subscription_billing_obligation(
+            subscription=self.profile_subscription,
+            billing_terms=terms,
+            billing_key="standalone-cycle",
+            actor=self.profile,
+        )
+        link = SubscriptionBillingObligation.objects.get(obligation=obligation)
+        self.assertIsNone(link.transition_id)
+        satisfy_payment_obligation(obligation=obligation, source="f2-standalone-synthetic")
+        obligation.refresh_from_db()
+        link.refresh_from_db()
+        self.assertEqual(obligation.status, PaymentObligationStatus.SATISFIED)
+        self.assertIsNone(link.transition_id)
+        self.assertEqual(SubscriptionBillingObligation.objects.filter(obligation=obligation).count(), 1)
+
     def test_paid_transition_is_idempotent_and_financial_readiness_tracks_obligation(self):
         version, terms = self.plan_with_terms(
             code="f2.transition.paid",
@@ -142,7 +163,10 @@ class F2SubscriptionBillingTests(TestCase):
         obligation.refresh_from_db()
         transition.refresh_from_db()
         self.assertEqual(obligation.status, PaymentObligationStatus.SATISFIED)
-        self.assertEqual(transition.status, SubscriptionTransitionStatus.READY)
+        self.assertEqual(transition.status, SubscriptionTransitionStatus.COMPLETED)
+        self.assertTrue(transition.subscription.items.filter(
+            created_via_transition=transition, status="active",
+        ).exists())
 
     def test_published_billing_terms_are_historical_and_immutable(self):
         _, terms = self.plan_with_terms(

@@ -181,6 +181,7 @@ class WebAccountJourneyTests(TestCase):
         user = User.objects.create_user(
             username="forgot-web",
             email="forgot-web@example.com",
+            email_verified=True,
             password=self.password,
         )
 
@@ -238,6 +239,7 @@ class WebAccountJourneyTests(TestCase):
         user = User.objects.create_user(
             username="reset-web",
             email="reset-web@example.com",
+            email_verified=True,
             password=self.password,
         )
         uid = urlsafe_base64_encode(force_bytes(user.pk))

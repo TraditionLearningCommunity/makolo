@@ -1,0 +1,497 @@
+[
+  {
+    "id": "W02",
+    "actor": "guest→participant",
+    "source": "e2e/public/account",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Visitor private link preserved across real login",
+    "final_path": "/tickets/",
+    "server_responses": [],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R01a",
+    "actor": "participant",
+    "source": "mark-action-flow §B01–08",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Offline saves 2 drafts, actual IndexedDB reload/resume including image; no backend receipt asserted",
+    "final_path": "/mark/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R01b",
+    "actor": "participant",
+    "source": "M8E text Mark",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Mark text→actual existing discovery destination",
+    "final_path": "/discover/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R01c",
+    "actor": "participant",
+    "source": "Mark §phase3 receipt",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": {
+      "real_receipt_status": 201,
+      "processing_state": "staged",
+      "interpretation_confirmed": false,
+      "action_confirmed": false,
+      "followup_ui_links": []
+    },
+    "final_path": "/mark/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R03a",
+    "actor": "participant synthetic form",
+    "source": "MakoloMarkView.post L469–481; confirmation schema",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": {
+      "status": 200
+    },
+    "final_path": "/mark/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W07",
+    "actor": "operator and member",
+    "source": "services-v1",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Authorized manager sees case not restricted document; member-only refused",
+    "final_path": "/services/operator/journeys/2ba34e06-cf8d-4e66-8a55-f7271bac6cf0/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        404,
+        "/services/operator/journeys/2ba34e06-cf8d-4e66-8a55-f7271bac6cf0/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W08",
+    "actor": "participant",
+    "source": "journey-n3 objectives",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "User created Dossier and linked real previously acquired Journey, persists reload",
+    "final_path": "/objectives/cdd6b44b-52b6-44db-bd70-fe3ad78c9f62/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W09",
+    "actor": "guest→participant",
+    "source": "participant-scanner sandbox stage",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Anonymous purchase resumed after auth; sandbox only, actual access, notification",
+    "final_path": "/notifications/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W10",
+    "actor": "owner→beneficiary",
+    "source": "manual-access-grant",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "FAIL_REVIEW",
+    "reason": "Page.goto: Timeout 4500ms exceeded.\n",
+    "final_path": "/me/accesses/c2002950-0e05-42ec-8117-38475878a63b/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        401,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "W11",
+    "actor": "scanner",
+    "source": "permissions",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Assigned event accessible and unassigned denied",
+    "final_path": "/scanner/event/atelier-makolo-visuel/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        404,
+        "/scanner/event/atelier-makolo-visuel/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R06a",
+    "actor": "staff then participant",
+    "source": "platform and operations",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Platform and Operations staff-only checked by direct URLs incl nested, no role inferred from menu",
+    "final_path": "/platform/system/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        403,
+        "/operations/"
+      ],
+      [
+        403,
+        "/platform/"
+      ],
+      [
+        403,
+        "/platform/system/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R07a",
+    "actor": "owner→outsider",
+    "source": "NR0–NR5",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Confidential document upload/download exact bytes, version retained, unrelated personal user denied detail/file",
+    "final_path": "/spaces/makolo-e2e-events/us/documents/adb3d9f5-e630-4698-9020-e8ce3c8443fb/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        404,
+        "/spaces/makolo-e2e-events/us/documents/adb3d9f5-e630-4698-9020-e8ce3c8443fb/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R03-R05-R12b",
+    "actor": "owner",
+    "source": "W7",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": {
+      "scope": "owner",
+      "reachable_w7": [
+        [
+          "Partenaires",
+          "/spaces/makolo-e2e-events/partners/",
+          200,
+          [
+            "/partners/org/makolo-e2e-events/",
+            200
+          ]
+        ],
+        [
+          "Fidélité",
+          "/spaces/makolo-e2e-events/loyalty/",
+          200,
+          [
+            "/loyalty/manage/makolo-e2e-events/",
+            200
+          ]
+        ],
+        [
+          "Reconnaissance",
+          "/spaces/makolo-e2e-events/recognition/",
+          200,
+          [
+            "/recognition/spaces/7ff744d8-579b-4453-8853-8a1c5f69ab7e/",
+            200
+          ]
+        ],
+        [
+          "Confiance",
+          "/spaces/makolo-e2e-events/trust/",
+          200,
+          [
+            "/trust/spaces/makolo-e2e-events/console/",
+            200
+          ]
+        ],
+        [
+          "Financements",
+          "/spaces/makolo-e2e-events/funding/",
+          200,
+          null
+        ],
+        [
+          "Acquisition",
+          "/spaces/makolo-e2e-events/growth/",
+          200,
+          [
+            "/growth/o/makolo-e2e-events/",
+            200
+          ]
+        ]
+      ],
+      "not_mutation_test": true
+    },
+    "final_path": "/spaces/makolo-e2e-events/overview/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  },
+  {
+    "id": "R09a",
+    "actor": "participant",
+    "source": "jour-j-live-l7",
+    "proof": "headless UI against actual isolated Django",
+    "width": 1440,
+    "status": "PASS",
+    "observed": "Non-Event day-of accessible despite unpublished Live: refusal correct",
+    "final_path": "/me/occurrences/4f18229c-2685-40bf-808c-8482b7780610/day-of/",
+    "server_responses": [
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ],
+      [
+        503,
+        "/api/v1/conversations/realtime-ticket/"
+      ]
+    ],
+    "js_errors": [],
+    "blocked_external": []
+  }
+]

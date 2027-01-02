@@ -1,15 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../../design/action_controls.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../data/local/profile_store.dart';
 import '../../design/behavior_states.dart';
-import '../../design/surface_states.dart';
+import '../../network/api_error.dart';
 import '../../presentation/contracts/space_presentation.dart';
-import '../../presentation/projection_surface_adapter.dart';
 import '../../sync/freshness.dart';
 import '../../sync/owner_source_state.dart';
 import 'space_insight_surfaces.dart';
@@ -20,10 +22,12 @@ class SpaceInsightScreen extends StatefulWidget {
     super.key,
     required this.runtime,
     required this.surface,
+    this.expectedSlug,
   });
 
   final AppRuntime runtime;
   final SpaceProjectionKind surface;
+  final String? expectedSlug;
 
   @override
   State<SpaceInsightScreen> createState() => _SpaceInsightScreenState();
@@ -35,10 +39,15 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
   bool searchFailed = false;
   int searchVersion = 0;
   bool refreshing = false;
+  int _scopeEpoch = 0;
 
   SpaceActorContext? get actor {
     final current = widget.runtime.actorContext?.value;
-    return current is SpaceActorContext ? current : null;
+    return current is SpaceActorContext &&
+            (widget.expectedSlug == null ||
+                current.space.slug == widget.expectedSlug)
+        ? current
+        : null;
   }
 
   @override
@@ -63,10 +72,13 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
       widget.runtime.actorContext?.addListener(onActorChanged);
     }
     if (oldWidget.runtime != widget.runtime ||
-        oldWidget.surface != widget.surface) {
+        oldWidget.surface != widget.surface ||
+        oldWidget.expectedSlug != widget.expectedSlug) {
       searchVersion++;
+      _scopeEpoch++;
       results = null;
       searchFailed = false;
+      refreshing = false;
       searchController.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(refresh());
@@ -77,9 +89,11 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
   void onActorChanged() {
     if (!mounted) return;
     searchVersion++;
+    _scopeEpoch++;
     setState(() {
       results = null;
       searchFailed = false;
+      refreshing = false;
       searchController.clear();
     });
     unawaited(refresh());
@@ -89,6 +103,10 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
     final space = actor?.space;
     final repository = widget.runtime.space;
     if (space == null || repository == null) return;
+    final expectedId = space.id;
+    final runtime = widget.runtime;
+    final perspective = actor?.perspective;
+    final epoch = _scopeEpoch;
     setState(() => refreshing = true);
     try {
       if (widget.surface == SpaceProjectionKind.relationships) {
@@ -99,7 +117,13 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
     } on Object {
       // The source state decides whether cached data remains usable.
     } finally {
-      if (mounted) setState(() => refreshing = false);
+      if (mounted &&
+          epoch == _scopeEpoch &&
+          identical(runtime, widget.runtime) &&
+          actor?.space.id == expectedId &&
+          actor?.perspective == perspective) {
+        setState(() => refreshing = false);
+      }
     }
   }
 
@@ -130,8 +154,23 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
             : null;
         searchFailed = false;
       });
+    } on MakoloApiError catch (error) {
+      if (!mounted || version != searchVersion || actor?.space.id != space.id) {
+        return;
+      }
+      setState(() {
+        results = null;
+        searchFailed = true;
+      });
+      if (error.statusCode == 401 ||
+          error.statusCode == 403 ||
+          error.statusCode == 404) {
+        await refresh();
+      }
     } on Object {
-      if (!mounted || version != searchVersion) return;
+      if (!mounted || version != searchVersion || actor?.space.id != space.id) {
+        return;
+      }
       setState(() {
         results = null;
         searchFailed = true;
@@ -143,12 +182,14 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
   Widget build(BuildContext context) {
     final space = actor?.space;
     final repository = widget.runtime.space;
+    final openingRuntime = widget.runtime;
+    final openingEpoch = _scopeEpoch;
     final relations = widget.surface == SpaceProjectionKind.relationships;
     final title = relations ? 'Personnes & relations' : 'Piloter';
     if (space == null || repository == null) {
       return Scaffold(
         appBar: AppBar(title: Text(title)),
-        body: const Center(child: Text('Contexte Space indisponible.')),
+        body: const Center(child: Text('Impossible d’ouvrir cet espace.')),
       );
     }
     final source = relations
@@ -157,18 +198,23 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: StreamBuilder<OwnerSourceState>(
-        key: ValueKey('${space.id}:${widget.surface.name}'),
+        key: ValueKey((openingRuntime, repository, space.id, widget.surface)),
         stream: repository.watchSource(source),
         initialData: OwnerSourceState.unknown,
         builder: (context, sourceSnapshot) {
           final status = sourceSnapshot.data;
           if (status?.invalidated == true) {
             return const Center(
-              child: Text('Autorité Space révoquée ou indisponible.'),
+              child: Text('Impossible d’accéder à ces informations.'),
             );
           }
           return StreamBuilder<StoredProjection?>(
-            key: ValueKey('${space.id}:${widget.surface.name}'),
+            key: ValueKey((
+              openingRuntime,
+              repository,
+              space.id,
+              widget.surface,
+            )),
             stream: relations
                 ? repository.watchRelationships(space)
                 : repository.watchPilot(space),
@@ -178,7 +224,7 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
                 return refreshing
                     ? const Center(child: CircularProgressIndicator())
                     : MakoloErrorState(
-                        message: 'Projection non disponible.',
+                        message: 'Impossible de charger ces informations.',
                         onRetry: refresh,
                       );
               }
@@ -186,7 +232,7 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
                   .evaluate(snapshot.data!, now: DateTime.now());
               if (freshness == FreshnessState.expired) {
                 return MakoloErrorState(
-                  message: 'Cette observation a expiré.',
+                  message: 'Informations à actualiser.',
                   onRetry: refresh,
                 );
               }
@@ -194,32 +240,41 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (refreshing) const LinearProgressIndicator(),
-                  MakoloFreshnessNotice(
-                    freshness: const ProjectionSurfaceAdapter().freshnessCue(
-                      freshness,
-                    ),
-                  ),
-                  if (status?.lastErrorCode != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Actualisation indisponible. Observation conservée du ${snapshot.data!.receivedAt.toLocal()}',
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: refresh,
-                            child: const Text('Réessayer'),
-                          ),
-                        ],
-                      ),
-                    ),
                   Expanded(
                     child: relations
                         ? relationsBody(payload)
-                        : SpacePilotSurface(payload: payload),
+                        : SpacePilotSurface(
+                            payload: payload,
+                            scrollScope: (
+                              widget.runtime.session?.profileId,
+                              space.id,
+                              actor?.perspective.id,
+                            ),
+                            onInspectActivity: actor?.perspective.isAll == true
+                                ? (id) {
+                                    if (!mounted ||
+                                        openingEpoch != _scopeEpoch ||
+                                        !identical(
+                                          widget.runtime,
+                                          openingRuntime,
+                                        ) ||
+                                        !identical(
+                                          widget.runtime.space,
+                                          repository,
+                                        ) ||
+                                        actor?.space.id != space.id ||
+                                        actor?.perspective.isAll != true) {
+                                      return;
+                                    }
+                                    final route = spaceOwnerRoute(
+                                      slug: space.slug,
+                                      kind: 'activity',
+                                      id: id,
+                                    );
+                                    if (route != null) context.push(route);
+                                  }
+                                : null,
+                          ),
                   ),
                 ],
               );
@@ -233,8 +288,12 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
   Widget relationsBody(Map<String, dynamic> payload) {
     final sections = payload['sections'];
     if (sections is! Map || sections.isEmpty) {
-      return const MakoloEmptyState(
-        title: 'Relations non autorisées ou indisponibles dans ce contexte.',
+      final limited =
+          spaceMap(payload['authority'])?['scope'] == 'activity_limited';
+      return MakoloEmptyState(
+        title: limited
+            ? 'Vous n’avez pas accès aux relations de cet espace.'
+            : 'Aucune relation à afficher.',
         icon: Icons.lock_outline,
       );
     }
@@ -268,11 +327,6 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
       key: const Key('space-relationships-secondary'),
       padding: const EdgeInsets.all(20),
       children: [
-        Text(
-          spaceText(payload['label']) ?? 'Personnes & relations',
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 12),
         TextField(
           controller: searchController,
           maxLength: 120,
@@ -285,25 +339,21 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
           },
           onSubmitted: (_) => search(),
           decoration: InputDecoration(
-            labelText: 'Rechercher les relations',
-            suffixIcon: IconButton(
-              tooltip: 'Rechercher dans le Space',
+            labelText: 'Rechercher une personne ou une relation',
+            suffixIcon: MakoloIconActionButton(
+              tooltip: 'Rechercher',
               onPressed: search,
-              icon: const Icon(Icons.search),
+              icon: Icons.search,
             ),
           ),
         ),
-        if (searchFailed)
-          const Text(
-            'Recherche distante indisponible. Résultats locaux partiels.',
-          ),
-        if (query.isNotEmpty && results == null)
-          const Text(
-            'Aperçu local partiel. Lancez la recherche pour consulter toutes les relations autorisées.',
-          ),
-        if (groups.values.every((rows) => rows.isEmpty))
-          const Text(
-            'Aucune relation correspondante dans les données visibles.',
+        if (searchFailed && groups.values.every((rows) => rows.isEmpty))
+          const Text('Recherche momentanément indisponible.'),
+        if (query.isNotEmpty && results == null && !searchFailed)
+          const Text('Rechercher pour obtenir plus de résultats.'),
+        if (!searchFailed && groups.values.every((rows) => rows.isEmpty))
+          Text(
+            query.isEmpty ? 'Aucune relation enregistrée.' : 'Aucun résultat.',
           ),
         for (final entry in groups.entries) ...[
           if (entry.value.isNotEmpty)
@@ -319,7 +369,18 @@ class _SpaceInsightScreenState extends State<SpaceInsightScreen> {
               row: row,
               onOpen: _relationRoute(row) == null
                   ? null
-                  : () => context.push(_relationRoute(row)!),
+                  : () async {
+                      final spaceId = actor?.space.id;
+                      await context.push(_relationRoute(row)!);
+                      if (!mounted || actor?.space.id != spaceId) return;
+                      searchVersion++;
+                      setState(() {
+                        results = null;
+                        searchFailed = false;
+                        searchController.clear();
+                      });
+                      await refresh();
+                    },
             ),
         ],
         if (query.isEmpty &&

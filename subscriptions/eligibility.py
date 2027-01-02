@@ -75,7 +75,17 @@ def _evaluate_requirement(requirement, subject):
         raise EligibilityConfigurationError(f"Requirement catalogue invalide: {requirement.key}: {exc}") from exc
 
 
+def requirement_public_description(requirement):
+    """The catalogue-facing description, independent of any subject evaluation."""
+    if requirement.disclosure == RequirementDisclosure.INTERNAL:
+        return None, None
+    if requirement.disclosure == RequirementDisclosure.GENERIC:
+        return "Condition requise", None
+    return requirement.title, requirement.description or None
+
+
 def _projection(requirement, result):
+    title, detail = requirement_public_description(requirement)
     if requirement.disclosure == RequirementDisclosure.INTERNAL:
         return RequirementProjection(key=requirement.key, state=result.state, reason_code="requirement.internal")
     if requirement.disclosure == RequirementDisclosure.GENERIC:
@@ -83,14 +93,14 @@ def _projection(requirement, result):
             key=requirement.key,
             state=result.state,
             reason_code="requirement.condition",
-            title="Condition requise",
+            title=title,
         )
     return RequirementProjection(
         key=requirement.key,
         state=result.state,
         reason_code=result.reason_code,
-        title=requirement.title,
-        detail=requirement.description or None,
+        title=title,
+        detail=detail,
         actual_value=result.actual_value,
         expected_value=result.expected_value,
     )
@@ -186,7 +196,14 @@ def evaluate_subscription_requirements(subscription, *, phase=RequirementPhase.O
     return tuple((requirement, _evaluate_requirement(requirement, subject)) for requirement in requirements)
 
 
-def entitlement_requirement_blocks(subject, feature_codes, *, at=None, subscription=None):
+@dataclass(frozen=True)
+class EntitlementRequirementBlock:
+    reason_code: str
+    public_label: str | None
+    public_detail: str | None
+
+
+def entitlement_requirement_block_details(subject, feature_codes, *, at=None, subscription=None):
     """Return the first unsatisfied mandatory EntitlementRequirement per Feature.
 
     The lookup is deliberately batched so a product page does not execute a fresh
@@ -223,8 +240,19 @@ def entitlement_requirement_blocks(subject, feature_codes, *, at=None, subscript
             RequirementAssessmentState.SATISFIED,
             RequirementAssessmentState.NOT_APPLICABLE,
         }:
-            blocked[code] = result.reason_code
+            label, detail = requirement_public_description(requirement)
+            blocked[code] = EntitlementRequirementBlock(result.reason_code, label, detail)
     return blocked
+
+
+def entitlement_requirement_blocks(subject, feature_codes, *, at=None, subscription=None):
+    """Preserve the existing internal reason-code lookup contract."""
+    return {
+        code: block.reason_code
+        for code, block in entitlement_requirement_block_details(
+            subject, feature_codes, at=at, subscription=subscription,
+        ).items()
+    }
 
 
 def entitlement_requirement_block(subject, feature_code, *, at=None):

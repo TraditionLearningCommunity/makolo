@@ -6,6 +6,7 @@ from access.models import Access, AccessStatus
 from activities.models import Activity, ActivityStatus
 from activities.selectors import activities_owned_by
 from journeys.models import Journey, JourneyStatus, WorkflowKind
+from objectives.services import create_dossier, create_project
 
 
 User = get_user_model()
@@ -126,10 +127,26 @@ class Task29HistoryBoundaryTests(TestCase):
             workflow=WorkflowKind.REGISTRATION,
             status=JourneyStatus.REJECTED,
         )
+        create_dossier(
+            actor=self.other, owner_profile=self.other, title="Secret dossier étranger T29",
+        )
+        create_project(
+            actor=self.other, owner_profile=self.other, title="Secret projet étranger T29",
+        )
         search = self.client.get(
             reverse("core:participant-search"), {"q": "Secret"}
         )
         self.assertEqual(search.status_code, 200)
-        self.assertContains(search, "Aucun résultat visible")
+        self.assertContains(search, "Aucun résultat.")
         self.assertNotContains(search, "Secret privé interdit")
-        self.assertContains(search, "Couverture partielle")
+        self.assertNotContains(search, "Secret dossier étranger T29")
+        self.assertNotContains(search, "Secret projet étranger T29")
+        projection = search.context["search"]
+        self.assertEqual(projection["items"], [])
+        self.assertEqual(projection["page"]["count"], 0)
+        self.assertEqual(projection["coverage"]["state"], "partial")
+        self.assertEqual(set(projection["coverage"]["owners"]), {
+            "journey", "access", "personal_asset", "proof", "credential", "group", "commerce_order",
+            "dossier", "project",
+        })
+        self.assertContains(search, "Recherche limitée à vos démarches, accès, documents, preuves, attestations, groupes personnels, commandes, dossiers et projets dont vous êtes propriétaire.")

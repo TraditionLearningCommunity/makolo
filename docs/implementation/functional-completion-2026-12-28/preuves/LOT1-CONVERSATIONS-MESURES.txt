@@ -1,0 +1,69 @@
+=== quick-retry-source ===
+Ran 1 test in 23.675s
+OK
+INBOX_PROBE limit=10 queries=420 total_s=3.327551 sql_s=0.496867 response_bytes=7793
+INBOX_PROBE limit=30 queries=880 total_s=6.168535 sql_s=0.578414 response_bytes=23213
+=== quick-retry-candidate ===
+Ran 1 test in 11.078s
+OK
+INBOX_PROBE limit=10 queries=213 total_s=0.735636 sql_s=0.065167 response_bytes=7793
+INBOX_PROBE limit=30 queries=403 total_s=1.527440 sql_s=0.124847 response_bytes=23213
+=== quick-candidate2 ===
+Ran 1 test in 22.661s
+OK
+INBOX_PROBE limit=10 queries=133 total_s=1.179751 sql_s=0.106738 response_bytes=7793
+INBOX_PROBE limit=30 queries=193 total_s=2.244886 sql_s=0.197530 response_bytes=23213
+=== quick-candidate3 ===
+Ran 2 tests in 123.480s
+OK
+INBOX_PROBE limit=10 queries=12 total_s=2.221995 sql_s=0.190259 response_bytes=7793
+INBOX_PROBE limit=30 queries=12 total_s=2.264747 sql_s=0.219178 response_bytes=23213
+=== pg-retry-source ===
+Ran 1 test in 216.796s
+OK
+INBOX_PROBE limit=10 queries=420 total_s=16.112890 sql_s=6.831869 response_bytes=7793
+INBOX_PROBE limit=30 queries=880 total_s=24.103790 sql_s=8.667877 response_bytes=23213
+=== pg-quick-candidate ===
+Ran 1 test in 51.021s
+OK
+INBOX_PROBE limit=10 queries=213 total_s=2.872234 sql_s=1.773958 response_bytes=7793
+INBOX_PROBE limit=30 queries=403 total_s=5.379838 sql_s=2.743728 response_bytes=23213
+=== pg-retry-candidate2 ===
+Ran 1 test in 78.796s
+OK
+INBOX_PROBE limit=10 queries=133 total_s=5.167387 sql_s=1.918782 response_bytes=7793
+INBOX_PROBE limit=30 queries=193 total_s=4.818406 sql_s=1.897148 response_bytes=23213
+=== pg-final-retry ===
+Ran 9 tests in 120.872s
+OK
+INBOX_PROBE limit=10 queries=12 total_s=3.277606 sql_s=1.462648 response_bytes=7793
+INBOX_PROBE limit=30 queries=12 total_s=0.355930 sql_s=0.143904 response_bytes=23213
+=== seeded-regression ===
+Ran 16 tests in 141.269s
+OK
+=== grants ===
+Ran 1 test in 29.822s
+OK
+=== grants-final ===
+Ran 1 test in 11.320s
+OK
+=== now-regression-retry ===
+FAIL: test_ongoing_non_htmx_response_keeps_full_document (core.test_performance_foundation.WebReadPathRegressionTests.test_ongoing_non_htmx_response_keeps_full_document)
+Ran 32 tests in 25.465s
+FAILED (failures=1)
+8f0fcb0e7b9f93f7b90eba5703e8f8aae4f6fca05406e0d1f1d7a021ccfc4815  candidate3/conversations/api_views.py
+e35a5f7ed3e09c4a457c6aeb05f0ee4dfb25267318ba1c1e7b90a96ac1a43f2f  candidate3/conversations/audience_services.py
+cbd3ecd92bb4d34958ec7d88f77120d65e74bd5e7552a6126d582366447c570f  candidate3/conversations/entry_services.py
+ed89a3cfd6445280bcd709d2107e17d96c5938193ed646c3d63cdffe6d78ca93  candidate3/conversations/exchange_list_projection.py
+3efa08405758573dc20a0071c95a616b2e587993dc1416815193c100a9b0961f  candidate3/conversations/list_presentation.py
+26ed580a90c1148a00675b5da04bd6d4d121dbb91117f34bd6bbace6a79605a2  candidate3/conversations/presentation.py
+8f32216ff54757cc7cfa45697b6aad0459b15068b54851a32445e53409f1a2fd  candidate3/conversations/test_list_projection_performance.py
+
+=== now-static-baseline ===
+FAIL: test_ongoing_non_htmx_response_keeps_full_document
+AssertionError: False is not true : Couldn't find 'dist/makolo.js' in the following response
+Ran 1 test in 3.958s
+FAILED (failures=1)
+Source test blob (both reference and candidate): 34ce2873680f8bce11ced92889f72bece4e8e4a2
+Actual asset dist/makolo.cdb16fbeaec4.js
+Source tree verified against local detached candidate 635b641ba6fee2dc3671ebacf2135beeccdb1fa2

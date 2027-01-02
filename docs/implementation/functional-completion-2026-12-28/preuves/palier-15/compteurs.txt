@@ -1,0 +1,37 @@
+== final.log ==
+.
+Ran 4 tests in 2.644s
+OK
+Found 4 test(s).
+System check identified no issues (0 silenced).
+== space-beneficiary-final.log ==
+...
+Ran 7 tests in 2.253s
+OK
+Found 7 test(s).
+System check identified no issues (0 silenced).
+== space-beneficiary-regression.log ==
+.............
+Ran 20 tests in 6.840s
+OK
+Found 20 test(s).
+System check identified no issues (0 silenced).
+== fixtures-final.log ==
+..
+ERROR: test_service_result_is_owner_fact_distinct_from_journey_state (core.test_z5_detail_api.Z5DetailAPIContractTests.test_service_result_is_owner_fact_distinct_from_journey_state)
+Ran 20 tests in 7.747s
+FAILED (errors=1)
+Found 20 test(s).
+System check identified no issues (0 silenced).
+== fixture-z5-final.log ==
+.
+Ran 1 test in 0.829s
+OK
+Found 1 test(s).
+System check identified no issues (0 silenced).
+== authority-context-final.log ==
+.
+Ran 33 tests in 13.660s
+OK
+Found 33 test(s).
+System check identified no issues (0 silenced).

@@ -1,0 +1,31 @@
+{% if comparison %}
+<section class="mk-panel p-5 sm:p-6 space-y-3" aria-labelledby="version-comparison-heading">
+    <h2 id="version-comparison-heading" class="text-xl font-extrabold" tabindex="-1">Comparaison des versions</h2>
+    <p class="text-sm">Version courante : <a class="font-bold" href="{% url 'operations:subscription-version' comparison.reference.pk %}">v{{ comparison.reference.version }} · {{ comparison.reference.name }}</a> · Version consultée : v{{ version.version }}. {% if not comparison.reference_active %}Cette offre est inactive.{% endif %}</p>
+    <p class="text-sm">Les différences ci-dessous portent sur le contenu des versions, pas sur les droits effectivement acquis. Les abonnements en cours restent liés à leur version.</p>
+    {% if comparison.changed_count %}
+    <div class="space-y-4">
+        {% for group in comparison.groups %}
+        <div>
+            <h3 class="font-extrabold">{{ group.title }}</h3>
+            <ul class="mt-2 space-y-2">
+                {% for row in group.rows %}
+                <li class="rounded-xl border p-3 space-y-2" style="border-color:var(--mk-border)">
+                    <p class="text-sm font-bold">{{ row.label }}</p>
+                    <dl class="grid gap-3 sm:grid-cols-2 text-sm">
+                        <div class="min-w-0"><dt class="font-bold" style="color:var(--mk-muted)">Version courante</dt><dd class="break-words">{{ row.before }}</dd></div>
+                        <div class="min-w-0"><dt class="font-bold" style="color:var(--mk-muted)">Version consultée</dt><dd class="break-words">{{ row.after }}</dd></div>
+                    </dl>
+                    {% if row.note %}<p class="text-xs" style="color:var(--mk-muted)">{{ row.note }}</p>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p>Aucune différence de contenu constatée dans les rubriques comparées.</p>
+    {% endif %}
+    {% if version.status == 'draft' %}<p class="text-sm font-bold">La comparaison ne publie rien. La publication exige toujours une confirmation de la version relue.</p>{% endif %}
+</section>
+{% endif %}

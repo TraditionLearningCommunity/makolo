@@ -2,16 +2,23 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/app/launch_gate.dart';
 import 'package:makolo_mobile/app/launch_preferences.dart';
 import 'package:makolo_mobile/app/providers.dart';
 import 'package:makolo_mobile/app/router.dart';
 import 'package:makolo_mobile/app/session_recovery.dart';
+import 'package:makolo_mobile/app/sync_lifecycle.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/data/local/makolo_database.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/design/makolo_mark.dart';
+import 'package:makolo_mobile/design/behavior_primitives.dart';
+import 'package:makolo_mobile/design/behavior_states.dart';
+import 'package:makolo_mobile/features/auth/login_screen.dart';
+import 'package:makolo_mobile/features/now/now_screen.dart';
 import 'package:makolo_mobile/design/makolo_theme.dart';
 import 'package:makolo_mobile/features/splash/brand_moment.dart';
 import 'package:makolo_mobile/features/splash/splash_screen.dart';
@@ -62,11 +69,20 @@ Widget _app(AppRuntime runtime) {
   return MaterialApp.router(
     theme: buildMakoloTheme(),
     routerConfig: router,
-    builder: (context, child) => LaunchGate(
-      runtime: runtime,
-      router: router,
-      child: child ?? const SizedBox.shrink(),
-    ),
+    builder: (context, child) {
+      final routedChild = child ?? const SizedBox.shrink();
+      return LaunchGate(
+        runtime: runtime,
+        router: router,
+        child: runtime.isAuthenticated
+            ? SyncLifecycle(
+                runtime: runtime,
+                onSessionExpired: () => fail('Session expired unexpectedly'),
+                child: routedChild,
+              )
+            : routedChild,
+      );
+    },
   );
 }
 
@@ -171,14 +187,20 @@ void main() {
     final router = createMakoloRouter(runtime, onAuthenticationChanged: () {});
     router.go('/login');
     await tester.pumpWidget(
-      MaterialApp.router(
-        routerConfig: router,
-        builder: (context, child) =>
-            LaunchGate(runtime: runtime, router: router, child: child!),
+      ProviderScope(
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: (context, child) =>
+              LaunchGate(runtime: runtime, router: router, child: child!),
+        ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Connectez-vous à Makolo'), findsOneWidget);
+    expect(router.routeInformationProvider.value.uri.path, '/login');
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('Connexion'), findsOneWidget);
+    expect(find.byKey(const Key('login-email')), findsOneWidget);
+    expect(find.byKey(const Key('login-password')), findsOneWidget);
     expect(find.byType(BrandMoment), findsNothing);
     expect(find.byKey(const Key('guest-public-home')), findsNothing);
   });
@@ -197,15 +219,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1250));
     await tester.pumpAndSettle();
 
-    expect(find.text('Découvrez ce qui compte pour vous.'), findsOneWidget);
+    expect(find.text('Makolo marche pour vous.'), findsOneWidget);
 
     await tester.tap(find.text('Continuer'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Continuer'));
+    await tester.tap(find.byKey(const Key('onboarding-location-skip')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Découvrir Makolo'));
+    await tester.tap(find.byKey(const Key('onboarding-primary')));
     await tester.pumpAndSettle();
 
     expect(preferences.snapshot.hasCompletedOnboarding, isTrue);
@@ -216,93 +238,164 @@ void main() {
   testWidgets('authenticated launch remains local-first on network failure', (
     tester,
   ) async {
-    final preferences = _MemoryLaunchPreferences(
-      const LaunchPreferencesSnapshot(hasCompletedOnboarding: true),
+    // The real MakoloApp wraps authenticated routes in SyncLifecycle.
+    // Mock native plugin boundaries, not SyncEngine or Drift.
+    const connectivity = MethodChannel(
+      'dev.fluttercommunity.plus/connectivity',
     );
-
-    final database = MakoloDatabase.memory();
-    addTearDown(database.close);
-
-    final tokens = MemoryTokenStore(
-      session: const AuthSession(
-        accessToken: 'access',
-        refreshToken: 'refresh',
-        profileId: 'profile-a',
-      ),
+    const connectivityEvents = MethodChannel(
+      'dev.fluttercommunity.plus/connectivity_status',
     );
-
-    final store = ProfileStore(database, 'profile-a');
-
-    final remoteResponse = Completer<MockResponse>();
-    var requests = 0;
-
-    final api = MakoloApiClient(
-      baseUri: Uri.parse('https://makolo.invalid/'),
-      tokenStore: tokens,
-      dio: MockClient((_) {
-        requests += 1;
-        return remoteResponse.future;
-      }).dio,
+    final messenger = tester.binding.defaultBinaryMessenger;
+    // Path-provider storage upkeep is unrelated to this launch contract.
+    // The widget host has no native path provider; assert the safe
+    // unavailable-provider path without real filesystem operations.
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(
+      paths,
+      (_) async => throw PlatformException(code: 'test_unavailable'),
     );
+    FlutterSecureStorage.setMockInitialValues({});
+    messenger.setMockMethodCallHandler(connectivity, (_) async => ['wifi']);
+    messenger.setMockMethodCallHandler(connectivityEvents, (_) async => null);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(connectivity, null);
+      messenger.setMockMethodCallHandler(connectivityEvents, null);
+      messenger.setMockMethodCallHandler(paths, null);
+    });
+    // The secure credential vault serializes platform calls using a
+    // process-wide Future. Both launches live in one widget-test zone so
+    // no fake-async Future leaks into the next test's clock.
+    for (final hasLocalSnapshot in [false, true]) {
+      final preferences = _MemoryLaunchPreferences(
+        const LaunchPreferencesSnapshot(hasCompletedOnboarding: true),
+      );
+      final database = MakoloDatabase.memory();
+      final tokens = MemoryTokenStore(
+        session: const AuthSession(
+          accessToken: 'access',
+          refreshToken: 'refresh',
+          profileId: 'profile-a',
+        ),
+      );
+      final store = ProfileStore(database, 'profile-a');
+      const knownContext = 'Dossier visa Canada';
+      if (hasLocalSnapshot) {
+        await store.putProjection(
+          kind: 'personal.now',
+          schemaVersion: 1,
+          payload: {
+            'selection': {'state': 'ready'},
+            'actor_attention_state': 'active',
+            'items': [
+              {
+                'id': 'now:visa',
+                'human_context': knownContext,
+                'state_meaning': 'Transmettre le certificat.',
+                'response': {'type': 'act', 'label': 'Vérifier'},
+              },
+            ],
+            'terminal': {'state': 'ok'},
+          },
+        );
+      }
 
-    final sync = SyncEngine(
-      api: api,
-      store: store,
-      database: database,
-      profileId: 'profile-a',
-    );
-
-    final runtime = AppRuntime(
-      tokens: tokens,
-      session: tokens.session,
-      recovery: SessionRecoveryController(),
-      launchPreferences: preferences,
-      api: api,
-      database: database,
-      store: store,
-      personal: PersonalRepository(store),
-      sync: sync,
-    );
-
-    await tester.pumpWidget(_app(runtime));
-
-    await tester.pump();
-
-    // Le lancement n'attend pas la fin d'une requête réseau.
-    await tester.pump(const Duration(milliseconds: 1250));
-    await tester.pump();
-
-    expect(find.byType(BrandMoment), findsNothing);
-
-    expect(
-      find.text('Now n’est pas disponible pour le moment.'),
-      findsOneWidget,
-    );
-
-    expect(requests, 1);
-
-    remoteResponse.complete(
-      const MockResponse(
+      final remoteResponse = Completer<MockResponse>();
+      const remoteFailure = MockResponse(
         '{"error":{"code":"unavailable","message":"down"}}',
         503,
-      ),
-    );
+      );
+      final requestedPaths = <String>[];
+      const nowPath = '/api/v1/me/now/';
+      final api = MakoloApiClient(
+        baseUri: Uri.parse('https://makolo.invalid/'),
+        tokenStore: tokens,
+        dio: MockClient((request) async {
+          requestedPaths.add(request.url.path);
+          if (request.url.path == nowPath) return remoteResponse.future;
+          return remoteFailure;
+        }).dio,
+      );
+      final sync = SyncEngine(
+        api: api,
+        store: store,
+        database: database,
+        profileId: 'profile-a',
+      );
+      final runtime = AppRuntime(
+        tokens: tokens,
+        session: tokens.session,
+        recovery: SessionRecoveryController(),
+        launchPreferences: preferences,
+        api: api,
+        database: database,
+        store: store,
+        personal: PersonalRepository(store),
+        sync: sync,
+      );
 
-    await tester.pumpAndSettle();
+      try {
+        await tester.pumpWidget(_app(runtime));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 1250));
+        await tester.pump();
 
-    expect(requests, greaterThanOrEqualTo(1));
+        expect(find.byType(BrandMoment), findsNothing);
+        expect(find.byType(SplashScreen), findsNothing);
+        expect(find.byType(NowScreen), findsOneWidget);
+        // Check the actual Now request, not conversation/notification
+        // presence requests started independently by AppShell.
+        for (var i = 0; i < 20 && !requestedPaths.contains(nowPath); i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(
+          requestedPaths.where((path) => path == nowPath),
+          hasLength(1),
+          reason: 'Actual paths: ${requestedPaths.join(', ')}',
+        );
+        expect(remoteResponse.isCompleted, isFalse);
+        expect(find.byType(MakoloErrorState), findsNothing);
+        if (hasLocalSnapshot) {
+          expect(find.text(knownContext), findsOneWidget);
+        } else {
+          expect(find.byType(MakoloSkeleton), findsOneWidget);
+          expect(find.text('Rien à afficher pour le moment.'), findsNothing);
+        }
 
-    expect(
-      find.text('Now n’est pas disponible pour le moment.'),
-      findsOneWidget,
-    );
+        remoteResponse.complete(remoteFailure);
+        await tester.pumpAndSettle();
 
-    // Unmount live Drift subscriptions before disposal.
-    await tester.pumpWidget(const SizedBox.shrink());
-
-    await tester.pump(const Duration(seconds: 1));
-
-    api.close();
+        expect(requestedPaths.where((path) => path == nowPath), hasLength(1));
+        expect(find.byType(SplashScreen), findsNothing);
+        expect(find.byType(NowScreen), findsOneWidget);
+        if (hasLocalSnapshot) {
+          expect(find.text(knownContext), findsOneWidget);
+          expect(find.byType(MakoloErrorState), findsNothing);
+          expect(
+            find.text('Mise à jour momentanément indisponible.'),
+            findsNothing,
+          );
+        } else {
+          expect(
+            find.text('Impossible d’afficher votre situation actuelle.'),
+            findsOneWidget,
+          );
+          expect(find.byType(MakoloErrorState), findsOneWidget);
+          expect(find.text('Réessayer'), findsOneWidget);
+          expect(find.text('Rien à afficher pour le moment.'), findsNothing);
+        }
+      } finally {
+        if (!remoteResponse.isCompleted) remoteResponse.complete(remoteFailure);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 1));
+        sync.deactivate();
+        api.close();
+        await tester.runAsync(database.close);
+      }
+    }
   });
 
   testWidgets('reduce motion shows a static mark and completes launch', (

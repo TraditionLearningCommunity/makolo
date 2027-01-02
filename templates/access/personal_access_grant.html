@@ -1,0 +1,69 @@
+{% extends 'base/app.html' %}
+{% block title %}Accorder un accès | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-5 pb-10" hx-history="false">
+  <header>
+    <a href="{% url 'activities:personal' %}" class="mk-btn mk-btn-secondary">Mes activités</a>
+    <h1 class="mk-page-title mt-3">Accorder un accès</h1>
+  </header>
+  {% if error %}
+    <div class="mk-panel p-5" role="alert">{{ error }}</div>
+  {% elif preview %}
+    <section class="mk-panel space-y-3 p-5">
+      <h2 class="font-bold">{{ preview.activity.title }}</h2>
+      <p>{{ preview.recipient.label }} · {{ preview.recipient.description }}</p>
+      {% if preview.occurrence %}<p>{{ preview.occurrence.label }} · {{ preview.occurrence.date }}{% if preview.occurrence.time %} · {{ preview.occurrence.time }} ({{ preview.occurrence.timezone }}){% endif %}</p>{% else %}<p>Toute l’activité</p>{% endif %}
+      {% if preview.reason %}<p>{{ preview.reason }}</p>{% endif %}
+      <p>Vous accordez un droit à ce Profil. Aucune vente ni aucun paiement ne sera créé. Les conditions de capacité restent applicables.</p>
+      <form method="post" class="flex flex-wrap gap-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="confirm">
+        <input type="hidden" name="handle" value="{{ preview.recipient.identifier }}">
+        <input type="hidden" name="occurrence_id" value="{{ preview.occurrence.id|default:'' }}">
+        <textarea hidden name="reason">{{ preview.reason }}</textarea>
+        <input type="hidden" name="expected_version" value="{{ preview.expected_version }}">
+        <a href="{% url 'activities:personal-access-grant' preview.activity.id %}" class="mk-btn mk-btn-secondary">Reprendre la sélection</a>
+        <button type="submit" name="confirmed" value="on" class="mk-btn mk-btn-primary">Confirmer la délivrance</button>
+      </form>
+    </section>
+  {% else %}
+    <h2 class="font-bold">{{ activity.title }}</h2>
+    <form method="get" class="mk-panel flex flex-wrap items-end gap-3 p-4">
+      <div><label for="recipient-q" class="block font-bold">Destinataire Makolo</label><input id="recipient-q" name="q" value="{{ query }}" maxlength="80" class="mk-interaction-field" placeholder="Nom visible ou identifiant"></div>
+      <button type="submit" class="mk-btn mk-btn-secondary">Rechercher</button>
+    </form>
+    {% if candidates %}
+      <form method="post" class="mk-panel space-y-4 p-5">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="prepare">
+        <fieldset class="space-y-2">
+          <legend class="font-bold">Choisir le destinataire</legend>
+          {% for candidate in candidates %}
+            <label class="block"><input type="radio" name="handle" value="{{ candidate.identifier }}" required> {{ candidate.label }} · {{ candidate.description }}</label>
+          {% endfor %}
+        </fieldset>
+        <div>
+          <label for="grant-date" class="block font-bold">Portée du droit</label>
+          <select id="grant-date" name="occurrence_id" class="mk-interaction-field">
+            <option value="">Toute l’activité</option>
+            {% for occurrence in occurrences %}
+              <option value="{{ occurrence.id }}">{{ occurrence.label }} · {{ occurrence.date }}{% if occurrence.time %} · {{ occurrence.time }} ({{ occurrence.timezone }}){% endif %}</option>
+            {% endfor %}
+          </select>
+          {% if page_obj.paginator.num_pages > 1 %}
+            <nav class="flex flex-wrap gap-3 mt-2" aria-label="Dates">
+              {% if page_obj.has_previous %}<a href="?q={{ query|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Dates précédentes</a>{% endif %}
+              <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+              {% if page_obj.has_next %}<a href="?q={{ query|urlencode }}&amp;page={{ page_obj.next_page_number }}">Dates suivantes</a>{% endif %}
+            </nav>
+          {% endif %}
+        </div>
+        <div><label for="grant-reason" class="block font-bold">Motif interne (facultatif)</label><textarea id="grant-reason" name="reason" maxlength="240" rows="3" class="mk-interaction-field"></textarea></div>
+        <button type="submit" class="mk-btn mk-btn-primary">Préparer la délivrance</button>
+      </form>
+    {% elif query %}
+      <p>Aucun destinataire accessible dans cette recherche.</p>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

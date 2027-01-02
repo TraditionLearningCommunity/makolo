@@ -1,0 +1,13 @@
+Dart SDK version: 3.13.3 (stable) (Tue Sep 1 01:07:17 2026 -0700) on "linux_x64"
+PASS baseline unscoped Reader rejects both historical fixture URLs
+PASS anonymous cannot read unscoped manual
+PASS automatic images still rotate at ten
+PASS Profile A manual survives recognition pruning
+PASS Profile B cannot read A Reader
+PASS unscoped Reader cannot read A
+PASS serialized write then remove leaves no Reader copy
+PASS other Reader retained
+PASS published recognition remains public independent of Reader scope
+PASS owner-only Reader purge works
+PASS Reader owner purge leaves public recognition
+Formatted 2 files (0 changed) in 0.02 seconds.

@@ -18,14 +18,7 @@
     {% endif %}
 
     {% if socialaccount_providers %}
-    <div class="grid gap-3 sm:grid-cols-2">
-        {% for provider in socialaccount_providers %}
-        <form method="post" action="{% provider_login_url provider.id process='login' next=next %}">
-            {% csrf_token %}
-            <button type="submit" class="mk-btn mk-btn-ghost min-h-11 w-full justify-center">Continuer avec {{ provider.name }}</button>
-        </form>
-        {% endfor %}
-    </div>
+    {% include 'partials/auth_provider_buttons.html' with return_to=next %}
     <div class="my-6 flex items-center gap-3"><span class="h-px flex-1" style="background:var(--mk-border)"></span><span class="text-[11px] font-semibold uppercase tracking-[.12em]" style="color:var(--mk-subtle)">ou</span><span class="h-px flex-1" style="background:var(--mk-border)"></span></div>
     {% endif %}
 

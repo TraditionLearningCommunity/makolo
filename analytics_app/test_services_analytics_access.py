@@ -84,6 +84,26 @@ class ServiceAnalyticsAccessTests(TestCase):
         self.assertFalse(response.json()["financial_visible"])
         self.assertIsNone(response.json()["metrics"]["payments"]["financials"])
 
+    def test_space_detail_read_never_inherits_platform_finance(self):
+        from authorization.constants import SystemRoleCode
+        from authorization.platform_services import grant_platform_role
+        grant_platform_role(
+            profile=self.viewer, role=SystemRoleCode.PLATFORM_ADMIN, granted_by=self.owner
+        )
+        self.client.force_login(self.viewer)
+        url = reverse("analytics:service-activity-detail", kwargs={"pk": self.activity.pk})
+        response = self.client.get(url, {"scope": "space", "organization": self.space.slug})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["financial_visible"])
+        self.assertIsNone(response.context["service_analytics"]["payments"]["financials"])
+        self.assertEqual(self.client.get(url, {"scope": "space", "organization": "foreign"}).status_code, 404)
+        api_url = reverse("analytics_api:service-activity-detail", kwargs={"pk": self.activity.pk})
+        api = self.client.get(api_url, {"scope": "space", "organization": self.space.slug})
+        self.assertEqual(api.status_code, 200)
+        self.assertFalse(api.data["financial_visible"])
+        self.assertIsNone(api.data["metrics"]["payments"]["financials"])
+        self.assertEqual(self.client.get(api_url, {"scope": "space", "organization": "foreign"}).status_code, 404)
+
     def test_api_returns_not_found_outside_authorized_scope(self):
         self.client.force_login(self.outsider)
         response = self.client.get(

@@ -31,7 +31,8 @@ test('authorized manager grants and revokes a canonical Access without payment',
   await expect(accessLink).toBeVisible();
   await accessLink.click();
   await expect(page.getByText(/Autorisé par/i)).toBeVisible();
-  await expect(page.getByText('Valide', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Droit accordé', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/Période à venir.*Le contrôle de l’accès détermine son utilisation/)).toBeVisible();
   const accessUrl = page.url();
 
   await page.goto('/discover/?q=Festival+Makolo+E2E');

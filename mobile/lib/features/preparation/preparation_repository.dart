@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:convert';
 
 import '../../data/local/makolo_database.dart';
@@ -7,8 +8,10 @@ import '../../data/local/profile_store.dart';
 import '../../network/makolo_api_client.dart';
 import '../../sync/freshness.dart';
 import '../../sync/owner_source_state.dart';
+import '../../sync/projection_contract.dart';
 import '../../sync/sync_engine.dart';
 import '../../sync/sync_source.dart';
+import 'preparation_resource.dart';
 
 class RequirementRepository {
   RequirementRepository({
@@ -36,9 +39,12 @@ class RequirementRepository {
     String? detailPath,
   }) {
     final path =
-        detailPath ??
-        '/api/v1/me/journeys/$journeyId/requirements/$assessmentId/';
-    return SyncSourceDefinition.projectionEnvelope(
+        '/api/v1/me/journeys/${Uri.encodeComponent(journeyId)}/requirements/${Uri.encodeComponent(assessmentId)}/';
+    if (detailPath != null &&
+        _relativeApiPath(detailPath) != _relativeApiPath(path)) {
+      throw const FormatException('Unexpected Requirement owner path.');
+    }
+    return SyncSourceDefinition(
       sourceKey: 'requirement:$assessmentId',
       owner: 'Requirements',
       path: _relativeApiPath(path),
@@ -46,7 +52,38 @@ class RequirementRepository {
       resourceKey: assessmentId,
       category: SyncSourceCategory.keyedDetail,
       freshnessPolicy: freshnessPolicy,
+      parser: (response) {
+        final envelope = ProjectionEnvelope.parse(
+          response.jsonObject(),
+          expectedProjection: projectionKind,
+        );
+        if (!matchesIdentity(
+          envelope.data,
+          journeyId: journeyId,
+          assessmentId: assessmentId,
+        )) {
+          throw const FormatException('Mismatched Requirement owner identity.');
+        }
+        return AcquiredProjection(
+          schemaVersion: envelope.schemaVersion,
+          payload: envelope.data,
+          sourceGeneratedAt: envelope.generatedAt,
+        );
+      },
+      applier: applyProjectionSnapshot,
     );
+  }
+
+  static bool matchesIdentity(
+    Map<String, dynamic> payload, {
+    required String journeyId,
+    required String assessmentId,
+  }) {
+    final identity = payload['identity'];
+    return identity is Map &&
+        identity['kind'] == 'requirement_assessment' &&
+        identity['id'] == assessmentId &&
+        identity['journey_id'] == journeyId;
   }
 
   Stream<StoredProjection?> watchDetail(String assessmentId) =>
@@ -114,8 +151,10 @@ class PreparationResourcesRepository {
     required String journeyId,
     String? resourcesPath,
   }) {
-    final path =
-        resourcesPath ?? '/api/v1/preparation/journeys/$journeyId/resources/';
+    final path = ownerPath(journeyId);
+    if (resourcesPath != null && !acceptsOwnerPath(journeyId, resourcesPath)) {
+      throw const FormatException('Unexpected Preparation owner path.');
+    }
     return SyncSourceDefinition(
       sourceKey: 'preparation-resources:$journeyId',
       owner: 'Preparation',
@@ -142,10 +181,46 @@ class PreparationResourcesRepository {
               );
             })
             .toList(growable: false);
+        if (!PreparationResourceProjection.decodeItems(items).complete) {
+          throw const FormatException(
+            'Incomplete Preparation owner resources list.',
+          );
+        }
         return AcquiredProjection(schemaVersion: 1, payload: {'items': items});
       },
       applier: applyProjectionSnapshot,
     );
+  }
+
+  static String ownerPath(String journeyId) =>
+      '/api/v1/preparation/journeys/${Uri.encodeComponent(journeyId)}/resources/';
+
+  static bool acceptsOwnerPath(String journeyId, String path) =>
+      _relativeApiPath(path) == _relativeApiPath(ownerPath(journeyId));
+
+  static bool ownerDenied(OwnerSourceState source) =>
+      PreparationResourceProjection.ownerDenied(source);
+
+  /// Shared acquisition boundary for the N3 preview and dedicated depth.
+  /// Fresh complete local data is sufficient; an incomplete/missing/invalidated
+  /// list asks the owner, through the existing Sync Kernel deduplication.
+  Future<void> acquireIfNeeded({
+    required String journeyId,
+    String? resourcesPath,
+  }) async {
+    if (resourcesPath != null && !acceptsOwnerPath(journeyId, resourcesPath)) {
+      throw const FormatException('Unexpected Preparation owner path.');
+    }
+    final local = await readResources(journeyId);
+    final source = await readSource(journeyId);
+    if (!PreparationResourceProjection.needsAcquisition(
+      local,
+      source,
+      freshnessPolicy,
+    )) {
+      return;
+    }
+    await refresh(journeyId: journeyId, resourcesPath: resourcesPath);
   }
 
   Stream<StoredProjection?> watchResources(String journeyId) =>
@@ -180,12 +255,35 @@ class PreparationResourcesRepository {
     );
   }
 
+  /// An already acquired private file belongs to the Profile and remains
+  /// available across restarts, independently of the transport.
+  Future<StoredLocalFile?> readLocalResourceFile(
+    String resourceId, {
+    int version = 1,
+  }) async {
+    final fileStore = await ProfileFileStore.open(
+      database: database,
+      profileId: profileId,
+    );
+    final record = await fileStore.read(_resourceFileId(resourceId, version));
+    if (record == null ||
+        record.owner != 'Preparation' ||
+        record.purpose != 'journey_preparation' ||
+        record.sensitivity != 'private') {
+      return null;
+    }
+    return await File(record.path).exists() ? record : null;
+  }
+
   Future<StoredLocalFile> downloadResource({
     required String resourceId,
     required String downloadPath,
     required String title,
+    int version = 1,
     String? mimeType,
   }) async {
+    final existing = await readLocalResourceFile(resourceId, version: version);
+    if (existing != null) return existing;
     final client = api;
     if (client == null) {
       throw StateError('Remote Preparation owner is not configured.');
@@ -196,7 +294,7 @@ class PreparationResourcesRepository {
     );
     final coordinator = FileDownloadCoordinator(fileStore);
     return coordinator.download(
-      fileId: 'preparation-resource:$resourceId',
+      fileId: _resourceFileId(resourceId, version),
       owner: 'Preparation',
       sourceFilename: _resourceFilename(
         resourceId: resourceId,
@@ -213,6 +311,14 @@ class PreparationResourcesRepository {
       },
     );
   }
+}
+
+String _resourceFileId(String resourceId, int version) {
+  if (version <= 0) throw ArgumentError.value(version, 'version');
+  // Version 1 keeps the previously stored private bytes and file records.
+  return version == 1
+      ? 'preparation-resource:$resourceId'
+      : 'preparation-resource:$resourceId:v$version';
 }
 
 String _relativeApiPath(String value) {

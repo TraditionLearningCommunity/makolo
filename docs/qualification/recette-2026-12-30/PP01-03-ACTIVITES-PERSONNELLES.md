@@ -1,0 +1,41 @@
+# Couverture personnelle — tranche PP01–PP03 et suivi PP04–PP10
+
+Base d'intégration : `084a51f3558a192735723be19a7efe94b0f8a482`. Les huit fichiers existants modifiés ont été confrontés à leur blob exact sur cette base. Les tests utilisent une copie du backend précédemment qualifié, avec les fichiers Activity exacts de la base; les autres modifications parallèles Flutter ne sont pas exécutées ici.
+
+Références : AGENTS.md; [blueprint](../../architecture/makolo-domain-blueprint.md) (Profile XOR Space; ownership ≠ authority, mandat Activity); [contrat Moi](../../ux/Makolo_UX_Moi_Identite_Capital_Personnel_Contrat_Consolide_2026-10-08.md); [couverture personnelle](COUVERTURE-PROFIL-PERSONNEL.md); [contrat Jour J / Live](../../ux/Makolo_Jour_J_et_Live_Contrat_Cible_Mature_Unifie_2026-11-09.md); [preuve historique Q06](../../implementation/functional-completion-2026-12-28/Q06-LIVE-CONTINUITY.md) et [Q06 Access](../../implementation/functional-completion-2026-12-28/Q06-SUIVI-ACCESS.md). Le nouveau GO inclut Jour J/Live/Scanner, mais ne change aucune règle d'accès.
+
+## Passage effectif réalisé
+
+- Le service `create_activity` savait déjà créer une activité personnelle, contrôlait l'entitlement, matérialisait le Mandat Activity et interdisait un propriétaire tiers. Il est réutilisé sans refaire son mécanisme. L'ancien Web redirigeait après création vers Now, sans retour au brouillon; l'API Activity exposait seulement le détail.
+- Ajout d'une collection personnelle propriétaire, avec recherche de titre, état et pagination. Elle distingue les activités portées et celles avec un mandat donnant effectivement ACTIVITY_VIEW. Les activités Space, simples engagements bénéficiaires, autorité plateforme globale et scopes spécialisés sans ACTIVITY_VIEW ne sont pas promus dans cette collection. Un mandat limité Scanner conserve ses propres voies opérationnelles, sans gagner visibilité générale ni gestion du brouillon.
+- Raccourci Web depuis Moi « Mes activités » distinct de « Mes démarches ». Création en son nom explicitement, retour au brouillon persistant, reprise par la collection après navigation; édition des quatre champs existants uniquement dans l'état DRAFT. Pas de passage automatique à Published, pas de nouveau modèle/coût. Les parcours existants Space restent en place.
+- API personnelle : GET et POST `/api/v1/activities/personal/`. GET (enveloppe projection) : items, page, links; paramètres q, state, offset, limit (1–50). POST title, short_description, description, visibility; serveur choisit propriétaire authentifié et DRAFT, refuse les champs non contractuels. Réponse 201 item et liens owner, sans succès fictif.
+- GET et PATCH `/api/v1/activities/personal/<uuid>/draft/` : uniquement préparation du brouillon. Le service vérifie ACTIVITY_MANAGE Activity au moment de la mutation, exclut les droits implicites plateforme/superuser dans ce contexte personnel, verrouille la ligne Activity et refuse le changement du propriétaire/état. Un mandat ne remplace jamais une autre relation. La collection n'accorde aucun pouvoir supplémentaire. Pas de revendication d'idempotence d'un POST de création sans référence client ni de course simultanée de révocation; aucun auto-rejeu mobile autorisé à partir de cette seule tranche.
+
+## Matrice PP01–10
+
+| ID | Avant / propriétaire existant vérifié dans code | Qualification présente / résultat | Reliquat exact |
+|---|---|---|---|
+| PP01 | `activities.services.create_activity`, FormView personnel, entitlement, mandat owner; API détail seul; Flutter pas de route de création personnelle observée | Web/API création personnelle, propriétaire XOR, retour/reprise du brouillon et suspension d'entitlement vérifiés | UI Flutter, stockage/reprise locale/lost ACK, recette physique |
+| PP02 | Passeport et consultations Activity ne constituent pas une collection opérateur; `activity_ids_with_direct_permission` canonique | Collection Web/API owner et Activity-view, filtre/pagination, contrôle tiers, double relation Journey+mandat et révocation vérifiés. | Raccordement Flutter, couverture des responsabilités spécialisées sans ACTIVITY_VIEW via leurs propriétaires, recherche au-delà du titre si contrat |
+| PP03 | `update_activity_common` et modèles existants | Édition textuelle/visibilité DRAFT Web/API, conservation état/propriétaire et refus de modification après publication vérifiés | Images/lieu/verticales, publication/dépublication, archivage, UI Flutter et tests réels |
+| PP04 | `create_occurrence,reschedule_occurrence,cancel_occurrence,attach_occurrence_place` propriétaires; `occurrences_api` GET détail | Existence statique, aucune mutation Occurrence nouvelle dans ce palier | Entrée opérateur personnel, planning/lieu, refus et annulation de bout en bout |
+| PP05 | `ActivityDetailAPIView.personal_relation` et capabilities vides; Occurrence Detail Jour J/Live sous garde; Q06 historique coexistence perspectives | Témoin double relation dans la collection sans dériver les droits de la Journey | Fiche ordinaire, capacités cumulatives qualifiées par owner et destinations Web/Mobile |
+| PP06 | `grant_activity_role,revoke_mandate`; responsabilités et mandats distincts | Révocation d'un mandat réellement accordé, GET/PATCH suivants refusés; Scanner seul ne donne pas ACTIVITY_VIEW | Invitation/réception et reprise, liste des responsabilités opérationnelles spécialisées |
+| PP07 | `journeys` et `ACTIVITY_REQUESTS_VIEW` / décisions owner existants | Pas de scénario participants exécuté dans ce palier | Entrées personnelles de gestion et décisions réelles, autorité séparée |
+| PP08 | `access.manual_grants.grant_access_manually`, `access.services.revoke_access`, tests grants/concurrence, preuves Q06 | Historique testé sur anciennes bases seulement, non relancé | Entrée personnelle, émission/révocation, intégrité paiement et capacité, vérification ciblée sur candidat |
+| PP09 | `ScannerOccurrenceControlAPIView` indépendant Event, `scanner.permissions.user_can_scan_activity`, routes Flutter OccurrenceScannerScreen/owner depth, historique Q06 91/91 sur chacun des moteurs | Mandat Scanner seul explicitement non promu dans collection générale. Ne constitue pas un test de scan. | Vérifier entrée depuis fiche ordinaire et contrôle QR valide/usage/refus/révocation sur contexte personnel, puis caméra réelle |
+| PP10 | CapacityPool/Reservation, Operations placement/checkpoint; états propriétaires, historique Q06 | Existence statique, aucune modification | Entrée opérateur personnelle, configuration quand autorisée, concurrence et refus |
+| Jour J / Live | `operations.occurrence_experience_api` perspectives sans actor_space obligatoire; API personal DayOf/Live; opt-in owner et phase par services existants; Q06 distingue Jour J/Live | Pas de requalification nouvelle sur ce palier | Test de continuité avec Activity/Occurrence personnelle, coexistence bénéficiaire et mandat, option Live et annulation, appareil |
+
+## Exécutions effectives
+
+SQLite **5/5 PASS** (12.212 s), PostgreSQL 16.2 **5/5 PASS** (21.987 s, serveur local arrêté), schéma ORM courant syncdb plus seeds historiques authorization 0002/0006/0007/0010/0015/0017/0018 et subscriptions 0002/0004 sur DB synthétiques. Pas de validation exhaustive de l'histoire des migrations. Fichiers statiques du banc déjà collectés. Un premier essai a trouvé la mauvaise représentation DRF d'une erreur de validation de champs interdits (ReturnDict attendait une map); corrigée et rejouée. Le test Web précédent vérifie désormais la destination de brouillon réelle et conserve l'assertion de refus Space. Tests exécutés :
+
+```text
+python manage.py test activities.test_personal_activity \
+ activities.tests.ActivityCoreTests.test_personal_activity_creation_view_and_space_forgery \
+ subscriptions.test_lot3_enforcement.RuntimeFeatureEnforcementTests.test_activity_web_form_displays_denial_instead_of_server_error
+```
+
+Pas de simulation de paiement, création de comptes réels, publication, IA, migration, déploiement, recette graphique navigateur ni validation Flutter/Appareil. Le backend et Web sont fonctionnels pour ce sous-parcours; PP01–03 ne sont pas déclarés intégralement clos tant que les entrées Flutter et autres modifications applicables restent absentes. Le rapport Q06 antérieur conserve ses acquis, non convertis en nouvelle qualification.

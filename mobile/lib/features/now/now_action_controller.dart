@@ -1,10 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../design/action_controls.dart';
 
 import '../../network/makolo_api_client.dart';
+import '../../auth/token_store.dart';
 import '../../presentation/contracts/now_presentation.dart';
 import 'now_proposal_decision.dart';
+import 'now_display_labels.dart';
 
 /// Only the existing owner service may authorize and confirm a mutation.
 /// Presentation never turns a capability or a URL into a generic HTTP action.
@@ -51,7 +56,7 @@ abstract final class NowOwnerAction {
     return expected.substring(1);
   }
 
-  static Future<void> commit({
+  static Future<String?> commit({
     required NowSituationPresentation situation,
     required NowBusinessActionPresentation action,
     required MakoloApiClient api,
@@ -74,12 +79,17 @@ abstract final class NowOwnerAction {
         action.capability == 'accept') {
       // The ticket owner returns the newly reserved Order, not the Waitlist
       // entry. Payment may still be due: do not claim that it was completed.
-      if (id == null || !_uuid.hasMatch(id) || data['status'] is! String) {
+      if (id == null ||
+          !_uuid.hasMatch(id) ||
+          data['waitlist_entry_id'] != owner.id ||
+          !const {'pending', 'confirmed'}.contains(data['status'])) {
         throw StateError('Owner did not return a reserved Order.');
       }
+      return '/tickets/orders/$id';
     } else if (id?.toLowerCase() != owner.id.toLowerCase()) {
       throw StateError('Owner did not confirm this resource.');
     }
+    return null;
   }
 }
 
@@ -88,19 +98,30 @@ abstract final class NowOwnerAction {
 class NowActionRefreshScope extends InheritedWidget {
   const NowActionRefreshScope({
     super.key,
-    required this.onRefresh,
+    this.onRefresh,
+    this.tokens,
+    this.profileId,
+    this.scopeActive,
     required super.child,
   });
 
-  final Future<void> Function() onRefresh;
+  final Future<void> Function()? onRefresh;
+  final TokenStore? tokens;
+  final String? profileId;
+  final bool Function()? scopeActive;
 
-  static Future<void> Function()? maybeOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<NowActionRefreshScope>()
-      ?.onRefresh;
+  static NowActionRefreshScope? contextOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<NowActionRefreshScope>();
+
+  static Future<void> Function()? maybeOf(BuildContext context) =>
+      contextOf(context)?.onRefresh;
 
   @override
   bool updateShouldNotify(NowActionRefreshScope oldWidget) =>
-      oldWidget.onRefresh != onRefresh;
+      oldWidget.onRefresh != onRefresh ||
+      oldWidget.tokens != tokens ||
+      oldWidget.profileId != profileId ||
+      oldWidget.scopeActive != scopeActive;
 }
 
 class NowActionGroup extends StatefulWidget {
@@ -109,11 +130,13 @@ class NowActionGroup extends StatefulWidget {
     required this.situation,
     required this.api,
     this.onOpenOwner,
+    this.compact = false,
   });
 
   final NowSituationPresentation situation;
   final MakoloApiClient? api;
   final VoidCallback? onOpenOwner;
+  final bool compact;
 
   @override
   State<NowActionGroup> createState() => _NowActionGroupState();
@@ -121,6 +144,9 @@ class NowActionGroup extends StatefulWidget {
 
 class _NowActionGroupState extends State<NowActionGroup> {
   bool _sending = false;
+  bool _confirming = false;
+  bool _verifying = false;
+  bool _needsVerification = false;
   bool _confirmedByOwner = false;
   String? _error;
 
@@ -130,15 +156,26 @@ class _NowActionGroupState extends State<NowActionGroup> {
     if (oldWidget.situation.identity != widget.situation.identity) {
       _error = null;
       _confirmedByOwner = false;
+      _needsVerification = false;
+      _verifying = false;
+      _confirming = false;
     }
   }
 
   Future<void> _execute(NowBusinessActionPresentation action) async {
     final api = widget.api;
-    if (api == null || _sending || _confirmedByOwner) return;
-    final path = NowOwnerAction.authorizedPath(widget.situation, action);
+    if (api == null ||
+        _sending ||
+        _confirming ||
+        _needsVerification ||
+        _confirmedByOwner) {
+      return;
+    }
+    final situation = widget.situation;
+    final path = NowOwnerAction.authorizedPath(situation, action);
     if (path == null) return;
 
+    setState(() => _confirming = true);
     final approved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -159,20 +196,38 @@ class _NowActionGroupState extends State<NowActionGroup> {
         ],
       ),
     );
-    if (approved != true || !mounted) return;
+    if (!mounted) return;
+    setState(() => _confirming = false);
+    if (approved != true ||
+        widget.api != api ||
+        widget.situation.identity != situation.identity ||
+        NowOwnerAction.authorizedPath(widget.situation, action) != path ||
+        !widget.situation.businessActions.any(
+          (current) =>
+              current.capability == action.capability &&
+              NowOwnerAction.authorizedPath(widget.situation, current) == path,
+        )) {
+      return;
+    }
 
     setState(() {
       _sending = true;
       _error = null;
     });
     try {
-      await NowOwnerAction.commit(
-        situation: widget.situation,
+      final nextRoute = await NowOwnerAction.commit(
+        situation: situation,
         action: action,
         api: api,
       );
       if (!mounted) return;
       setState(() => _confirmedByOwner = true);
+      final router = GoRouter.maybeOf(context);
+      if (nextRoute != null && router != null) {
+        // The owner may have returned a pending paid order. Open that order,
+        // never initiate a payment here.
+        unawaited(router.push(nextRoute));
+      }
       final reproject = NowActionRefreshScope.maybeOf(context);
       if (reproject != null) {
         try {
@@ -185,12 +240,39 @@ class _NowActionGroupState extends State<NowActionGroup> {
     } on Object {
       if (!mounted) return;
       setState(() {
-        _error =
-            'Cette décision n’a pas été confirmée. '
-            'Vérifiez son état dans la démarche avant de réessayer.';
+        _needsVerification = true;
+        _error = 'Décision non confirmée. Vérifiez son état avant toute nouvelle action.';
       });
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _verifyBeforeRetry() async {
+    if (_verifying || _sending || !_needsVerification) return;
+    final refresh = NowActionRefreshScope.maybeOf(context);
+    if (refresh == null) {
+      widget.onOpenOwner?.call();
+      return;
+    }
+    setState(() => _verifying = true);
+    try {
+      // Read the new owner-backed situation before allowing another decision.
+      await refresh();
+      if (mounted) {
+        setState(() {
+          _needsVerification = false;
+          _error = null;
+        });
+      }
+    } on Object {
+      if (mounted) {
+        setState(
+          () => _error = 'Vérification indisponible. Consultez la situation avant de réessayer.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _verifying = false);
     }
   }
 
@@ -227,19 +309,31 @@ class _NowActionGroupState extends State<NowActionGroup> {
                       ) !=
                       null;
               if (proposal) {
+                final scope = NowActionRefreshScope.contextOf(context);
                 return NowProposalDecision(
                   key: ValueKey('now-proposal-${widget.situation.identity}'),
                   situation: widget.situation,
                   action: action,
                   api: widget.api!,
-                  onRefresh: NowActionRefreshScope.maybeOf(context),
+                  tokens: scope?.tokens,
+                  profileId: scope?.profileId,
+                  scopeActive: scope?.scopeActive,
+                  onRefresh: scope?.onRefresh,
                 );
               }
               final active =
-                  !_sending && !_confirmedByOwner && (direct || canHandoff);
+                  !_sending &&
+                  !_confirming &&
+                  !_verifying &&
+                  !_needsVerification &&
+                  !_confirmedByOwner &&
+                  (direct || canHandoff);
               if (!direct && !canHandoff) {
                 return Text(
-                  action.label,
+                  nowDisplayActionLabel(
+                    action.label,
+                    widget.situation.humanContext,
+                  ),
                   style: Theme.of(context).textTheme.titleMedium,
                 );
               }
@@ -248,16 +342,40 @@ class _NowActionGroupState extends State<NowActionGroup> {
                   : direct
                   ? () => unawaited(_execute(action))
                   : widget.onOpenOwner;
-              if (index == 0) {
-                return FilledButton.icon(
-                  onPressed: callback,
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  label: Text(action.label),
-                );
-              }
-              return OutlinedButton(
+              final label = !direct
+                  ? nowDisplayHandoffLabel(
+                      action.label,
+                      widget.situation.meaning,
+                      widget.situation.humanContext,
+                    )
+                  : nowDisplayActionLabel(
+                      action.label,
+                      widget.situation.humanContext,
+                    );
+              final phase = _confirmedByOwner
+                  ? MakoloActionPhase.confirmed
+                  : _sending
+                  ? MakoloActionPhase.processing
+                  : _needsVerification
+                  ? MakoloActionPhase.failed
+                  : !active
+                  ? MakoloActionPhase.unavailable
+                  : MakoloActionPhase.available;
+              return MakoloActionButton(
+                key: ValueKey(
+                  'now-business-action-${widget.situation.identity}-$index',
+                ),
+                label: !direct && label == 'Voir les détails'
+                    ? 'Ouvrir'
+                    : label,
                 onPressed: callback,
-                child: Text(action.label),
+                icon: index == 0 ? Icons.arrow_forward_rounded : null,
+                appearance: widget.compact
+                    ? MakoloActionAppearance.quiet
+                    : index == 0
+                    ? MakoloActionAppearance.primary
+                    : MakoloActionAppearance.secondary,
+                phase: phase,
               );
             },
           ),
@@ -277,6 +395,21 @@ class _NowActionGroupState extends State<NowActionGroup> {
             _error!,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
+          if (_needsVerification &&
+              (NowActionRefreshScope.maybeOf(context) != null ||
+                  widget.onOpenOwner != null))
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: MakoloActionButton(
+                label: _verifying ? 'Vérification…' : 'Vérifier la situation',
+                icon: Icons.refresh_rounded,
+                onPressed: _verifying ? null : _verifyBeforeRetry,
+                appearance: MakoloActionAppearance.secondary,
+                phase: _verifying
+                    ? MakoloActionPhase.processing
+                    : MakoloActionPhase.available,
+              ),
+            ),
         ],
       ],
     );

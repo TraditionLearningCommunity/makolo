@@ -270,6 +270,40 @@ class AnalyticsEventIntelligenceTests(TestCase):
         self.assertNotIn(self.participant.email, payload)
         self.assertNotIn("Participant Analytics", payload)
 
+    def test_space_portfolio_finance_does_not_inherit_platform_only_authority(self):
+        from authorization.constants import SystemRoleCode
+        from authorization.platform_services import grant_platform_role
+        grant_platform_role(
+            profile=self.marketing, role=SystemRoleCode.PLATFORM_ADMIN,
+            granted_by=self.owner,
+        )
+        # Platform supervision still has its historical unscoped route.
+        self.assertTrue(build_portfolio_analytics(self.marketing)["money_totals"])
+        self.client.force_login(self.marketing)
+        response = self.client.get(
+            reverse("analytics_api:overview"),
+            {"organization": self.organization.slug},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["events_count"], 1)
+        self.assertFalse(response.data["event_cards"][0]["financial_visible"])
+        self.assertEqual(response.data["money_totals"], [])
+        pilot = self.client.get(
+            f"/api/v1/organizations/workspaces/{self.organization.slug}/pilot/"
+        )
+        self.assertEqual(pilot.status_code, 200)
+        self.assertFalse(pilot.data["capabilities"]["view_financials"])
+        self.assertEqual(pilot.data["sections"]["analytics"]["money"], [])
+
+        self.client.force_login(self.finance)
+        response = self.client.get(
+            reverse("analytics_api:overview"),
+            {"organization": self.organization.slug},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["event_cards"][0]["financial_visible"])
+        self.assertTrue(response.data["money_totals"])
+
     def test_event_api_bounds_series_period_and_never_exposes_pii(self):
         self.client.force_login(self.marketing)
         response = self.client.get(

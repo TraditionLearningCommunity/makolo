@@ -82,6 +82,32 @@ class Command(BaseCommand):
             start_at=now - timedelta(minutes=5),
             end_at=now + timedelta(hours=2),
         )
+        self._queue_and_placement(live, owner, participant, now)
+
+        # L7 deliberately keeps its non-Event without Live. M8-C also exercises
+        # a separate, explicitly published Live occurrence with the same facts.
+        published_live = self._experience(
+            owner=owner,
+            participant=participant,
+            place=place,
+            title="M8-C Live publié E2E",
+            start_at=now - timedelta(minutes=5),
+            end_at=now + timedelta(hours=2),
+            live_enabled=True,
+        )
+        self._queue_and_placement(published_live, owner, participant, now)
+
+        self._experience(
+            owner=owner,
+            participant=participant,
+            place=place,
+            title="M8-C fin E2E",
+            start_at=now - timedelta(hours=3),
+            end_at=now - timedelta(hours=1),
+            occurrence_status=OccurrenceStatus.COMPLETED,
+        )
+
+    def _queue_and_placement(self, live, owner, participant, now):
         checkpoint = OccurrenceCheckpoint.objects.create(
             occurrence=live,
             key="live-desk",
@@ -120,16 +146,6 @@ class Command(BaseCommand):
             called_at=now,
         )
 
-        self._experience(
-            owner=owner,
-            participant=participant,
-            place=place,
-            title="M8-C fin E2E",
-            start_at=now - timedelta(hours=3),
-            end_at=now - timedelta(hours=1),
-            occurrence_status=OccurrenceStatus.COMPLETED,
-        )
-
     def _experience(
         self,
         *,
@@ -140,6 +156,7 @@ class Command(BaseCommand):
         start_at,
         end_at,
         occurrence_status=OccurrenceStatus.SCHEDULED,
+        live_enabled=False,
     ):
         activity = Activity.objects.create(
             created_by=owner,
@@ -154,6 +171,7 @@ class Command(BaseCommand):
             end_at=end_at,
             timezone="Africa/Lubumbashi",
             status=occurrence_status,
+            live_enabled=live_enabled,
         )
         OccurrencePlace.objects.create(
             occurrence=occurrence,

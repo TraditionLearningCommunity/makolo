@@ -1,0 +1,18 @@
+{
+  "url": "/discover/?q=&lat=-11.6647&lon=27.4794&place=&when=&period=&vertical=&price=&radius_km=10&date=&date_from=&date_to=",
+  "status": "Résultats autour de vous.",
+  "heading": "AUTOUR DE VOUS\n\nRayon 10 km · 4 résultats sur la carte, sur 4 au total",
+  "results": [
+    "Lubumbashi → Kolwezi E2E",
+    "Discovery Event E2E",
+    "Festival Makolo E2E",
+    "Atelier Makolo Visuel"
+  ],
+  "mapSource": true,
+  "canvas": true,
+  "width": [
+    1440,
+    1440
+  ],
+  "theme": "h-full dark"
+}

@@ -1,18 +1,26 @@
+from uuid import UUID
+
+from django.core import signing
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Prefetch
+from django.db import IntegrityError, transaction
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import permissions, serializers, status
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.api.privacy import PrivateNoStoreMixin
+from authorization.constants import PermissionCode
+from authorization.selectors import has_direct_space_permission
 from organizations.models import Organization
 from organizations.permissions import organization_has_public_profile
 from promotions.models import Promotion
 
-from loyalty.models import LoyaltyAccount, LoyaltyLedgerEntry, LoyaltyProgram, LoyaltyReward, LoyaltyTier, MembershipPlan, MembershipSubscription
+from loyalty.models import LoyaltyAccount, LoyaltyLedgerEntry, LoyaltyProgram, LoyaltyReward, LoyaltyTier, MembershipPlan, MembershipStatus, MembershipSubscription
 from loyalty.permissions import user_can_manage_loyalty_strategy, user_can_view_loyalty_workspace
 from loyalty.selectors import get_accounts_visible_to, get_programs_visible_to, get_subscriptions_visible_to, personal_rewards_available_to
 from loyalty.services import activate_membership, adjust_points, cancel_membership, redeem_reward, request_membership
@@ -26,6 +34,15 @@ PERSONAL_LOYALTY_RECENT_ACTIVITY_LIMIT = 20
 
 class MembershipJoinRequestSerializer(serializers.Serializer):
     plan_id = serializers.UUIDField()
+    expected_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False)
+    expected_currency = serializers.CharField(max_length=3, required=False)
+    expected_duration_days = serializers.IntegerField(min_value=1, max_value=3650, required=False)
+
+    def validate(self, data):
+        terms = {"expected_price", "expected_currency", "expected_duration_days"}
+        if terms.intersection(data) and not terms.issubset(data):
+            raise serializers.ValidationError("Les conditions de la formule doivent être complètes.")
+        return data
 
 
 class ProgramCreateSerializer(serializers.Serializer):
@@ -159,6 +176,20 @@ def _personal_loyalty_reward_payload(reward):
     }
 
 
+def _personal_membership_payload(subscription):
+    """Expose only owner-confirmed actions on this authenticated membership."""
+    payload = MembershipSubscriptionSerializer(subscription).data
+    if subscription.status in {MembershipStatus.PENDING, MembershipStatus.ACTIVE}:
+        payload["capabilities"] = ["cancel"]
+        payload["links"] = {
+            "cancel": f"/api/v1/loyalty/memberships/{subscription.pk}/cancel/",
+        }
+    else:
+        payload["capabilities"] = []
+        payload["links"] = {}
+    return payload
+
+
 class MyLoyaltyAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -207,10 +238,10 @@ class MyLoyaltyAPIView(APIView):
                 _personal_loyalty_account_payload(account)
                 for account in accounts
             ],
-            "memberships": MembershipSubscriptionSerializer(
-                subscriptions,
-                many=True,
-            ).data,
+            "memberships": [
+                _personal_membership_payload(subscription)
+                for subscription in subscriptions
+            ],
             "rewards": LoyaltyRewardRedemptionSerializer(
                 redemptions,
                 many=True,
@@ -238,17 +269,98 @@ class MyLoyaltyAPIView(APIView):
         return response
 
 
+class MyLoyaltyProgramAPIView(APIView):
+    """Member-owned program depth, including non-public organizations.
+
+    A visible account or membership is required; knowing a UUID is not
+    sufficient. All mutations stay with their existing owner services.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+        program = get_object_or_404(
+            LoyaltyProgram.objects.prefetch_related(
+                "tiers", "membership_plans", "rewards"
+            ).filter(is_active=True).filter(
+                Q(accounts__user=request.user) |
+                Q(subscriptions__user=request.user)
+            ).distinct(),
+            pk=pk,
+        )
+        membership = (
+            get_subscriptions_visible_to(request.user)
+            .filter(program=program, user=request.user)
+            .select_related("plan", "program__organization")
+            .order_by("-requested_at").first()
+        )
+        active_membership = bool(
+            membership and membership.status in {
+                MembershipStatus.ACTIVE, MembershipStatus.PENDING
+            }
+        )
+        plans = MembershipPlanSerializer(
+            program.membership_plans.all(), many=True
+        ).data
+        if not active_membership:
+            for plan in plans:
+                if plan["is_active"]:
+                    plan["capabilities"] = ["join"]
+                    plan["links"] = {"join": "/api/v1/loyalty/memberships/join/"}
+        response = Response({
+            "program": {
+                **LoyaltyProgramSerializer(program).data,
+                "membership_plans": plans,
+            },
+            "my_membership": (
+                _personal_membership_payload(membership) if membership else None
+            ),
+            "capabilities": [],
+        })
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
 class OrganizationProgramAPIView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, slug):
         organization = get_object_or_404(Organization, slug=slug)
         can_workspace = request.user.is_authenticated and user_can_view_loyalty_workspace(request.user, organization)
-        if not organization_has_public_profile(organization) and not can_workspace:
-            raise PermissionDenied("Ce programme n'est pas public.")
+        scoped = request.query_params.get("scope") == "space"
+        if scoped:
+            if not request.user.is_authenticated or not any(
+                has_direct_space_permission(request.user, organization, permission)
+                for permission in (PermissionCode.LOYALTY_VIEW, PermissionCode.LOYALTY_MANAGE, PermissionCode.LOYALTY_FINANCE)
+            ):
+                raise NotFound()
+            allowed_to_manage = has_direct_space_permission(request.user, organization, PermissionCode.LOYALTY_MANAGE)
+        else:
+            if not organization_has_public_profile(organization) and not can_workspace:
+                raise PermissionDenied("Ce programme n'est pas public.")
+            allowed_to_manage = bool(
+                request.user.is_authenticated and
+                user_can_manage_loyalty_strategy(request.user, organization)
+            )
         program = get_object_or_404(LoyaltyProgram.objects.prefetch_related("tiers", "membership_plans", "rewards"), organization=organization, is_active=True)
-        payload = {"program": LoyaltyProgramSerializer(program).data}
-        if request.user.is_authenticated:
+        suffix = f"?organization={organization.pk}&scope=space" if scoped else ""
+        payload = {
+            "program": LoyaltyProgramSerializer(program).data,
+            "capabilities": (
+                ["create_tier", "create_plan", "create_reward"]
+                if allowed_to_manage else []
+            ),
+            "links": (
+                {
+                    "create_tier": f"/api/v1/loyalty/tiers/{suffix}",
+                    "create_plan": f"/api/v1/loyalty/plans/{suffix}",
+                    "create_reward": f"/api/v1/loyalty/rewards/{suffix}",
+                }
+                if allowed_to_manage else {}
+            ),
+        }
+        if scoped and has_direct_space_permission(request.user, organization, PermissionCode.LOYALTY_VIEW):
+            payload["memberships_url"] = f"/api/v1/loyalty/organizations/{organization.slug}/programs/{program.pk}/memberships/"
+        if request.user.is_authenticated and not scoped:
             account = LoyaltyAccount.objects.filter(
                 program=program,
                 user=request.user,
@@ -274,6 +386,63 @@ class OrganizationProgramAPIView(APIView):
         return response
 
 
+class SpaceMembershipsAPIView(PrivateNoStoreMixin, APIView):
+    """Read the existing Loyalty workspace history, never member-only codes."""
+    permission_classes = [permissions.IsAuthenticated]
+    page_size = 50
+    cursor_salt = "loyalty.space.memberships.v1"
+
+    def get(self, request, slug, program_pk):
+        organization = get_object_or_404(Organization, slug=slug)
+        if not has_direct_space_permission(request.user, organization, PermissionCode.LOYALTY_VIEW):
+            raise NotFound()
+        program = get_object_or_404(LoyaltyProgram, pk=program_pk, organization=organization)
+        rows = get_subscriptions_visible_to(request.user).filter(program=program)
+        scope = [str(request.user.pk), str(organization.pk), str(program.pk)]
+        cursor = request.query_params.get("cursor")
+        if cursor:
+            try:
+                data = signing.loads(cursor, salt=self.cursor_salt, max_age=3600)
+                if data["scope"] != scope:
+                    raise ValueError()
+                stamp = parse_datetime(data["requested_at"])
+                identifier = UUID(data["id"])
+                if stamp is None or timezone.is_naive(stamp):
+                    raise ValueError()
+            except (signing.BadSignature, ValueError, TypeError, KeyError, AttributeError):
+                raise ValidationError({"cursor": "Reprenez la liste des adhésions."})
+            rows = rows.filter(Q(requested_at__lt=stamp) | Q(requested_at=stamp, pk__lt=identifier))
+        page = list(rows.order_by("-requested_at", "-pk")[: self.page_size + 1])
+        more = len(page) > self.page_size
+        page = page[: self.page_size]
+        results = [
+            {
+                "id": str(row.pk),
+                "member_name": row.user.full_name or row.user.username,
+                "plan_name": row.plan.name,
+                "status": row.status,
+                "requested_at": row.requested_at,
+                "starts_at": row.starts_at,
+                "ends_at": row.ends_at,
+            }
+            for row in page
+        ]
+        next_cursor = None
+        if more:
+            last = page[-1]
+            next_cursor = signing.dumps({
+                "scope": scope,
+                "requested_at": last.requested_at.isoformat(),
+                "id": str(last.pk),
+            }, salt=self.cursor_salt)
+        return Response({
+            "organization_id": str(organization.pk),
+            "program_id": str(program.pk),
+            "results": results,
+            "next_cursor": next_cursor,
+        })
+
+
 class MembershipJoinAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -282,10 +451,13 @@ class MembershipJoinAPIView(APIView):
         serializer.is_valid(raise_exception=True)
         plan = get_object_or_404(MembershipPlan, pk=serializer.validated_data["plan_id"])
         try:
-            subscription = request_membership(user=request.user, plan=plan)
+            terms = {key: value for key, value in serializer.validated_data.items() if key != "plan_id"}
+            subscription = request_membership(user=request.user, plan=plan, **terms)
         except (DjangoPermissionDenied, DjangoValidationError) as exc:
             _raise_service(exc)
-        return Response(MembershipSubscriptionSerializer(subscription).data, status=status.HTTP_201_CREATED)
+        response = Response(MembershipSubscriptionSerializer(subscription).data, status=status.HTTP_201_CREATED)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class MembershipCancelAPIView(APIView):
@@ -352,84 +524,150 @@ class RewardRedeemAPIView(APIView):
 class ProgramListCreateAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
-    def get(self, request):
-        queryset = get_programs_visible_to(request.user).prefetch_related("tiers", "membership_plans", "rewards")
-        organization = str(request.query_params.get("organization") or "").strip()
-        if organization:
-            try:
-                import uuid
-                uuid.UUID(organization)
-            except (ValueError, TypeError, AttributeError):
-                queryset = queryset.filter(organization__slug=organization)
-            else:
-                queryset = queryset.filter(organization_id=organization)
-        return Response(LoyaltyProgramSerializer(queryset, many=True).data)
+    def _direct_space(self, request, *, lock=False):
+        if request.query_params.get("scope") != "space":
+            return None
+        from uuid import UUID
+        try:
+            organization_id = UUID(request.query_params.get("organization", ""))
+        except (TypeError, ValueError):
+            raise NotFound()
+        organizations = Organization.objects.all()
+        if lock:
+            organizations = organizations.select_for_update()
+        organization = get_object_or_404(organizations, pk=organization_id)
+        if not has_direct_space_permission(request.user, organization, PermissionCode.LOYALTY_MANAGE):
+            raise NotFound()
+        return organization
 
+    def get(self, request):
+        space = self._direct_space(request)
+        if space is not None:
+            # The owner collection includes inactive programs, so absence of an
+            # active public program cannot be mistaken for permission to create.
+            queryset = LoyaltyProgram.objects.filter(organization=space)
+        else:
+            queryset = get_programs_visible_to(request.user)
+            organization = str(request.query_params.get("organization") or "").strip()
+            if organization:
+                try:
+                    from uuid import UUID
+                    UUID(organization)
+                except (ValueError, TypeError, AttributeError):
+                    queryset = queryset.filter(organization__slug=organization)
+                else:
+                    queryset = queryset.filter(organization_id=organization)
+        response = Response(LoyaltyProgramSerializer(
+            queryset.prefetch_related("tiers", "membership_plans", "rewards"), many=True,
+        ).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    @transaction.atomic
     def post(self, request):
         serializer = ProgramCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
-        organization = get_object_or_404(Organization, pk=data.pop("organization_id"))
-        if not user_can_manage_loyalty_strategy(request.user, organization):
+        organization_id = data.pop("organization_id")
+        space = self._direct_space(request, lock=True)
+        if space is not None and space.pk != organization_id:
+            raise NotFound()
+        organization = space or get_object_or_404(
+            Organization.objects.select_for_update(), pk=organization_id,
+        )
+        if space is None and not user_can_manage_loyalty_strategy(request.user, organization):
             raise PermissionDenied("Un rôle Marketing, Owner ou Admin est requis.")
         if LoyaltyProgram.objects.filter(organization=organization).exists():
             raise ValidationError({"organization_id": "Cette organisation possède déjà un programme fidélité."})
         program = LoyaltyProgram(organization=organization, created_by=request.user, **data)
-        program.full_clean()
+        try:
+            program.full_clean()
+        except DjangoValidationError as exc:
+            _raise_service(exc)
         program.save()
-        return Response(LoyaltyProgramSerializer(program).data, status=status.HTTP_201_CREATED)
+        response = Response(LoyaltyProgramSerializer(program).data, status=status.HTTP_201_CREATED)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+def _managed_program(request, program_id):
+    if request.query_params.get("scope") == "space":
+        from uuid import UUID
+        try:
+            organization_id = UUID(request.query_params.get("organization", ""))
+        except (TypeError, ValueError):
+            raise NotFound()
+        program = get_object_or_404(
+            LoyaltyProgram.objects.select_for_update().select_related("organization"),
+            pk=program_id, organization_id=organization_id,
+        )
+        if not has_direct_space_permission(request.user, program.organization, PermissionCode.LOYALTY_MANAGE):
+            raise NotFound()
+        return program
+    program = get_object_or_404(get_programs_visible_to(request.user), pk=program_id)
+    if not user_can_manage_loyalty_strategy(request.user, program.organization):
+        raise PermissionDenied()
+    return program
+
+
+def _save_program_item(request, obj, serializer):
+    try:
+        with transaction.atomic():
+            obj.full_clean()
+            obj.save()
+    except DjangoValidationError as exc:
+        _raise_service(exc)
+    except IntegrityError as exc:
+        raise ValidationError({"detail": "Cet élément existe déjà ou n'est plus valide."}) from exc
+    payload = serializer(obj).data
+    if request.query_params.get("scope") == "space":
+        payload["program_id"] = str(obj.program_id)
+    response = Response(payload, status=status.HTTP_201_CREATED)
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 class TierCreateAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request):
         serializer = TierCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
-        program = get_object_or_404(get_programs_visible_to(request.user), pk=data.pop("program_id"))
-        if not user_can_manage_loyalty_strategy(request.user, program.organization):
-            raise PermissionDenied()
+        program = _managed_program(request, data.pop("program_id"))
         tier = LoyaltyTier(program=program, **data)
-        tier.full_clean()
-        tier.save()
-        return Response(LoyaltyTierSerializer(tier).data, status=status.HTTP_201_CREATED)
+        return _save_program_item(request, tier, LoyaltyTierSerializer)
 
 
 class PlanCreateAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request):
         serializer = PlanCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
-        program = get_object_or_404(get_programs_visible_to(request.user), pk=data.pop("program_id"))
-        if not user_can_manage_loyalty_strategy(request.user, program.organization):
-            raise PermissionDenied()
+        program = _managed_program(request, data.pop("program_id"))
         promotion_id = data.pop("benefit_promotion_id", None)
-        promotion = get_object_or_404(Promotion, pk=promotion_id) if promotion_id else None
+        promotion = get_object_or_404(Promotion, pk=promotion_id, organization_id=program.organization_id) if promotion_id else None
         plan = MembershipPlan(program=program, created_by=request.user, benefit_promotion=promotion, **data)
-        plan.full_clean()
-        plan.save()
-        return Response(MembershipPlanSerializer(plan).data, status=status.HTTP_201_CREATED)
+        return _save_program_item(request, plan, MembershipPlanSerializer)
 
 
 class RewardCreateAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request):
         serializer = RewardCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
-        program = get_object_or_404(get_programs_visible_to(request.user), pk=data.pop("program_id"))
-        if not user_can_manage_loyalty_strategy(request.user, program.organization):
-            raise PermissionDenied()
+        program = _managed_program(request, data.pop("program_id"))
         promotion_id = data.pop("promotion_id", None)
-        promotion = get_object_or_404(Promotion, pk=promotion_id) if promotion_id else None
+        promotion = get_object_or_404(Promotion, pk=promotion_id, organization_id=program.organization_id) if promotion_id else None
         reward = LoyaltyReward(program=program, created_by=request.user, promotion=promotion, **data)
-        reward.full_clean()
-        reward.save()
-        return Response(LoyaltyRewardSerializer(reward).data, status=status.HTTP_201_CREATED)
+        return _save_program_item(request, reward, LoyaltyRewardSerializer)
 
 
 class AccountAdjustAPIView(APIView):

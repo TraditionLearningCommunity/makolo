@@ -1,0 +1,47 @@
+00:00 +0: loading mobile/test/behavior_primitives_test.dart
+00:00 +0: mobile/test/behavior_primitives_test.dart: success feedback distinguishes local pending and confirmed
+00:00 +1: mobile/test/behavior_primitives_test.dart: transient toast uses the Makolo notice foundation
+00:01 +2: mobile/test/behavior_primitives_test.dart: persistent notice stays dismissible with an explicit close
+00:01 +3: mobile/test/behavior_primitives_test.dart: notice meaning never depends on color alone
+00:01 +4: mobile/test/behavior_primitives_test.dart: notice motion collapses under Reduce Motion
+00:01 +5: mobile/test/behavior_primitives_test.dart: blocking errors remain persistent and actionable
+00:01 +6: mobile/test/behavior_primitives_test.dart: bottom sheet foundation opens and closes with back
+00:01 +7: mobile/test/behavior_primitives_test.dart: permission explainer supports denied state without OS prompt
+00:01 +8: mobile/test/behavior_primitives_test.dart: network states remain textual and use semantic notice icons
+00:01 +9: mobile/test/behavior_primitives_test.dart: skeleton respects Reduce Motion and large text context
+00:01 +10: mobile/test/behavior_primitives_test.dart: refresh preserves usable content
+00:01 +11: mobile/test/behavior_primitives_test.dart: pending differs from confirmed
+00:01 +12: mobile/test/behavior_primitives_test.dart: blocking error stays recoverable
+00:01 +13: mobile/test/behavior_primitives_test.dart: components support large text
+00:01 +14: mobile/test/behavior_primitives_test.dart: patterns expose semantics
+00:02 +15: mobile/test/behavior_primitives_test.dart: state transition respects Reduce Motion
+00:02 +16: loading mobile/test/c6_push_device_controls_test.dart
+00:04 +16: mobile/test/c6_push_device_controls_test.dart: FCM registration, inventory and Z16 have distinct confirmations
+00:04 +17: mobile/test/c6_push_device_controls_test.dart: owned push device can be revoked only through owner DELETE
+00:06 +18: mobile/test/c6_push_device_controls_test.dart: stale projection has read-only device actions
+00:06 +19: mobile/test/c6_push_device_controls_test.dart: account change during confirmation prevents DELETE (rebuild=false)
+00:06 +20: mobile/test/c6_push_device_controls_test.dart: account change during confirmation prevents DELETE (rebuild=true)
+00:07 +21: loading mobile/test/api_client_test.dart
+00:07 +21: mobile/test/api_client_test.dart: public login uses JSON and stores the returned session
+00:07 +22: mobile/test/api_client_test.dart: authenticated GET carries the current access token
+00:07 +23: mobile/test/api_client_test.dart: authenticated POST preserves owner idempotency headers
+00:07 +24: mobile/test/api_client_test.dart: concurrent 401 responses share a single rotating refresh
+00:08 +25: mobile/test/api_client_test.dart: late 401 reuses an already rotated access token
+00:08 +26: mobile/test/api_client_test.dart: a late 401 never retries a mutation as another Profile
+00:08 +27: mobile/test/api_client_test.dart: late refresh 200 preserves the newly active Profile
+00:08 +28: mobile/test/api_client_test.dart: late refresh 401 preserves the newly active Profile
+00:08 +29: mobile/test/api_client_test.dart: refresh rotation is persisted before the retried mutation
+00:08 +30: mobile/test/api_client_test.dart: invalid refresh removes credentials without touching local data
+00:08 +31: mobile/test/api_client_test.dart: server errors are normalized through MakoloApiError
+00:08 +32: mobile/test/api_client_test.dart: connection failure is Makolo reachability, not proof of offline
+00:08 +33: mobile/test/api_client_test.dart: transport timeout remains distinguishable from server errors
+00:08 +34: mobile/test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.connectionTimeout
+00:08 +35: mobile/test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.sendTimeout
+00:08 +36: mobile/test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.receiveTimeout
+00:08 +37: mobile/test/api_client_test.dart: cancellation is exposed without leaking Dio CancelToken
+00:08 +38: mobile/test/api_client_test.dart: avatar multipart sends the owner-validated image MIME type
+00:08 +39: mobile/test/api_client_test.dart: multipart upload keeps transport generic and owner path explicit
+00:08 +40: mobile/test/api_client_test.dart: download writes through a partial file and commits the destination
+00:08 +41: mobile/test/api_client_test.dart: logout after access expiry blacklists the rotated refresh
+00:08 +42: mobile/test/api_client_test.dart: remote logout cannot recreate a locally cleared session
+00:08 +43: All tests passed!

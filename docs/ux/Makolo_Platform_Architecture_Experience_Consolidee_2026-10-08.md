@@ -2,7 +2,7 @@
 ## Contrat UX, autorité, surfaces, opérations, gouvernance et système
 
 **Date :** 2026-10-08  
-**Statut :** contrat consolidé de référence pour la cible Makolo Platform  
+**Statut :** contrat consolidé de référence pour la cible Makolo Platform ; consolidation normative Web/backend du 30 décembre 2026 en section 201 (prioritaire pour le périmètre du cycle).  
 **Base runtime vérifiée :** `main@52eced16a35d779f98eb8d43bbea405fd7f7b4b0`  
 **État GitHub vérifié :** PR ouverte `#501 — feat: close Moi and Nous mature surfaces` au moment de l’étude  
 **Portée :** expérience opérateur interne Makolo, principalement Web/desktop responsive  
@@ -3286,3 +3286,345 @@ pour consultation/triage ciblé.
 # 212. Formulation finale
 
 > **Makolo Platform est l’expérience opérateur interne qui permet à des Profiles explicitement autorisés de superviser, investiguer, modérer, gouverner et maintenir Makolo à travers les domaines canoniques existants. Elle n’est ni un Space, ni un super-acteur, ni un Django Admin rethémé : l’opérateur humain reste l’acteur audité, les permissions `platform.*` déterminent les capacités, et chaque mutation retourne au service propriétaire de la vérité concernée. Platform consolide progressivement les capacités déjà présentes — Operations, Trust Review, Opportunity Curation, Subscriptions, Recognition Governance et Interoperability — sous un shell Web/desktop noir et violet immédiatement distinct de l’application Makolo. Django Admin reste une couche technique profonde pour inspection, configuration framework et maintenance exceptionnelle ; Platform devient le chemin normal pour le travail opérateur récurrent, contextualisé, sûr et auditable.**
+
+
+---
+
+# 201. Consolidation normative du 30 décembre 2026 — contrat de préparation backend et Web
+
+**Décision produit :** Makolo Platform reste exclusivement une expérience opérateur interne Web, responsive, prioritairement desktop. Aucun chantier Flutter Platform, application mobile dédiée ou parité mobile native. Aucune intelligence artificielle nouvelle dans ce cycle. Les mécanismes déterministes et automatisations déjà présents restent utilisables. Les sections historiques 0–200 sont conservées comme référence de conception ; leurs constats runtime datent du 8 octobre et ne doivent pas être lus comme un inventaire actuel. En cas de divergence de périmètre, la présente consolidation prévaut. Le code actuel et les tests déterminent ce qui existe réellement. La [frontière Django Admin](Makolo_Platform_Django_Admin_Frontiere_Migration_2026-10-08.md) reste normative ; les [checkpoints P1–P11](../architecture/platform-operator-checkpoints.md) documentent des parcours à qualifier, non une certification.
+
+**Base GitHub consultée :** main@c08012ae7684350d9a1e5dec42bd58ffba17f9fc. PR ouvertes observées : #522, #536, #538. Aucun changement applicatif dans cette consolidation. Refaire l'audit au démarrage du chantier, notamment les travaux parallèles non intégrés.
+
+## 201.1 Mission et frontières
+
+Promesse opérateur : **Faire fonctionner Makolo sans contourner Makolo.** Makolo aide le monde à agir ; Platform permet aux responsables du système de comprendre, gouverner, exploiter, protéger et améliorer Makolo. Sa finalité est la réussite des actions réelles, pas le temps passé ni la croissance artificielle des compteurs.
+
+| Travail | Contexte propriétaire |
+|---|---|
+| Acheter des crédits si le produit les prévoit, payer, gérer son abonnement, consulter ses factures | Makolo personnel ou Space selon le titulaire et l'autorité |
+| Administrer les ventes et dépenses d'un Space | Space, Commerce/Payment et owners contractuels |
+| Gouverner les plans, politiques, droits et incidents financiers du système | Platform, via Subscriptions/Payment/Commerce selon compétence |
+| Gérer les salariés, réunions, fournisseurs et projets de l'entreprise exploitante | Space de l'entreprise ou outils de gestion dédiés |
+| Définir les conditions de fonctionnement de Makolo, examiner incidents, vérifier, modérer, arbitrer | Platform |
+| Modifier code, migrations, infrastructure, secrets | Ingénierie / administration technique |
+| Offrir une API à des intégrateurs externes | Éventuel portail développeur distinct ; hors cycle |
+
+Platform n'est ni un Space, ni un acteur métier, ni un ERP, ni un second RBAC, ni un portail client, ni une base parallèle. Le terme « employé » ne confère aucune permission. Les utilisateurs et Spaces conservent leurs droits, responsabilités, ressources et vie privée. Les fonds d'un utilisateur ne deviennent pas des fonds de Makolo. Pas de nouveau portefeuille ni de produit de crédits déduit de ce contrat.
+
+## 201.2 Personnes et responsabilités
+
+Familles de travail possibles : direction et pilotage, gouvernance, exploitation, assistance, Trust, modération, curation, finances, qualité produit, recherche et évaluation, développement territorial, sécurité, ingénierie, audit. Ce sont des responsabilités humaines, non des rôles à créer systématiquement. Une même personne peut en cumuler plusieurs si les règles de séparation le permettent. Un prestataire mandaté n'accède qu'à sa mission ; une appartenance à une équipe ou à l'entreprise ne vaut pas autorité.
+
+Profile humain authentifié + Mandate/Permission effectifs + cible explicite + contexte Platform. Réutiliser Authorization, les codes existants et le service de calcul effectif. Aucun transfert implicite d'autorité du Space actif, de is_staff ou du titre professionnel. Une autorité technique exceptionnelle n'est pas un rôle métier quotidien. Les périmètres temporels, territoriaux, par domaine ou par cible ne seront introduits qu'après vérification de leur support canonique ; ne jamais les simuler par un filtre UI. Une restriction de portée non supportée interdit l'octroi prétendument restreint.
+
+Cycle d'autorité à qualifier : demande justifiée, approbation par autorité compétente, octroi, prise d'effet, changement, expiration/révocation, contrôle et audit. Interdire auto-élévation et délégation hors portée. En cas de conflit d'intérêt, prévoir une autorité indépendante lorsque le workflow le requiert. Les opérations de gouvernance d'autorité elles-mêmes restent contrôlées par Authorization ; l'interface ne confère aucune permission.
+
+## 201.3 Décision, intervention et notification
+
+Distinguer fait déduit, règle automatique autorisée, information, choix de la personne, assistance, arbitrage, validation indépendante et récupération exceptionnelle. La machine ne décide pas ce qui relève d'une autorité humaine ; inversement aucune approbation superflue pour un fait déterministe. Pour une fusion de comptes par exemple : réutiliser le contrat propriétaire ; distinguer rapprochement établi, choix des données à conserver, conflits de droits nécessitant intervention d'un tiers, et notification des autorités concernées. Ne jamais transférer automatiquement les droits ou les fonds par fusion.
+
+Cycle de travail : détecter → comprendre → qualifier portée/urgence → décider → exécuter chez l'owner → vérifier conséquence → tracer et informer. Le cycle peut être raccourci selon la nature du travail ; pas de modèle générique d'intervention obligatoire.
+
+Avant une mutation forte : cible, état/version courant, action nommée, conséquences réelles, motif, confirmation et réévaluation de l'autorité. Si besoin légitime, validation distincte ou authentification renforcée avec mécanisme réellement disponible. Après exécution : résultat owner confirmé, refus, conflit ou traitement en attente distincts. Notification owner-backed, destinataires autorisés, sans divulguer des preuves privées ; une notification n'est ni une décision ni une confirmation du succès. Ne pas notifier tous les opérateurs indistinctement. Pas d'usurpation de Profile pour assister un utilisateur.
+
+## 201.4 Catalogue fonctionnel et propriétaires
+
+Les sept familles du contrat historique restent le modèle mental. La navigation réelle dépend des parcours disponibles, des permissions et du travail ; pas de menu vide ou fictif. Les noms techniques ci-dessous sont des points d'entrée à auditer, pas des garanties de couverture.
+
+| Famille / capacité | Travail attendu | Source / réemploi | Limite |
+|---|---|---|---|
+| Vue d'ensemble | Situations prioritaires, décisions attendues, incidents, couverture observée | Operations product_overview et files owner autorisées | Aucun score global ni compteur non autorisé |
+| Investiguer | Recherche bornée, identité de cible, relations, état, historique, actions | core.platform_web_views, selectors owners | Pas de recherche globale PII sans contrat ; couverture partielle explicite |
+| Opérations | Incidents, continuité, lifecycle Space et modération Event | operations.services, operations.selectors, events.services | Event ne devient pas Activity ; étendre via owner Activity uniquement si contrat disponible |
+| Assistance | Comprendre une demande, orienter, transmettre, vérifier résolution | Conversations/Notifications et parcours owners si leur contrat le permet | Pas de nouveau CRM support ni impersonation ; définir owner avant persistance |
+| Confiance | Vérifications, reports, disputes, recours et rétablissement selon règles | trust.services, formulaires et endpoint Evidence protégé | Suspicion ≠ violation ; pas de copie Evidence |
+| Curation | Sources, submissions, révisions, vérification, fusion | opportunities.services, attention selectors, éditeur owner | Provenance et conséquences ; ne pas inventer une connaissance vérifiée |
+| Gouvernance / autorité | Droits des opérateurs, politiques et contrôle | Authorization Role/Mandate/Permission | Audit du workflow d'octroi/révocation avant extension |
+| Gouvernance / abonnements | Plans, catalogue, reviews, grants, transitions | subscriptions.*, operations.subscription_views | Pas de deuxième moteur ni de facturation client Platform |
+| Gouvernance / Recognition | Policies, simulation, publication, économie, rewards, achievements, audit | recognition.governance_services, simulation et models | Simulation ≠ publication ; crédits ≠ argent |
+| Gouvernance / finance | Investiguer anomalies, rapprochements, décisions justifiées | Payment/Commerce/Subscriptions et Operations | Pas de CRUD monétaire, ni remboursement sans owner et droit |
+| Système | Workers, Domain Events, notifications, connexions, état observable | core.platform_system_projection, Operations, interoperability | Pas de secrets ni de requeue générique |
+| Qualité produit / réseau | Identifier blocages, couverture territoriale, utilité réelle | Analytics et projections agrégées autorisées si disponibles | Pas de surveillance individuelle ni métriques inventées |
+| Recherche / mécanismes | Évaluer versions, règles et algorithmes déterministes lorsqu'ils existent | Domaine propriétaire et Analytics ; outils scientifiques externes | Pas de moteur IA, registre IA ou écran spéculatif dans ce cycle |
+
+Une nouvelle surface autonome (Assistance, Finance, Pilotage, Recherche) n'est retenue que si des parcours récurrents réels, des owners, une autorité et une densité de travail la justifient. Le regroupement visuel ne modifie pas les permissions. Les parcours existants Abonnements, Recognition, Interopérabilité et Audit Operations peuvent rester accessibles directement tant qu'une composition Gouvernance/Système cohérente n'est pas qualifiée.
+
+## 201.5 Contrat de données et de serveur
+
+Django possède les faits, les permissions, les transitions, la concurrence, les calculs métier. Platform compose, ne duplique pas. Une lecture passe par un selector/read model propriétaire autorisé ; une mutation passe par le service propriétaire. Les projections peuvent agréger sans devenir source de vérité. Ne pas créer de modèle Platform générique pour stocker des copies d'objets, d'états ou d'audit. Une nouvelle persistance exige une responsabilité non couverte, contrat owner, invariants, migration, tests et justification.
+
+Contrat minimal d'une projection opérateur, à adapter aux DTO et routes existants :
+- identité typée et référence stable de la cible ; libellé humain ;
+- état provenant de l'owner, date d'observation et couverture si utiles ;
+- relations autorisées, faits nécessaires, provenance et liens owner ;
+- actions réellement disponibles selon permission et état ; aucune capacité fictive ;
+- pagination/tri/filtres serveur pour les collections non exhaustivement acquises ;
+- résultat partiel, non observé, périmé, interdit et vide réel distincts.
+
+Les counts, facettes, suggestions, exports et aperçus sont soumis aux mêmes restrictions que les objets. Borner les requêtes et éviter N+1 ; pas de fédération exhaustive ni d'export automatique de PII. Les identifiants transmis ne confèrent aucun droit. La recherche peut utiliser un filtre local uniquement sur le corpus effectivement chargé, en indiquant sa portée lorsqu'elle est importante.
+
+Réutiliser GET platform/capabilities et la projection core.platform_presentation.platform_modules_for ; vérifier les routes et noms réellement montés. Aucun nouvel endpoint si la vue Django ou le contrat owner satisfait le besoin. Pour les commandes Web : GET sans mutation, POST et CSRF (PATCH seulement si contrat API réel), validations owner, transaction et verrouillage/version selon risques, idempotence selon nature de l'opération, réponse et audit cohérents. Aucun appel HTTP interne artificiel pour atteindre un service Python disponible. Aucun contrat générique « set status » ou « execute action » universel. Les transitions sensibles ne sont pas des updates de champs.
+
+Pour chaque workflow avant implémentation, produire une fiche : problème, acteur et autorité exacte, owner, données lues et interdites, entrée/route existante, service/transition, préconditions, concurrence, effet, notification, audit, erreurs et tests. Si un owner ou une autorité manque, documenter l'écart et traiter à sa source avant d'afficher la fonctionnalité.
+
+## 201.6 Expérience Web et réutilisation obligatoire
+
+Web Django uniquement. Responsive desktop/tablette/navigateur étroit ; pas de projet Flutter, pas de code Dart, pas de stockage mobile ni de Sync Kernel Platform. Réutiliser authentification et sessions Makolo avec contexte opérateur explicite. Les pages privées sensibles ne doivent pas être mises en cache ni persistées localement. Les commandes à conséquence exigent le serveur disponible ; pas d'outbox opérateur ni de succès optimiste. En cas de perte réseau : préserver une saisie non sensible en mémoire lorsque possible, signaler seulement la conséquence utile, empêcher une décision sur état incertain, proposer une revalidation. Ne pas persister de preuves, de secrets ni de dossiers sensibles dans localStorage.
+
+Shell distinct sombre/violet, identité officielle Makolo Mark, titre Makolo Platform, opérateur, navigation autorisée, accès retour Makolo et lien Admin technique seulement si habilité. Utiliser la palette #0F172A, #2B176E, #5232DB, #FF704D, #FAF7F5 avec contraste suffisant. Pas de Mark central d'intention ni imitation du shell personnel.
+
+Réemploi avant fabrication :
+1. Inventorier templates/partials, styles, tokens, icônes, JS, formulaires Django, composants de navigation, listes, tableaux, recherche, filtres, menus, confirmations, dialogues, états et feedback déjà disponibles sur main et sur les branches parallèles.
+2. Vérifier notamment templates/platform/page.html, partials/brand_head.html, static/css/platform.css et les primitives Web partagées effectivement intégrées. Les fondations Interaction Grammar de #522 ne sont pas supposées présentes sur main ; réconcilier avant adoption.
+3. Mutualiser structure et comportement ; spécialiser densité, couleurs, contexte et composition Platform par tokens/classes scoped. Une apparence différente n'impose pas de recréer le composant. Éviter la duplication de CSS/JS et les régressions des shells Profile/Space.
+4. Conserver un composant spécifique seulement si le travail est réellement distinct (investigation, file opérateur, décision forte, audit). Une extraction commune doit préserver les contrats des consommateurs existants.
+5. Ne pas introduire de framework frontend, librairie ou bundle parallèle sans besoin démontré. Les assets générés restent alignés avec le toolchain du dépôt.
+
+Navigation : Vue d'ensemble = attention ; Investiguer = recherche et contexte ; Opérations = incidents et continuité ; Confiance = vérification/litiges ; Curation = sources/opportunités ; Gouvernance = politiques/économie ; Système = mécanismes. N1 signale et oriente, N2 examine un objet et ses relations, N3 donne accès à la profondeur autorisée et au workflow owner. Respecter l'historique navigateur, liens profonds, filtres et position lorsque cela ne conserve pas de données sensibles.
+
+Listes : recherche/tri/filtre utiles, pagination, statut lisible, action principale claire, menu contextuel pour les secondaires. Icônes sémantiques différenciées ; libellé obligatoire pour les décisions fortes. Pas de select à une option sans justification, pas de titres répétés, de cartes artificielles ou de texte d'architecture dans l'interface. Vocabulaire français naturel ; ne pas afficher les noms internes de contracts ou owners comme explication produit ordinaire.
+
+États : chargement, contenu, vide établi, résultat partiel, absence d'autorité, périmé, indisponible, attente, refus, conflit, succès confirmé. Un module dégradé n'empêche pas les autres de fonctionner. Un état inconnu n'est pas sain. Afficher fraîcheur et couverture quand elles influencent une décision. Ne pas présenter un tableau vide comme la preuve de l'absence de problèmes.
+
+Accessibilité : clavier, focus, retour focus, headings, labels, tables accessibles, contraste, zoom, réduction de mouvement, annonces ciblées, alternatives aux gestes, confirmations compréhensibles. Tester plusieurs viewports Web ; sur narrow, permettre la consultation et les décisions sûres sans masquer des conséquences. Pas d'exigence de parité Flutter.
+
+## 201.7 Sécurité, audit, récupération
+
+Refus par défaut ; vérifier chaque route, cible, champ, téléchargement et action côté serveur. Tester accès direct, droits partiels et révocation après ouverture de page. CSRF, sessions, no-store des réponses sensibles, validation des redirections, minimum disclosure. Aucun secret, QR complet, token, payload brut ou donnée privée non nécessaire dans DOM, logs, audit, analytics ou exports. Evidence uniquement par endpoint owner protégé, ouverture explicite, accès minimal. Pas de lecture générale des conversations.
+
+Audit owner : acteur réel, autorité, cible, action, motif, état/version utile avant/après, résultat, date, référence de corrélation, conséquences connues. Pour une automatisation déjà autorisée, identifier le mécanisme et la règle sans inventer un acteur humain. La fédération d'audit reste une projection limitée et ne remplace aucun journal. La consultation d'éléments particulièrement sensibles doit être traçable selon le contrat propriétaire. Préserver les politiques de conservation et l'accès indépendant lorsqu'exigé.
+
+Django Admin reste inspection technique et récupération exceptionnelle. Inventorier les mutations directes qui contournent des services ; limiter progressivement après preuve d'équivalence et runbook. Aucune suppression massive de ModelAdmin. Pas de requeue générique dans Platform ; toute relance future exige owner, contexte consumer, idempotence, conséquence, revalidation et audit. La récupération exceptionnelle n'est pas une autorité permanente.
+
+## 201.8 Intelligence et mesure : limites du cycle
+
+Aucun ajout de modèle IA, fournisseur IA, agent autonome, entraînement, embeddings, prompt management, évaluation de LLM, écran IA fictif ou budget IA dans ce chantier. Ne pas confondre le package intelligence/interoperability existant avec une preuve d'IA active. Préserver ses contrats et les connexions existantes. Les algorithmes de pertinence et de rapprochement reportés restent reportés ; Platform ne doit pas les inventer pour remplir un écran.
+
+Prévoir la possibilité future de gouverner des mécanismes versionnés, mesurer erreurs, coût, qualité, biais, déploiement progressif et retour arrière lorsque ces mécanismes auront leurs propres contrats. L'autorité d'un futur agent devra être explicite, limitée et révocable ; ses propositions ne seront pas des faits. Cette orientation n'autorise aucune implémentation IA maintenant.
+
+La mesure immédiate se limite aux données établies : fiabilité opérationnelle, files et délais lorsqu'observables, qualité des sources, progression ou couverture agrégées lorsque les owners les exposent. Pour toute nouvelle métrique : question utile, définition, population, fenêtre temporelle, dénominateur, données manquantes, provenance, accès, rétention, limites et tests. Pas de score global d'utilité ni d'indicateur fictif. Les analyses scientifiques, la comptabilité générale et l'observabilité spécialisée restent dans leurs outils dédiés ; Platform peut en projeter des états sûrs si cela sert un workflow.
+
+## 201.9 Inventaire vérifié et écarts à qualifier
+
+Les lectures effectuées sur main montrent :
+- core/platform_presentation.py : modules calculés à partir des permissions effectives, Operations, Trust, Subscriptions, Recognition, Opportunity Curation, Interoperability.
+- core/platform_web_views.py : PlatformView authentifiée, contrôle de modules, projection Operations, System et Audit, recherche et autres parcours à examiner en détail.
+- authorization/platform_services.py : validation des rôles système Platform et grant transactionnel de Mandate ; ne pas présumer que toutes les procédures de délégation/révocation sont couvertes.
+- templates/platform/page.html : shell, liens nommés, recherche bornée, état observé, navigation modules, handoffs owners, tables, confirmations ; présence de libellés techniques et regroupements à évaluer selon l'expérience cible.
+- docs/architecture/platform-operator-checkpoints.md : P1–P11 documentés, limites explicites sur recherche Profile/Payment/Access/Evidence, requeue et audit.
+- e2e/specs/platform-mature.spec.mjs et platform-operator.spec.mjs : fichiers identifiés dans l'inventaire antérieur ; existence ne prouve pas succès.
+
+Les constats de manque des sections historiques 142–150 ne sont donc pas des ordres de reconstruction. Requalifier chaque surface : existante et validée / existante à corriger / partielle / absente et justifiée / hors périmètre. Ne pas confondre les fichiers de tests, leur exécution et leur résultat. Les parcours de finance, assistance, qualité produit, portée territoriale, gouvernance d'autorité et mesure élargie sont des besoins à instruire, non des fonctionnalités attestées.
+
+## 201.10 Programme backend puis Web
+
+| Lot | Livrable attendu | Réemploi / gate |
+|---|---|---|
+| L0 | Audit HEAD, PR, migrations, tests, CI, routes, permissions, owner services, templates et assets ; matrice P1–P11 et écarts | Aucun code dupliqué ; contrat par workflow |
+| L1 | Autorité opérateur, capacités, scopes supportés, cycle de mandats | Authorization ; tests rôles limités, octroi, révocation et accès direct |
+| L2 | Projections de lecture, attention, recherche et investigation | Selectors owners ; limites, pagination, disclosure, performance |
+| L3 | Opérations, assistance et continuité ; commandes lifecycle/modération | Services existants, incidents, notifications, audit ; aucune nouvelle vérité |
+| L4 | Confiance et curation | Trust/Opportunity ; preuve protégée, transitions, fusion, conflits |
+| L5 | Gouvernance, abonnements, Recognition, finance justifiée | Subscriptions/Recognition/Payment/Commerce ; séparation des économies |
+| L6 | Système, interopérabilité, audit et sécurité | Operations/System ; observation sans secrets ni requeue générique |
+| L7 | Qualité produit et réseau, métriques réellement supportées | Analytics/owners ; définitions et agrégats ; aucune IA |
+| L8 | Consolidation Web et réemploi des composants, parcours complets | Shell existant, primitives partagées, accessibilité, responsive ; zéro Flutter |
+| L9 | Qualification transversale et runbook | Tests, PostgreSQL, CI, recette et contrôle des bypass Admin |
+
+Ordre de principe : contrats propriétaires et backend avant une nouvelle présentation ; livrer des tranches verticales complètes lorsque les owners sont prêts. Les surfaces existantes restent utilisables. Les lots ne sont pas des obligations de créer dix systèmes. L0 détermine les corrections réelles et les dépendances ; une lacune non justifiée n'est pas un chantier. Pas de branche d'implémentation concurrente sur les mêmes fichiers.
+
+## 201.11 Critères de recette et clôture
+
+Matrice minimale :
+- anonyme, authentifié sans mandat, staff technique seul, opérateur limité Trust/Curation/Subscription/Recognition, opérateur multi-capacités, administrateur Platform, mandat révoqué ; menus et routes cohérents, aucune fuite de count ;
+- décision valide, motif absent, transition interdite, état périmé, double soumission, concurrence, échec transactionnel, audit et notification ; refus sans effet ;
+- recherche vide/partielle, donnée ancienne, cible inaccessible, panne locale d'un module, absence de heartbeat ; aucun faux état sain ;
+- Evidence et données privées : accès direct non autorisé, révocation, no-store, absence de secrets dans page/log/export ;
+- parcours owner et Platform cohérents, absence de mutation brute Admin contournant la règle ou exception explicitement documentée ;
+- desktop, tablette, narrow Web, clavier, focus, contrastes, navigation et formulaires ; non-régression Profile/Space et assets partagés.
+
+Tests Django ciblés puis élargis, manage.py check, makemigrations --check, PostgreSQL pour concurrence et contraintes, Security/API Contract, E2E navigateur et accessibilité, build Web si assets modifiés. Aucune migration sans besoin owner ; sauvegarde/rollback si destructive. CI verte avant merge, vérification main après intégration, recette runtime selon environnement autorisé. Aucun test Flutter ajouté par ce chantier ; ne pas désactiver les gates existantes du dépôt.
+
+Un lot est livré seulement si son parcours, ses permissions, effets, audit, erreurs et tests sont établis ; un rapport de qualification cite le HEAD, commandes, résultats, limites et prochaine action. Une route ou un document ne vaut pas certification. Aucun succès fictif.
+
+## 201.12 Décisions encore ouvertes, sans bloquer le périmètre établi
+
+À instruire avec le besoin réel : seuils et autorités indépendantes pour décisions sensibles ; portée territoriale et délégation ; owner d'une éventuelle file assistance persistante ; règles d'audit de lecture sensible et conservation ; périmètre financier et rapprochement ; métriques de réussite et couverture ; regroupements finaux de navigation ; procédure de récupération exceptionnelle. Aucun modèle, permission ou UI fictive pour les anticiper. Les extensions IA et portail développeur nécessitent un nouveau contrat et une décision explicite.
+
+**Décisions closes pour ce cycle :** Web uniquement ; aucune IA nouvelle ; paiement/facturation client hors Platform ; réutilisation prioritaire des composants et services ; autorité canonique ; Django Admin technique distinct ; pas de reconstruction des P1–P11 sans audit. Ce contrat est la base de préparation de l'implémentation, pas une autorisation de modifier main sans revue et gates.
+
+
+---
+
+# 213. Contrat normatif de la fabrique et de l'exploitation du produit — 31 décembre 2026
+
+**Statut : spécification de cible à relire avant implémentation ; complément normatif aux sections historiques et à la consolidation du 30 décembre.** En cas de divergence de périmètre, cette section prévaut. Le rapport de révision du 31 décembre reste une preuve bornée des travaux déjà effectués ; il ne ferme pas la présente spécification. Ne pas confondre les deux sections historiques numérotées 201 : la consolidation datée du 30 décembre est celle qui concerne la préparation backend/Web.
+
+## 213.1 Mission : fabriquer, distribuer, gouverner et maintenir les moyens d'action
+
+Makolo Personnel et Espace sont la cafétéria où les personnes et les organisations utilisent les services ; Makolo Platform est la boulangerie où les responsables préparent et font évoluer l'offre ; Django Admin et l'infrastructure technique sont le four et ses commandes de maintenance.
+
+Platform doit permettre la gestion du produit Makolo, pas seulement sa supervision. Les travaux normaux récurrents de configuration métier, publication, distribution, entretien, contrôle et assistance doivent être accessibles aux autorités compétentes. Il ne s'agit ni de l'ERP de la société exploitante, ni d'un Space, ni d'un second moteur métier.
+
+**Une seule BDD Django par environnement**, mêmes identifiants, mêmes modèles propriétaires, mêmes transactions, mêmes invariants et services. Aucun transfert, import/export ou synchronisation entre une prétendue BDD Platform et une BDD Makolo. SQLite de développement et PostgreSQL de déploiement sont des environnements distincts, jamais des répliques implicites. Les données de test sont isolées de la production. Les projections et caches autorisés ne deviennent pas des vérités concurrentes. Une BDD commune ne confère aucun accès global aux opérateurs ; les secrets restent sous contrôle technique.
+
+Platform : Web uniquement. Les utilisateurs continuent à utiliser Web/Flutter ; aucune application Flutter Platform et aucune nouvelle IA dans ce cycle. Les intégrations non IA sont dans le périmètre si leur usage est justifié. Les mécanismes Intelligence existants sont préservés sans activer de nouvelles capacités IA.
+
+## 213.2 Audit daté et limites de preuve
+
+Dépôt TraditionLearningCommunity/makolo, PR #539, base examinée eac884528d83cbab9f9ea84b7281d66c495ebe63 ; main c08012ae7684350d9a1e5dec42bd58ffba17f9fc. PR ouvertes #522, #536, #538, #539. Refaire la réconciliation avant toute écriture applicative. Sources directes : config/settings.py et base_settings.py ; core/platform_presentation.py, platform_web_urls.py, platform_web_views.py ; authorization/constants.py et models.py ; subscriptions/models.py, runtime_models.py, billing_models.py, transition_models.py, services.py, billing_services.py, entitlements.py, web_urls.py ; operations/subscription_views.py et urls.py ; intelligence/models.py, capabilities.py, credentials.py, interoperability.py, admin.py ; interoperability/{registry,connections,actions,extensions,webhooks,projections}.py ; modèles accounts, organizations, activities, opportunities, payments, trust, automation, notifications, topics, geography, presentations, sharing, requirements, funding, obtention, growth, recognition, personal_assets, journeys, access, capacity, commerce, services ; analytics_app/canonical.py ; recognition/governance_services.py. Références : blueprint, Z16 interoperability consumable contracts, frontière Admin et rapport platform-operator-revision-2026-12-31. Les modèles et signatures ont été inspectés pour établir les propriétaires ; cela ne constitue pas un examen exhaustif de chaque service, migration, test ou contrat utilisateur. Les chemins supposés intelligence/services.py et core/platform_api_views.py n'ont pas été trouvés ; ne pas en déduire l'absence des fonctions concernées.
+
+Constats : une seule configuration DATABASES.default (SQLite/PostgreSQL) ; six familles de modules projetées par platform_modules_for ; routes Web de consultation, décisions, Trust, Curation, Subscriptions, Recognition, Système, audit, investigation et interopérabilité. Subscriptions possède déjà des commandes de catalogue détaillées dans Operations. Interoperability Platform est essentiellement GET : elle appelle build_interoperability_payload sans passer de registries installés et projette les connexions de scope PLATFORM. Le modèle Intelligence contient des protocoles Tavily/Exa et LLM, un credential chiffré et des routes de capacités. Ce n'est pas un catalogue général d'adaptateurs : les capacités persistées actuelles sont génération, embeddings, rerank et recherche Web ; Drive n'y est pas démontré. Les registries M7 savent décrire providers/actions/extensions/webhooks ; Z16 documente l'absence historique de catalogue installé hors tests. Aucun droit distinct use/manage pour Intelligence dans ce contrat historique ; l'autorité Platform ne donne pas accès aux connexions Space. La publication d'une capacité globale aux utilisateurs est un besoin distinct de l'accès administratif à la connexion.
+
+Qualification rapportée par intégrateur : 72/72 SQLite au schéma courant, 11 scénarios navigateur synthétiques, build Web réussi ; non reproduite ici. GitHub Actions du SHA eac8845 : API Contract, Subscriptions, Recognition et plusieurs suites PostgreSQL réussies ; CI principale en cours lors de la lecture ; Security supply chain échoué (run 52983305779). Aucun merge autorisé sur ce résultat. Les pièces jointes UX locales n'ont pas été intégralement relues dans cet audit ; les références GitHub et le rapport précédent constituent la base disponible. Les études métier ci-dessous sont des scénarios contractuels, pas des entretiens empiriques.
+
+## 213.3 Inventaire de couverture : partir de l'offre utilisateur
+
+Légende : E = mécanisme propriétaire observé ; P = couverture Platform partielle ou à qualifier ; S = spécification nécessaire avant développement ; X = reste chez l'utilisateur ou dans l'administration technique. E ne signifie pas opérationnel ni testé.
+
+| ID | Service rendu / matière à gouverner | Owner(s) | Travail Platform attendu et frontière | État |
+|---|---|---|---|---|
+| F01 | Identité, inscription, compte, session | Accounts, Authorization, Trust | Politiques d'accès, assistance ciblée, sécurité et investigation autorisée ; le compte reste à la personne | E/P |
+| F02 | Organisations, équipes, groupes, huit archétypes métier | Organizations, Groups, Authorization | Gouvernance des règles communes, vérification, lifecycle et recours ; pas de gestion quotidienne du Space | E/P |
+| F03 | Responsabilités internes Makolo | Authorization | Demande, attribution, durée, révocation, revue et audit des mandats Platform | E/S |
+| F04 | Fonctionnalités et limites du produit | Subscriptions FeatureDefinition et owners d'enforcement | Catalogue des capacités natives et réellement installées ; définition des droits et limites ; pas de feature fictive | E/P |
+| F05 | Offres et abonnements | Subscriptions | Préparer, versionner, composer, tarifer, publier, retirer et suivre les offres Profile/Space | E/P |
+| F06 | Acquisition et changements d'offre | Subscriptions, Requirements, Payment | Reviews, exceptions, transitions, support, conséquences et audit ; achat et paiement restent chez le titulaire | E/P |
+| F07 | Connexions externes | Interoperability, Intelligence, adapters propriétaires | Installer par livraison technique, configurer, tester, publier, distribuer, suspendre et observer ; consentement individuel hors Platform | E/S |
+| F08 | Actions, extensions, webhooks | M7 registries, owners, Domain Events | Gouverner le catalogue installé, surfaces autorisées, déclenchements et conséquences ; pas d'exécution arbitraire | E/S |
+| F09 | Découvrir, recherche, opportunités | Opportunities, Discovery, Topics, Geography | Sources, qualité, provenance, curation, taxonomies communes si owner et autorité établis ; pas d'IA nouvelle | E/P |
+| F10 | Territoires et lieux | Geography | Référentiels partagés légitimes, couverture observée ; les lieux propres à un Space restent sous son autorité | E/S |
+| F11 | Now, En cours, Mark, Démarches | Activity, Journey, Preparation, Discovery | Observer les blocages agrégés, diagnostiquer un cas autorisé ; ne pas décider les intentions d'un Profile | E/S |
+| F12 | Prérequis, formulaires, ressources et readiness | Requirements, Questionnaires, PersonalAssets, Preparation, Proof | Gouverner seulement les définitions communes dont Makolo est propriétaire ; aucune copie de documents privés ni readiness parallèle | E/S |
+| F13 | Activités et occurrences, huit métiers | Activity et verticales Events, Services, Transport, Funding, Obtention et autres owners | Politiques communes, modération et investigation ; la configuration métier de chaque activité reste à son porteur | E/P |
+| F14 | Jour J, Live, accès, scanners, capacité et placement | Operations, Access, Capacity, Scanner et owner Placement | Incidents et fiabilité globale, investigation bornée ; ne pas gérer une file terrain sans mandat du porteur | E/P |
+| F15 | Commerce, commandes et transactions | Commerce, Payment | Politiques communes applicables, disponibilité des moyens de paiement, anomalies et rapprochement légitime | E/S |
+| F16 | Reconnaissance, avantages et récompenses | Recognition, Loyalty, Partners selon propriété | Politiques, simulation, publication, catalogue Makolo et audit ; pas de confusion argent/crédits ni programme local absorbé | E/P |
+| F17 | Confiance, vérifications, preuves, signalements | Trust | Files, décisions, conséquences, recours selon contrat ; preuves ouvertes explicitement et seulement au besoin | E/P |
+| F18 | Conversations, notifications et automatisations | Conversations, Notifications, Automation | Paramétrer les mécanismes globaux réellement propriétaires ; superviser livraisons, incidents et règles ; pas de lecture générale des messages | E/P |
+| F19 | Partage, passeports, présentation, documents | Sharing, Presentations, PersonalAssets | Gouverner les modèles publics officiels si propriétaire ; ne pas modifier les thèmes ou pièces privés de tiers | E/S |
+| F20 | Assistance | Operations, owners concernés, Conversations si contrat | Incident existant, recherche autorisée, orientation, suivi ; une file de demandes support distincte exige son contrat | E/S |
+| F21 | Qualité produit et pilotage réseau | Analytics, Growth, Geography et owners | Mesures de réussite et blocages avec population, période, couverture et droit établis | E/S |
+| F22 | Système et continuité | Operations, Domain Events, providers, infrastructure | État, incidents, disponibilité, diagnostic et procédures sûres ; pas de relance générique | E/P |
+| F23 | Gouvernance et contrôle | Authorization, Trust, Subscriptions, Recognition, autres owners | Politiques versionnées, décisions, responsabilités, audit et recours | E/P |
+| F24 | Sécurité et protection des données | Accounts, Authorization, Trust, owners, infrastructure | Sécurité des accès, incident et droits de protection selon procédure établie ; pas d'extraction générale de données | E/S |
+| F25 | Publications, promotions, partenariats et CRM | Promotions, Partners, Growth, CRM, owners | Gérer uniquement les campagnes et relations dont Makolo est responsable, si contrat Platform ; celles des Spaces restent chez eux | E/S |
+| F26 | Configuration framework, secrets, migrations et forensic | Django Admin / ingénierie | Maintenance technique, procédures exceptionnelles, aucun CRUD métier de convenance | X |
+| F27 | IA et agents intelligents | Intelligence et futurs owners | Préserver acquis et frontières, aucune nouvelle intégration IA maintenant | X |
+
+Ce catalogue est la matrice cible de couverture, pas un ordre de créer 27 modules. F10/F12/F19/F25 nécessitent de distinguer un référentiel ou un service officiel Makolo d'un contenu appartenant à un utilisateur. L'existence du modèle seul ne justifie ni écran ni droit Platform. Pour chaque F, compléter la fiche : parcours utilisateur source, opérateur responsable, données, service owner, routes, permission exacte, tests, migration éventuelle, couverture effective et preuve de recette. Lorsque le contrat propriétaire n'est pas établi, ne pas implémenter une mutation spéculative.
+
+## 213.4 Spécification détaillée : atelier Offres et abonnements
+
+Réutiliser FeatureDefinition, SubscriptionPlan, PlanVersion, PlanBenefit, PlanEntitlement, PlanVersionBillingTerms, Subscription, SubscriptionItem, EntitlementGrant, SubscriptionTransition, SubscriptionRequirementAssessment et SubscriptionBillingObligation. Services publish_plan_version/retire_plan_version et resolve_effective_entitlements/resolve_entitlement ; routes Operations subscriptions/catalog, versions/edit/publish/retire, benefits, entitlements, requirements, support, reviews et grants. Les écrans ne doivent pas exposer ces noms comme langage de travail.
+
+Parcours catalogue : liste recherchable et filtrable par cible, statut, type ; ouvrir une offre et ses versions ; créer un brouillon Profile/Space, offre principale ou complément selon types supportés ; nom et description, présentation, avantages, fonctionnalités et valeurs typées, conditions, mode d'acquisition, prix/devise/période et règles de facturation réellement supportées ; aperçu tel que le titulaire le verra ; validation complète par owner ; confirmation, publication, retrait et historique. La définition technique d'une feature (enforcement, type, agrégation, usage provider) n'est pas un simple texte commercial modifiable librement. N'exposer la création de nouvelles features qu'avec enforcement réellement implémenté et procédure owner ; pas de droit fictif.
+
+Avantage présenté ≠ droit effectif. Prix ≠ paiement. Éligibilité ≠ possession d'une preuve. Un brouillon ne peut être souscrit. Une version publiée reste immuable selon owner ; nouvelle version pour changement structurel. Ne jamais changer rétroactivement les conditions d'un abonné ni le faire migrer sans transition contractuelle. Avant publication, vérifier la prochaine version, les dépendances, conditions de facturation, droits, compatibilité et conséquences. Ne pas inventer une obligation de validation indépendante si non contractualisée ; proposer une séparation lorsque risque justifié.
+
+Parcours gestion : recherche bornée des abonnements par référence et titulaire autorisé ; état actuel et version, historique, droits effectifs et provenance, conditions non satisfaites, obligation de paiement et résultat owner ; décision de review, attribution/révocation d'un droit exceptionnel, traitement des transitions selon permissions distinctes. Le grant-only n'hérite pas de la recherche globale ni de la création arbitraire. Les listes bornées de 30/40 objets du hub actuel sont des aperçus, pas le catalogue complet ; raccorder pagination, recherche et destinations de travail réelles. Vérifier les formulaires de facturation et de création de features plutôt que supposer leur couverture à partir des classes.
+
+Autorités existantes : platform.subscriptions.catalog.view/manage, platform.subscriptions.view/manage, platform.subscriptions.grants.manage, platform.subscriptions.reviews.manage. Ne pas confondre ces droits avec SPACE_SUBSCRIPTION_MANAGE. Les achats, paiement, résiliation et factures personnels/collectifs restent chez le titulaire. L'obligation et le paiement canonique sont liés, jamais dupliqués par Platform.
+
+Recette verticale obligatoire : un opérateur prépare et publie une offre test ; la même version apparaît au Profile/Space éligible dans son catalogue ; l'utilisateur souscrit par son parcours existant ; le droit effectif est calculé par Subscriptions ; le changement est observable par l'opérateur autorisé ; retrait/version suivante n'altère pas les droits historiques hors transition ; refus de publication invalide, concurrence, double commande, droit insuffisant, version périmée et conditions non remplies. Aucune transaction réelle en recette. Les clients Web et Flutter existants doivent consommer le même contrat ; pas de développement Flutter Platform.
+
+## 213.5 Spécification détaillée : atelier Connexions, services et extensions
+
+### Concepts à distinguer
+
+- Définition technique d'un fournisseur/adaptateur : code effectivement livré et enregistré, fonctions supportées, domaine propriétaire.
+- Capacité : service rendu à un utilisateur ou au système (rechercher, lire un document, importer, synchroniser selon contrat). Une capability M7 technique n'est pas automatiquement une feature commerciale Subscriptions.
+- Configuration globale : instance d'une connexion administrée pour Makolo, environnement, état, paramètres et références de secrets ; persistance chez l'owner.
+- Publication/distribution : politique rendant une capacité réelle accessible à un public, territoire ou offre, selon droits supportés ; distincte de la configuration de credential.
+- Connexion individuelle : consentement et compte d'un Profile ou d'un Space. Le credential et le contenu restent chez leur titulaire/owner.
+- Action : contrat d'exécution autorisé, entrée/sortie, effet, idempotence et audit. Extension : composition de surfaces/actions déclarées. Webhook : livraison d'événements explicitement autorisée, sans exposition des payloads privés.
+- Entitlement : condition d'accès/limite calculée par Subscriptions, pas une permission d'administration et pas un consentement externe.
+
+M7 reste provider-neutral. Intelligence.ProviderConnection / ProviderCredential / IntelligenceRoute restent propriétaires de leurs protocoles actuels, pas une table universelle pour Drive, paiement ou calendrier. Les adapters Payments, géocodage, notifications et autres restent chez leurs owners. Ne pas ajouter un type dans ProviderProtocol pour faire croire à une intégration. Réutiliser ConnectionRef, scopes, registries et Z16. Vérifier le catalogue effectivement installé au runtime. L'enregistrement d'un adaptateur nécessite une livraison de code revue, pas l'exécution de scripts ou URLs arbitraires saisis dans Platform.
+
+### Parcours opérateur
+
+1. Catalogue : distinguer installé, configurable, configuré, testé, publié, suspendu et indisponible. Ces états sont sémantiques, à composer à partir des faits owners ; pas d'enum ou table imposée.
+2. Ouvrir une intégration : description humaine, usages possibles, public, owner, état, configuration existante, fonctions réellement supportées, dépendances et coût/quota si mesurés.
+3. Configurer : paramètres non sensibles validés par l'adaptateur, environnement, référence de credential, options permises, scope ; création/édition seulement par service owner et permission. Réutiliser le mécanisme chiffré lorsque pertinent. Rotation/révocation par workflow protégé, jamais lecture du secret. Les secrets d'infrastructure demeurent hors UI métier.
+4. Vérifier : test non destructif borné et observable, sans données privées ni appel payant non approuvé ; résultat daté, erreur sûre, distinction test réussi et service publié.
+5. Distribuer : préparer une politique d'éligibilité et exposition Profile/Space ; relier aux FeatureDefinitions existantes si le domaine possède un enforcement réel ; vérifier territoire/offre/public, quotas, consentement et effets ; publier une capacité uniquement si son adaptateur et son parcours utilisateur sont réellement disponibles.
+6. Utiliser : l'utilisateur découvre uniquement les capacités disponibles à son contexte et peut autoriser sa connexion personnelle/collective lorsque nécessaire. Une capacité gérée avec credential global peut être utilisée via le service owner au bénéfice d'un utilisateur sans révéler la connexion administrative ni lui accorder platform.manage.
+7. Superviser : disponibilité observée, consommation/quota/coût si enregistrés, erreurs, incidents, version, état de consentement minimal lorsque légitime. Pas de lecture des documents, recherches ou messages individuels sans besoin et autorité.
+8. Suspendre/retirer : distinguer retrait du catalogue, révocation individuelle, indisponibilité technique et désactivation globale ; évaluer travaux en cours, obligations et repli ; notifier les personnes concernées selon contrat ; conserver les références et historiques nécessaires. Pas de transfert automatique de données entre fournisseurs.
+
+### Autorité et sécurité
+
+L'autorité actuelle platform.manage couvre la projection administrative de connexions Platform ; Z16 ne sépare pas use/manage. Ne pas étendre ce droit à tous les utilisateurs. Spécifier et faire approuver des permissions fines de consultation, configuration, publication et exploitation lorsqu'elles sont réellement nécessaires ; Authorization reste le seul owner. Un droit d'usage effectif dépend de la disponibilité de la capacité, du contexte, du droit métier, de l'entitlement éventuel, de la connexion et du consentement, vérifiés côté serveur à chaque action. Un opérateur Platform ne peut administrer la connexion privée d'un Space du seul fait de son mandat Platform. La capacité globale publiée ne doit pas exposer ses credentials ni son endpoint interne.
+
+Les connexions externes doivent utiliser des adaptateurs approuvés, politiques réseau et destinations contrôlées, validation des entrées, limites de temps/consommation, sécurité OAuth et révocation, minimum disclosure et audit des mutations. Ne pas créer de proxy HTTP ou webhook générique ouvert. Protection contre les fuites de secrets, redirections et accès réseau non autorisés ; sécurité testée sans divulgation de détails sensibles. Les credentials sont écrits via un canal protégé et jamais renvoyés au navigateur, logs ou exports. Les réponses privées sont no-store.
+
+### Cas concrets et statut
+
+Tavily : protocole TAVILY_SEARCH déclaré, WEB_RESEARCH dans Intelligence ; vérifier adaptateur, routage, disponibilité, coût et contrat d'usage avant publication. Une recherche Web non IA peut être étudiée sans déclencher de génération, embeddings ou agents. Ne pas supposer que le provider est actif ou financé. Si l'usage requiert une IA reportée, rester hors cycle.
+
+Google Drive : besoin de mobilisation de documents externes dans les ressources/préparation/démarches ; vérifier d'abord si un adaptateur existe réellement. Sinon écrire contrat propriétaire d'import/référence, OAuth consentement, portée minimale, droits d'accès, révocation et synchronisation avant implémentation. Un document disponible dans Drive ne satisfait pas automatiquement un Requirement. Pas d'accès aux fichiers privés depuis Platform. Ne pas annoncer Drive actif tant que la tranche complète n'est pas démontrée.
+
+Autres intégrations : calendrier, paiement, cartographie, notifications, stockage, services métiers — auditer leurs adapters et propriétaires, ne pas les absorber dans Intelligence. Priorité à celles déjà utilisées par Makolo et dont l'administration produit est justifiée. Aucun catalogue commercial externe ni marketplace arbitraire dans ce cycle.
+
+### Contrats de données et recette
+
+Étendre les projections Z16 sans casser leur scope : catalogue publié autorisé distinct des connexions privées ; disponibilité, connected, usable, manageable demeurent distincts. Une action doit être liée à sa capacité, à son owner, à la connexion pertinente (pas simplement « n'importe quelle connexion utilisable »), à l'autorité, à l'entitlement si applicable, à la fraîcheur et au consentement. Les DTO ne sérialisent ni handler, callable, credential ni payload privé. Les registries génériques actuels peuvent être vides ; le frontend ne fabrique aucune ligne. Le besoin éventuel de persistance de politique de distribution et versionnement doit être justifié par le domaine propriétaire et comparé aux relations/entitlements existants avant migration.
+
+Recette verticale : adaptateur réellement installé en environnement de test, configuration par opérateur autorisé, vérification non destructive, publication à un public test, apparition dans le catalogue Profile/Space éligible, consentement si requis, action owner avec résultat vérifiable, refus autre Profile/Space, droit révoqué, entitlement absent, secret invalide, désactivation et absence de fuite. Tester quotas et coûts seulement lorsqu'un contrat les définit. Aucun accès réseau externe payant non approuvé. Une maquette, un registre in-memory ou un statut vert ne suffit pas.
+
+## 213.6 Autres ateliers métier et parcours de travail
+
+**Gouvernance des autorités.** Liste des opérateurs autorisés, identité, mandat actuel, portée, origine, expiration et historique ; parcours demande/octroi/révocation via Authorization, pas de simple modification Role. Distinguer responsabilité Assignment et autorité Mandate ; Team/Group sans autorité implicite. Exiger règles d'attribution, interdiction auto-élévation, indépendance si nécessaire, revalidation immédiate sur POST. Le service grant_platform_role existant est une fondation, non preuve d'un workflow complet. Définir la politique de délégation et les permissions manquantes avant mutation.
+
+**Recognition et économie.** Règles, conditions, avantages, récompenses, achievements, simulation, version, calendrier de publication, effets sur utilisateurs, audit. Réutiliser recognition.governance_services, fingerprint exact de configuration et preuve de simulation ; aucune réutilisation d'une ancienne confirmation. Les crédits de Recognition ne sont pas de l'argent ni des crédits achetés d'un produit futur. Les programmes Loyalty/Partners propres aux Spaces restent à leurs owners.
+
+**Finance et moyens de paiement.** Séparer économie Makolo, fonds des utilisateurs et des Spaces, facturation de la société. PaymentObligation, Payment, Refund, PaymentEvent, FinancialAllocation/Line, LedgerEntry et FundsCustody existent ; ne pas déduire de leur présence un droit financier global. Étudier configuration des moyens de paiement effectivement supportés, tarifs et commissions contractuels, rapprochement, obligations, anomalies, remboursements autorisés, séparation des responsabilités et audit. Aucun changement direct de solde, remboursement ou allocation dans Platform sans service et autorité explicitement définis. Comptabilité générale et secrets techniques hors Platform. Les utilisateurs continuent leurs transactions dans leur expérience.
+
+**Référentiels et contenu commun.** Topics, Geography, modèles officiels de présentation, définitions communes de Requirements et autres ressources dont Makolo est réellement propriétaire. Étudier création, révision, publication, fusion, retrait, dépendances et traductions selon chaque owner. Ne pas faire un CMS générique ; ne jamais administrer un document, formulaire, lieu ou thème d'un Space à sa place. Les référentiels techniques immuables restent dans code/migrations lorsque c'est leur contrat.
+
+**Curation et réseau.** Opportunités, sources, provenance, vérification, révisions, submissions, rapprochement, fusion et retrait ; distinguer fait déclaré/observé/vérifié/déduit. Préserver Journey en cours et historique lors de révision selon owner. Étudier couverture territoriale et sujets avec dénominateur et données manquantes ; ne pas confondre nombre de lieux et couverture. Aucun algorithme IA nouveau.
+
+**Confiance et modération.** Files de vérification, signalements, litiges, preuves protégées, décisions admissibles, recours et rétablissement lorsque owner le prévoit. Distinguer suspicion et constat. Event n'est qu'une verticale ; toute extension de modération Activity nécessite son propre contrat. Un opérateur ne possède pas l'autorité du Space. Pas de suppression de données comme sanction implicite.
+
+**Assistance et investigation.** Partir d'un problème concret : identifier la cible et contexte autorisés, examiner les faits et conséquences, orienter vers l'owner, créer/suivre un incident lorsque justifié. OperationsIncident SUPPORT existe mais n'est pas un ticket universel. Une file Support persistante, assignation, délais, communication et escalade nécessitent décision propriétaire. Pas de lecture générale des conversations, impersonation, recherche PII universelle ni accès à des preuves sans permission.
+
+**Opérations et système.** Signaux→situations→traitement et suivi. Incidents, notifications, automatisations, workers, Domain Events, services externes, disponibilité. Afficher l'origine d'un signal critique ; distinguer inconnu et sain. Les volumes ont période, population et provenance lorsqu'établies. Ne pas inventer une relance ou une file : raccorder au parcours owner, ou identifier l'écart. Les paramètres de règles globales doivent être distingués des automatisations propres aux Spaces. Infrastructure, déploiements, migrations, secrets, logs profonds et réparations rares restent dans leurs outils.
+
+**Pilotage produit et territoire.** Mesurer les actions effectivement accomplies, obstacles, délais, qualité des sources et disponibilité ; pour chaque mesure définir question, population, dénominateur, fenêtre, couverture, droit, rétention. Réutiliser analytics_app.canonical (journey_funnel, access_summary, commerce_summary, payment_summary, capacity_summary), sans extrapoler une mesure activité/Space à tout Makolo. Pas de score global inventé, de surveillance individuelle ni de KPI décoratif. La définition des droits d'agrégation Platform et de la couverture territoriale est encore ouverte.
+
+**Journal et contrôle.** Intervention humaine, cible nommée lorsque établie et autorisée, acteur, moment, motif, changement, résultat et conséquence. Conserver les traces owner ; regrouper seulement avec corrélation fiable. Pour les nouvelles interventions, auditer la corrélation existante avant ajout. Une trace historique sans nom peut afficher référence et lien autorisé ; un nom courant ne doit pas être présenté comme nom historique. Les deux traces de la recette ne doivent pas être supprimées ni fusionnées par heure. Le motif de démonstration « thhh » ne prouve pas à lui seul une règle de validation insuffisante ; tester la pertinence métier des exigences de motif.
+
+## 213.7 Architecture de l'information et UX Web
+
+Organiser le travail autour de quatre familles (proposition à qualifier par scénarios) : **Produit et services** (offres, capacités, connexions, référentiels et curation) ; **Gouvernance** (autorités, politiques, économie, confiance) ; **Exploitation** (assistance, opérations, système, journal) ; **Pilotage** (qualité et réseau). Vue d'ensemble et investigation sont transverses. Ce ne sont pas des menus obligatoires. Un opérateur limité ne voit que ses parcours réels, pas la taxonomie complète. Conserver les liens profonds existants et réutiliser les vues propriétaires ; intégrer les parcours Operations Subscriptions au shell Platform sans deuxième moteur.
+
+Identité et session visibles ; distinguer nom/identifiant, responsabilités humaines établies, droits et navigation. Le bouton « Mes responsabilités » ne doit pas simplement répéter les modules techniques, et « Mes capacités » ne doit pas répéter la sidebar. Vue d'ensemble répond à ce qui demande attention, y compris revue de publication, vérification, incident ou décision selon droit ; ne pas reproduire les pages spécialisées. Offres et connexions sont des ateliers de préparation et publication, pas uniquement des tableaux de consultation. L'opérateur doit pouvoir accomplir son travail sans passer par Django Admin pour les opérations métier ordinaires.
+
+N1 attention et orientation ; N2 compréhension et travail contextualisé ; N3 détail et action owner autorisés. Les titres et menus utilisent la même terminologie. Les codes, noms de modèles et justifications d'architecture restent dans documentation/profondeur technique. Montrer la fraîcheur et les limites lorsqu'elles changent une décision. Préserver les acquis de la révision : Mark, identité, gestion de session, navigation sticky, contrôles responsives et libellés humains. Traiter PL-001–036 avec déduplication ; notamment journal cible/corrélation, colonne stable, signal critique contextualisé, statistiques système, parcours des connexions, redondances et couverture réelle. Les données de démonstration restent identifiables.
+
+Réemploi prioritaire des primitives et partials Web existants, design tokens scoped, pas de framework ou bundle concurrent. Les tables, listes, formulaires, filtres, dialogues, menus et confirmations suivent Interaction Grammar lorsqu'intégrée. Web desktop/tablette/compact, accessibilité clavier et focus. Présentation compose les données acquises ; serveur décide. Aucun stockage local de dossiers opérateur sensibles ni outbox de décision forte.
+
+## 213.8 Contrat de livraison et qualification
+
+| Lot | Objectif et dépendance | Acceptation |
+|---|---|---|
+| F0 | Inventaire exhaustif par parcours Personnel/Espace, matrice F01–F27, vérification des sources, tests et collisions | chaque service classé réutiliser/raccorder/corriger/compléter/hors périmètre/arbitrage ; preuve par fichier et parcours |
+| F1 | Identité et autorité, contrat des permissions manquantes | acteurs et mandats vérifiables, aucun droit implicite, refus/révocation testés |
+| F2 | Atelier Offres et abonnements, priorité | création/version/publication → même offre chez utilisateur → droit effectif et support ; propriétaires préservés |
+| F3 | Atelier Connexions et capacités, priorité | catalogue réel, configuration sécurisée, publication et usage d'une capacité non IA de bout en bout ; décisions owner/autorité closes |
+| F4 | Référentiels officiels, curation, confiance, modération | parcours versionnés et décisions owner, frontières Space respectées |
+| F5 | Gouvernance, Recognition et économie | politiques, simulation, publication et audit ; finance uniquement après contrat de périmètre |
+| F6 | Assistance, investigations, opérations, système | traitement et diagnostic contextualisés ; limites réelles et no-secret |
+| F7 | Pilotage qualité/réseau et audit transversal | définitions et droits établis, aucune métrique ou corrélation fictive |
+| F8 | Consolidation UX Web et raccordements de tous les ateliers | parcours réels, composants réutilisés, aucune duplication, recette représentative |
+| F9 | Qualification et réception | tests, CI, PostgreSQL, sécurité, E2E, accessibilité, recette humaine et vérification main après merge autorisé |
+
+Les lots sont des responsabilités et gates, pas une obligation de reconstruire. Les corrections indépendantes peuvent avancer pendant les arbitrages métier. Le travail actuel de #539 constitue l'acquis de départ ; ne pas effacer les modifications eac8845, ne pas interrompre les CI. Rapprocher les travaux #522/#536/#538 avant modification des surfaces communes. Chaque lot a un owner intégrateur, base SHA, scope, interdits, preuves et état. Aucun merge direct main, aucun déploiement ni changement des droits réels dans ce contrat documentaire.
+
+Tests : catalogue/connexion publiée et visible dans la même BDD par le titulaire éligible ; version et transition contractuelles ; permissions use/manage séparées selon contrat ; refus d'un compte sans mandat, accès direct, IDOR, CSRF, révocation, concurrence, double soumission, état périmé, transaction rollback, secret absent, non-régression Profile/Space. Django check, makemigrations --check, migrations historiques, PostgreSQL selon contraintes, Security/API Contract, build Web, E2E et accessibilité. Fixtures multi-opérateurs distinctes, cas réels représentatifs mais synthétiques, environnement de recette isolé, aucun paiement/appel externe réel non approuvé. Les tests verts ne remplacent pas l'évaluation du travail utilisateur.
+
+Décisions à arbitrer avant extension : permissions de gestion/publication des connexions et de leur usage distinctes ; owner et représentation de la politique de distribution ; quotas et facturation des services externes ; règles de délégation et attribution indépendante ; politique des référentiels communs ; finance/rapprochement ; owner Support et SLA ; métriques et autorité globale/territoriale ; rétention/audit sensible. Ne pas transformer ces besoins en placeholders. Les capacités déjà contractualisées peuvent être raccordées sans attendre.
+
+**Critère fondamental de réception :** un responsable peut préparer et publier un moyen d'action, le titulaire autorisé peut effectivement l'utiliser dans Makolo, et les responsables peuvent en gouverner les conséquences, avec les mêmes faits et la même BDD, sans contourner les propriétaires métier ni Django Admin technique. La simple présence de pages de lecture ne constitue pas une Platform complète.

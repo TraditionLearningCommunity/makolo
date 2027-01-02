@@ -1,4 +1,6 @@
 import inspect
+from datetime import timedelta
+from django.utils import timezone
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -464,6 +466,16 @@ class ActivityInvolvementRealizationTests(TestCase):
             is_searchable=True,
         )
 
+    def test_expired_history_cannot_render_an_action_or_review(self):
+        proposal = create_action_proposal(actor=self.owner, need=self.need, candidate_profile=self.candidate)
+        ActionProposal.objects.filter(pk=proposal.pk).update(expires_at=timezone.now()-timedelta(seconds=1))
+        self.client.force_login(self.candidate)
+        page = self.client.get(reverse("social:my-solicitations"))
+        self.assertContains(page, self.need.title)
+        self.assertNotContains(page, reverse("social:solicitation-respond", kwargs={"pk": proposal.pk}))
+        self.assertEqual(self.client.get(reverse("social-action-proposal-detail", kwargs={"proposal_id": proposal.pk})).status_code,404)
+        self.assertFalse(ActivityInvolvement.objects.filter(source_proposal=proposal).exists())
+
     def test_acceptance_realizes_exactly_one_involvement_without_authority_transfer(self):
         proposal = create_action_proposal(
             actor=self.owner,
@@ -475,6 +487,22 @@ class ActivityInvolvementRealizationTests(TestCase):
             Journey.objects.count(),
             Access.objects.count(),
         )
+        self.client.force_login(self.candidate)
+        detail_url = reverse("social-action-proposal-detail", kwargs={"proposal_id": proposal.pk})
+        detail = self.client.get(detail_url)
+        self.assertEqual(detail.status_code, 200)
+        review = detail.json()["decision_review"]
+        self.assertEqual(review["effect"]["kind"], "activity_involvement")
+        self.assertEqual(review["effect"]["visibility"], ActivityInvolvementVisibility.PUBLIC)
+        self.assertEqual(review["sender_label"], self.owner.full_name or self.owner.username)
+        self.assertEqual(review["effect"]["function_label"], "Conférencier principal")
+        self.assertEqual(ActivityInvolvement.objects.filter(source_proposal=proposal).count(), 0)
+        web = self.client.get(reverse("social:my-solicitations"))
+        self.assertContains(web, review["effect"]["accept_label"])
+        outsider = make_user(username="inv-outsider-review")
+        self.client.force_login(outsider)
+        self.assertEqual(self.client.get(detail_url).status_code, 404)
+        self.client.force_login(self.candidate)
         respond_to_action_proposal(
             actor=self.candidate,
             proposal=proposal,

@@ -1,5 +1,8 @@
 # Makolo
 
+**Cible distante DEV principale :** [Vercel](https://makolo-seve.vercel.app/). PythonAnywhere reste un secours explicite ; voir `mobile/README.md` et `docs/operations-runbook.md`. Le développement local reste indépendant.
+
+
 > **Makolo marche pour vous.**
 
 Makolo est un **réseau d’action** : découvrir des possibilités réelles, préparer ce qui peut l’être, orchestrer ce qui reste à faire, accompagner l’action réelle et capitaliser ce qui facilitera la suite.

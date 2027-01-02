@@ -16,7 +16,10 @@ from .models import (
     RecognitionLedgerEntry, RecognitionObjectEvaluation, RecognitionPolicy,
     RecognitionRedemption, RecognitionRule, RecognitionSignal, RewardDefinition,
 )
-from .governance_services import record_policy_simulation, publish_policy_for_actor
+from .governance_services import (
+    policy_configuration_fingerprint, policy_publication_review,
+    record_policy_simulation, publish_policy_for_actor,
+)
 
 
 def _allowed(request, permission):
@@ -56,6 +59,7 @@ class RecognitionPolicyDecisionForm(forms.Form):
         label="Justification obligatoire",
     )
     expected_status = forms.CharField(widget=forms.HiddenInput)
+    expected_configuration = forms.CharField(widget=forms.HiddenInput)
 
 
 @admin.register(RecognitionPolicy)
@@ -93,6 +97,7 @@ class RecognitionPolicyAdmin(admin.ModelAdmin):
             self.message_user(request, "Sélectionnez une seule Policy.", level=messages.ERROR)
             return
         policy = queryset.get(pk=policy_ids[0])
+        review = policy_publication_review(actor=request.user, policy=policy) if action == "publish_or_schedule" else None
         if request.POST.get("confirm_governance") == "1":
             form = RecognitionPolicyDecisionForm(request.POST)
             if form.is_valid():
@@ -100,6 +105,7 @@ class RecognitionPolicyAdmin(admin.ModelAdmin):
                     service(
                         actor=request.user, policy_id=policy.pk,
                         expected_status=form.cleaned_data["expected_status"],
+                        expected_configuration=form.cleaned_data["expected_configuration"],
                         reason=form.cleaned_data["reason"],
                     )
                 except ValidationError as error:
@@ -108,7 +114,10 @@ class RecognitionPolicyAdmin(admin.ModelAdmin):
                     self.message_user(request, "Décision Recognition enregistrée et auditée.", level=messages.SUCCESS)
                     return
         else:
-            form = RecognitionPolicyDecisionForm(initial={"expected_status": policy.status})
+            form = RecognitionPolicyDecisionForm(initial={
+                "expected_status": policy.status,
+                "expected_configuration": review["confirmation"] if review else policy_configuration_fingerprint(policy),
+            })
         return TemplateResponse(
             request,
             "admin/recognition/recognitionpolicy/confirm_action.html",
@@ -119,6 +128,7 @@ class RecognitionPolicyAdmin(admin.ModelAdmin):
                 "policy": policy,
                 "form": form,
                 "action": action,
+                "publication_review": review,
                 "action_checkbox_name": admin.helpers.ACTION_CHECKBOX_NAME,
             },
         )

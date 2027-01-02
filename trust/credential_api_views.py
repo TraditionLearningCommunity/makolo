@@ -7,6 +7,7 @@ from rest_framework.status import HTTP_400_BAD_REQUEST, HTTP_403_FORBIDDEN
 from rest_framework.views import APIView
 
 from activities.models import Activity, Occurrence
+from core.api.privacy import PrivateNoStoreMixin
 from journeys.models import Journey
 
 from .credential_models import Credential
@@ -139,7 +140,7 @@ class CredentialRevokeAPIView(APIView):
         return Response(credential_payload(credential))
 
 
-class MyCredentialsAPIView(APIView):
+class MyCredentialsAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):

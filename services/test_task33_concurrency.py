@@ -1,7 +1,9 @@
 import threading
 from datetime import timedelta
+from importlib import import_module
 from unittest import skipUnless
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.db import close_old_connections, connection, connections
 from django.test import TransactionTestCase
@@ -12,6 +14,7 @@ from authorization.constants import SystemRoleCode
 from authorization.services import grant_activity_role
 from journeys.collaboration_models import JourneyAssignmentResponsibility
 from journeys.collaboration_services import assign_journey
+from subscriptions.catalog_defaults import ensure_default_catalog
 
 from .models import ServiceCurrentOutcome, ServiceJourneyContext, ServiceKind, ServiceOutcomeEventType, ServiceSubmission, ServiceSubmissionMode, ServiceSubmissionStatus
 from .services import create_service_details, create_service_journey
@@ -51,10 +54,23 @@ def run_pair(first, second):
 
 @skipUnless(connection.vendor == "postgresql", "T33 Services concurrency requires PostgreSQL")
 class ServiceSubmissionOutcomeConcurrencyTests(TransactionTestCase):
-    serialized_rollback = True
     reset_sequences = False
 
     def setUp(self):
+        # A preceding TransactionTestCase may flush migration-seeded roles
+        # while post_migrate recreates ContentTypes and BASE plans.
+        # Replaying the serialized database then duplicates natural keys.
+        # Restore only the real catalogues needed by these owner tests.
+        ensure_default_catalog()
+        import_module(
+            "authorization.migrations.0006_activity_permissions"
+        ).migrate_activity_permissions(apps, None)
+        import_module(
+            "authorization.migrations.0007_activity_roles"
+        ).migrate_activity_roles(apps, None)
+        import_module(
+            "authorization.migrations.0012_services_opportunity_permissions"
+        ).seed_t34b_authorization(apps, None)
         self.manager = User.objects.create_user(username="t33-services-conc-manager", email="t33-services-conc-manager@example.com", password="x")
         self.beneficiary = User.objects.create_user(username="t33-services-conc-beneficiary", email="t33-services-conc-beneficiary@example.com", password="x")
         activity = Activity.objects.create(owner_profile=self.manager, created_by=self.manager, title="T33 Services concurrency")

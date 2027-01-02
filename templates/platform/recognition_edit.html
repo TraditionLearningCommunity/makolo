@@ -1,0 +1,58 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<a class="link secondary" href="{% url 'platform_web:recognition' %}">Retour aux politiques</a>
+<section class="section">
+<h2>{{ policy.name }} · {{ policy.version_key }}</h2>
+<p class="notice">Version non publiée. Les modifications n'ont aucun effet sur la politique en vigueur. La simulation et la publication sont des décisions séparées.</p>
+{% if policy.status == "simulated" %}<p role="status">{% if simulation_current %}Une simulation de cette configuration a été enregistrée. Toute modification impose une nouvelle simulation avant publication.{% else %}La simulation enregistrée ne correspond plus à la configuration actuelle. Une nouvelle simulation est nécessaire avant publication.{% endif %}</p>{% endif %}
+{% if rule %}
+<a class="link secondary" href="{% url 'platform_web:recognition-edit' policy.pk %}">Retour au brouillon</a>
+<h3>{{ rule.name }} · {{ rule.code }}</h3>
+<p>Signal : {{ rule.signal_kind }} · canal : {{ rule.get_channel_display }}</p>
+<details><summary>Déclarations de mesure et de conditions existantes</summary>
+<p>Mesure : {{ rule.measure }}</p><p>Conditions : {{ rule.conditions }}</p><p>Portée : {{ rule.scope }}</p>
+<p>Les objets déclaratifs complets ne sont pas modifiables dans ce formulaire.</p></details>
+{% else %}
+<p>Modifier le nom, la description et la fenêtre standard de ce brouillon. Les autres paramètres ne changent pas.</p>
+{% endif %}
+{% if error_message %}<p role="alert" class="notice">{{ error_message }}</p>{% endif %}
+<form method="post">
+{% csrf_token %}
+{{ form.as_p }}
+<input type="hidden" name="confirmation" value="{{ confirmation }}">
+<div><label for="reason">Motif de la modification</label></div>
+<textarea id="reason" name="reason" minlength="5" maxlength="2000" required rows="4" style="display:block;max-width:44rem;width:100%;background:#1f2937;color:white;border:1px solid #9097b1;border-radius:.5rem;padding:.75rem;margin:.7rem 0 1.5rem">{{ request.POST.reason }}</textarea>
+<p><label><input type="checkbox" name="confirm" value="1" required>Je confirme ces modifications du brouillon.</label></p>
+<button type="submit">Enregistrer le brouillon</button>
+</form>
+</section>
+{% if not rule %}
+<section class="section" aria-labelledby="requested-start-heading">
+<h2 id="requested-start-heading">Prise d’effet souhaitée</h2>
+<p>{% if policy.effective_from %}Date souhaitée enregistrée : {{ policy.effective_from|date:'d/m/Y H:i:s' }} ({{ schedule_timezone }}).{% else %}Aucune date souhaitée. La première prise d’effet possible sera déterminée à la publication.{% endif %}</p>
+<p>Fuseau horaire : {{ schedule_timezone }}. La date effective sera déterminée par le service Recognition lors d’une publication séparée, en respectant ses fenêtres de traitement. Aucun changement pour la politique en vigueur.</p>
+<form method="post">
+{% csrf_token %}
+<input type="hidden" name="action" value="requested_start">
+<input type="hidden" name="schedule_confirmation" value="{{ schedule_confirmation }}">
+{{ schedule_form.as_p }}
+<p><label for="schedule-reason">Motif de la modification de date</label><br><textarea id="schedule-reason" name="schedule_reason" minlength="5" maxlength="2000" required rows="3">{{ request.POST.schedule_reason }}</textarea></p>
+<p><label><input type="checkbox" name="schedule_confirm" value="1" required>Je confirme la date souhaitée, sans publier.</label></p>
+<button type="submit">Enregistrer la date souhaitée</button>
+</form>
+</section>
+<section class="section">
+<h2>Règles de cette version</h2>
+{% for item in rules %}
+<article class="module"><div><h3>{{ item.name }}</h3><p>{{ item.signal_kind }} · {{ item.get_temporal_profile_display }} · {% if item.enabled %}Activée{% else %}Désactivée{% endif %}</p></div>
+<a class="link secondary" href="{% url 'platform_web:recognition-rule-edit' policy.pk item.pk %}">Modifier la règle</a> {% if policy.status == "draft" %}<a class="link secondary" href="{% url 'platform_web:recognition-rule-copy' policy.pk item.pk %}">Préparer une copie</a> <a class="link secondary" href="{% url 'platform_web:recognition-rule-remove' policy.pk item.pk %}">Retirer du brouillon</a>{% endif %}</article>
+{% empty %}<p>Aucune règle dans ce brouillon.</p>{% endfor %}
+{% if rules.paginator.num_pages > 1 %}<nav aria-label="Pages des règles">
+{% if rules.has_previous %}<a class="link secondary" href="{% querystring rule_page=rules.previous_page_number %}">Précédente</a>{% endif %}
+<span>Page {{ rules.number }} sur {{ rules.paginator.num_pages }}</span>
+{% if rules.has_next %}<a class="link secondary" href="{% querystring rule_page=rules.next_page_number %}">Suivante</a>{% endif %}
+</nav>{% endif %}
+<a class="link secondary" href="{% url 'platform_web:recognition-simulation' policy.pk %}">Prévisualiser la simulation</a>
+</section>
+{% endif %}
+{% endblock %}

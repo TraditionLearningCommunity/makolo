@@ -244,12 +244,8 @@ class TicketType(models.Model):
 
     @property
     def is_on_sale(self):
-        return bool(
-            self.is_public
-            and self.event.status == EventStatus.PUBLISHED
-            and self.event.is_registration_open
-            and self.offer.is_currently_available
-        )
+        from tickets.services import _ticket_sales_window_open
+        return _ticket_sales_window_open(self) and self.available_quantity != 0
 
     def __str__(self):
         return f"{self.event.title} — {self.name}"
@@ -518,13 +514,31 @@ class TicketWaitlistEntry(models.Model):
             raise ValidationError({"requested_quantity": "La quantité demandée dépasse le maximum par commande."})
 
     @property
+    def effective_state(self):
+        """Current owner fact, even before a scheduled cleanup updates status."""
+        from groups.community_services import profile_is_eligible_for_activity
+        from tickets.services import _ticket_sales_window_open
+        if self.status not in {WaitlistStatus.WAITING, WaitlistStatus.OFFERED}:
+            return self.status
+        if self.status == WaitlistStatus.OFFERED:
+            order = self.offered_order
+            if not order or order.buyer_id != self.user_id or order.event_id != self.ticket_type.event_id:
+                return "unavailable"
+            if order.canonical_status == TicketOrderStatus.CANCELLED:
+                return WaitlistStatus.CANCELLED
+            if order.is_expired or (self.offer_expires_at and timezone.now() >= self.offer_expires_at):
+                return WaitlistStatus.EXPIRED
+            if order.canonical_status != TicketOrderStatus.PENDING or not self.offer_expires_at:
+                return "unavailable"
+        if not profile_is_eligible_for_activity(self.user, self.ticket_type.event.activity):
+            return "unavailable"
+        if not _ticket_sales_window_open(self.ticket_type):
+            return "unavailable"
+        return self.status
+
+    @property
     def is_offer_active(self):
-        return bool(
-            self.status == WaitlistStatus.OFFERED
-            and self.offered_order_id
-            and self.offer_expires_at
-            and timezone.now() < self.offer_expires_at
-        )
+        return self.effective_state == WaitlistStatus.OFFERED
 
     def __str__(self):
         return f"{self.user} — {self.ticket_type} — {self.get_status_display()}"

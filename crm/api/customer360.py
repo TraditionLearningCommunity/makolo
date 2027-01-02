@@ -6,6 +6,8 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from authorization.constants import PermissionCode
+from authorization.selectors import has_direct_space_permission
 from events.models import Event
 from organizations.models import Organization
 from tickets.models import TicketType
@@ -19,10 +21,10 @@ from crm.customer360 import (
 )
 from crm.models import AudienceKind, CRMTag
 from crm.permissions import user_can_view_customer_360_financials
-from crm.selectors import get_contacts_visible_to, get_segments_visible_to
+from crm.selectors import contact_scope_query, get_contact_for_request, get_segments_visible_to
 from crm.services import create_segment, sync_organization_contacts
 
-from .serializers import AudienceSegmentSerializer, CRMContactSerializer
+from .serializers import AudienceSegmentSerializer, CRMContactSerializer, CRMTagSerializer
 
 
 class BehavioralSegmentCreateSerializer(serializers.Serializer):
@@ -51,23 +53,45 @@ class Customer360APIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
-        contact = get_object_or_404(get_contacts_visible_to(request.user), pk=pk)
-        include_financials = user_can_view_customer_360_financials(
-            request.user,
-            contact.organization,
+        contact = get_contact_for_request(request, pk)
+        scoped = request.GET.get("scope") == "space"
+        include_financials = (
+            has_direct_space_permission(request.user, contact.organization, PermissionCode.CRM_FINANCIALS_VIEW)
+            if scoped else user_can_view_customer_360_financials(request.user, contact.organization)
         )
-        return Response(
-            {
-                "contact": CRMContactSerializer(contact).data,
-                "summary": customer_360(contact, include_financials=include_financials),
-                "timeline": customer_timeline(
-                    contact,
-                    include_financials=include_financials,
-                    limit=request.query_params.get("limit", 100),
-                ),
-                "financials_visible": include_financials,
-            }
-        )
+        payload = {
+            "contact": CRMContactSerializer(contact).data,
+            "summary": customer_360(contact, include_financials=include_financials),
+            "timeline": customer_timeline(
+                contact, include_financials=include_financials,
+                limit=request.query_params.get("limit", 100),
+            ),
+            "financials_visible": include_financials,
+        }
+        if scoped:
+            manageable = has_direct_space_permission(request.user, contact.organization, PermissionCode.CRM_MANAGE)
+            assigned = CRMTag.objects.filter(organization=contact.organization, contact_links__contact=contact).order_by("name", "pk")
+            suffix = contact_scope_query(contact.organization_id)
+            root = f"/api/v1/crm/contacts/{contact.pk}/tags/"
+            # Tags are organization-owned; this is not a new CRM list or identity.
+            tags = []
+            for row in CRMTagSerializer(assigned, many=True).data:
+                if manageable:
+                    row["remove"] = f"{root}{row['id']}/{suffix}"
+                tags.append(row)
+            payload.update({
+                "scope": {"kind": "space", "organization_id": str(contact.organization_id)},
+                "assigned_tags": tags,
+                "available_tags": CRMTagSerializer(
+                    CRMTag.objects.filter(organization=contact.organization).exclude(pk__in=assigned).order_by("name", "pk"),
+                    many=True,
+                ).data if manageable else [],
+                "capabilities": ["manage_tags"] if manageable else [],
+                "links": {"assign_tag": f"{root}{suffix}"} if manageable else {},
+            })
+        response = Response(payload)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class BehavioralSegmentListCreateAPIView(APIView):

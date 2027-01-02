@@ -1,6 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../../design/behavior_primitives.dart';
+import '../../presentation/search/progressive_search_coordinator.dart';
+
+import '../../design/action_controls.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../../app/runtime/actor_context.dart';
@@ -33,17 +39,23 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
   late final TextEditingController _query;
   List<Map<String, dynamic>> _local = [];
   List<Map<String, dynamic>> _remote = [];
+  String? _spaceName;
   List<String> _unavailableSources = [];
   List<String> _limitedSources = [];
   bool _loading = false;
   bool _failed = false;
   bool _revoked = false;
   bool _invalidPeriod = false;
+  bool _editingSearch = false;
+  bool _ownerResultsKnown = false;
+  late final ProgressiveSearchCoordinator _searchCoordinator;
   int _offset = 0;
   bool _more = false;
   int _version = 0;
   int? _selected;
   String _historyKind = 'all';
+  Set<String> _historyOwners = {};
+  String? _historyCoverageMessage;
   DateTime? _startDate;
   DateTime? _endDate;
 
@@ -60,6 +72,9 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
   void initState() {
     super.initState();
     _query = TextEditingController(text: widget.initialQuery);
+    _searchCoordinator = ProgressiveSearchCoordinator(
+      onSearch: (_) => _submit(),
+    );
     widget.runtime.actorContext?.addListener(_onActorChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_submit());
@@ -73,17 +88,28 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
       oldWidget.runtime.actorContext?.removeListener(_onActorChanged);
       widget.runtime.actorContext?.addListener(_onActorChanged);
     }
-    if (oldWidget.runtime.store != widget.runtime.store ||
+    if ((!_isSpace && !identical(oldWidget.runtime, widget.runtime)) ||
+        oldWidget.runtime.store != widget.runtime.store ||
         oldWidget.spaceActor != widget.spaceActor ||
         oldWidget.history != widget.history ||
         oldWidget.initialQuery != widget.initialQuery ||
         oldWidget.runtime.session?.profileId !=
             widget.runtime.session?.profileId) {
+      _searchCoordinator.invalidate();
       _version++;
+      _editingSearch = false;
+      _ownerResultsKnown = false;
+      _loading = false;
       _local = [];
       _remote = [];
+      _spaceName = null;
       _unavailableSources = [];
       _limitedSources = [];
+      _historyOwners = {};
+      _historyCoverageMessage = null;
+      _historyKind = 'all';
+      _startDate = null;
+      _endDate = null;
       _more = false;
       _offset = 0;
       _selected = null;
@@ -98,14 +124,23 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
   }
 
   void _onActorChanged() {
+    _searchCoordinator.invalidate();
     _version++;
     if (!mounted) return;
     final valid = _actorValid;
     setState(() {
+      _spaceName = null;
       _local = [];
       _remote = [];
+      _editingSearch = false;
+      _ownerResultsKnown = false;
       _unavailableSources = [];
       _limitedSources = [];
+      _historyOwners = {};
+      _historyCoverageMessage = null;
+      _historyKind = 'all';
+      _startDate = null;
+      _endDate = null;
       _revoked = !valid;
       _invalidPeriod = false;
       _selected = null;
@@ -122,6 +157,7 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
 
   @override
   void dispose() {
+    _searchCoordinator.dispose();
     widget.runtime.actorContext?.removeListener(_onActorChanged);
     _query.dispose();
     super.dispose();
@@ -171,6 +207,38 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     final store = widget.runtime.store;
     if (store == null || !_actorValid) return [];
     final rows = <Map<String, dynamic>>[];
+
+    void addTrustRows(Object? raw, {required bool credentials}) {
+      if (raw is! Map || raw['items'] is! List) return;
+      for (final value in raw['items'] as List) {
+        if (value is! Map) continue;
+        final id = value['id']?.toString();
+        if (id == null || id.isEmpty) continue;
+        final activity = value['activity'];
+        final issuer = value['issuer'];
+        final title = credentials
+            ? value['title']?.toString()
+            : value['proof_type_label']?.toString();
+        if (title == null || title.isEmpty) continue;
+        rows.add({
+          'source': {'kind': credentials ? 'credential' : 'proof', 'id': id},
+          'title': title,
+          'human_type': credentials ? 'Titre' : 'Preuve',
+          'relation': credentials ? 'Mon titre' : 'Ma preuve',
+          'historical': false,
+          'search_text': [
+            title,
+            if (activity is Map) activity['title']?.toString(),
+            if (issuer is Map)
+              issuer['name']?.toString() ?? issuer['display_name']?.toString(),
+            value['credential_type_label']?.toString(),
+            value['proof_type_label']?.toString(),
+            value['status_label']?.toString(),
+          ].whereType<String>().join(' '),
+        });
+      }
+    }
+
     if (!_isSpace) {
       if (widget.history) return [];
       final pages = await store.readProjections('personal.history');
@@ -201,6 +269,8 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
         final data = snapshot.payload;
         final resources = data['resources'];
         if (resources is Map) {
+          addTrustRows(resources['proofs'], credentials: false);
+          addTrustRows(resources['credentials'], credentials: true);
           final documents = resources['documents'];
           if (documents is Map && documents['items'] is List) {
             for (final value in documents['items'] as List) {
@@ -241,6 +311,8 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
       }
       final resources = await store.readProjections('personal.me.resources');
       for (final snapshot in resources) {
+        addTrustRows(snapshot.payload['proofs'], credentials: false);
+        addTrustRows(snapshot.payload['credentials'], credentials: true);
         final documents = snapshot.payload['documents'];
         if (documents is! Map || documents['items'] is! List) continue;
         for (final value in documents['items'] as List) {
@@ -256,6 +328,12 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
             'historical': false,
           });
         }
+      }
+      for (final snapshot in await store.readProjections('personal.proofs')) {
+        addTrustRows(snapshot.payload, credentials: false);
+      }
+      for (final snapshot in await store.readProjections('personal.titles')) {
+        addTrustRows(snapshot.payload, credentials: true);
       }
     } else {
       final actor = widget.spaceActor!;
@@ -280,7 +358,9 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
             rows.add({
               'source': source,
               'title': item['title'],
-              'human_type': 'Séance passée',
+              'human_type': source['kind'] == 'commerce_order'
+                  ? 'Commande annulée'
+                  : 'Séance passée',
               'relation': (item['outcome'] is Map)
                   ? (item['outcome'] as Map)['label']
                   : 'Historique',
@@ -383,7 +463,9 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     if (!widget.history && query.isEmpty) return [];
     final normalized = query.toLowerCase();
     final filtered = rows.where((row) {
-      final text = (row['title'] ?? '').toString().toLowerCase();
+      final text = (row['search_text'] ?? row['title'] ?? '')
+          .toString()
+          .toLowerCase();
       return normalized.isEmpty || text.contains(normalized);
     });
     return _deduplicate(filtered.toList());
@@ -401,8 +483,28 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     }).toList();
   }
 
+  Future<String?> _cachedSpaceName() async {
+    final actor = widget.spaceActor;
+    final repository = widget.runtime.space;
+    if (actor == null || repository == null || !_actorValid) return null;
+    try {
+      for (final item in await repository.readInventory()) {
+        if (item.identity == actor.space && item.name.trim().isNotEmpty) {
+          return item.name.trim();
+        }
+      }
+    } on Object {
+      // The optional presentation label must not delay or prevent retrieval.
+    }
+    return null;
+  }
+
   Future<void> _submit({bool more = false}) async {
+    _searchCoordinator.invalidate();
     if (!_actorValid) return;
+    if (_editingSearch && mounted) {
+      setState(() => _editingSearch = false);
+    }
     if (widget.history &&
         _isSpace &&
         _startDate != null &&
@@ -423,13 +525,18 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     }
     _invalidPeriod = false;
     final query = _query.text.trim();
+    final runtime = widget.runtime;
+    final session = runtime.session;
     final version = ++_version;
     if (!more) {
       final local = await _cachedRows(query);
+      final name = _spaceName ?? await _cachedSpaceName();
       if (!mounted || version != _version || !_actorValid) return;
       setState(() {
+        _spaceName = name;
         _local = local;
         _remote = [];
+        _ownerResultsKnown = false;
         _offset = 0;
         _more = false;
         _failed = false;
@@ -439,25 +546,62 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
         _selected = null;
       });
     }
-    if (query.isEmpty && !widget.history) return;
+    if (query.isEmpty && !widget.history) {
+      if (mounted && version == _version) {
+        setState(() => _loading = false);
+      }
+      return;
+    }
     final api = widget.runtime.api;
     if (api == null) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && version == _version) {
+        setState(() {
+          _failed = true;
+          _loading = false;
+        });
+      }
       return;
     }
     final nextOffset = more ? _offset : 0;
     setState(() => _loading = true);
     try {
-      final response = await api.get(_path(query, nextOffset));
+      final response = !_isSpace && session != null
+          ? await api.getForSession(
+              _path(query, nextOffset),
+              expectedSession: session,
+            )
+          : await api.get(
+              _path(query, nextOffset),
+              expectedProfileId:
+                  runtime.session?.profileId ?? runtime.store?.profileId,
+            );
+      if (!mounted || version != _version || !_actorValid) return;
+      if (!_isSpace &&
+          session != null &&
+          (!identical(runtime, widget.runtime) ||
+              !session.sameLineage(await runtime.tokens.readSession()))) {
+        if (mounted &&
+            version == _version &&
+            identical(runtime, widget.runtime)) {
+          _invalidatePersonalResult();
+        }
+        return;
+      }
+      if (!mounted || version != _version || !_actorValid) return;
       final json = response.jsonObject();
       final payload = _isSpace ? json : json['data'];
       if (payload is! Map) throw const FormatException('Invalid retrieval');
+      String? ownerSpaceName;
       if (_isSpace) {
         final actor = payload['actor_context'];
         if (actor is! Map ||
             actor['kind'] != 'space' ||
             actor['id'] != widget.spaceActor!.space.id) {
           throw const FormatException('Unexpected Space actor context');
+        }
+        final name = actor['name'];
+        if (name is String && name.trim().isNotEmpty) {
+          ownerSpaceName = name.trim();
         }
       }
       final list = payload['items'];
@@ -469,6 +613,19 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
           .whereType<Map>()
           .map((value) => Map<String, dynamic>.from(value))
           .toList();
+      if (!_isSpace && items.any(_isObjective)) {
+        final actor = payload['actor_context'];
+        if (session == null ||
+            actor is! Map ||
+            actor['kind'] != 'profile' ||
+            items
+                .where(_isObjective)
+                .any((row) => _personalObjectivePath(row) == null)) {
+          throw const FormatException(
+            'Invalid personal objective search result',
+          );
+        }
+      }
       final coverage = payload['coverage'];
       final unavailable =
           coverage is Map && coverage['unavailable_sources'] is List
@@ -481,11 +638,28 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                 .map((item) => item.toString())
                 .toList()
           : <String>[];
+      final historyOwners = coverage is Map && coverage['owners'] is List
+          ? (coverage['owners'] as List)
+                .whereType<String>()
+                .where(const {'occurrence', 'commerce_order'}.contains)
+                .toSet()
+          : <String>{};
+      final historyCoverageMessage =
+          coverage is Map && coverage['message'] is String
+          ? coverage['message'] as String
+          : null;
+      final filterRemoved =
+          widget.history &&
+          _isSpace &&
+          _historyKind != 'all' &&
+          !historyOwners.contains(_historyKind);
       if (!mounted || !_actorValid || version != _version) return;
       final store = widget.runtime.store;
       if (widget.history && _isSpace && store != null) {
         final actor = widget.spaceActor!;
-        if (!more) {
+        if (!more ||
+            filterRemoved ||
+            _historyOwners.difference(historyOwners).isNotEmpty) {
           final previous = await store.readProjections('space.history');
           for (final page in previous) {
             if (page.resourceKey.startsWith(_spaceCachePrefix(actor))) {
@@ -504,8 +678,29 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
         );
       }
       if (!mounted || !_actorValid || version != _version) return;
+      if (filterRemoved) {
+        setState(() {
+          _historyKind = 'all';
+          _historyOwners = historyOwners;
+          _historyCoverageMessage = historyCoverageMessage;
+          _local = [];
+          _remote = [];
+          _ownerResultsKnown = false;
+          _selected = null;
+        });
+        unawaited(_submit());
+        return;
+      }
       setState(() {
+        if (widget.history && _isSpace) {
+          _historyOwners = historyOwners;
+          _historyCoverageMessage = historyCoverageMessage;
+        }
+        if (ownerSpaceName != null) _spaceName = ownerSpaceName;
         _remote = _deduplicate(more ? [..._remote, ...items] : items);
+        // Partial owner coverage with no rows cannot erase a useful known
+        // local result. A complete empty response can show a true empty state.
+        _ownerResultsKnown = unavailable.isEmpty || _remote.isNotEmpty;
         // Full owner refresh supersedes local snippets. Partial owner
         // failures leave device data intact but do not reassert its authority.
         // It can be retrieved again only under the active actor's local scope.
@@ -547,16 +742,28 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
           );
         }
       }
+      if (!mounted || !_actorValid || version != _version) return;
       setState(() {
         _failed = true;
         if (denied) {
           _unavailableSources = [];
           _limitedSources = [];
+          _historyOwners = {};
+          _historyCoverageMessage = null;
+          _historyKind = 'all';
           _revoked = true;
+          _ownerResultsKnown = false;
           _local = [];
           _remote = [];
         }
       });
+    } on MakoloRequestCancelled {
+      if (mounted &&
+          version == _version &&
+          !_isSpace &&
+          identical(runtime, widget.runtime)) {
+        _invalidatePersonalResult();
+      }
     } on Object {
       if (mounted && version == _version) setState(() => _failed = true);
     } finally {
@@ -575,22 +782,98 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     'partner',
   };
 
+  void _invalidatePersonalResult() {
+    _searchCoordinator.invalidate();
+    setState(() {
+      _version++;
+      _revoked = true;
+      _local = [];
+      _remote = [];
+      _ownerResultsKnown = false;
+      _selected = null;
+      _loading = false;
+      _more = false;
+    });
+  }
+
+  static bool _isObjective(Map<String, dynamic> item) {
+    final source = item['source'];
+    return source is Map &&
+        const {'dossier', 'project'}.contains(source['kind']);
+  }
+
+  // These are canonical personal owner depths, not arbitrary destination URLs.
+  static String? _personalObjectivePath(Map<String, dynamic> item) {
+    if (!_isObjective(item)) return null;
+    final source = item['source'] as Map;
+    final id = source['id'];
+    final kind = source['kind'];
+    if (id is! String ||
+        !RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+        ).hasMatch(id)) {
+      return null;
+    }
+    final segment = kind == 'dossier' ? 'dossiers' : 'projects';
+    final destination = kind == 'dossier'
+        ? '/objectives/$id/'
+        : '/objectives/projects/$id/';
+    if (item['destination'] != destination ||
+        item['owner_api'] != '/api/v1/objectives/$segment/$id/') {
+      return null;
+    }
+    return '/$segment/$id';
+  }
+
   bool _canOpen(Map<String, dynamic> item) {
     final source = item['source'];
     if (source is! Map || source['id'] == null) return false;
     final kind = source['kind']?.toString();
     if (_isSpace) return _spaceKinds.contains(kind);
+    if (_isObjective(item)) {
+      return !widget.history &&
+          _ownerResultsKnown &&
+          _remote.contains(item) &&
+          widget.runtime.session != null &&
+          _personalObjectivePath(item) != null;
+    }
     return {
       'journey',
       'access',
       'personal_asset',
+      'proof',
+      'credential',
       'group',
       'commerce_order',
     }.contains(kind);
   }
 
-  void _open(Map<String, dynamic> item) {
-    if (!_actorValid || !_canOpen(item)) return;
+  Future<void> _open(Map<String, dynamic> item) async {
+    if (!_actorValid || _revoked || !_canOpen(item)) return;
+    if (!_isSpace && _isObjective(item)) {
+      final runtime = widget.runtime;
+      final session = runtime.session;
+      final version = _version;
+      final path = _personalObjectivePath(item);
+      if (session == null || path == null) return;
+      final active = await runtime.tokens.readSession().catchError(
+        (Object _) => null,
+      );
+      if (!mounted ||
+          !identical(runtime, widget.runtime) ||
+          version != _version ||
+          !_actorValid ||
+          !_canOpen(item)) {
+        return;
+      }
+      if (!session.sameLineage(active)) {
+        _invalidatePersonalResult();
+        return;
+      }
+      if (!mounted) return;
+      await context.push(path);
+      return;
+    }
     final source = item['source'] as Map;
     final id = Uri.encodeComponent(source['id'].toString());
     final kind = source['kind'].toString();
@@ -603,7 +886,9 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
       final path = switch (kind) {
         'journey' => '/journeys/$id',
         'access' => '/accesses/$id',
-        'personal_asset' => '/me/resources/$id',
+        'personal_asset' => '/me/resources/documents/$id',
+        'proof' => '/me/resources/proofs/$id',
+        'credential' => '/me/resources/titles/$id',
         'group' => '/groups/$id',
         'commerce_order' => '/me/orders/$id',
         _ => null,
@@ -623,7 +908,7 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = _remote.isEmpty && (_failed || _loading) ? _local : _remote;
+    final rows = _ownerResultsKnown ? _remote : _local;
     final grouped = <String, List<int>>{};
     for (var i = 0; i < rows.length; i++) {
       grouped.putIfAbsent(_groupLabel(rows[i]), () => []).add(i);
@@ -638,13 +923,17 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _isSpace ? '$_title · ${widget.spaceActor!.space.slug}' : _title,
+          _isSpace && _actorValid && !_revoked && _spaceName != null
+              ? '$_title · $_spaceName'
+              : _title,
         ),
       ),
       body: !_actorValid || _revoked
-          ? const Center(
+          ? Center(
               child: Text(
-                'Ce contexte n’est plus autorisé. Retournez à votre Espace.',
+                _isSpace
+                    ? 'Ce contexte n’est plus autorisé. Retournez à votre Espace.'
+                    : 'Ce contexte n’est plus autorisé. Retournez à votre profil.',
               ),
             )
           : Row(
@@ -656,7 +945,7 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                       'retrieval-${widget.runtime.session?.profileId ?? "personal"}'
                       '-${widget.spaceActor?.space.id ?? "profile"}'
                       '-${widget.spaceActor?.perspective.id ?? "all"}'
-                      '-${widget.history}-${_query.text.trim()}',
+                      '-${widget.history}',
                     ),
                     padding: const EdgeInsets.all(20),
                     children: [
@@ -665,26 +954,33 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                         maxLength: 120,
                         textInputAction: TextInputAction.search,
                         onChanged: (_) {
+                          // Keep the last results identifiable until the new
+                          // query can present a local or owner-backed answer.
                           _version++;
                           setState(() {
-                            _remote = [];
-                            _local = [];
-                            _more = false;
-                            _offset = 0;
+                            _editingSearch = true;
+                            _loading = false;
                             _failed = false;
-                            _unavailableSources = [];
-                            _limitedSources = [];
                             _selected = null;
                           });
+                          _searchCoordinator.changed();
                         },
                         decoration: InputDecoration(
+                          counterText: '',
                           labelText: widget.history
                               ? 'Rechercher dans le passé'
                               : 'Retrouver une réalité connue',
-                          suffixIcon: IconButton(
+                          suffixIcon: MakoloIconActionButton(
                             tooltip: 'Lancer la recherche',
-                            icon: const Icon(Icons.search),
-                            onPressed: () => _submit(),
+                            icon: Icons.search,
+                            onPressed: _loading && !_editingSearch
+                                ? null
+                                : () => _submit(),
+                            phase: _loading && !_editingSearch
+                                ? MakoloActionPhase.processing
+                                : _failed
+                                ? MakoloActionPhase.failed
+                                : MakoloActionPhase.available,
                           ),
                         ),
                         onSubmitted: (_) => _submit(),
@@ -693,45 +989,62 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                         const Text(
                           'La date de début doit précéder la date de fin.',
                         ),
-                      if (_failed)
-                        const Text(
-                          'Actualisation indisponible. Les résultats locaux, '
-                          's’ils existent, peuvent être incomplets.',
+                      if (_failed && rows.isEmpty)
+                        const Text('Recherche momentanément indisponible.'),
+                      if (_loading && rows.isNotEmpty)
+                        const LinearProgressIndicator(),
+                      if (_editingSearch && rows.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.history_rounded, size: 16),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Résultats précédents',
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                            ],
+                          ),
                         ),
-                      if (_loading) const LinearProgressIndicator(),
+                      if (_loading && rows.isEmpty)
+                        const MakoloSkeleton(lines: 3),
                       if (_unavailableSources.isNotEmpty)
                         const Text(
-                          'Certaines sources ne peuvent pas être actualisées. '
-                          'Les autres résultats restent visibles.',
+                          'Certaines sources sont momentanément indisponibles. Les résultats déjà connus restent consultables.',
                         ),
                       if (_limitedSources.isNotEmpty)
                         const Text(
-                          'Certaines sources disposent de résultats supplémentaires '
-                          'dans leur recherche spécialisée.',
-                        ),
-                      if (_isSpace)
-                        Text(
-                          'Contexte : ${widget.spaceActor!.space.slug}. '
-                          'Seules les sources autorisées et couvertes sont consultées.',
+                          'D’autres résultats peuvent être disponibles dans les recherches détaillées.',
                         ),
                       if (widget.history && _isSpace) ...[
                         const SizedBox(height: 12),
+                        if (_historyCoverageMessage != null)
+                          Text(_historyCoverageMessage!),
                         DropdownButtonFormField<String>(
+                          key: ValueKey(
+                            'history-kind:$_historyKind:${_historyOwners.join(",")}',
+                          ),
                           initialValue: _historyKind,
                           isExpanded: true,
                           decoration: const InputDecoration(
-                            labelText: 'Type de passé',
+                            labelText: 'Type de résultat',
                           ),
-                          items: const [
-                            DropdownMenuItem(value: 'all', child: Text('Tout')),
-                            DropdownMenuItem(
-                              value: 'occurrence',
-                              child: Text('Séances passées'),
+                          items: [
+                            const DropdownMenuItem(
+                              value: 'all',
+                              child: Text('Tout'),
                             ),
-                            DropdownMenuItem(
-                              value: 'commerce_order',
-                              child: Text('Commandes annulées'),
-                            ),
+                            if (_historyOwners.contains('occurrence'))
+                              const DropdownMenuItem(
+                                value: 'occurrence',
+                                child: Text('Séances passées'),
+                              ),
+                            if (_historyOwners.contains('commerce_order'))
+                              const DropdownMenuItem(
+                                value: 'commerce_order',
+                                child: Text('Commandes annulées'),
+                              ),
                           ],
                           onChanged: (value) {
                             if (value == null) return;
@@ -744,7 +1057,7 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            OutlinedButton(
+                            MakoloActionButton(
                               onPressed: () async {
                                 final date = await showDatePicker(
                                   context: context,
@@ -756,13 +1069,12 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                                 setState(() => _startDate = date);
                                 unawaited(_submit());
                               },
-                              child: Text(
-                                _startDate == null
-                                    ? 'Depuis'
-                                    : 'Depuis ${_dateString(_startDate!)}',
-                              ),
+                              label: _startDate == null
+                                  ? 'Depuis'
+                                  : 'Depuis ${_dateString(_startDate!)}',
+                              appearance: MakoloActionAppearance.secondary,
                             ),
-                            OutlinedButton(
+                            MakoloActionButton(
                               onPressed: () async {
                                 final date = await showDatePicker(
                                   context: context,
@@ -774,14 +1086,13 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                                 setState(() => _endDate = date);
                                 unawaited(_submit());
                               },
-                              child: Text(
-                                _endDate == null
-                                    ? 'Jusqu’au'
-                                    : 'Jusqu’au ${_dateString(_endDate!)}',
-                              ),
+                              label: _endDate == null
+                                  ? 'Jusqu’au'
+                                  : 'Jusqu’au ${_dateString(_endDate!)}',
+                              appearance: MakoloActionAppearance.secondary,
                             ),
                             if (_startDate != null || _endDate != null)
-                              TextButton(
+                              MakoloActionButton(
                                 onPressed: () {
                                   setState(() {
                                     _startDate = null;
@@ -789,13 +1100,17 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                                   });
                                   unawaited(_submit());
                                 },
-                                child: const Text('Effacer la période'),
+                                label: 'Effacer la période',
+                                appearance: MakoloActionAppearance.quiet,
                               ),
                           ],
                         ),
                       ],
                       const SizedBox(height: 12),
-                      if (rows.isEmpty && !_loading)
+                      if (rows.isEmpty &&
+                          !_loading &&
+                          !_failed &&
+                          !_editingSearch)
                         Text(
                           _query.text.trim().isEmpty && !widget.history
                               ? 'Saisissez ce que vous souhaitez retrouver.'
@@ -814,7 +1129,7 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                           ListTile(
                             key: ValueKey('retrieval-$index'),
                             leading: Icon(
-                              _retrievalIcon(rows[index]['kind']?.toString()),
+                              _retrievalIcon(_rowKind(rows[index])),
                               color: Theme.of(context).colorScheme.primary,
                             ),
                             title: Text(
@@ -838,19 +1153,17 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                                 : null,
                           ),
                       ],
-                      if (_more)
-                        OutlinedButton(
+                      if (_more && !_editingSearch)
+                        MakoloActionButton(
+                          label: 'Afficher la suite',
                           onPressed: _loading
                               ? null
                               : () => _submit(more: true),
-                          child: const Text('Afficher la suite'),
+                          icon: Icons.expand_more_rounded,
+                          phase: _loading
+                              ? MakoloActionPhase.processing
+                              : MakoloActionPhase.available,
                         ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Couverture partielle. Hors connexion : seuls les '
-                        'éléments disponibles sur cet appareil sont consultables.',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
                     ],
                   ),
                 ),
@@ -870,9 +1183,10 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
                           const SizedBox(height: 12),
                           Text(selected['relation']?.toString() ?? ''),
                           if (_canOpen(selected))
-                            TextButton(
+                            MakoloActionButton(
+                              label: 'Voir les détails',
+                              appearance: MakoloActionAppearance.quiet,
                               onPressed: () => _open(selected),
-                              child: const Text('Ouvrir chez le propriétaire'),
                             ),
                         ],
                       ),
@@ -884,11 +1198,23 @@ class _TransverseRetrievalScreenState extends State<TransverseRetrievalScreen> {
     );
   }
 
+  String? _rowKind(Map<String, dynamic> row) {
+    final explicit = row['kind']?.toString();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    final source = row['source'];
+    if (source is Map) return source['kind']?.toString();
+    return null;
+  }
+
   IconData _retrievalIcon(String? kind) {
     return switch (kind) {
       'journey' => Icons.timeline_outlined,
+      'dossier' => Icons.folder_open_outlined,
+      'project' => Icons.account_tree_outlined,
       'access' => Icons.badge_outlined,
       'personal_asset' || 'document' => Icons.folder_outlined,
+      'proof' => Icons.verified_outlined,
+      'credential' => Icons.workspace_premium_outlined,
       'group' || 'team' => Icons.group_outlined,
       'commerce_order' || 'order' => Icons.shopping_bag_outlined,
       'activity' || 'occurrence' => Icons.event_outlined,

@@ -1,0 +1,18 @@
+Using existing test database for alias 'default'...
+F
+======================================================================
+FAIL: test_expired_active_recipient_mandate_cannot_report_transfer_or_legacy_owner (organizations.test_q07_space_owner_guard.SpaceOwnerTransferGuardTests.test_expired_active_recipient_mandate_cannot_report_transfer_or_legacy_owner)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "organizations/test_q07_space_owner_guard.py", line 32, in test_expired_active_recipient_mandate_cannot_report_transfer_or_legacy_owner
+    with self.assertRaises(ValidationError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ValidationError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.309s
+
+FAILED (failures=1)
+Preserving test database for alias 'default'...
+Found 1 test(s).
+System check identified no issues (0 silenced).

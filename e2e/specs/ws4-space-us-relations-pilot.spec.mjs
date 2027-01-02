@@ -11,6 +11,8 @@ async function expectNoHorizontalOverflow(page) {
 }
 
 test('WS4 Nous stays human and responsive across Makolo regimes @mobile', async ({ page }) => {
+  // Five actual page navigations at the supported widths.
+  test.setTimeout(60_000);
   await login(page, 'owner@e2e.makolo.test');
 
   for (const viewport of [
@@ -27,7 +29,9 @@ test('WS4 Nous stays human and responsive across Makolo regimes @mobile', async 
         name: /Qui sommes-nous, avec qui fonctionnons-nous et comment sommes-nous organisés/,
       }),
     ).toBeVisible();
-    await expect(page.getByText('Personnes & relations', { exact: true })).toBeVisible();
+    const relations = page.getByRole('region', { name: 'Nos relations', exact: true });
+    await expect(relations).toBeVisible();
+    await expect(relations.getByRole('link', { name: 'Explorer ces relations' })).toHaveAttribute('href', `${SPACE}relationships/`);
     await expectNoHorizontalOverflow(page);
   }
 });
@@ -37,15 +41,20 @@ test('WS4 secondary surfaces keep routes, back-forward and relation semantics co
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${SPACE}us/`);
 
-  await page.getByRole('link', { name: /Personnes & relations/ }).click();
+  const relations = page.getByRole('region', { name: 'Nos relations', exact: true });
+  await expect(relations).toBeVisible();
+  await relations.getByRole('link', { name: 'Explorer ces relations' }).click();
   await expect(page).toHaveURL(/\/spaces\/makolo-e2e-events\/relationships\/$/);
   await expect(page.getByRole('heading', { name: 'Avec qui avançons-nous ?' })).toBeVisible();
+  await expect(page.getByRole('search', { name: 'Rechercher des relations' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Équipe', exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
   await page.goBack();
   await expect(page).toHaveURL(/\/spaces\/makolo-e2e-events\/us\/$/);
+  await expect(relations).toBeVisible();
 
-  const pilot = page.getByRole('link', { name: /Piloter/ });
+  const pilot = page.getByRole('navigation', { name: 'Informations et gestion de l’Espace' }).getByRole('link', { name: /Piloter/ });
   await expect(pilot).toBeVisible();
   await pilot.click();
   await expect(page).toHaveURL(/\/spaces\/makolo-e2e-events\/pilot\/$/);

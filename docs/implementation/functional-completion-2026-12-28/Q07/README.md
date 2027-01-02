@@ -1,0 +1,39 @@
+# Q07 / R13 — Préparer la consolidation de comptes sans transfert
+
+Base applicative 2683041703637dc749edd0ce3e0a8f563e3ad02f ; recette ad19cfb. Contrats : account-merge-owner-matrix.md, account-identity-consolidation.md, accounts-rbac.md et authorization-boundaries.md.
+
+## Implémentation
+
+- I0 : inventaire runtime stable : 370 modèles, 316 relations directes ; 219 nouvelles classifications **candidates** explicites, aucune relation directe non classifiée et aucune règle obsolète. Les 97 champs JSON/génériques restent ouverts quant à leur fermeture owner (voir le complément ci-dessous), de même que les identifiants en texte, les fichiers, les caches et les événements. Les catégories sont des consignes conservatoires pour la revue propriétaire, jamais des instructions de mutation. Registre exact : [directes](DIRECT-REFERENCES.csv) et [indirectes](INDIRECT-REFERENCES.csv).
+- I2 : le service de consentement existant refuse également les comptes portant des groupes ou permissions techniques Django, même sans flag staff. Un compte non participant ne peut ni consulter ni arrêter la demande. Pas de préparation avec un compte verrouillé, privilégié, MFA ou sans mot de passe via ce flux.
+- I3 (partiel) : build_merge_preflight exige une demande ouverte, les comptes éligibles et les consentements courants de tous les participants. Produit un inventaire interne versionné des références directes des sources, sans compter deux fois les déclarations M2M, avec classement par propriétaire, empreinte déterministe des comptages et motifs de blocage. Aucune donnée n'est mutée ; aucun transfert n'est permis même si les comptes n'ont aucun patrimoine identifié. L'empreinte n'est pas une empreinte finale des contenus ni une autorisation d'exécuter ; un changement conservant les mêmes comptages peut rester invisible. Le rapport interne n'est jamais envoyé aux clients.
+- I7 (partiel) : Web, Compte et sécurité > Préparer une fusion de comptes. Dans ce périmètre initial, la demande ne peut concerner que les comptes déjà mémorisés sur le navigateur et visibles par le compte actif selon le mécanisme canonique. Chaque compte se connecte séparément et confirme son propre mot de passe. Refus/annulation possible depuis une session authentifiée même si l'autre navigateur ne contient pas tous les comptes. Aucun compte jusque-là inconnu n'est dévoilé ; pas de recherche publique par UUID ou handle. CSRF, limite d'essais, identité active liée au formulaire. La vue ne projette que le consentement, jamais un transfert.
+- API : liste des préparations du seul acteur et arrêt d'une préparation par un participant (aucune route d'exécution). L’en-tête X-Makolo-Profile empêche un ancien contexte mobile d'agir sous un nouvel acteur. Données privées no-store. Flutter, Sécurité et appareils > Préparation de fusion : consulter, arrêter après confirmation et réponse du serveur, ouvrir Web pour préparer/confirmer ; pas de mise en attente hors ligne d'une décision de sécurité. Cette variante mobile ne remplace pas un parcours natif complet.
+
+Risques explicitement classés : 193 références historiques à préserver, 27 confidentialité, 23 finance, 17 autorité, 15 continuité, 12 réaffectations à examiner, 8 déduplications, 7 sécurité technique, 5 révocations techniques, 4 arbitrages, 2 historiques du workflow, 2 reconstructions, 1 identité publique. Les catégories ne certifient pas la sémantique de chaque cas état/owner ; en particulier une ancienne référence historique ne doit pas devenir une autorisation courante. Un sujet PersonalAsset n'est pas son contrôleur. PassportSnapshot/GroupSnapshotMember sont immuables. CRM ne transfère pas un consentement. Un mandat et une obligation financière restent des objets distincts, non cumulés implicitement.
+
+## Ce qui reste avant exécution réelle
+
+1. I1 : politique validée de réutilisation et protection des usernames et références officielles (notamment partage des identifiants) ; garde-fous de sécurité temporels et authentification renforcée encore proposés dans le contrat, non décidés.
+2. I2 : invitations entre appareils sans fuite, cas MFA/passwordless et abuse protection d'infrastructure ; le navigateur commun n'est pas une preuve d'identité humaine.
+3. I3 : plan final par objet, contraintes d'unicité et déduplication métier, choix explicites, faits versionnés et conséquences définitives confirmées par tous ; le préflight de comptage n'en tient pas lieu.
+4. I4–I6 : décisions et adaptateurs de chaque propriétaire, notamment continuité des droits/mandats, retrait/réattribution indépendante, confidentialité, titres, paiements, soldes, litiges et références indirectes. Exécuteur transactionnel avec invariants et concurrence PostgreSQL, historique canonique, révocation des sessions, idempotence, audit, restauration et réconciliation.
+5. I7–I8 : création et consentement natifs (pas de preuve d'autorité tirée du store local), brouillons et réconciliation des appareils absents, tests réels Flutter/Android et de la sécurité PostgreSQL.
+
+**Verdict :** préparation fonctionnelle partielle ; la fusion finale demeure explicitement bloquée et n'est exposée nulle part. Aucun compte réel fusionné, désactivé ou modifié et aucune migration applicative ajoutée. Les décisions manquantes ne peuvent pas être remplacées par une mise à jour globale des UUID. Le blocage ne concerne aucune intelligence artificielle.
+
+## Complément sur les références indirectes (base 398cf5a)
+
+Le [rapport complémentaire](INDIRECT-REVIEW.md) et le registre indirect actualisé couvrent désormais les 97 champs par des dispositions **candidates** explicites et des références aux déclarations installées. Le contrôle distinct --require-indirect-classified et le préflight v2 détectent les dérives du registre indirect sans lire ni réécrire ses valeurs. Les 97 champs restent soumis à fermeture propriétaire ; les références en texte/hors registre restent à qualifier. Aucun exécuteur ni aucun transfert implicite ajouté.
+
+## Complément de simulation I3 (base 3aa0e88)
+
+Le [diagnostic exact des déclarations personnelles](PERSONAL-COLLISION-REVIEW.md) ajoute au préflight interne v3 quatre relations de clés métier établies (favoris, opportunités sauvegardées, intérêts et préférences de sollicitation). Il distingue la présence de la cible, les mêmes clés entre sources, les conflits de visibilité/consentement et les doublons internes. Aucune donnée métier n'est déplacée ; les contacts, pouvoirs, droits, obligations, preuves et données privées ne sont jamais réaffectés par ce diagnostic. Les décisions individuelles restent nécessaires ; aucune étape d'exécution n'est disponible.
+
+## Complément de continuité des propriétaires (base f28a5e7)
+
+Le [diagnostic du retrait hypothétique des sources](OWNERSHIP-CONTINUITY-REVIEW.md) étend le préflight interne v4 avec deux exigences déjà contractuelles : préserver le dernier propriétaire d'un Espace et soumettre les groupes personnels actifs à une décision de transfert ou d'archivage avant désactivation. Le retrait conjoint de plusieurs co-propriétaires peut avoir un effet qu'aucun test individuel ne détecte. La sélection canonique des mandats courants est conservée ; aucune attribution, mutation ou fusion réelle n'est autorisée. Les autres décisions propriétaires restent ouvertes.
+
+## Ébauche de plan versionné (base ba6ad577)
+
+Le [plan partiel non exécutable](PARTIAL-OWNER-PLAN.md) formalise des dispositions explicitement fondées de conservation des références originelles Groups/Sharing et des déclarations compatibles déjà détenues par la cible. La cible peut demander un examen de préparation dans le parcours Web existant après les consentements actuels ; aucun détail de patrimoine d'un autre compte n'est divulgué. Aucun transfert de source, aucune nouvelle politique de droit, aucune confirmation finale. Q07 reste partiellement implémenté.

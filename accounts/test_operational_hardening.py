@@ -53,6 +53,10 @@ class PasswordResetOperationalTests(TestCase):
             email="reset@example.com",
             password="Strong-reset-password-2026!",
         )
+        # Password reset is intentionally reserved for verified accounts.
+        # The delivery tests must exercise that authorized branch.
+        self.user.email_verified = True
+        self.user.save(update_fields=["email_verified"])
 
     @override_settings(MAKOLO_PUBLIC_BASE_URL="https://beta.example.com")
     def test_reset_email_uses_public_base_url_without_duplicate_raw_token_fields(self):

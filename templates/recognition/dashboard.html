@@ -26,6 +26,18 @@
   </section>
   {% endif %}
 
+  {% if gift_search %}
+  <section class="mk-panel p-4">
+    <form method="get" class="flex flex-wrap items-end gap-2">
+      <label class="flex-1">Rechercher un bénéficiaire
+        <input class="mk-input mt-1" name="q" value="{{ gift_query }}" maxlength="100" minlength="2" placeholder="Nom ou identifiant public">
+      </label>
+      <button class="mk-btn mk-btn-secondary" type="submit">Rechercher</button>
+    </form>
+    {% if gift_search_limited %}<p role="status">Recherche temporairement limitée.</p>
+    {% elif gift_query and not gift_candidates %}<p role="status">Aucun Profil disponible.</p>{% endif %}
+  </section>
+  {% endif %}
   {% if rewards %}
   <section>
     <h2 class="text-xl font-extrabold">Possibilités disponibles</h2>
@@ -36,21 +48,47 @@
         {% if reward.description %}<p class="mt-2 text-sm" style="color:var(--mk-muted)">{{ reward.description }}</p>{% endif %}
         <p class="mt-3 text-sm font-semibold">{{ reward.points_cost }} crédits nécessaires</p>
         {% if recognition_subject_kind == 'profile' or can_spend %}
-        <form method="post" action="{% url 'recognition:reward-use' reward.pk %}" class="mt-4 space-y-3">
+        {% if reward.recognition_self_eligible %}
+        <form method="post" action="{% url 'recognition:reward-use' reward.pk %}" class="mt-4">
           {% csrf_token %}
           {% if recognition_subject_kind == 'space' %}<input type="hidden" name="owner_space_id" value="{{ space.pk }}">{% endif %}
-          <input type="hidden" name="idempotency_key" value="{{ reward.pk }}-{{ request.user.pk }}-{% now 'U' %}">
-          {% if reward.beneficiary_allowed %}
-          <details class="text-sm">
-            <summary class="cursor-pointer font-semibold">{% if reward.recognition_requires_other_beneficiary %}Choisir le bénéficiaire{% else %}Utiliser pour quelqu’un d’autre{% endif %}</summary>
-            <div class="mt-3 space-y-2">
-              <label class="block">Profile bénéficiaire <input class="mk-input mt-1" name="beneficiary_profile_id"></label>
-              <label class="block">ou Espace bénéficiaire <input class="mk-input mt-1" name="beneficiary_space_id"></label>
-            </div>
-          </details>
-          {% endif %}
+          <input type="hidden" name="idempotency_key" value="{{ reward.recognition_self_key }}">
+          <input type="hidden" name="expected_points_cost" value="{{ reward.points_cost }}">
           <button class="mk-btn mk-btn-primary" type="submit">Utiliser cette possibilité</button>
         </form>
+        {% endif %}
+        {% if reward.recognition_gift_profile %}
+        {% if gift_candidates %}
+        <form method="post" action="{% url 'recognition:reward-use' reward.pk %}" class="mt-3 space-y-2">
+          {% csrf_token %}
+          {% if recognition_subject_kind == 'space' %}<input type="hidden" name="owner_space_id" value="{{ space.pk }}">{% endif %}
+          <input type="hidden" name="idempotency_key" value="{{ reward.recognition_gift_key }}">
+          <input type="hidden" name="expected_points_cost" value="{{ reward.points_cost }}">
+          <input type="hidden" name="gift_profile" value="1">
+          <label class="block">Offrir à une personne
+            <select class="mk-input mt-1" name="beneficiary_public_profile_id" required>
+              <option value="">Choisir un Profil</option>
+              {% for recipient in gift_candidates %}<option value="{{ recipient.pk }}">{{ recipient.user.full_name|default:recipient.user.username }} · @{{ recipient.user.username }}</option>{% endfor %}
+            </select>
+          </label>
+          {% if reward.acceptance_required %}<p class="text-sm">Le bénéfice attendra l’acceptation du bénéficiaire.</p>{% endif %}
+          <button class="mk-btn mk-btn-secondary" type="submit">Offrir · {{ reward.points_cost }} crédits</button>
+        </form>
+        {% else %}<p class="mt-3 text-sm">Recherchez une personne pour lui offrir cet avantage.</p>{% endif %}
+        {% endif %}
+        {% if reward.recognition_gift_space %}
+        <details class="mt-3 text-sm">
+          <summary class="cursor-pointer font-semibold">Utiliser pour un autre Espace</summary>
+          <form method="post" action="{% url 'recognition:reward-use' reward.pk %}" class="mt-2 space-y-2">
+            {% csrf_token %}
+            {% if recognition_subject_kind == 'space' %}<input type="hidden" name="owner_space_id" value="{{ space.pk }}">{% endif %}
+            <input type="hidden" name="idempotency_key" value="{{ reward.recognition_space_key }}">
+            <input type="hidden" name="expected_points_cost" value="{{ reward.points_cost }}">
+            <label class="block">Espace bénéficiaire <input class="mk-input mt-1" name="beneficiary_space_id" required></label>
+            <button class="mk-btn mk-btn-secondary" type="submit">Offrir · {{ reward.points_cost }} crédits</button>
+          </form>
+        </details>
+        {% endif %}
         {% endif %}
       </article>
       {% endfor %}

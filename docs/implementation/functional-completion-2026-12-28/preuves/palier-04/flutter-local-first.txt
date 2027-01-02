@@ -1,0 +1,36 @@
+00:00 +0: loading mobile/test/app_shell_test.dart
+00:00 +0: mobile/test/app_shell_test.dart: Space header uses avatar without two global context selectors
+00:01 +1: mobile/test/app_shell_test.dart: bottom navigation exposes four destinations plus Makolo Mark
+00:02 +2: mobile/test/app_shell_test.dart: central Makolo Mark uses the enlarged visual size
+00:02 +3: mobile/test/app_shell_test.dart: Avatar exposes the personal Connexions entry
+00:02 +4: mobile/test/app_shell_test.dart: touching a tab restores it without requesting refresh
+00:02 +5: mobile/test/app_shell_test.dart: pull-to-refresh requests latest data without hiding content
+00:03 +6: mobile/test/app_shell_test.dart: tab local state survives branch changes
+00:03 +7: mobile/test/app_shell_test.dart: tab scroll position survives branch changes
+00:03 +8: mobile/test/app_shell_test.dart: Mark is pushed and system back returns to the real origin
+00:04 +9: mobile/test/app_shell_test.dart: main headers expose only tools for their current context
+00:04 +10: mobile/test/app_shell_test.dart: Mark header is minimal
+00:04 +11: mobile/test/app_shell_test.dart: background syncing stays silent when content is available
+00:04 +12: mobile/test/app_shell_test.dart: offline and failed sync never replace existing content
+00:04 +13: mobile/test/app_shell_test.dart: shell remains usable with large text
+00:04 +14: loading mobile/test/ar_access_real_world_action_test.dart
+00:06 +14: mobile/test/ar_access_real_world_action_test.dart: Access detail is stored as a Profile-scoped keyed owner snapshot
+00:06 +15: mobile/test/ar_access_real_world_action_test.dart: buyer visibility never becomes beneficiary action authority locally
+00:06 +16: mobile/test/ar_access_real_world_action_test.dart: credential is fetched directly and never persisted in the general store
+00:06 +17: mobile/test/ar_access_real_world_action_test.dart: Day-of keeps owner-provided operational facts without local inference
+00:06 +18: mobile/test/ar_access_real_world_action_test.dart: Day Of keeps remote live action visible but disabled offline
+00:07 +19: mobile/test/ar_access_real_world_action_test.dart: credential presentation requires the owner capability even when summary says presentable
+00:07 +20: mobile/test/ar_access_real_world_action_test.dart: owner 404 invalidates only the keyed Access snapshot
+00:07 +21: loading mobile/test/c4_access_scope_test.dart
+00:08 +21: mobile/test/c4_access_scope_test.dart: detail 403 redacts only its Access, even in a later list response
+00:08 +22: mobile/test/c4_access_scope_test.dart: buyer collection refusal never revokes independent beneficiary pages
+00:08 +23: mobile/test/c4_access_scope_test.dart: first page owner response reopens only its withdrawn relationship
+00:08 +24: loading mobile/test/access_offline_qr_test.dart
+00:10 +24: mobile/test/access_offline_qr_test.dart: QR display refuses future, reversed and expired owner windows
+00:10 +25: mobile/test/access_offline_qr_test.dart: only the owner-approved QR persists, isolated and expiry bounded
+00:10 +26: mobile/test/access_offline_qr_test.dart: late QR response cannot resurrect a 403 from another repository
+00:10 +27: mobile/test/access_offline_qr_test.dart: QR vault read cannot disclose a secret after concurrent Access 403
+00:10 +28: mobile/test/access_offline_qr_test.dart: Access repository rejects cross-Profile secure credential bindings
+00:10 +29: mobile/test/access_offline_qr_test.dart: cold offline QR display never claims an accepted AccessUse
+00:11 +30: mobile/test/access_offline_qr_test.dart: owner denial while QR is visible withdraws it immediately
+00:11 +31: All tests passed!

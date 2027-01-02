@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 
+from allauth.socialaccount.adapter import get_adapter
 from allauth.socialaccount.models import SocialApp
+from django.core.exceptions import MultipleObjectsReturned
 
 
 @dataclass(frozen=True)
@@ -60,13 +62,21 @@ def _app_matches(app: SocialApp, spec: SocialProviderSpec) -> bool:
     return True
 
 
-def social_provider_statuses() -> list[dict[str, object]]:
-    apps = list(SocialApp.objects.all())
-    return [
-        {
-            "id": spec.id,
-            "name": spec.name,
-            "configured": any(_app_matches(app, spec) for app in apps),
-        }
-        for spec in SOCIAL_PROVIDER_SPECS
-    ]
+def social_provider_statuses(request=None) -> list[dict[str, object]]:
+    """Observe only the app the existing allauth flow can locally select.
+
+    The adapter owns the database/settings selection, including current-site
+    filtering when enabled and ambiguity rules. No external authentication,
+    provider initialization, or credentials are exposed by this projection.
+    """
+    adapter = get_adapter(request)
+    statuses = []
+    for spec in SOCIAL_PROVIDER_SPECS:
+        try:
+            app = adapter.get_app(request, provider=spec.id)
+        except (SocialApp.DoesNotExist, MultipleObjectsReturned):
+            configured = False
+        else:
+            configured = _app_matches(app, spec)
+        statuses.append({"id": spec.id, "name": spec.name, "configured": configured})
+    return statuses

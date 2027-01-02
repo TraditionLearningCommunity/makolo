@@ -2,13 +2,16 @@ from types import SimpleNamespace
 from uuid import UUID
 
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core import signing
+from django.http import HttpResponseBadRequest
 from django.urls import NoReverseMatch, reverse
 from django.utils.dateparse import parse_datetime
 from django.utils.formats import date_format
 from django.utils import timezone
 from django.views.generic import TemplateView
 
-from core.api.personal_projections import build_personal_now_projection
+from core.api.personal_projections import build_personal_now_projection, now_continuation_offset
+from core.api.now_acquisition import NowTraversalChanged, now_title_query, now_category
 
 
 def _deadline_label(timing):
@@ -54,101 +57,130 @@ def _consequence_text(consequence):
     return _display_value(consequence, "effect", "label")
 
 
-def _now_topology(item):
-    """Only render owner-provided presentation semantics, never infer monitoring."""
-    media = item.get("media_bindings") or ()
+def _now_visible_relations(item):
+    """A relation is displayable only with its actual owner-supplied members."""
+    response = item.get("response") or {}
+    if not (
+        _display_value(item.get("why_now"), "meaning")
+        and _consequence_text(item.get("consequence"))
+        and response.get("type")
+    ):
+        return (), ()
+    members = {
+        member["id"]: member
+        for member in (item.get("relation_members") or ())
+        if isinstance(member, dict) and isinstance(member.get("id"), str)
+    }
+    linked = set()
+    relations = []
+    for relation in item.get("relations") or ():
+        if not (
+            isinstance(relation, dict)
+            and isinstance(relation.get("kind"), str)
+            and relation["kind"].strip()
+            and isinstance(relation.get("member_ids"), (list, tuple))
+        ):
+            continue
+        cited = relation["member_ids"]
+        if not all(isinstance(value, str) and value in members for value in cited):
+            continue
+        if len(set(cited)) < 2:
+            continue
+        linked.update(cited)
+        relations.append(relation)
+    return tuple(member for identifier, member in members.items() if identifier in linked), tuple(relations)
+
+
+def _now_topology(item, *, context="profile"):
+    """Select a presentation geometry, never infer missing owner facts."""
+    members, relations = _now_visible_relations(item)
+    response = item.get("response") or {}
+    if members and relations:
+        return "composition"
     if any(
-        isinstance(binding, dict)
-        and binding.get("authorized") is True
-        and binding.get("resource_ref")
-        and (
-            binding.get("presentation_rank") == "primary"
-            or binding.get("purpose") in {"understand", "establish", "act"}
-        )
-        for binding in media
+        binding.get("presentation_rank") == "primary"
+        or binding.get("purpose") in {"understand", "establish", "act"}
+        for binding, _ in _now_admitted_media(item, context=context)
     ):
         return "media"
-    actions = item.get("business_actions") or ()
     if any(
         isinstance(action, dict)
         and action.get("capability")
         and action.get("label")
         and action.get("interaction_depth") in {"direct_now", "focused"}
-        for action in actions
+        for action in (item.get("business_actions") or ())
     ):
         return "action"
-    members = item.get("relation_members") or ()
-    relations = item.get("relations") or ()
-    response = item.get("response") or {}
-    member_ids = {
-        member.get("id")
-        for member in members
-        if isinstance(member, dict) and isinstance(member.get("id"), str)
-    }
-    linked = any(
-        isinstance(relation, dict)
-        and isinstance(relation.get("kind"), str)
-        and relation["kind"].strip()
-        and len({
-            value for value in (relation.get("member_ids") or ())
-            if isinstance(value, str) and value in member_ids
-        }) >= 2
-        for relation in relations
-        if isinstance(relation, dict)
-        and isinstance(relation.get("member_ids"), (list, tuple))
-    )
-    if (
-        len(member_ids) >= 2
-        and linked
-        and _display_value(item.get("why_now"), "meaning")
-        and _consequence_text(item.get("consequence"))
-        and response.get("type")
-    ):
-        return "composition"
     if response.get("type") in {"wait", "monitor", "waiting"}:
         return "waiting"
     return "meaning"
 
 
-def _now_inline_media(item):
-    """Expose only the first-party resource-view endpoint; never raw storage URLs."""
-    allowed_prefix = "/api/v1/me/now/media/journey-artifacts/"
+def _now_admitted_media(item, *, context="profile"):
+    """Bind presentation purpose to an exact authorized first-party resource."""
+    from uuid import UUID
+
+    private_prefix = "/api/v1/me/now/media/journey-artifacts/"
+    public_prefix = "/presentation/media/uses/"
     result = []
     for binding in item.get("media_bindings") or ():
         if not isinstance(binding, dict) or binding.get("authorized") is not True:
             continue
-        if not binding.get("resource_ref"):
-            continue
+        ref = binding.get("resource_ref")
         url = binding.get("url")
-        if not isinstance(url, str) or not url.startswith(allowed_prefix):
+        if not isinstance(ref, str) or not isinstance(url, str):
+            continue
+        if not url.startswith("/") or url.startswith("//") or "#" in url:
             continue
         path, separator, query = url.partition("?")
-        resource_id = path[len(allowed_prefix):].strip("/")
-        if not resource_id or "/" in resource_id:
-            continue
-        from uuid import UUID
-
-        try:
-            UUID(resource_id)
-        except (ValueError, AttributeError):
-            continue
-        if separator and query != "view=text":
-            continue
         kind = binding.get("kind")
         if kind not in {"image", "pdf", "document", "audio", "video"}:
             continue
-        original_url = binding.get("download_url")
-        if not isinstance(original_url, str) or original_url != path:
+        if ref.startswith("journey_artifact:") and path.startswith(private_prefix):
+            if context != "profile":
+                continue
+            identifier = path[len(private_prefix):].strip("/")
+            try:
+                UUID(identifier)
+            except (ValueError, AttributeError):
+                continue
+            if path != private_prefix + identifier + "/" or ref != "journey_artifact:" + identifier:
+                continue
+            if (kind == "document" and (not separator or query != "view=text")) or (
+                kind != "document" and separator
+            ):
+                continue
+            original_url = binding.get("download_url")
+            if not isinstance(original_url, str) or original_url != path:
+                original_url = url
+        elif ref.startswith("presentation_media_use:") and path.startswith(public_prefix):
+            identifier = ref[len("presentation_media_use:"):]
+            try:
+                UUID(identifier)
+            except (ValueError, AttributeError):
+                continue
+            if (
+                kind != "image"
+                or binding.get("purpose") != "recognize"
+                or path != public_prefix + identifier + "/file/"
+                or separator
+            ):
+                continue
             original_url = url
-        result.append({
+        else:
+            continue
+        result.append((binding, {
             "url": url,
             "download_url": original_url,
             "kind": kind,
             "label": binding.get("label") or "Média associé à la situation",
-        })
-        if len(result) == 3:
-            break
+        }))
     return tuple(result)
+
+
+def _now_inline_media(item, *, context="profile"):
+    """Public view-model contains no extra internal binding payload."""
+    return tuple(media for _, media in _now_admitted_media(item, context=context))
 
 
 def _now_horizon(item):
@@ -236,39 +268,80 @@ def _now_web_direct_actions(item):
     return tuple(forms)
 
 
-def _web_now_item(item):
+def _now_domain_actions(item, url):
+    """Navigation to an already authorized owner, not a new mutation."""
+    if not url:
+        return ()
+    result = []
+    for action in item.get("business_actions") or ():
+        if not isinstance(action, dict):
+            continue
+        if (
+            action.get("interaction_depth") in {"domain_depth", "focused"}
+            and action.get("href") == url
+            and isinstance(action.get("label"), str)
+            and action["label"].strip()
+            and action.get("confirmation_required") is False
+        ):
+            candidate = {"url": url, "label": action["label"]}
+            if candidate not in result:
+                result.append(candidate)
+    return tuple(result)
+
+
+def _web_now_item(item, *, context="profile"):
+    if context not in {"profile", "space"}:
+        raise ValueError("Unknown Now presentation context.")
     response = item.get("response") or {}
+    media = _now_inline_media(item, context=context)
+    members, relations = _now_visible_relations(item)
+    url = _handoff_url(item)
+    if not isinstance(url, str) or not url.startswith("/") or url.startswith("//"):
+        url = None
+    if context == "space" and url and url.startswith("/api/v1/me/"):
+        url = None
+    action_label = response.get("label") or item.get("title") or "Ouvrir"
+    if url and response.get("type") in {"wait", "waiting", "monitor", "understand"}:
+        # Opening the owner detail is navigation, not the waiting state itself.
+        if action_label in (item.get("state_meaning"), item.get("summary")):
+            kind = (item.get("source") or {}).get("kind")
+            action_label = {
+                "journey": "Consulter la démarche",
+                "dossier": "Consulter le dossier",
+                "payment_obligation": "Consulter le paiement",
+                "occurrence": "Consulter l’activité",
+                "conversation": "Ouvrir la conversation",
+            }.get(kind, "Consulter")
     return SimpleNamespace(
         identity=item.get("id") or item["key"],
         context_label=item.get("human_context") or item.get("title") or "Makolo",
         source_label=item.get("owner_label") or "",
-        action_label=response.get("label") or item.get("title") or "Ouvrir",
+        action_label=action_label,
         summary=item.get("summary") or "",
         state=item.get("state_meaning") or "",
+        subject=_display_value(item.get("subject"), "label", "name"),
+        delta=_display_value(item.get("delta"), "meaning", "label"),
+        exit_condition=_display_value(item.get("exit_condition"), "label", "meaning"),
+        knowledge_state=_display_value(item.get("knowledge_context"), "knowledge_state"),
         why_now=_display_value(item.get("why_now"), "meaning"),
         consequence=_consequence_text(item.get("consequence")),
-        turn=_display_value(item.get("turn"), "label", "type"),
+        turn=_display_value(item.get("turn"), "label"),
         response_type=response.get("type") or "",
-        url=_handoff_url(item),
+        url=url,
         status_label="",
         deadline_label=_deadline_label(item.get("timing")),
         priority="",
         actionability=item.get("actionability") or "actionable",
         dimension=item.get("dimension"),
-        topology=_now_topology(item),
+        topology=_now_topology(item, context=context),
         horizon=_now_horizon(item),
         preparation=tuple(x for x in (item.get("makolo_preparation") or ()) if isinstance(x, str) and x.strip()),
-        inline_media=_now_inline_media(item),
-        direct_actions=_now_web_direct_actions(item),
-        media_labels=tuple(
-            binding.get("label") or "Média lié à la situation"
-            for binding in (item.get("media_bindings") or ())
-            if isinstance(binding, dict)
-            and binding.get("authorized") is True
-            and binding.get("resource_ref")
-        ),
+        inline_media=media,
+        direct_actions=_now_web_direct_actions(item) if context == "profile" else (),
+        domain_actions=_now_domain_actions(item, url),
+        media_labels=tuple(binding["label"] for binding in media),
         relation_summaries=tuple(
-            rel["summary"] for rel in (item.get("relations") or ())
+            rel["summary"] for rel in relations
             if isinstance(rel, dict) and isinstance(rel.get("summary"), str) and rel["summary"].strip()
         ),
         relation_members=tuple(
@@ -276,7 +349,7 @@ def _web_now_item(item):
                 "label": member["label"],
                 "subtext": member.get("subtext") or "",
             }
-            for member in (item.get("relation_members") or ())
+            for member in members
             if isinstance(member, dict)
             and isinstance(member.get("label"), str)
             and member["label"].strip()
@@ -284,8 +357,8 @@ def _web_now_item(item):
     )
 
 
-def _now_web_context(data):
-    projected = [_web_now_item(item) for item in data.get("items", [])]
+def _now_web_context(data, *, context="profile"):
+    projected = [_web_now_item(item, context=context) for item in data.get("items", [])]
     primary_attention = projected[0] if projected else None
     selection = data.get("selection") or {}
     freshness = data.get("freshness") or {}
@@ -294,6 +367,19 @@ def _now_web_context(data):
     continuation_state = (
         continuation.get("state") if isinstance(continuation, dict) else None
     )
+    traversal = data.get("coverage_scope") or {}
+    scope_kind = traversal.get("kind")
+    targeted = scope_kind in {"owner_title_search", "owner_category_search"}
+    traversal_start = (
+        traversal.get("started_at") if targeted or scope_kind == "owner_traversal" else None
+    )
+    coverage = data.get("coverage_state") or "unknown"
+    if targeted and coverage == "complete":
+        coverage = "partial"
+    if coverage == "complete" and not traversal_start:
+        coverage = "unknown"
+    if coverage not in {"partial", "complete", "unknown"}:
+        coverage = "unknown"
     selection_state = selection.get("state") or "unknown"
     freshness_state = freshness.get("state") or "unknown"
     terminal_state = terminal.get("state") or "unknown"
@@ -304,7 +390,9 @@ def _now_web_context(data):
         or selection_state == "unknown"
     )
     is_calm = (
-        data.get("actor_attention_state") == "calm"
+        not targeted
+        and data.get("actor_attention_state") == "calm"
+        and coverage != "partial"
         and selection_state == "empty"
         and terminal_state == "empty"
         and continuation_state in {None, "end", "END"}
@@ -313,6 +401,7 @@ def _now_web_context(data):
         primary_attention=primary_attention,
         primary_action=None,
         action_items=tuple(projected[1:]),
+        page_items=tuple(projected),
         knowledge_items=(),
         upcoming=(),
         all_clear=is_calm,
@@ -322,7 +411,13 @@ def _now_web_context(data):
         is_stale=freshness_state == "stale",
         terminal_message=terminal.get("message") or "",
         selection_reason=selection.get("reason") or "",
+        coverage_state=coverage,
+        traversal_start=traversal_start,
+        targeted=targeted,
+        search_query=traversal.get("query") or "",
+        category=traversal.get("category") or "",
         continuation_state=continuation_state,
+        continuation_token=(continuation.get("token") if isinstance(continuation, dict) else None),
     )
 
 
@@ -330,12 +425,39 @@ class MatureParticipantHomeView(LoginRequiredMixin, TemplateView):
     template_name = "core/participant_home.html"
     login_url = "core:login"
 
+    def get_template_names(self):
+        if (
+            any(key in self.request.GET for key in ("continuation", "q", "category"))
+            and self.request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        ):
+            return ["core/_now_page_fragment.html"]
+        return super().get_template_names()
+
+    def get(self, request, *args, **kwargs):
+        try:
+            self._now_query = now_title_query(request.GET.get("q"))
+            self._now_category = now_category(request.GET.get("category"))
+            self._now_offset = now_continuation_offset(
+                request.GET.get("continuation"),
+                profile=request.user, title_query=self._now_query, category=self._now_category,
+            )
+        except (signing.BadSignature, KeyError, ValueError, TypeError):
+            return HttpResponseBadRequest("Suite de résultats indisponible.")
+        try:
+            response = super().get(request, *args, **kwargs)
+        except NowTraversalChanged:
+            return HttpResponseBadRequest("Suite de résultats indisponible.")
+        response["Cache-Control"] = "private, no-store"
+        return response
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         observed_at = timezone.now()
         data = build_personal_now_projection(
             self.request.user,
             observed_at=observed_at,
+            continuation_offset=getattr(self, "_now_offset", 0),
+            title_query=self._now_query, category=self._now_category,
         )
         context["home"] = _now_web_context(data)
         return context

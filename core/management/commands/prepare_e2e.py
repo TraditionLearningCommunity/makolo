@@ -1,9 +1,7 @@
-import importlib
 from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from django.apps import apps
 from django.conf import settings
 from django.core.management import BaseCommand, CommandError, call_command
 
@@ -24,6 +22,7 @@ from organizations.models import Organization, OrganizationMembership, Organizat
 from organizations.services import create_organization
 from scanner.models import EventAccessGate, ScannerAssignment
 from tickets.services import configure_ticket_type, create_order
+from test_support.authorization_catalog import restore_test_authority_catalog
 
 E2E_PASSWORD = "Makolo-E2E-2026!"
 TZ = ZoneInfo("Africa/Lubumbashi")
@@ -32,27 +31,22 @@ TZ = ZoneInfo("Africa/Lubumbashi")
 class Command(BaseCommand):
     help = "Reset and prepare deterministic browser fixtures for DJANGO_ENV=e2e."
 
+    def add_arguments(self, parser):
+        parser.add_argument("--platform-recipe", action="store_true",
+                            help="Add optional synthetic operator fixtures on a fresh local SQLite database.")
+
     def handle(self, *args, **options):
         if not getattr(settings, "IS_E2E", False):
             raise CommandError("prepare_e2e est réservé à DJANGO_ENV=e2e.")
+        if options.get("platform_recipe"):
+            from core.platform_recipe_seed import platform_catalog_signature, require_fresh_platform_recipe_database
+            require_fresh_platform_recipe_database()
+            migrated_platform_catalog = platform_catalog_signature()
         call_command("flush", interactive=False, verbosity=0)
 
-        authority_seed = importlib.import_module("authorization.migrations.0002_seed_roles_and_backfill")
-        authority_seed.seed_and_backfill(apps, None)
-        group_authority_seed = importlib.import_module("authorization.migrations.0003_group_scope")
-        group_authority_seed.seed_group_authority(apps, None)
-        geography_authority_seed = importlib.import_module("authorization.migrations.0004_space_places_permissions")
-        geography_authority_seed.seed_space_place_permissions(apps, None)
-        activity_permission_seed = importlib.import_module("authorization.migrations.0006_activity_permissions")
-        activity_permission_seed.migrate_activity_permissions(apps, None)
-        activity_role_seed = importlib.import_module("authorization.migrations.0007_activity_roles")
-        activity_role_seed.migrate_activity_roles(apps, None)
-        journey_access_seed = importlib.import_module("authorization.migrations.0008_journey_access_permissions")
-        journey_access_seed.seed_journey_access_permissions(apps, None)
-        commerce_capacity_seed = importlib.import_module("authorization.migrations.0009_commerce_capacity_permissions")
-        commerce_capacity_seed.seed_commerce_capacity_permissions(apps, None)
-        scanner_operations_seed = importlib.import_module("authorization.migrations.0010_scanner_operations_permissions")
-        scanner_operations_seed.seed_permissions(apps, None)
+        restore_test_authority_catalog()
+        if options.get("platform_recipe") and platform_catalog_signature() != migrated_platform_catalog:
+            raise CommandError("Le catalogue Platform restauré diffère du catalogue migré.")
 
         users = {
             key: self._user(email, username, **flags)
@@ -63,7 +57,7 @@ class Command(BaseCommand):
                 ("empty", "empty.participant@e2e.makolo.test", "e2e-empty", {}),
                 ("visual", "visual.participant@e2e.makolo.test", "e2e-visual", {}),
                 ("profile", "profile.user@e2e.makolo.test", "e2e-profile", {}),
-                ("reset", "reset.user@e2e.makolo.test", "e2e-reset", {}),
+                ("reset", "reset.user@e2e.makolo.test", "e2e-reset", {"email_verified": True}),
                 ("password", "password.user@e2e.makolo.test", "e2e-password", {}),
                 ("delete", "delete.me@e2e.makolo.test", "e2e-delete", {}),
                 ("sole_owner", "sole.owner@e2e.makolo.test", "e2e-sole-owner", {}),
@@ -243,6 +237,11 @@ class Command(BaseCommand):
         ScannerAssignment.objects.create(event=paid_event, agent=users["scanner"], assigned_by=users["owner"], access_gate=gate, label="Contrôle E2E", is_active=True)
         OperationsIncident.objects.create(title="Incident démo E2E à ignorer", category=IncidentCategory.PAYMENT, severity=IncidentSeverity.CRITICAL, status=IncidentStatus.OPEN, description="Incident marqué démo qui ne doit pas dégrader le health réel.", opened_by=users["staff"], metadata={"seed":"makolo-demo","source":"e2e"})
         OperationsIncident.objects.create(title="Incident réel E2E visible", category=IncidentCategory.ACCESS, severity=IncidentSeverity.CRITICAL, status=IncidentStatus.OPEN, description="Incident opérationnel réel attendu dans le navigateur staff.", opened_by=users["staff"], event=paid_event, organization=main_org, metadata={"source":"makolo-e2e"})
+
+        if options.get("platform_recipe"):
+            from core.platform_recipe_seed import seed_platform_recipe
+            for label, value in seed_platform_recipe(users=users).items():
+                self.stdout.write(f"Platform recipe {label}: {value}")
 
         self.stdout.write(self.style.SUCCESS("Makolo E2E fixtures prepared."))
         self.stdout.write(f"Password: {E2E_PASSWORD}")

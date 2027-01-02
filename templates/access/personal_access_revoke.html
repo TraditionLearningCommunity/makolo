@@ -1,0 +1,26 @@
+{% extends 'base/app.html' %}
+{% block title %}Révoquer un accès | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-5 pb-10" hx-history="false">
+  <header>
+    <a href="{% url 'activities:personal-managed-accesses' %}" class="mk-btn mk-btn-secondary">Accès des activités</a>
+    <h1 class="mk-page-title mt-3">Révoquer un accès</h1>
+  </header>
+  {% if error %}
+    <div class="mk-panel p-5" role="alert">{{ error }}</div>
+  {% else %}
+    <section class="mk-panel space-y-3 p-5">
+      <h2 class="font-bold">{{ item.activity.title }}</h2>
+      <p>{{ item.holder_name }} · {{ item.status_label }}</p>
+      {% include "access/personal_access_dates.html" with item=item only %}
+      <p>Le droit et ses justificatifs actifs ne seront plus utilisables. Cette action ne réalise aucun remboursement ni annulation financière.</p>
+      <form method="post" class="flex flex-wrap items-center gap-3">
+        {% csrf_token %}
+        <input type="hidden" name="expected_version" value="{{ item.revocation.expected_version }}">
+        <a href="{% url 'activities:personal-managed-accesses' %}" class="mk-btn mk-btn-secondary">Annuler</a>
+        <button type="submit" name="confirmed" value="on" class="mk-btn mk-btn-primary">Confirmer la révocation</button>
+      </form>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

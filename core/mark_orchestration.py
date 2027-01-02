@@ -47,6 +47,104 @@ def _fold(value: str) -> str:
     )
 
 
+def activity_creation_requested(value: str) -> bool:
+    """Recognize a small, explicit creation request; never infer a mutation."""
+    folded = _fold(value).strip(" .!?")
+    return folded in {
+        "ajouter une activite",
+        "ajoute une activite",
+        "creer une activite",
+        "cree une activite",
+        "nouvelle activite",
+        "je veux ajouter une activite",
+        "je veux creer une activite",
+    }
+
+
+def explicit_mark_collection_subject(value: str) -> str:
+    """One navigation verb followed by an exact owner collection expression."""
+    subject = _fold(value).strip(" .!?")
+    for prefix in ("retrouve ", "ouvre ", "montre ", "voir "):
+        if subject.startswith(prefix):
+            return subject[len(prefix):]
+    return subject
+
+
+def explicit_mark_multi_intent_message(value: str, *, collective: bool = False) -> str | None:
+    """Detect a bounded composition of independently recognized ordinary requests.
+
+    Do not split arbitrary conjunctions in a title, search or recipient name.
+    A single owner/confirmation remains the current continuation contract.
+    This function has no authority, lookup or mutation side effects.
+    """
+    import re
+
+    # Keep conjunctions inside free search criteria unless the next clause
+    # begins with an explicit independent request.
+    folded = unicodedata.normalize("NFKD", str(value or "").casefold())
+    folded = "".join(char for char in folded if not unicodedata.combining(char))
+    clauses = [
+        _fold(clause).strip(" .!?")
+        for clause in re.split(
+            r"[;\n]+|\s+(?:et puis|puis|et)\s+(?="
+            r"(?:ajoute(?:r)?|cree(?:r)?|retrouve|ouvre|montre|voir|continue(?:s)?|"
+            r"je veux|mes|nos|mon|ma|le scanner)\b)",
+            folded,
+        )
+        if clause.strip()
+    ]
+    if len(clauses) < 2:
+        return None
+
+    personal = {
+        "mes activites": "consulter vos activités",
+        "mes demarches": "consulter vos démarches",
+        "mes demarches en cours": "consulter vos démarches",
+        "mes projets": "consulter vos projets",
+        "mes projets en cours": "consulter vos projets",
+        "mes dossiers": "consulter vos dossiers",
+        "mes acces": "consulter vos accès",
+        "mes billets": "consulter vos accès",
+        "mes documents": "consulter vos documents",
+        "mon passeport": "ouvrir votre passeport",
+        "mon historique": "ouvrir votre historique",
+        "mes veilles": "consulter vos veilles",
+    }
+    space = {
+        "nos activites": "consulter les activités de cet Espace",
+        "les activites de cet espace": "consulter les activités de cet Espace",
+        "nos activites publiees": "consulter les activités publiées",
+        "le scanner": "ouvrir le Scanner",
+        "le jour j": "ouvrir le Jour J",
+        "l'equipe": "consulter l’équipe",
+        "un membre": "ajouter un membre de l’équipe",
+    }
+
+    def label(clause):
+        if activity_creation_requested(clause):
+            return "préparer une activité"
+        subject = explicit_mark_collection_subject(clause)
+        if collective:
+            if clause == "ajoute un membre":
+                return space["un membre"]
+            return space.get(subject) if subject != "un membre" else None
+        if clause.startswith(("continue a chercher ", "continue de chercher ",
+                              "continues a chercher ", "continues de chercher ")):
+            return "préparer une veille"
+        return personal.get(subject)
+
+    labels = [label(clause) for clause in clauses]
+    if any(item is None for item in labels) or len(set(labels)) < 2:
+        return None
+    subjects = list(dict.fromkeys(labels))
+    return (
+        "Votre demande contient plusieurs actions : "
+        + " ; ".join(subjects)
+        + ". Envoyez d’abord celle que vous souhaitez traiter, seule. "
+        "Aucune de ces actions n’a été effectuée."
+    )
+
+
 def _contains(value: str, phrases) -> bool:
     return any(phrase in value for phrase in phrases)
 
@@ -933,8 +1031,8 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
             situation=situation,
             intent="personal_scope",
             message=(
-                "Le Makolo Mark personnel agit uniquement pour le Profile connecté. "
-                "Le contexte ne peut pas accorder une autorité supplémentaire."
+                "Cette demande concerne uniquement votre profil. "
+                "Elle ne permet pas d’obtenir de nouvelles autorisations."
             ),
             result={
                 "state": "forbidden",
@@ -948,12 +1046,98 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
             intent="ingest_input",
             code="input_modality_not_exposed",
             message=(
-                "Le runtime Mark actuel ne possède pas encore un intake générique "
-                f"pour la modalité « {input_kind} »."
+                "Ce type de contenu ne peut pas être traité ici : "
+                f"« {input_kind} »."
             ),
         )
 
+    multi_intent = explicit_mark_multi_intent_message(text)
+    if multi_intent:
+        return _clarification(
+            situation=situation,
+            intent="clarify_multiple_requests",
+            code="multiple_requests",
+            summary=multi_intent,
+        )
+
     selected = _selected(context)
+
+    if not selected["kind"] and activity_creation_requested(text):
+        return _response(
+            state="resolved",
+            situation=situation,
+            intent="prepare_activity_creation",
+            message="Vous pouvez préparer une nouvelle activité personnelle.",
+            result={"kind": "handoff"},
+            handoff=_handoff("activities", "personal_create"),
+            links={"detail": reverse("activities_api:personal")},
+            web={"route": "activities:create", "query": {"personal": "1"}},
+        )
+
+    # An explicit plural collection is not a request to choose one object.
+    # Keep specific references and singular continuations on their existing
+    # owner resolution paths. No list, count or facts are inferred in Mark.
+    # A temporal expression keeps the existing collection destination,
+    # without claiming an unimplemented filter or ignoring a negation.
+    collection = explicit_mark_collection_subject(text)
+    if not selected["kind"] and not any(
+        context.get(key)
+        for key in ("journey_id", "dossier_id", "project_id", "activity_id", "access_id")
+    ):
+        if collection == "mes activites":
+            return _simple_handoff(
+                situation=situation,
+                intent="retrieve_personal_activity_collection",
+                message="Consultez vos activités personnelles et celles qui relèvent de vos responsabilités.",
+                owner="activities",
+                surface="personal_activities",
+                api_link=reverse("activities_api:personal"),
+                web_route="activities:personal",
+            )
+        if collection in {"mes acces", "mes billets", "mes tickets"}:
+            return _simple_handoff(
+                situation=situation,
+                intent="retrieve_access_collection",
+                message="Consultez vos accès personnels.",
+                owner="access",
+                surface="personal_accesses",
+                api_link=reverse("personal-projections:accesses"),
+                web_route="core:participant-accesses",
+            )
+        if collection in {"mes demarches", "mes demarches en cours", "mes demarches encours"}:
+            return _simple_handoff(
+                situation=situation,
+                intent="retrieve_journey_collection",
+                message="Consultez vos démarches.",
+                owner="journey",
+                surface="ongoing",
+                api_link=reverse("personal-projections:ongoing"),
+                web_route="core:participant-ongoing",
+            )
+        if collection in {
+            "mes projets", "mes projets en cours", "mes projets encours",
+        }:
+            return _simple_handoff(
+                situation=situation,
+                intent="retrieve_project_collection",
+                message="Consultez vos projets.",
+                owner="objectives",
+                surface="projects",
+                api_link="/api/v1/objectives/projects/",
+                web_route="objectives:project-list",
+            )
+        if collection in {
+            "mes dossiers", "mes dossiers en cours", "mes dossiers encours",
+        }:
+            return _simple_handoff(
+                situation=situation,
+                intent="retrieve_dossier_collection",
+                message="Consultez vos dossiers.",
+                owner="objectives",
+                surface="dossiers",
+                api_link="/api/v1/objectives/dossiers/",
+                web_route="objectives:dossier-list",
+            )
 
     if _contains(
         folded,
@@ -986,9 +1170,9 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
             intent="conserve_personal_asset",
             code="file_ingestion_not_exposed",
             message=(
-                "Makolo sait gérer les ressources personnelles existantes, "
-                "mais le Mark n'expose pas encore un intake de fichier canonique. "
-                "Aucun PersonalAsset vide n'a été créé."
+                "Ajoutez le document depuis vos ressources. "
+                ""
+                "Aucun fichier n’a été enregistré."
             ),
             links={"resources": reverse("personal-projections:resources")},
             handoff=_handoff("personal_assets", "resources"),
@@ -1253,8 +1437,8 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
             if journey["state"] == "resolved" and journey["result"].get("kind") == "journey":
                 journey["state"] = "unsupported"
                 journey["message"] = (
-                    "Le Mark ne possède pas de capability Payment propriétaire "
-                    "confirmée pour cette démarche. Il n'a initié aucun paiement."
+                    "Le paiement ne peut pas être effectué depuis cette demande. "
+                    "Aucun paiement n’a été initié."
                 )
                 journey["result"] = {
                     "state": "unsupported",
@@ -1288,8 +1472,8 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
             intent="set_interest",
             code="interest_mutation_not_exposed",
             message=(
-                "Le Mark ne transforme pas une phrase en Interest sans contrat "
-                "de mutation explicite. Aucun Interest n'a été créé."
+                "Ajoutez cet intérêt depuis votre profil. "
+                "Aucun centre d’intérêt n’a été enregistré."
             ),
             links={"considerations": reverse("personal-projections:considerations")},
             handoff=_handoff("profile", "considerations"),
@@ -1309,9 +1493,9 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
             intent="create_reality",
             code="creation_or_publication_not_exposed",
             message=(
-                "Le Mark comprend l'intention de faire exister quelque chose, "
-                "mais aucun owner-domain creation contract stable n'est exposé "
-                "ici. Rien n'a été créé ni publié."
+                "La création ou la publication n’est pas disponible ici. "
+                ""
+                "Rien n’a été créé ni publié."
             ),
         )
 
@@ -1326,7 +1510,7 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
             situation=situation,
             intent="unsupported_action",
             code="capability_not_available",
-            message="Makolo ne possède pas actuellement cette capacité.",
+            message="Cette action n’est pas disponible.",
         )
 
     if _contains(
@@ -1377,8 +1561,8 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
             intent="clarify_intent",
             code="what_consequence",
             summary=(
-                "Makolo a besoin d'une seule précision pour savoir quelle "
-                "conséquence utile produire à partir de cela."
+                "Précisez "
+                "ce que vous souhaitez faire."
             ),
         )
 
@@ -1387,7 +1571,7 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
         intent="unknown",
         code="what_do_you_mean",
         summary=(
-            "Makolo ne peut pas encore relier cette demande à une capacité "
-            "réellement disponible. Précisez ce que vous voulez obtenir."
+            "Impossible de déterminer l’action souhaitée. "
+            "Précisez votre demande."
         ),
     )

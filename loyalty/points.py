@@ -22,7 +22,7 @@ def get_or_create_account(program, user):
 
 
 def recalculate_tier(account):
-    account = LoyaltyAccount.objects.select_for_update().select_related(
+    account = LoyaltyAccount.objects.select_for_update(of=("self", "program")).select_related(
         "program", "current_tier"
     ).get(pk=account.pk)
     tier = (
@@ -84,7 +84,7 @@ def credit_points(
     if existing:
         return existing
     account = get_or_create_account(program, user)
-    account = LoyaltyAccount.objects.select_for_update().select_related(
+    account = LoyaltyAccount.objects.select_for_update(of=("self", "program")).select_related(
         "current_tier", "program", "user"
     ).get(pk=account.pk)
     try:

@@ -1,0 +1,59 @@
+Palier 07 — PostgreSQL local synthétique, jamais des données réelles
+
+execution-palier07-funding
+Ran 18 tests in 11.130s
+OK
+Found 18 test(s).
+
+execution-palier07-loyalty
+ERROR: test_paid_plan_scoped_owner_member_and_finance_continuity (loyalty.test_appuis_program_api.SpaceLoyaltyCreationTests.test_paid_plan_scoped_owner_member_and_finance_continuity)
+ERROR: test_finance_can_activate_paid_membership (loyalty.tests.LoyaltyApiTests.test_finance_can_activate_paid_membership)
+ERROR: test_participant_can_join_free_plan_and_read_only_own_account (loyalty.tests.LoyaltyApiTests.test_participant_can_join_free_plan_and_read_only_own_account)
+ERROR: test_cancelled_confirmed_order_reverses_purchase_points (loyalty.tests.LoyaltyServiceTests.test_cancelled_confirmed_order_reverses_purchase_points)
+ERROR: test_checkin_awards_points_to_current_owner_once (loyalty.tests.LoyaltyServiceTests.test_checkin_awards_points_to_current_owner_once)
+ERROR: test_confirmed_order_awards_points_once (loyalty.tests.LoyaltyServiceTests.test_confirmed_order_awards_points_once)
+ERROR: test_expired_membership_deactivates_benefit_code (loyalty.tests.LoyaltyServiceTests.test_expired_membership_deactivates_benefit_code)
+ERROR: test_free_membership_activates_and_grants_bonus_and_private_code (loyalty.tests.LoyaltyServiceTests.test_free_membership_activates_and_grants_bonus_and_private_code)
+ERROR: test_marketing_can_adjust_points_but_finance_cannot (loyalty.tests.LoyaltyServiceTests.test_marketing_can_adjust_points_but_finance_cannot)
+ERROR: test_membership_and_tier_multipliers_are_applied_at_earning_time (loyalty.tests.LoyaltyServiceTests.test_membership_and_tier_multipliers_are_applied_at_earning_time)
+ERROR: test_paid_membership_requires_finance_activation (loyalty.tests.LoyaltyServiceTests.test_paid_membership_requires_finance_activation)
+ERROR: test_reward_redemption_deducts_points_and_creates_one_use_code (loyalty.tests.LoyaltyServiceTests.test_reward_redemption_deducts_points_and_creates_one_use_code)
+ERROR: test_reward_requires_sufficient_points (loyalty.tests.LoyaltyServiceTests.test_reward_requires_sufficient_points)
+ERROR: test_cancellation_reverses_full_order_points_even_after_reward_spend (loyalty.test_reversal_debt.LoyaltyReversalDebtTests.test_cancellation_reverses_full_order_points_even_after_reward_spend)
+Ran 30 tests in 18.886s
+FAILED (errors=14)
+Found 30 test(s).
+
+execution-palier07-loyalty-retry
+ERROR: test_cancelled_confirmed_order_reverses_purchase_points (loyalty.tests.LoyaltyServiceTests.test_cancelled_confirmed_order_reverses_purchase_points)
+ERROR: test_confirmed_order_awards_points_once (loyalty.tests.LoyaltyServiceTests.test_confirmed_order_awards_points_once)
+ERROR: test_cancellation_reverses_full_order_points_even_after_reward_spend (loyalty.test_reversal_debt.LoyaltyReversalDebtTests.test_cancellation_reverses_full_order_points_even_after_reward_spend)
+FAIL: test_checkin_awards_points_to_current_owner_once (loyalty.tests.LoyaltyServiceTests.test_checkin_awards_points_to_current_owner_once)
+FAIL: test_membership_and_tier_multipliers_are_applied_at_earning_time (loyalty.tests.LoyaltyServiceTests.test_membership_and_tier_multipliers_are_applied_at_earning_time)
+Ran 30 tests in 17.002s
+FAILED (failures=2, errors=3)
+Found 30 test(s).
+
+execution-palier07-loyalty-final
+Ran 31 tests in 20.753s
+OK
+Found 31 test(s).
+
+Flutter intégré :
+Formatted 677 files (0 changed) in 6.41 seconds.
+No issues found! (ran in 4.9s)
+00:12 +49: All tests passed!
+
+Batch complémentaire Flutter hors p07 :
+c7_space_owner_continuity rc=1
+c8_interop_mutation_refresh rc=124
+camera_capability rc=0
+connections_n2_n3_layout rc=1
+core_integration rc=0
+device_downloads rc=0
+dg_discovery_geography rc=1
+discovery_c5_connected_actions rc=0
+c7_space_owner_continuity, c8_interop_mutation_refresh et connections_n2_n3_layout exigent anciennes interfaces de fournisseurs d’intelligence (Tavily, IntelligenceConnectionControls) explicitement reportées ; non corrigés/non certifiés, assertions conservées. C8 timeout après échec.
+dg_discovery_geography : projection de fixture manquait acteur/surface exigés du contrat owner; correction fixture, aucune garde affaiblie.
+00:00 +13: (tearDownAll)
+00:00 +13: All tests passed!

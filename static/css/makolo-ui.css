@@ -196,6 +196,12 @@ body {
   letter-spacing: .025em;
 }
 .mk-badge-brand { background: var(--mk-brand-soft); border-color: rgba(99,102,241,.15); color: var(--mk-brand); }
+/* Shared positive status badge, rather than a per-screen success skin. */
+.mk-badge-positive {
+  color: var(--mk-positive);
+  border-color: color-mix(in srgb, var(--mk-positive) 28%, var(--mk-border));
+  background: color-mix(in srgb, var(--mk-positive) 10%, var(--mk-surface-solid));
+}
 
 .mk-stat-card {
   position: relative;
@@ -300,6 +306,8 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, t
   box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
   transition: border-color .16s ease, box-shadow .16s ease, background .16s ease !important;
 }
+/* Keep typed and placeholder text clear of the existing leading search icon. */
+#discovery-search-form #discover-query{padding-inline-start:3rem!important}
 textarea { min-height: 116px; resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--mk-subtle) !important; }
 input:focus, select:focus, textarea:focus {

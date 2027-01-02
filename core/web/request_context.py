@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import re
 from typing import Any, Callable, Hashable
 from uuid import uuid4
 
@@ -20,11 +19,9 @@ class MakoloRequestContext:
 
     def __post_init__(self):
         if not self.request_id:
-            incoming = getattr(self.request, "headers", {}).get("X-Request-ID", "").strip()
-            if re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", incoming):
-                self.request_id = incoming
-            else:
-                self.request_id = uuid4().hex
+            # A well-formed caller value can still contain a credential or
+            # stable private identifier. Use an ephemeral server-generated ID.
+            self.request_id = uuid4().hex
 
     @property
     def surface(self):
@@ -60,3 +57,11 @@ class MakoloRequestContextMiddleware:
     def __call__(self, request):
         request.makolo = MakoloRequestContext(request=request)
         return self.get_response(request)
+
+
+def diagnostic_route_name(request):
+    """Use only URLconf names, never a concrete request path or query."""
+    match = getattr(request, "resolver_match", None)
+    namespace = (match.namespace or "") if match else ""
+    name = (match.url_name or "") if match else ""
+    return f"{namespace}:{name}" if namespace and name else (name or "<unresolved>")

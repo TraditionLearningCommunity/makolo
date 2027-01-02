@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:drift/drift.dart' show Value, BooleanExpressionOperators;
+import 'package:makolo_mobile/navigation/active_context_avatar.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:makolo_mobile/app/app_shell.dart';
@@ -56,7 +58,10 @@ class _Harness {
   }
 }
 
-Future<_Harness> _harness({bool startInSpace = false}) async {
+Future<_Harness> _harness({
+  bool startInSpace = false,
+  bool emptyInventory = false,
+}) async {
   final database = MakoloDatabase.memory();
   final store = ProfileStore(database, 'profile-a');
   await store.putProjection(
@@ -70,24 +75,26 @@ Future<_Harness> _harness({bool startInSpace = false}) async {
     kind: SpaceSyncKeys.inventoryProjectionKind,
     schemaVersion: 1,
     payload: {
-      'items': [
-        {
-          'id': 'space-x',
-          'slug': 'space-x',
-          'name': 'Space X',
-          'archetype': 'generic',
-          'lifecycle': 'active',
-          'limited_to_activities': false,
-        },
-        {
-          'id': 'space-y',
-          'slug': 'space-y',
-          'name': 'Space Y',
-          'archetype': 'generic',
-          'lifecycle': 'active',
-          'limited_to_activities': false,
-        },
-      ],
+      'items': emptyInventory
+          ? <Object>[]
+          : [
+              {
+                'id': 'space-x',
+                'slug': 'space-x',
+                'name': 'Space X',
+                'archetype': 'generic',
+                'lifecycle': 'active',
+                'limited_to_activities': false,
+              },
+              {
+                'id': 'space-y',
+                'slug': 'space-y',
+                'name': 'Space Y',
+                'archetype': 'generic',
+                'lifecycle': 'active',
+                'limited_to_activities': false,
+              },
+            ],
     },
   );
   await store.putProjection(
@@ -128,11 +135,23 @@ Future<_Harness> _harness({bool startInSpace = false}) async {
       },
       'responsibilities': {'items': []},
       'ownership': {'items': []},
-      'trust': {'verified': false},
+      'trust': {
+        'verified': true,
+        'claims': [
+          {
+            // Canonical public claim from workspace.verification.
+            'claim_type': 'organization_identity',
+            'status': 'verified',
+            'valid_until': '2030-01-01T00:00:00Z',
+          },
+        ],
+      },
       'capabilities': {'manage_team': true},
       'handoffs': {
         'team': '/space/space-x/us/team',
         'responsibilities': '/space/space-x/us/responsibilities',
+        'authority': '/space/space-x/us/authority',
+        'trust': '/space/space-x/us/trust',
       },
       'links': {'workspace': '/api/v1/organizations/workspaces/space-x/'},
     },
@@ -256,13 +275,26 @@ Future<void> _disposeUi(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _chooseActor(WidgetTester tester, String label) async {
-  await tester.tap(find.byTooltip('Avatar'));
-  await tester.pumpAndSettle();
-  expect(find.text('Amina'), findsOneWidget);
-  await tester.tap(find.text('Agir comme'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(label));
+/// The shell mapping is tested with actor-context transitions directly:
+/// the real picker requires a live inventory/workspace revalidation and
+/// intentionally refuses offline actors in this repository-only harness.
+Future<void> _switchShellActor(
+  WidgetTester tester,
+  _Harness harness,
+  String label,
+) async {
+  if (label == 'Moi') {
+    await harness.actorContext.selectPersonal();
+  } else {
+    final slug = switch (label) {
+      'Space X' => 'space-x',
+      'Space Y' => 'space-y',
+      _ => throw ArgumentError.value(label, 'label'),
+    };
+    await harness.actorContext.selectSpace(
+      SpaceActorIdentity(id: slug, slug: slug),
+    );
+  }
   await tester.pumpAndSettle();
 }
 
@@ -283,13 +315,105 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Équipe'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text('Équipe')),
+      findsOneWidget,
+    );
     expect(find.text('Amina'), findsOneWidget);
     expect(harness.actorContext.value, isA<SpaceActorContext>());
     expect(
       (harness.actorContext.value as SpaceActorContext).space.slug,
       'space-x',
     );
+    await _disposeUi(tester);
+  });
+
+  testWidgets('Nous N3 cannot render cached rights without live confirmation', (
+    tester,
+  ) async {
+    final harness = await _harness(startInSpace: true);
+    addTearDown(harness.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: SpaceNousDepthScreen(
+          runtime: harness.runtime,
+          slug: 'space-x',
+          depth: 'authority',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Droits associés à ce rôle'), findsNothing);
+    expect(find.textContaining('autorisations'), findsWidgets);
+    await harness.actorContext.selectPersonal();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Vous avez changé d’Espace'), findsOneWidget);
+    expect(find.text('Droits associés à ce rôle'), findsNothing);
+    await _disposeUi(tester);
+  });
+
+  testWidgets('Nous shows actual trust claims instead of a generic score', (
+    tester,
+  ) async {
+    final harness = await _harness(startInSpace: true);
+    addTearDown(harness.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: SpaceNousDepthScreen(
+          runtime: harness.runtime,
+          slug: 'space-x',
+          depth: 'trust',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Vérifications publiques'), findsOneWidget);
+    expect(find.text('Identité de l’Espace'), findsOneWidget);
+    expect(find.text('Vérifiée'), findsOneWidget);
+    expect(
+      find.text('Fin de validité annoncée : 2030-01-01T00:00:00Z'),
+      findsOneWidget,
+    );
+    expect(find.text('organization_identity'), findsNothing);
+    expect(find.text('État : active'), findsNothing);
+    // No operator route was granted in this fixture: public proof is not
+    // authority to inspect private verification decisions.
+    expect(
+      find.text('Le suivi des vérifications est indisponible pour le moment.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Décision :'), findsNothing);
+    expect(find.textContaining('score global'), findsNothing);
+    expect(
+      find.textContaining('Consultation uniquement pour le moment'),
+      findsNothing,
+    );
+    await _disposeUi(tester);
+  });
+
+  testWidgets('Nous depth no longer exposes its team after an actor switch', (
+    tester,
+  ) async {
+    final harness = await _harness(startInSpace: true);
+    addTearDown(harness.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: SpaceNousDepthScreen(
+          runtime: harness.runtime,
+          slug: 'space-x',
+          depth: 'team',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Amina'), findsOneWidget);
+    await harness.actorContext.selectPersonal();
+    await tester.pumpAndSettle();
+    expect(find.text('Amina'), findsNothing);
+    expect(find.textContaining('Vous avez changé d’Espace'), findsOneWidget);
     await _disposeUi(tester);
   });
 
@@ -312,36 +436,122 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Ce contexte Space n’est pas disponible pour votre Profil.'),
+      find.text(
+        'Vous ne pouvez pas accéder à cet Espace avec votre compte actuel.',
+      ),
       findsOneWidget,
     );
     expect(harness.actorContext.value, const PersonalActorContext());
     await _disposeUi(tester);
   });
 
-  testWidgets('Agir comme switches the same shell from personal to Space', (
-    tester,
-  ) async {
-    final harness = await _harness();
-    addTearDown(harness.close);
-    await _pump(tester, harness);
+  testWidgets(
+    'Agir en tant que distinguishes unverified inventory from verified absence',
+    (tester) async {
+      final harness = await _harness(emptyInventory: true);
+      addTearDown(harness.close);
+      await _pump(tester, harness);
+      await tester.tap(find.byTooltip('Avatar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Agir en tant que'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('En cours'), findsOneWidget);
-    expect(find.text('Moi'), findsOneWidget);
-    expect(find.text('Métier'), findsNothing);
+      expect(
+        find.text('Vos Espaces ne sont pas encore disponibles.'),
+        findsOneWidget,
+      );
+      expect(find.text('Aucun Espace accessible.'), findsNothing);
+      final source = harness.runtime.space!.inventorySource();
+      await harness.database
+          .into(harness.database.syncSources)
+          .insert(
+            SyncSourcesCompanion.insert(
+              profileId: 'profile-a',
+              sourceKey: source.sourceKey,
+              route: source.path,
+              lastSuccessAt: Value(DateTime.now().toUtc()),
+            ),
+          );
+      await tester.pumpAndSettle();
+      expect(find.text('Aucun Espace accessible.'), findsOneWidget);
+      expect(
+        find.text('Vos Espaces ne sont pas encore disponibles.'),
+        findsNothing,
+      );
+      await (harness.database.update(harness.database.syncSources)..where(
+            (row) =>
+                row.sourceKey.equals(source.sourceKey) &
+                row.profileId.equals('profile-a'),
+          ))
+          .write(const SyncSourcesCompanion(invalidated: Value(true)));
+      await tester.pumpAndSettle();
+      expect(find.text('Aucun Espace accessible.'), findsNothing);
+      expect(
+        find.text('Vos Espaces ne sont pas encore disponibles.'),
+        findsOneWidget,
+      );
+      expect(harness.actorContext.value, const PersonalActorContext());
+      await _disposeUi(tester);
+    },
+  );
 
-    await _chooseActor(tester, 'Space X');
+  testWidgets(
+    'Agir en tant que cannot select a Space from unverified offline data',
+    (tester) async {
+      final harness = await _harness();
+      addTearDown(harness.close);
+      await _pump(tester, harness);
+      await tester.tap(find.byTooltip('Avatar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Agir en tant que'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Space X'));
+      await tester.pumpAndSettle();
+      expect(harness.actorContext.value, const PersonalActorContext());
+      expect(
+        find.text('Cet Espace n’est pas disponible pour le moment.'),
+        findsOneWidget,
+      );
+      await _disposeUi(tester);
+    },
+  );
 
-    expect(harness.actorContext.value, isA<SpaceActorContext>());
-    expect(find.text('Space Now'), findsOneWidget);
-    expect(find.text('Métier'), findsOneWidget);
-    expect(find.text('Nous'), findsOneWidget);
-    expect(find.text('En cours'), findsNothing);
-    expect(find.text('Space X'), findsOneWidget);
-    expect(find.text('Toutes mes responsabilités'), findsOneWidget);
-    await _disposeUi(tester);
-    await harness.close();
-  });
+  testWidgets(
+    'validated actor transition switches the shell from personal to Space',
+    (tester) async {
+      final harness = await _harness();
+      addTearDown(harness.close);
+      await _pump(tester, harness);
+
+      expect(find.text('En cours'), findsOneWidget);
+      expect(find.text('Moi'), findsOneWidget);
+      expect(find.text('Métier'), findsNothing);
+
+      await _switchShellActor(tester, harness, 'Space X');
+
+      expect(harness.actorContext.value, isA<SpaceActorContext>());
+      expect(find.text('Space Now'), findsOneWidget);
+      expect(find.text('Métier'), findsOneWidget);
+      expect(find.text('Nous'), findsOneWidget);
+      expect(find.text('En cours'), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is ActiveContextAvatar &&
+              w.actor is SpaceActorContext &&
+              (w.actor as SpaceActorContext).space.id == 'space-x',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Toutes mes responsabilités'), findsNothing);
+      expect(
+        (harness.actorContext.value as SpaceActorContext).perspective.isAll,
+        isTrue,
+      );
+      await _disposeUi(tester);
+      await harness.close();
+    },
+  );
 
   testWidgets('actor switch preserves the semantic door and branch state', (
     tester,
@@ -356,13 +566,13 @@ void main() {
     await tester.pump();
     expect(find.text('Personal Ongoing · 1'), findsOneWidget);
 
-    await _chooseActor(tester, 'Space X');
+    await _switchShellActor(tester, harness, 'Space X');
     expect(find.text('Space Work · 0'), findsOneWidget);
     await tester.tap(find.text('Incrémenter'));
     await tester.pump();
     expect(find.text('Space Work · 1'), findsOneWidget);
 
-    await _chooseActor(tester, 'Moi');
+    await _switchShellActor(tester, harness, 'Moi');
     expect(find.text('Personal Ongoing · 1'), findsOneWidget);
     expect(find.text('En cours'), findsWidgets);
     expect(find.text('Moi'), findsOneWidget);
@@ -370,21 +580,23 @@ void main() {
     await harness.close();
   });
 
-  testWidgets('perspective uses server label without changing authority', (
+  testWidgets('legacy perspective cannot replace cumulative authority', (
     tester,
   ) async {
     final harness = await _harness(startInSpace: true);
     addTearDown(harness.close);
     await _pump(tester, harness);
 
-    await tester.tap(find.text('Toutes mes responsabilités'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Exploitation'));
+    expect(find.text('Toutes mes responsabilités'), findsNothing);
+    await harness.actorContext.selectPerspective(
+      ActorPerspective.opaque('mandate:a'),
+    );
     await tester.pumpAndSettle();
 
     final actor = harness.actorContext.value as SpaceActorContext;
-    expect(actor.perspective.id, 'mandate:a');
-    expect(find.text('Exploitation'), findsOneWidget);
+    expect(actor.perspective.isAll, isTrue);
+    expect(actor.space.id, 'space-x');
+    expect(find.text('Exploitation'), findsNothing);
     expect(find.text('mandate:a'), findsNothing);
     await _disposeUi(tester);
     await harness.close();
@@ -419,7 +631,7 @@ void main() {
 
       expect(find.text('Personal Now'), findsOneWidget);
 
-      await _chooseActor(tester, 'Space X');
+      await _switchShellActor(tester, harness, 'Space X');
       expect(
         harness.actorContext.value,
         SpaceActorContext(
@@ -427,9 +639,17 @@ void main() {
         ),
       );
       expect(find.text('Space Now'), findsOneWidget);
-      expect(find.text('Space X'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is ActiveContextAvatar &&
+              w.actor is SpaceActorContext &&
+              (w.actor as SpaceActorContext).space.id == 'space-x',
+        ),
+        findsOneWidget,
+      );
 
-      await _chooseActor(tester, 'Space Y');
+      await _switchShellActor(tester, harness, 'Space Y');
       expect(
         harness.actorContext.value,
         SpaceActorContext(
@@ -437,10 +657,18 @@ void main() {
         ),
       );
       expect(find.text('Space Now'), findsOneWidget);
-      expect(find.text('Space Y'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is ActiveContextAvatar &&
+              w.actor is SpaceActorContext &&
+              (w.actor as SpaceActorContext).space.id == 'space-y',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Space X'), findsNothing);
 
-      await _chooseActor(tester, 'Moi');
+      await _switchShellActor(tester, harness, 'Moi');
       expect(harness.actorContext.value, const PersonalActorContext());
       expect(find.text('Personal Now'), findsOneWidget);
       expect(find.text('En cours'), findsOneWidget);
@@ -465,7 +693,7 @@ void main() {
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await _chooseActor(tester, 'Space X');
+      await _switchShellActor(tester, harness, 'Space X');
 
       await tester.tap(find.byTooltip('Makolo Mark'));
       await tester.pumpAndSettle();
@@ -480,7 +708,88 @@ void main() {
 
       await tester.tap(find.byTooltip('Avatar'));
       await tester.pumpAndSettle();
-      expect(find.text('Amina'), findsOneWidget);
+      expect(find.text('Compte connecté : Amina'), findsOneWidget);
+      expect(find.text('Espace actif'), findsOneWidget);
+      await _disposeUi(tester);
+      await harness.close();
+    },
+  );
+
+  testWidgets(
+    'Mark searches current contextual responsibilities without changing actor',
+    (tester) async {
+      final harness = await _harness(startInSpace: true);
+      addTearDown(harness.close);
+      Future<void> putResponsibilities(List<Map<String, Object?>> rows) =>
+          harness.runtime.store!.putProjection(
+            kind: SpaceProjectionKind.workspace.wireValue,
+            resourceKey: SpaceSyncKeys.resourceKey('space-x'),
+            schemaVersion: 1,
+            payload: {
+              'space': {'id': 'space-x', 'slug': 'space-x', 'name': 'Space X'},
+              'responsibilities': [
+                {
+                  'key': 'all',
+                  'label': 'Toutes mes responsabilités',
+                  'scope': 'space',
+                  'combined': true,
+                },
+                ...rows,
+              ],
+            },
+          );
+      Map<String, Object?> mandate(String id, String title) => {
+        'key': id,
+        'label': 'Responsable de l’activité',
+        'scope': 'activity',
+        'combined': false,
+        'activity': {'title': title},
+      };
+      final alpha = mandate('mandate:a', 'Atelier Alpha');
+      final beta = mandate('mandate:b', 'Rencontre Bêta');
+      final sameTitle = mandate('mandate:c', 'Atelier Alpha');
+      final other = List.generate(
+        30,
+        (index) => mandate('mandate:other-$index', 'Formation $index'),
+      );
+      await putResponsibilities([alpha, beta, sameTitle, ...other]);
+      await _pump(tester, harness);
+      await tester.tap(find.byTooltip('Makolo Mark'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mes responsabilités'));
+      await tester.pumpAndSettle();
+      expect(find.text('Atelier Alpha'), findsNWidgets(2));
+      expect(find.byKey(const ValueKey('mandate:a')), findsOneWidget);
+      expect(find.byKey(const ValueKey('mandate:c')), findsOneWidget);
+      expect(find.text('Rencontre Bêta'), findsOneWidget);
+      final search = find.byKey(const ValueKey('space-responsibility-search'));
+      await tester.enterText(search, 'bêta');
+      await tester.pumpAndSettle();
+      expect(find.text('Rencontre Bêta'), findsOneWidget);
+      expect(find.text('Atelier Alpha'), findsNothing);
+      expect(harness.actorContext.value, isA<SpaceActorContext>());
+      expect(
+        (harness.actorContext.value as SpaceActorContext).perspective.isAll,
+        isTrue,
+      );
+      // A revised owner projection must remove a withdrawn responsibility
+      // from the open list; no stale row may survive the update.
+      await putResponsibilities([alpha, sameTitle, ...other]);
+      await tester.pumpAndSettle();
+      expect(find.text('Rencontre Bêta'), findsNothing);
+      expect(find.text('Aucun résultat'), findsOneWidget);
+      await tester.enterText(search, '');
+      await tester.pumpAndSettle();
+      expect(find.text('Atelier Alpha'), findsNWidgets(2));
+      await harness.actorContext.selectSpace(
+        SpaceActorIdentity(id: 'space-y', slug: 'space-y'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Atelier Alpha'), findsNothing);
+      expect(
+        (harness.actorContext.value as SpaceActorContext).space.id,
+        'space-y',
+      );
       await _disposeUi(tester);
       await harness.close();
     },
@@ -498,7 +807,15 @@ void main() {
 
     expect(find.text('Métier'), findsOneWidget);
     expect(find.text('Nous'), findsOneWidget);
-    expect(find.text('Space X'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is ActiveContextAvatar &&
+            w.actor is SpaceActorContext &&
+            (w.actor as SpaceActorContext).space.id == 'space-x',
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
     await _disposeUi(tester);
     await harness.close();

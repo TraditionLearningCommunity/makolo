@@ -85,6 +85,7 @@ def install_ticket_order_legacy_compat():
             raise PermissionDenied("Vous ne pouvez pas confirmer cette commande.")
         if order.is_expired:
             raise ValidationError("Cette commande a expiré.")
+        services.require_waitlist_manager_confirmation(order)
         if not order.commerce_order_id:
             raise ValidationError("Cette commande n’a pas de CommerceOrder canonique.")
 
@@ -100,6 +101,7 @@ def install_ticket_order_legacy_compat():
                 journey_id=order.journey_id,
                 actor=actor,
             )
+        services.mark_waitlist_order_converted(order)
         return TicketOrder.objects.get(pk=order.pk)
 
     @transaction.atomic

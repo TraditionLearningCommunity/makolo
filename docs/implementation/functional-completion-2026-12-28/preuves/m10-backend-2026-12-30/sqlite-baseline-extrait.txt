@@ -1,0 +1,18 @@
+Base 59f420b6b4609b72cb2e88c20b0b8ef098fc7ed0 — Python 3.12.16, Django 5.2.20; SQLite mémoire synthétique.
+Extrait exact des statuts, méthodes et assertions (pas les corps de requête ni traces complètes).
+
+Found 4 test(s).
+test_provider_timeout_is_controlled_unavailability (intelligence.test_i2_provider_registry.IntelligenceProviderRegistryTests.test_provider_timeout_is_controlled_unavailability) ... FAIL
+test_backup_database_creates_integrity_checked_database (core.test_operational_readiness.BackupDatabaseTests.test_backup_database_creates_integrity_checked_database) ... ok
+test_distinct_platform_operators_cannot_create_duplicate_provider (intelligence.test_c8_platform_creation_concurrency.PlatformConcurrentConnectionTests.test_distinct_platform_operators_cannot_create_duplicate_provider) ... ERROR
+ERROR: test_distinct_platform_operators_cannot_create_duplicate_provider (intelligence.test_c8_platform_creation_concurrency.PlatformConcurrentConnectionTests.test_distinct_platform_operators_cannot_create_duplicate_provider)
+django.core.exceptions.ValidationError: ["Le rôle système « makolo-platform-admin » n'est pas disponible."]
+FAIL: test_missing_server_encryption_config_never_stores_plain_key (intelligence.test_connection_management_api.ConnectionManagementAPITests.test_missing_server_encryption_config_never_stores_plain_key)
+AssertionError: False is not true
+FAIL: test_provider_timeout_is_controlled_unavailability (intelligence.test_i2_provider_registry.IntelligenceProviderRegistryTests.test_provider_timeout_is_controlled_unavailability)
+AssertionError: 'network_unavailable' != 'ProviderUnavailable'
+Ran 4 tests in 0.656s
+FAILED (failures=2, errors=1)
+System check identified no issues (0 silenced).
+
+Exit 1, observé par le processus local.

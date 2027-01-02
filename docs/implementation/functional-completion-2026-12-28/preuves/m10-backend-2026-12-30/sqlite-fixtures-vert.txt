@@ -1,0 +1,13 @@
+Candidat fixtures seul, même commande SQLite que la baseline exacte, Python3.12.16/Django5.2.20, 273 migrations sur DB mémoire synthétique.
+
+intelligence.test_connection_management_api.ConnectionManagementAPITests.test_missing_server_encryption_config_never_stores_plain_key — ok
+intelligence.test_i2_provider_registry.IntelligenceProviderRegistryTests.test_provider_timeout_is_controlled_unavailability — ok
+core.test_operational_readiness.BackupDatabaseTests.test_backup_database_creates_integrity_checked_database — ok
+intelligence.test_c8_platform_creation_concurrency.PlatformConcurrentConnectionTests.test_distinct_platform_operators_cannot_create_duplicate_provider — skipped 'Real transaction lock behavior requires PostgreSQL.'
+
+Found 4 test(s).
+Ran 4 tests in 1.246s
+OK (skipped=1)
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+System check identified no issues (0 silenced).
+Temps wall 312s ; exit 0. Le skip PostgreSQL historique n’a pas été modifié, et a été exécuté avec succès en PostgreSQL réel (contre-épreuve adjacente).

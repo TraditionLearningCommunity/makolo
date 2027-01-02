@@ -3,23 +3,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import timedelta
 
-from django.db import models, transaction
+from django.db import transaction
 from django.utils import timezone
 
 from domain_events.contracts import DomainEventType
 from domain_events.services import emit_domain_event
-from requirements.contracts import RequirementAssessmentState, RequirementMode
+from requirements.contracts import RequirementAssessmentState
 from requirements.registry import registry
 
 from .contracts import (
     RequirementFailurePolicy,
-    RequirementPhase,
-    SubscriptionItemStatus,
     SubscriptionStatus,
 )
-from .eligibility_models import PlanRequirement
 from .ongoing_models import SubscriptionOngoingRequirementState
-from .runtime_models import Subscription, SubscriptionItem
+from .runtime_models import Subscription
+from .ongoing_selectors import active_ongoing_requirements
 
 
 @dataclass(frozen=True)
@@ -113,22 +111,7 @@ def evaluate_subscription_ongoing_requirements(subscription, *, now=None):
         )
 
     subject = subscription.subject
-    plan_version_ids = (
-        SubscriptionItem.objects.filter(
-            subscription=subscription,
-            status=SubscriptionItemStatus.ACTIVE,
-            starts_at__lte=now,
-        )
-        .filter(models.Q(ends_at__isnull=True) | models.Q(ends_at__gt=now))
-        .values_list("plan_version_id", flat=True)
-    )
-    requirements = list(
-        PlanRequirement.objects.filter(
-            plan_version_id__in=plan_version_ids,
-            phase=RequirementPhase.ONGOING,
-            mode=RequirementMode.AUTOMATIC,
-        ).order_by("plan_version_id", "position", "id")
-    )
+    requirements = list(active_ongoing_requirements(subscription, at=now))
 
     warn = []
     grace = []

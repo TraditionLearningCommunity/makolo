@@ -1,0 +1,1 @@
+{% if signal.severity == 'critical' %}<span class="status critical">Critique</span>{% elif signal.severity == 'high' %}<span class="status degraded">Élevée</span>{% elif signal.severity == 'medium' %}<span class="status medium">À suivre</span>{% elif signal.severity == 'low' %}<span class="status">Faible</span>{% else %}<span>Priorité non renseignée</span>{% endif %}

@@ -243,17 +243,36 @@ class NowWebPresentationTests(SimpleTestCase):
         self.assertEqual(no_contract.topology, "meaning")
 
     def test_media_is_access_denied_by_default(self):
+        from uuid import uuid4
+        identifier = str(uuid4())
+        path = f"/api/v1/me/now/media/journey-artifacts/{identifier}/"
+        valid = {
+            "resource_ref": f"journey_artifact:{identifier}", "url": path,
+            "authorized": True, "kind": "pdf", "purpose": "understand",
+            "label": "Document autorisé",
+        }
         item = {
             "id": "media", "title": "Certificat", "state_meaning": "Disponible",
             "media_bindings": [
-                {"resource_ref": "proof:private", "kind": "pdf", "purpose": "understand"},
-                {"resource_ref": "proof:visible", "kind": "pdf", "purpose": "understand",
-                 "authorized": True, "label": "Document autorisé"},
+                {**valid, "authorized": False, "label": "Document privé"},
+                {**valid, "resource_ref": "proof:visible", "label": "Autre référence"},
+                valid,
             ],
         }
         view = _now_web_context(_response(items=[item])).primary_attention
         self.assertEqual(view.topology, "media")
         self.assertEqual(view.media_labels, ("Document autorisé",))
+        self.assertEqual(len(view.inline_media), 1)
+        # A forged binding must not upgrade an admitted secondary resource
+        # merely because both entries happen to carry the same URL.
+        item["media_bindings"] = [
+            {**valid, "purpose": "prepare"},
+            {**valid, "resource_ref": f"journey_artifact:{uuid4()}",
+             "presentation_rank": "primary"},
+        ]
+        view = _now_web_context(_response(items=[item])).primary_attention
+        self.assertEqual(view.topology, "meaning")
+        self.assertEqual(len(view.inline_media), 1)
 
     def test_relation_without_owner_consequence_cannot_dominate(self):
         item = {
@@ -283,13 +302,15 @@ class NowWebPresentationTests(SimpleTestCase):
             "id": "now:media",
             "title": "Pièce liée à la démarche",
             "media_bindings": [
-                {"resource_ref": "file:unapproved", "authorized": False,
+                {"resource_ref": f"journey_artifact:{artifact_id}", "authorized": False,
                  "kind": "pdf", "url": safe},
-                {"resource_ref": "file:external", "authorized": True,
+                {"resource_ref": f"journey_artifact:{artifact_id}", "authorized": True,
                  "kind": "image", "url": "https://external.invalid/private.jpg"},
-                {"resource_ref": "file:traversal", "authorized": True,
+                {"resource_ref": f"journey_artifact:{artifact_id}", "authorized": True,
                  "kind": "pdf", "url": "/api/v1/me/now/media/journey-artifacts/../"},
-                {"resource_ref": "file:approved", "authorized": True,
+                {"resource_ref": f"journey_artifact:{uuid4()}", "authorized": True,
+                 "kind": "pdf", "url": safe, "label": "Autre dossier"},
+                {"resource_ref": f"journey_artifact:{artifact_id}", "authorized": True,
                  "kind": "pdf", "url": safe, "label": "Document autorisé"},
             ],
         }
@@ -308,10 +329,10 @@ class NowWebPresentationTests(SimpleTestCase):
             "id": "now:doc",
             "title": "Document",
             "media_bindings": [
-                {"resource_ref": "file:document", "authorized": True,
+                {"resource_ref": f"journey_artifact:{identifier}", "authorized": True,
                  "kind": "document", "url": path + "?view=text",
                  "download_url": path},
-                {"resource_ref": "file:unsafe", "authorized": True,
+                {"resource_ref": f"journey_artifact:{identifier}", "authorized": True,
                  "kind": "document", "url": path + "?view=admin"},
             ],
         }

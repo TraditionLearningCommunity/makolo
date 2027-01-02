@@ -9,8 +9,8 @@ from events.models import Event, EventStatus, EventVisibility
 from objectives.models import Dossier, DossierLifecycle, Project, ProjectLifecycle
 from organizations.models import Organization
 from partners.models import Partner, PartnerKind, PartnerStatus
-from tickets.models import TicketWaitlistEntry, WaitlistStatus
-from tickets.services import create_order, create_ticket_transfer
+from tickets.models import TicketOrderStatus, TicketWaitlistEntry, WaitlistStatus
+from tickets.services import create_order, create_ticket_transfer, promote_waitlist_for_ticket_type
 
 from .personal_navigation import personal_surface_owner
 
@@ -48,8 +48,8 @@ class UX2PersonalNavigationTests(TestCase):
             "core:participant-me": "me",
             "core:participant-accesses": "ongoing",
             "core:participant-history": "me",
-            "objectives:dossier-list": "ongoing",
-            "objectives:project-list": "ongoing",
+            "objectives:dossier-list": "me",
+            "objectives:project-list": "me",
             "tickets:waitlist-list": "ongoing",
             "tickets:transfer-list": "ongoing",
             "payments:list": "ongoing",
@@ -122,7 +122,9 @@ class UX2PersonalNavigationTests(TestCase):
         self.client.force_login(self.user)
         me = self.client.get(reverse("core:participant-me"))
         personal_url = reverse("partners:my-detail", args=[partner.pk])
-        self.assertContains(me, personal_url)
+        appuis_url = reverse("core:participant-appuis")
+        self.assertContains(me, appuis_url)
+        self.assertContains(self.client.get(appuis_url), personal_url)
 
         detail = self.client.get(personal_url)
         self.assertEqual(detail.status_code, 200)
@@ -186,14 +188,16 @@ class UX2PersonalWaitlistTransferTests(TestCase):
         self.assertContains(ongoing, reverse("tickets:waitlist-list"))
 
     def test_waitlist_offer_is_actionable_now(self):
-        TicketWaitlistEntry.objects.create(
+        entry = TicketWaitlistEntry.objects.create(
             ticket_type=self.ticket_type,
             user=self.user,
-            status=WaitlistStatus.OFFERED,
-            offered_order=self.owner_order,
-            offered_at=timezone.now(),
-            offer_expires_at=timezone.now() + timedelta(hours=2),
+            status=WaitlistStatus.WAITING,
         )
+        self.assertEqual(promote_waitlist_for_ticket_type(self.ticket_type.pk), 1)
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, WaitlistStatus.OFFERED)
+        self.assertEqual(entry.offered_order.buyer_id, self.user.pk)
+        self.assertEqual(entry.offered_order.canonical_status, TicketOrderStatus.PENDING)
         response = self.client.get(reverse("core:participant-home"))
         self.assertContains(response, "Une place s’est libérée et attend votre décision.")
         self.assertContains(response, reverse("tickets:waitlist-list"))

@@ -87,7 +87,7 @@ class RecognitionZ4APIContractTests(TestCase):
         self.assertEqual(payload["account"]["points_balance"], 80)
         self.assertEqual(payload["rewards"][0]["id"], str(reward.pk))
         self.assertEqual(payload["rewards"][0]["points_cost"], 25)
-        self.assertEqual(payload["rewards"][0]["capabilities"], ["redeem"])
+        self.assertEqual(payload["rewards"][0]["capabilities"], ["redeem", "gift_profile"])
         serialized = str(payload)
         self.assertNotIn("fulfillment_snapshot", serialized)
         self.assertNotIn("owner_domain", serialized)

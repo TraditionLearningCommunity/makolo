@@ -1,0 +1,69 @@
+BASELINE (extrait ciblé, sans répétition intégrale du source Map dans le message d'assertion):
+00:00 +0: loading mobile/test/discovery_search_keyboard_test.dart
+00:00 +0: keyboard-sized Discovery filters scroll and reveal geo matches
+00:02 +1: 320dp text x2 Discovery filter sheet survives global keyboard insets
+  Actual: FlutterError:<A RenderFlex overflowed by 222 pixels on the bottom.>
+00:02 +1 -1: 320dp text x2 Discovery filter sheet survives global keyboard insets [E]
+00:02 +1 -1: Some tests failed.
+Failing tests:
+  mobile/test/discovery_search_keyboard_test.dart: 320dp text x2 Discovery filter sheet survives global keyboard insets
+
+
+BASELINE DIAGNOSTIC (extrait ciblé, sans répétition intégrale du source Map dans le message d'assertion):
+00:00 +0: loading mobile/test/discovery_search_keyboard_test.dart
+00:00 +0: 320dp text x2 Discovery filter sheet survives global keyboard insets
+A RenderFlex overflowed by 222 pixels on the bottom.
+  Column:file://mobile/lib/presentation/fields/search_filter_bar.dart:53:22
+  constraints: BoxConstraints(0.0<=w<=320.0, h=442.0)
+  Actual: FlutterError:<A RenderFlex overflowed by 222 pixels on
+  Actual: FlutterError:<A RenderFlex overflowed by 222 pixels on the bottom.>
+00:02 +0 -1: 320dp text x2 Discovery filter sheet survives global keyboard insets [E]
+00:02 +0 -1: Some tests failed.
+Failing tests:
+  mobile/test/discovery_search_keyboard_test.dart: 320dp text x2 Discovery filter sheet survives global keyboard insets
+
+
+FINAL COMBINED (extrait ciblé, sans répétition intégrale du source Map dans le message d'assertion):
+Formatted 686 files (0 changed) in 7.36 seconds.
+Formatted 686 files (0 changed) in 9.31 seconds.
+Analyzing 2 items...
+No issues found! (ran in 11.6s)
+00:00 +0: loading mobile/test/discovery_search_keyboard_test.dart
+00:00 +0: mobile/test/discovery_search_keyboard_test.dart: keyboard-sized Discovery filters scroll and reveal geo matches
+00:01 +1: mobile/test/discovery_search_keyboard_test.dart: 320.0dp text x2.0 Discovery filters keep focus under global keyboard insets
+00:02 +2: mobile/test/discovery_search_keyboard_test.dart: 360.0dp text x1.0 Discovery filters keep focus under global keyboard insets
+00:02 +3: mobile/test/discovery_search_keyboard_test.dart: 412.0dp text x1.0 Discovery filters keep focus under global keyboard insets
+00:03 +4: loading mobile/test/discovery_shell_contract_test.dart
+00:03 +4: mobile/test/discovery_shell_contract_test.dart: Discover root has no nested toolbar or permanent search field
+00:03 +5: mobile/test/discovery_shell_contract_test.dart: Discover map uses the configured MapLibre runtime from the same field
+00:03 +6: mobile/test/discovery_shell_contract_test.dart: guest and Profile compose the same Discovery filter controls
+00:03 +7: mobile/test/discovery_shell_contract_test.dart: Map and Search share criteria, selection and the public route context
+00:04 +7 -1: mobile/test/discovery_shell_contract_test.dart: Map and Search share criteria, selection and the public route context [E]
+  Expected: contains 'onCircleTapped'
+              '                      constraints: BoxConstraints(\n'
+     Which: does not contain 'onCircleTapped'
+  test/discovery_shell_contract_test.dart 96:7        main.<fn>
+00:04 +7 -1: loading mobile/test/geo_autocomplete_field_test.dart
+00:04 +7 -1: mobile/test/geo_autocomplete_field_test.dart: without provider keeps free text search usable
+00:05 +8 -1: mobile/test/geo_autocomplete_field_test.dart: debounces requests, selects a structured place
+00:05 +9 -1: mobile/test/geo_autocomplete_field_test.dart: late results never replace more recent typing
+00:06 +10 -1: mobile/test/geo_autocomplete_field_test.dart: provider error leaves entry editable with honest fallback
+00:06 +11 -1: mobile/test/geo_autocomplete_field_test.dart: owner clear removes visible provider suggestions
+00:06 +12 -1: mobile/test/geo_autocomplete_field_test.dart: clear control resets manual place and notifies owner
+00:06 +13 -1: Some tests failed.
+Failing tests:
+  mobile/test/discovery_shell_contract_test.dart: Map and Search share criteria, selection and the public route context
+
+
+BASELINE MAP (extrait ciblé, sans répétition intégrale du source Map dans le message d'assertion):
+00:00 +0: loading mobile/test/discovery_shell_contract_test.dart
+00:00 +0: Map and Search share criteria, selection and the public route context
+00:00 +0 -1: Map and Search share criteria, selection and the public route context [E]
+  Expected: contains 'onCircleTapped'
+              '                      constraints: BoxConstraints(\n'
+     Which: does not contain 'onCircleTapped'
+  test/discovery_shell_contract_test.dart 96:7        main.<fn>
+00:00 +0 -1: Some tests failed.
+Failing tests:
+  mobile/test/discovery_shell_contract_test.dart: Map and Search share criteria, selection and the public route context
+

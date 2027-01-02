@@ -5,6 +5,7 @@ import { E2E_PASSWORD, login, logout } from '../helpers/auth.mjs';
 async function createPaidOrder(page) {
   await page.goto('/discover/');
   await page.getByRole('link', { name: 'Festival Makolo E2E' }).first().click();
+  await page.getByRole('link', { name: 'Voir l’événement', exact: true }).click();
   await page.getByRole('link', { name: /Acheter le billet|Obtenir des billets/i }).click();
   await page.getByLabel('Quantité').fill('1');
   await page.getByRole('button', { name: /Créer la commande/i }).click();
@@ -76,7 +77,8 @@ test('visitor resumes paid Event after auth, then Discovery exposes canonical Ac
   await expect(discoveryAccess).toBeVisible();
   await discoveryAccess.click();
   await expect(page).toHaveURL(/\/me\/accesses\//);
-  await expect(page.getByText('Valide', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Droit accordé', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/Dans la période prévue.*Le contrôle de l’accès détermine son utilisation/)).toBeVisible();
   const accessUrl = page.url();
 
   await page.goto('/notifications/');
@@ -103,6 +105,7 @@ test('visitor resumes paid Event after auth, then Discovery exposes canonical Ac
   await eventCard.getByRole('link', { name: 'Scanner' }).click();
   await expect(page.getByRole('heading', { name: 'Festival Makolo E2E' })).toBeVisible();
   await expect(page.getByLabel('Code du billet')).toBeVisible();
+  await expect(page.locator('#qr-image')).toBeEnabled();
   await page.locator('#qr-image').setInputFiles(qrPath);
   await expect(page.getByRole('heading', { name: 'Accès autorisé' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Scanner le suivant' })).toBeVisible();
@@ -110,6 +113,7 @@ test('visitor resumes paid Event after auth, then Discovery exposes canonical Ac
   await expect(page.getByRole('heading', { name: 'Accès autorisé' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Scanner le suivant' }).click();
+  await expect(page.locator('#qr-image')).toBeEnabled();
   await page.locator('#qr-image').setInputFiles(qrPath);
   await expect(page.getByRole('heading', { name: 'Billet déjà utilisé' })).toBeVisible();
   await page.locator('#scanner-console').getByRole('link', { name: 'Historique', exact: true }).click();

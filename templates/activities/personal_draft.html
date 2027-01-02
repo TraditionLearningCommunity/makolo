@@ -1,0 +1,21 @@
+{% extends 'base/app.html' %}
+{% block title %}{{ activity.title }} | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-5 pb-10">
+  <a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal' %}">Mes activités</a>
+  <header><span class="mk-kicker">Brouillon</span><h1 class="mk-page-title">{{ activity.title }}</h1></header>
+  {% if can_prepare_dates %}<a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal-occurrences' activity.pk %}">Préparer les dates</a>{% endif %}
+  {% if can_prepare_offers %}<a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal-offers' activity.pk %}">Préparer les tarifs</a>{% endif %}
+  <form method="post" class="mk-panel space-y-5 p-5">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% for field in form %}
+      <div><label for="{{ field.id_for_label }}" class="mb-2 block font-bold">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>
+    {% endfor %}
+    <button type="submit" class="mk-btn mk-btn-primary">Enregistrer le brouillon</button>
+  </form>
+  {% if can_publish %}
+  <a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal-publish' activity.pk %}">Publier le brouillon enregistré</a>
+  {% endif %}
+</div>
+{% endblock %}

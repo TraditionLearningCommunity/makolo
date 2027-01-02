@@ -16,21 +16,30 @@ from django.views.generic import TemplateView
 from access.models import AccessStatus, CredentialStatus, CredentialType
 from access.selectors import access_credential_is_presentable_to
 from access.services import render_access_credential
+from presentations.access_right import access_right_presentation
 from activities.models import Occurrence
 from activities.selectors import activities_owned_by
 from commerce.models import PaymentMode
 from journeys.models import JourneyStatus, RequestStatus, WorkflowKind
 from operations.occurrence_live import resolve_occurrence_live
+from operations.participant_occurrence_live import (
+    participant_occurrence_live_available,
+    resolve_participant_occurrence_live,
+)
 from readiness import ReadinessStatus, resolve_journey_readiness, resolve_many
 from readiness.presentation import readiness_next_action_label, readiness_status_label
 from readiness.selectors import participant_readiness_queryset, readiness_queryset
 
 from .participant_action_presentation import journey_action_presentation, occurrence_live_presentation
 from .participant_actions import participant_accept_invitation, participant_decline_invitation
-from .history_presentation import history_access_label, history_journey_label
+from .history_presentation import (
+    history_access_label, history_journey_label, history_sort_key, personal_history_coverage,
+)
+from .journey_time_presentation import journey_day_label, additional_place_details
+from conversations.composing import can_ensure_context_conversation
+from conversations.presentation import conversations_for_context
+from rest_framework.exceptions import NotFound
 from .participant_presentation import (
-    access_status_label,
-    journey_progress,
     journey_status_label,
     next_participant_action,
     occurrence_timing,
@@ -80,7 +89,11 @@ def _primary_place(occurrence):
 
 def _journey_card(journey, *, readiness=None):
     order = next(iter(journey.commerce_orders.all()), None)
-    access = next(iter(journey.accesses.all()), None)
+    accesses = list(journey.accesses.all())
+    access = next(
+        (item for item in accesses if item.status in {AccessStatus.VALID, AccessStatus.PENDING}),
+        accesses[0] if accesses else None,
+    )
     next_action = (
         readiness_next_action_label(readiness)
         if readiness is not None
@@ -101,10 +114,12 @@ def _journey_card(journey, *, readiness=None):
     }
 
 
-def _access_card(access):
+def _access_card(access, *, observed_at=None):
+    presentation = access_right_presentation(access, observed_at=observed_at or timezone.now())
     return {
         "access": access,
-        "status_label": access_status_label(access.status),
+        "status_label": presentation["label"],
+        "right_presentation": presentation,
         "vocabulary": vocabulary_for(activity=access.activity, workflow=getattr(access.journey, "workflow", None)),
         "place": _primary_place(access.occurrence),
         "timing": occurrence_timing(access.occurrence),
@@ -164,7 +179,11 @@ def _history_items(*, profile, q="", history_filter="all", offset=0, limit=PERSO
         candidates.extend(_history_access_item(access) for access in access_qs[:window_end])
     if history_filter in {"all", "journeys"}:
         candidates.extend(_history_journey_item(journey) for journey in journey_qs[:window_end])
-    candidates.sort(key=lambda item: item["history_at"], reverse=True)
+    candidates.sort(key=lambda item: (
+        history_sort_key(kind_rank=0, row=item["access_card"]["access"])
+        if item["kind"] == "access"
+        else history_sort_key(kind_rank=1, row=item["journey_card"]["journey"])
+    ))
     return candidates[offset:window_end], access_count + journey_count, history_filter
 
 
@@ -204,7 +223,11 @@ def _recent_history_items(profile, *, at=None, limit=HOME_SECTION_LIMIT):
         }
         for journey in journeys
     )
-    items.sort(key=lambda item: item["history_at"], reverse=True)
+    items.sort(key=lambda item: (
+        history_sort_key(kind_rank=0, row=item["access"])
+        if item["kind"] == "access"
+        else history_sort_key(kind_rank=1, row=item["journey"])
+    ))
     return items[:limit]
 
 
@@ -307,9 +330,10 @@ class ParticipantHistoryView(LoginRequiredMixin, TemplateView):
         q = _search_value(self.request)
         requested_filter = (self.request.GET.get("type") or "all").strip().lower()
         page_number = self.request.GET.get("page") or 1
+        observed_at = timezone.now()
 
         access_qs = participant_access_search(
-            participant_unified_history_unique_accesses(profile), q
+            participant_unified_history_unique_accesses(profile, at=observed_at), q
         )
         journey_qs = participant_journey_search(participant_unified_history_journeys(profile), q)
         if requested_filter == "accesses":
@@ -329,6 +353,7 @@ class ParticipantHistoryView(LoginRequiredMixin, TemplateView):
             history_filter=requested_filter,
             offset=offset,
             limit=PERSONAL_PAGE_SIZE,
+            at=observed_at,
         )
         page_obj.object_list = items
         selected_ref = (self.request.GET.get("selected") or "")[:120]
@@ -346,6 +371,7 @@ class ParticipantHistoryView(LoginRequiredMixin, TemplateView):
                 "q": q,
                 "history_filter": history_filter,
                 "history_items": items,
+                "history_coverage": personal_history_coverage(),
                 "page_obj": page_obj,
                 "pagination_query": _pagination_query(self.request, "page", "selected"),
                 "selected_history": selected_history,
@@ -414,12 +440,50 @@ class ParticipantJourneyDetailView(LoginRequiredMixin, TemplateView):
         )
         readiness = resolve_journey_readiness(journey, viewer=self.request.user)
         card = _journey_card(journey, readiness=readiness)
-        live = resolve_occurrence_live(occurrence=journey.occurrence, actor=self.request.user) if journey.occurrence else None
-        if live and live.get("perspective") != "participant":
-            live = None
+        # A completed Services follow-up is not an external success decision.
+        if (
+            journey.workflow == WorkflowKind.SERVICE
+            and journey.status == JourneyStatus.FULFILLED
+        ):
+            card["status_label"] = "Suivi terminé dans Makolo"
+        place = card["place"]
+        try:
+            conversation_available = bool(
+                conversations_for_context(self.request.user, "journey", str(journey.pk))
+            ) or can_ensure_context_conversation(
+                self.request.user, "journey", str(journey.pk)
+            )
+        except (NotFound, ValueError, TypeError):
+            conversation_available = False
+        live = (
+            resolve_participant_occurrence_live(
+                occurrence=journey.occurrence, actor=self.request.user,
+            )
+            if journey.occurrence else None
+        )
+        # This internal participant context also supports Jour J preparation.
+        # It does not imply Live publication or admission into its time window.
+        live_available = bool(
+            live and journey.occurrence.live_enabled
+            and live["phase"] in {"arrival", "live"}
+        )
         mature = journey_action_presentation(journey=journey, readiness=readiness, live=live)
         pending_request = next((request for request in journey.requests.all() if request.status == RequestStatus.PENDING), None)
         rejected_request = next((request for request in journey.requests.all() if request.status == RequestStatus.REJECTED), None)
+        # The same Operations beneficiary gate as the personal Journey API.
+        # A linked Occurrence is not, by itself, Jour J admission.
+        day_of_admitted = bool(
+            journey.occurrence_id
+            and participant_occurrence_live_available(
+                occurrence=journey.occurrence, actor=self.request.user
+            )
+        )
+        day_label = journey_day_label(journey.occurrence)
+        day_of_url = (
+            reverse("core:participant-occurrence-day-of",
+                    kwargs={"pk": journey.occurrence_id})
+            if day_of_admitted and day_label == "Jour J" else None
+        )
         order = card["order"]
         payment_url = None
         if order and journey.status == JourneyStatus.PENDING_PAYMENT and order.payment_mode in {
@@ -431,9 +495,20 @@ class ParticipantJourneyDetailView(LoginRequiredMixin, TemplateView):
             {
                 **card,
                 "mature": mature,
+                "journey_conversation_available": conversation_available,
+                "journey_day_label": day_label,
+                "day_of_url": day_of_url,
+                "journey_additional_address": additional_place_details(place),
+                "journey_access_instructions": place.access_instructions if place else None,
                 "live": live,
-                "live_url": reverse("core:participant-occurrence-live", kwargs={"pk": journey.occurrence_id}) if live else None,
-                "progress": journey_progress(journey),
+                "live_url": reverse("core:participant-occurrence-live", kwargs={"pk": journey.occurrence_id}) if live_available else None,
+                "journey_steps": list(journey.steps.all().order_by("position", "created_at", "id")),
+                "journey_form_requests": list(
+                    journey.form_requests.select_related("form_version").order_by("created_at", "id")
+                ),
+                "journey_transitions": list(
+                    journey.transitions.order_by("-created_at", "-pk")[:10]
+                ),
                 "pending_request": pending_request,
                 "rejected_request": rejected_request,
                 "payment_url": payment_url,
@@ -517,7 +592,8 @@ class ParticipantAccessListView(LoginRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         profile = self.request.user
         q = _search_value(self.request)
-        active = participant_access_search(participant_active_accesses(profile), q).order_by(
+        observed_at = timezone.now()
+        active = participant_access_search(participant_active_accesses(profile, at=observed_at), q).order_by(
             "occurrence__start_at", "-created_at", "id"
         )
         history = participant_access_search(participant_access_history(profile), q).order_by("-created_at", "id")
@@ -532,9 +608,9 @@ class ParticipantAccessListView(LoginRequiredMixin, TemplateView):
         context.update(
             {
                 "q": q,
-                "active_accesses": [_access_card(access) for access in active_page.object_list],
-                "history_accesses": [_access_card(access) for access in history_page.object_list],
-                "purchased_for_others": [_access_card(access) for access in purchased_page.object_list],
+                "active_accesses": [_access_card(access, observed_at=observed_at) for access in active_page.object_list],
+                "history_accesses": [_access_card(access, observed_at=observed_at) for access in history_page.object_list],
+                "purchased_for_others": [_access_card(access, observed_at=observed_at) for access in purchased_page.object_list],
                 "active_page_obj": active_page,
                 "history_page_obj": history_page,
                 "purchased_page_obj": purchased_page,

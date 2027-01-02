@@ -563,13 +563,25 @@ class MobileMVPAPIContractTests(TestCase):
 
     def test_password_forgot_is_non_enumerating_and_reset_uses_secure_token(self):
         user, _, _ = self._register_and_login("password-reset")
+        # A newly registered but unverified address is not a reset authority.
+        mail_count = len(getattr(mail, "outbox", []))
+        unverified = self.client.post(
+            "/api/v1/accounts/auth/password/forgot/",
+            {"email": user.email},
+            format="json",
+        )
+        self.assertEqual(unverified.status_code, 200)
+        self.assertEqual(len(getattr(mail, "outbox", [])), mail_count)
+        user.email_verified = True
+        user.save(update_fields=["email_verified", "updated_at"])
         known = self.client.post(
             "/api/v1/accounts/auth/password/forgot/",
             {"email": user.email},
             format="json",
         )
         self.assertEqual(known.status_code, 200)
-        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(known.json(), unverified.json())
+        self.assertEqual(len(mail.outbox), mail_count + 1)
         unknown = self.client.post(
             "/api/v1/accounts/auth/password/forgot/",
             {"email": "nobody@makolo.test"},
@@ -577,9 +589,9 @@ class MobileMVPAPIContractTests(TestCase):
         )
         self.assertEqual(unknown.status_code, 200)
         self.assertEqual(known.json(), unknown.json())
-        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(len(mail.outbox), mail_count + 1)
 
-        body = mail.outbox[0].body
+        body = mail.outbox[-1].body
         reset_match = re.search(
             r"https?://[^\s]+/account/password/reset/([^/\s]+)/([^/\s]+)/?",
             body,

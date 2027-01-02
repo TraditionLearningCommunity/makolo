@@ -1,0 +1,49 @@
+discovery-dark-desktop dims actual/expected: (1440, 4815) (1440, 4815) solid red: 114036 fraction of expected pixels: 0.01644686742817584
+  red pixels bounds: 323 416 1348 457 count: 42419
+  red pixels bounds: 843 1325 1107 1366 count: 10104
+  red pixels bounds: 843 1856 1107 1897 count: 10351
+  red pixels bounds: 843 2414 1107 2455 count: 10068
+  red pixels bounds: 843 2995 1107 3036 count: 10371
+  red pixels bounds: 843 3470 1107 3511 count: 10241
+  red pixels bounds: 843 4001 1107 4042 count: 10241
+  red pixels bounds: 843 4475 1107 4516 count: 10241
+  raw exact RGB differences incl below-comparator threshold: 118902
+  exact RGB differences outside red groups +2px antialias fringe: 0
+  expected fill light accent pixels: 121374 signature violet: 6475
+  actual fill light accent pixels: 7010 signature violet: 120344
+discovery-nearby-dark-desktop dims actual/expected: (1440, 3561) (1440, 3561) solid red: 72150 fraction of expected pixels: 0.014070251801928297
+  red pixels bounds: 323 416 1348 457 count: 42419
+  red pixels bounds: 473 1477 644 1531 count: 8437
+  red pixels bounds: 473 2043 644 2084 count: 6436
+  red pixels bounds: 473 2623 644 2677 count: 8410
+  red pixels bounds: 473 3239 644 3280 count: 6448
+  raw exact RGB differences incl below-comparator threshold: 75187
+  exact RGB differences outside red groups +2px antialias fringe: 0
+  expected fill light accent pixels: 77304 signature violet: 281187
+  actual fill light accent pixels: 4952 signature violet: 353233
+scanner-dark-desktop dims actual/expected: (1440, 1173) (1440, 1177) solid red: 19120 fraction of expected pixels: 0.011281034645520627
+  red pixels bounds: 1307 23 1320 26 count: 16
+  red pixels bounds: 1306 28 1321 33 count: 12
+  red pixels bounds: 1307 35 1323 40 count: 17
+  red pixels bounds: 1000 147 1330 182 count: 765
+  red pixels bounds: 1001 184 1005 189 count: 8
+  red pixels bounds: 1012 191 1190 191 count: 177
+  red pixels bounds: 1263 834 1418 883 count: 6716
+  red pixels bounds: 342 885 527 893 count: 179
+  red pixels bounds: 341 897 610 916 count: 853
+  red pixels bounds: 528 918 528 918 count: 1
+  red pixels bounds: 342 921 527 923 count: 5
+  red pixels bounds: 346 925 524 928 count: 171
+  red pixels bounds: 992 994 1308 994 count: 317
+  red pixels bounds: 978 1008 1322 1025 count: 774
+  red pixels bounds: 979 1032 1321 1032 count: 2
+  red pixels bounds: 980 1034 1320 1041 count: 1644
+  red pixels bounds: 266 1135 1407 1148 count: 1703
+  red pixels bounds: 0 1173 1439 1176 count: 5760
+  expected fill light accent pixels: 1182 signature violet: 7823
+  actual fill light accent pixels: 2256 signature violet: 27024
+P39 exact scanner actual (4fe4071821b8c58e1645225364756320da13470a03726630eb667226e428feac) vs P42 exact scanner actual:
+same 1440x1173 dimensions; total exact RGB differences 22278, only two row bands:
+  bounds/count 1001 148 1200 191 8037 (Smart Access Live)
+  bounds/count 978 994 1322 1037 14241 (Vérifier le billet)
+Thus no other scanner pixel changed since prior actual inspected under P41; earlier shell/controls/footer differences to historical expected already reviewed.

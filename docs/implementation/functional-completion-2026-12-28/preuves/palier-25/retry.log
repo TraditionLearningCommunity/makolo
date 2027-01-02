@@ -1,0 +1,12 @@
+Makolo E2E fixtures prepared.
+[Mot de passe de fixture omis]
+Paid event: festival-makolo-e2e
+Paid ticket type: d17ee9c4-2df6-4592-aadd-c6f75e1de916
+Canonical non-event activity: 9f81b5fd-229d-4214-865c-466a3d3b3e7b
+On-site reservation activity: f695c4a1-fc92-4052-942f-7db9d06ca5e5
+Pending invitation activity: 39269694-4452-4092-92b0-e1eda666449f
+{"status":"ok","api_version":"v1"}
+Running 1 test using 1 worker
+
+[1/1] [chromium-desktop] › e2e/specs/manual-access-grant.spec.mjs:5:1 › authorized manager grants and revokes a canonical Access without payment
+  1 passed (24.6s)

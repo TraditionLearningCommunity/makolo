@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -7,6 +9,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import ListView
 
+from .follow_visibility import profile_follow_subject_visible
 from .models import ProfileFollow
 from .profile_follow_services import follow_profile, unfollow_profile
 
@@ -25,6 +28,29 @@ class ProfileFollowingListView(LoginRequiredMixin, ListView):
             "organizer_profile",
             "organizer_profile__profile",
         )
+
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        for follow in context["follows"]:
+            target = follow.organizer_profile
+            follow.display_label = "Personne suivie"
+            if profile_follow_subject_visible(target, viewer=self.request.user):
+                follow.display_label = target.full_name or target.username
+        return context
+
+    def post(self, request):
+        try:
+            follow_id = UUID(request.POST.get("follow_id", ""))
+        except (ValueError, TypeError):
+            return redirect("organizer_public:profile-following")
+        follow = ProfileFollow.objects.filter(pk=follow_id, user=request.user).first()
+        if follow is not None:
+            try:
+                unfollow_profile(follow=follow, user=request.user)
+            except ProfileFollow.DoesNotExist:
+                pass
+        return redirect("organizer_public:profile-following")
 
 
 class ProfileFollowView(LoginRequiredMixin, View):

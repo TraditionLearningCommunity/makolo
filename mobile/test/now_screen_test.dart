@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:makolo_mobile/data/local/profile_store.dart';
 import 'package:makolo_mobile/design/surface_states.dart';
 import 'package:makolo_mobile/features/now/now_screen.dart';
+import 'package:makolo_mobile/features/now/now_display_labels.dart';
 import 'package:makolo_mobile/features/now/now_selector.dart';
 import 'package:makolo_mobile/navigation/destination.dart';
 import 'package:makolo_mobile/presentation/contracts/now_presentation.dart';
@@ -64,6 +65,238 @@ NowSelection contentSelection({
 }
 
 void main() {
+  testWidgets(
+    'contextual Now search keeps owner order and no-result distinct from calm',
+    (tester) async {
+      var profile = 'profile-a';
+      var loads = 0;
+      late StateSetter switchProfile;
+      final selection = NowSelection(
+        situations: contentSelection().situations,
+        state: contentSelection().state,
+        selectionState: 'partial',
+        continuation: const NowContinuationPresentation(
+          state: NowContinuationState.more,
+          token: 'owner-next',
+        ),
+      );
+      await PresentationHarness.pump(
+        tester,
+        child: StatefulBuilder(
+          builder: (context, setState) {
+            switchProfile = setState;
+            return NowView(
+              profileId: profile,
+              selection: selection,
+              onLoadMore: () => loads++,
+            );
+          },
+        ),
+      );
+      final search = find.byKey(const ValueKey('now-search-input'));
+      await tester.enterText(search, 'depart kolwezi');
+      await tester.pump();
+      expect(find.text('Visa Canada'), findsNothing);
+      expect(find.text('Départ vers Kolwezi'), findsOneWidget);
+      expect(find.text('Aussi maintenant'), findsNothing);
+      expect(
+        find.textContaining('La sélection peut être incomplète.'),
+        findsOneWidget,
+      );
+      await tester.enterText(search, 'introuvable');
+      await tester.pump();
+      expect(
+        find.textContaining('Aucun résultat pour le moment.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Tout est en ordre'), findsNothing);
+      final before = loads;
+      await tester.ensureVisible(find.text('Afficher davantage'));
+      await tester.tap(find.text('Afficher davantage'));
+      await tester.pump();
+      expect(loads, before + 1);
+      switchProfile(() => profile = 'profile-b');
+      await tester.pump();
+      expect(tester.widget<TextField>(search).controller?.text, isEmpty);
+      expect(find.text('Visa Canada'), findsOneWidget);
+      expect(find.text('Aussi maintenant'), findsOneWidget);
+    },
+  );
+
+  test(
+    'identical Now owner cursor can recover known pages after re-receipt',
+    () {
+      StoredProjection root(String actor, String cursor, List<String> keys) =>
+          StoredProjection(
+            kind: 'personal.now',
+            schemaVersion: 1,
+            receivedAt: DateTime.utc(2026, 11, 4, 12),
+            payload: {
+              'actor': {'id': actor},
+              'items': [
+                for (final key in keys) {'continuity_identity': key},
+              ],
+              'continuation': {'state': 'more', 'token': cursor},
+            },
+          );
+      final saved = <String, dynamic>{
+        'actor_id': 'profile-a',
+        'base_received_at': '2026-11-03T12:00:00.000Z',
+        'root_token': 'opaque-one',
+        'first_keys': ['now:a', 'now:b'],
+        'items': [
+          {'continuity_identity': 'now:c'},
+        ],
+        'continuation': {'state': 'end'},
+      };
+      expect(
+        nowContinuationCanRebase(
+          root('profile-a', 'opaque-one', ['now:a', 'now:b']),
+          saved,
+        ),
+        isTrue,
+      );
+      expect(
+        nowContinuationCanRebase(
+          root('profile-b', 'opaque-one', ['now:a', 'now:b']),
+          saved,
+        ),
+        isFalse,
+      );
+      expect(
+        nowContinuationCanRebase(
+          root('profile-a', 'new-cursor', ['now:a', 'now:b']),
+          saved,
+        ),
+        isFalse,
+      );
+      expect(
+        nowContinuationCanRebase(
+          root('profile-a', 'opaque-one', ['now:new', 'now:b']),
+          saved,
+        ),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'Now continuation is recovered only for the same Profile and root revision',
+    () {
+      final received = DateTime.utc(2026, 10, 30, 9);
+      StoredProjection root(String actor, DateTime timestamp) =>
+          StoredProjection(
+            kind: 'personal.now',
+            schemaVersion: 1,
+            payload: {
+              'actor': {'id': actor},
+              'items': <dynamic>[],
+            },
+            receivedAt: timestamp,
+          );
+      final saved = <String, dynamic>{
+        'actor_id': 'profile-a',
+        'base_received_at': received.toIso8601String(),
+        'items': [
+          {'id': 'seen-a'},
+        ],
+        'continuation': {'state': 'more', 'token': 'opaque'},
+      };
+
+      expect(
+        nowContinuationMatchesRoot(root('profile-a', received), saved),
+        isTrue,
+      );
+      expect(
+        nowContinuationMatchesRoot(root('profile-b', received), saved),
+        isFalse,
+      );
+      expect(
+        nowContinuationMatchesRoot(
+          root('profile-a', received.add(const Duration(seconds: 1))),
+          saved,
+        ),
+        isFalse,
+      );
+      expect(
+        nowContinuationMatchesRoot(root('profile-a', received), {
+          ...saved,
+          'continuation': 'invalid',
+        }),
+        isFalse,
+      );
+    },
+  );
+
+  test('N1 copy removes repeated context without changing intent', () {
+    expect(
+      nowDisplayHeadline(
+        'Vérifier la prochaine étape — Conférence cybersécurité',
+        'Conférence cybersécurité',
+      ),
+      'Vérifier la prochaine étape',
+    );
+    expect(
+      nowDisplayActionLabel(
+        'Confirmer : Louer un véhicule à Kolwezi',
+        'Louer un véhicule à Kolwezi',
+      ),
+      'Confirmer',
+    );
+    expect(
+      nowDisplayActionLabel('Accepter le transfert', 'Billet de concert'),
+      'Accepter le transfert',
+    );
+    expect(
+      nowDisplayHandoffLabel(
+        'Vérifier la prochaine étape — Conférence cybersécurité',
+        'Vérifier la prochaine étape — Conférence cybersécurité',
+        'Conférence cybersécurité',
+      ),
+      'Voir les détails',
+    );
+  });
+
+  testWidgets('N1 uses flat Discover units, not padded cards', (tester) async {
+    await PresentationHarness.pump(
+      tester,
+      child: NowView(selection: contentSelection()),
+    );
+    expect(find.byType(Card), findsNothing);
+    expect(find.byKey(const Key('now-unit-now:trip')), findsOneWidget);
+    expect(find.text('Aussi maintenant'), findsOneWidget);
+    expect(find.text('Vous avez tout exploré'), findsNothing);
+  });
+
+  testWidgets('N1 separates the context from a repeated heading', (
+    tester,
+  ) async {
+    final item = NowSituationPresentation(
+      identity: 'now:conference',
+      reference: const StructuredDestination(kind: 'now', id: 'conference'),
+      humanContext: 'Conférence cybersécurité',
+      meaning: 'Vérifier la prochaine étape — Conférence cybersécurité',
+      emphasis: NowPresentationEmphasis.primary,
+    );
+    await PresentationHarness.pump(
+      tester,
+      child: NowView(
+        selection: NowSelection(
+          situations: [item],
+          state: const MakoloSurfacePresentation(
+            availability: MakoloAvailabilityCue.content,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Conférence cybersécurité'), findsOneWidget);
+    expect(find.text('Vérifier la prochaine étape'), findsOneWidget);
+    expect(
+      find.text('Vérifier la prochaine étape — Conférence cybersécurité'),
+      findsNothing,
+    );
+  });
+
   test('S5 requires consequence and a coherent owner response', () {
     final base = NowSituationPresentation(
       identity: 'now:conflict',
@@ -358,7 +591,7 @@ void main() {
 
     expect(find.text('Tout est en ordre. ✓'), findsNothing);
     expect(
-      find.text('Now n’est pas disponible pour le moment.'),
+      find.text('Impossible d’afficher votre situation pour le moment.'),
       findsOneWidget,
     );
   });
@@ -382,7 +615,7 @@ void main() {
     expect(find.text('Tout est en ordre. ✓'), findsNothing);
     expect(find.textContaining('Hors connexion'), findsNothing);
     expect(
-      find.text('Now n’est pas disponible pour le moment.'),
+      find.text('Impossible d’afficher votre situation pour le moment.'),
       findsOneWidget,
     );
   });
@@ -456,7 +689,7 @@ void main() {
     expect(find.text('Pourquoi maintenant'), findsOneWidget);
     expect(find.text('Aussi maintenant'), findsNothing);
 
-    await tester.tap(find.text('Now'));
+    await tester.tap(find.text('Maintenant'));
     await tester.pump();
 
     expect(find.text('Aussi maintenant'), findsOneWidget);

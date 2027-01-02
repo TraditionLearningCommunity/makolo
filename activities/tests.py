@@ -93,8 +93,8 @@ class ActivityCoreTests(TestCase):
             reverse("activities:create"),
             {"title": "Anniversaire privé", "short_description": "", "description": "", "visibility": "private", "organization": ""},
         )
-        self.assertRedirects(response, reverse("core:participant-home"))
         activity = Activity.objects.get(title="Anniversaire privé")
+        self.assertRedirects(response, reverse("activities:personal-draft", kwargs={"pk": activity.pk}))
         self.assertEqual(activity.owner_profile_id, self.user.pk)
         self.assertIsNone(activity.space_id)
 

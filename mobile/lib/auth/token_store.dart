@@ -8,34 +8,63 @@ class AuthSession {
     required this.accessToken,
     required this.refreshToken,
     this.profileId,
+    this.localSessionId,
   });
 
   final String accessToken;
   final String refreshToken;
   final String? profileId;
+  // Local session lineage survives token rotation but never a new login.
+  final String? localSessionId;
+
+  static String newLocalSessionId() {
+    final random = Random.secure();
+    return List<int>.generate(
+      16,
+      (_) => random.nextInt(256),
+    ).map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  bool sameLineage(AuthSession? other) =>
+      other != null &&
+      profileId == other.profileId &&
+      (localSessionId != null && other.localSessionId != null
+          ? localSessionId == other.localSessionId
+          : sameCredentials(other));
 
   AuthSession copyWith({
     String? accessToken,
     String? refreshToken,
     String? profileId,
+    String? localSessionId,
   }) {
     return AuthSession(
       accessToken: accessToken ?? this.accessToken,
       refreshToken: refreshToken ?? this.refreshToken,
       profileId: profileId ?? this.profileId,
+      localSessionId: localSessionId ?? this.localSessionId,
     );
   }
+
+  bool sameCredentials(AuthSession? other) =>
+      other != null &&
+      profileId == other.profileId &&
+      localSessionId == other.localSessionId &&
+      accessToken == other.accessToken &&
+      refreshToken == other.refreshToken;
 
   Map<String, dynamic> toJson() => {
     'access': accessToken,
     'refresh': refreshToken,
     'profile_id': profileId,
+    if (localSessionId != null) 'local_session_id': localSessionId,
   };
 
   static AuthSession fromJson(Map<String, dynamic> json) => AuthSession(
     accessToken: json['access'] as String,
     refreshToken: json['refresh'] as String,
     profileId: json['profile_id'] as String?,
+    localSessionId: json['local_session_id'] as String?,
   );
 }
 
@@ -84,6 +113,11 @@ abstract interface class TokenStore {
   Future<AuthSession?> readSession();
   Future<void> writeSession(AuthSession session);
   Future<void> clearSession();
+  Future<bool> replaceSessionIfCurrent(
+    AuthSession expected,
+    AuthSession? replacement, {
+    bool clearRemembered = false,
+  });
   Future<String> deviceInstanceId();
 
   Future<List<DeviceAccount>> listAccounts();
@@ -105,7 +139,26 @@ class FlutterSecureTokenStore implements TokenStore {
   static const _deviceKey = 'makolo.device_instance_id.v1';
   static const _accountsKey = 'makolo.device_accounts.v1';
 
+  /// Detect legacy installation identity without reading or clearing tokens.
+  static Future<bool> hasInstallationIdentity({
+    FlutterSecureStorage storage = const FlutterSecureStorage(),
+  }) async {
+    for (final key in [_sessionKey, _deviceKey, _accountsKey]) {
+      if (await storage.containsKey(key: key)) return true;
+    }
+    return false;
+  }
+
   final FlutterSecureStorage _storage;
+  static Future<void> _accountWrites = Future<void>.value();
+
+  Future<T> _serialAccounts<T>(Future<T> Function() action) {
+    final result = _accountWrites
+        .catchError((Object _) {})
+        .then((_) => action());
+    _accountWrites = result.then<void>((_) {}).catchError((Object _) {});
+    return result;
+  }
 
   @override
   Future<AuthSession?> readSession() async {
@@ -120,7 +173,10 @@ class FlutterSecureTokenStore implements TokenStore {
   }
 
   @override
-  Future<void> writeSession(AuthSession session) async {
+  Future<void> writeSession(AuthSession session) =>
+      _serialAccounts(() => _writeSessionDirect(session));
+
+  Future<void> _writeSessionDirect(AuthSession session) async {
     await _storage.write(key: _sessionKey, value: jsonEncode(session.toJson()));
 
     final profileId = session.profileId;
@@ -134,7 +190,43 @@ class FlutterSecureTokenStore implements TokenStore {
   }
 
   @override
-  Future<void> clearSession() => _storage.delete(key: _sessionKey);
+  Future<void> clearSession() =>
+      _serialAccounts(() => _storage.delete(key: _sessionKey));
+
+  @override
+  Future<bool> replaceSessionIfCurrent(
+    AuthSession expected,
+    AuthSession? replacement, {
+    bool clearRemembered = false,
+  }) => _serialAccounts(() async {
+    if (!expected.sameCredentials(await readSession())) return false;
+    if (replacement == null) {
+      if (clearRemembered && expected.profileId != null) {
+        final accounts = await _readAccountRecords();
+        final record = accounts[expected.profileId];
+        final raw = record?['session'];
+        if (raw is Map) {
+          AuthSession? remembered;
+          try {
+            remembered = AuthSession.fromJson(Map<String, dynamic>.from(raw));
+          } on Object {
+            // An invalid credential cannot be retained as quick access.
+          }
+          if (remembered == null || expected.sameLineage(remembered)) {
+            record!['session'] = null;
+            await _writeAccountRecords(accounts);
+          }
+        }
+      }
+      await _storage.delete(key: _sessionKey);
+    } else {
+      if (replacement.profileId != expected.profileId) {
+        throw ArgumentError('Replacement belongs to a different Profile');
+      }
+      await _writeSessionDirect(replacement);
+    }
+    return true;
+  });
 
   @override
   Future<String> deviceInstanceId() async {
@@ -187,7 +279,11 @@ class FlutterSecureTokenStore implements TokenStore {
   Future<void> saveAccount(
     DeviceAccount account, {
     AuthSession? quickAccessSession,
-  }) async {
+  }) => _serialAccounts(() async {
+    if (quickAccessSession != null &&
+        quickAccessSession.profileId != account.profileId) {
+      throw ArgumentError('Quick access belongs to a different Profile');
+    }
     final accounts = await _readAccountRecords();
     accounts[account.profileId] = <String, dynamic>{
       'username': account.username,
@@ -197,7 +293,7 @@ class FlutterSecureTokenStore implements TokenStore {
       'session': quickAccessSession?.toJson(),
     };
     await _writeAccountRecords(accounts);
-  }
+  });
 
   @override
   Future<AuthSession?> readAccountSession(String profileId) async {
@@ -205,7 +301,12 @@ class FlutterSecureTokenStore implements TokenStore {
     final raw = record?['session'];
     if (raw is! Map) return null;
     try {
-      return AuthSession.fromJson(Map<String, dynamic>.from(raw));
+      final session = AuthSession.fromJson(Map<String, dynamic>.from(raw));
+      if (session.profileId != profileId) {
+        await clearAccountSession(profileId);
+        return null;
+      }
+      return session;
     } on Object {
       await clearAccountSession(profileId);
       return null;
@@ -213,35 +314,47 @@ class FlutterSecureTokenStore implements TokenStore {
   }
 
   @override
-  Future<void> clearAccountSession(String profileId) async {
-    final accounts = await _readAccountRecords();
-    final record = accounts[profileId];
-    if (record == null) return;
-    record['session'] = null;
-    await _writeAccountRecords(accounts);
-  }
+  Future<void> clearAccountSession(String profileId) =>
+      _serialAccounts(() async {
+        final accounts = await _readAccountRecords();
+        final record = accounts[profileId];
+        if (record == null) return;
+        record['session'] = null;
+        await _writeAccountRecords(accounts);
+      });
 
   @override
-  Future<void> removeAccount(String profileId) async {
+  Future<void> removeAccount(String profileId) => _serialAccounts(() async {
     final active = await readSession();
     if (active?.profileId == profileId) {
-      await clearSession();
+      await _storage.delete(key: _sessionKey);
     }
     final accounts = await _readAccountRecords();
     if (accounts.remove(profileId) != null) {
       await _writeAccountRecords(accounts);
     }
-  }
+  });
 
   @override
-  Future<AuthSession> activateAccount(String profileId) async {
-    final session = await readAccountSession(profileId);
-    if (session == null) {
-      throw StateError('quick access unavailable');
-    }
-    await writeSession(session);
-    return session;
-  }
+  Future<AuthSession> activateAccount(String profileId) =>
+      _serialAccounts(() async {
+        final record = (await _readAccountRecords())[profileId];
+        final raw = record?['session'];
+        if (raw is! Map) {
+          throw StateError('quick access unavailable for this Profile');
+        }
+        final AuthSession session;
+        try {
+          session = AuthSession.fromJson(Map<String, dynamic>.from(raw));
+        } on Object {
+          throw StateError('quick access unavailable for this Profile');
+        }
+        if (session.profileId != profileId) {
+          throw StateError('quick access belongs to a different Profile');
+        }
+        await _writeSessionDirect(session);
+        return session;
+      });
 
   Future<Map<String, Map<String, dynamic>>> _readAccountRecords() async {
     final raw = await _storage.read(key: _accountsKey);

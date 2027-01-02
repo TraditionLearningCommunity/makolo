@@ -1,0 +1,4 @@
+qualify_web.py: syntax PASS; two distinct directories mode700; explicit path preserved without mkdtemp
+retest_last.py: syntax PASS; two distinct directories mode700; explicit path preserved without mkdtemp
+retest_q08.py: syntax PASS; two distinct directories mode700; explicit path preserved without mkdtemp
+PASS: all six private directories unique and cleaned. No browser/production I/O or historical proof changed.

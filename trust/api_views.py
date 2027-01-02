@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 
 from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
+from core.api.privacy import PrivateNoStoreMixin
 from journeys.models import Journey
 from organizations.models import Organization
 
@@ -98,7 +99,7 @@ class DisputeAPIView(APIView):
         })
 
 
-class MyProofsAPIView(APIView):
+class MyProofsAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -143,18 +144,23 @@ class SpaceOperatorTrustAPIView(APIView):
             raise NotFound()
 
         payload = get_operator_trust_summary(space, request.user)
+        claims = list(VerificationClaim.objects.filter(subject_space=space)
+                      .order_by("-requested_at", "id")[:51])
         payload["claims"] = [
             {
                 "id": str(claim.pk),
                 "claim_type": claim.claim_type,
                 "status": claim.status,
+                "claim_label": claim.get_claim_type_display(),
+                "status_label": claim.get_status_display(),
+                "currently_verified": claim.is_currently_verified,
                 "requested_at": claim.requested_at,
                 "reviewed_at": claim.reviewed_at,
                 "valid_until": claim.valid_until,
             }
-            for claim in VerificationClaim.objects.filter(subject_space=space)
-            .order_by("-requested_at", "id")[:50]
+            for claim in claims[:50]
         ]
+        payload["claims_coverage"] = {"limit": 50, "has_more": len(claims) > 50}
         can_manage = (
             has_direct_space_permission(
                 request.user,

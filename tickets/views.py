@@ -12,7 +12,8 @@ from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from crm.services import attribute_order_from_campaign
 from events.permissions import user_can_manage_event, user_can_manage_events
-from events.selectors import get_events_visible_to, get_manageable_events
+from events.selectors import get_events_available_for_ticket_purchase, get_manageable_events
+from groups.selectors import filter_queryset_by_activity_group_eligibility
 from partners.services import attribute_order, get_session_referral
 from promotions.checkout import apply_code_to_pending_order, create_order_with_promotion
 from promotions.services import public_codes_for_event
@@ -187,7 +188,9 @@ class EventTicketOrderView(LoginRequiredMixin, View):
     template_name = "tickets/order_form.html"
 
     def _event(self, request, slug):
-        return get_object_or_404(get_events_visible_to(request.user, for_detail=True), slug=slug)
+        return get_object_or_404(filter_queryset_by_activity_group_eligibility(
+            get_events_available_for_ticket_purchase(), request.user
+        ), slug=slug)
 
     def _occurrence(self, request, event):
         raw = request.GET.get("occurrence") or request.POST.get("occurrence")
@@ -301,7 +304,9 @@ class TicketOrderDetailView(LoginRequiredMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["waitlist_entry"] = TicketWaitlistEntry.objects.filter(offered_order=self.object, user=self.request.user).first()
+        entry = TicketWaitlistEntry.objects.filter(offered_order=self.object).first()
+        context["waitlist_entry"] = entry if entry and entry.user_id == self.request.user.pk else None
+        context["offer_allows_new_action"] = entry is None or entry.is_offer_active
         context["promotion_redemption"] = getattr(self.object, "promotion_redemption", None)
         context["public_promotion_codes"] = public_codes_for_event(self.object.event)[:8]
         return context

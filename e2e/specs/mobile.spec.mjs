@@ -14,7 +14,10 @@ test('participant Maintenant, Moi, history and Access QR stay usable on mobile @
   await expectNoHorizontalOverflow(page);
 
   await page.goto('/me/ongoing/');
-  await expect(page.getByText('Inscription communautaire E2E').first()).toBeVisible();
+  const registration = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Inscription communautaire E2E', exact: true }) });
+  await expect(registration).toHaveCount(1);
+  await expect(registration.getByRole('heading', { name: 'Inscription communautaire E2E', exact: true })).toBeVisible();
+  await expect(registration.getByRole('link', { name: 'Voir mon accès', exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
   const mobileNav = page.locator('#mobile-primary-nav');
@@ -24,13 +27,17 @@ test('participant Maintenant, Moi, history and Access QR stay usable on mobile @
   await expect(page.getByRole('heading', { name: 'Passeport Makolo' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Mes collectifs' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Mes ressources' })).toBeVisible();
-  await page.getByRole('link', { name: 'Historique', exact: true }).click();
+  await page.getByRole('region', { name: 'Mon historique', exact: true }).getByRole('link', { name: 'Retrouver mon parcours', exact: true }).click();
   await expect(page.getByRole('main').getByRole('heading', { name: 'Historique', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Retour à Moi' })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await page.goto('/me/accesses/');
-  const access = page.getByRole('link').filter({ hasText: 'Inscription communautaire E2E' }).first();
+  await page.getByRole('link', { name: 'Retour à Moi' }).click();
+  await expect(page).toHaveURL('/me/moi/');
+  await page.getByRole('region', { name: 'Mes accès', exact: true }).getByRole('link', { name: /Mes droits et invitations/ }).click();
+  await expect(page).toHaveURL('/me/accesses/');
+  const access = page.getByRole('link').filter({ hasText: 'Inscription communautaire E2E' });
+  await expect(access).toHaveCount(1);
   await expect(access).toBeVisible();
   await access.click();
   await expect(page.getByRole('img', { name: /QR de votre confirmation/i })).toBeVisible();

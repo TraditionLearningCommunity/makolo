@@ -1,0 +1,6 @@
+
+Running 2 tests using 1 worker
+
+[1/2] [chromium-desktop] › e2e/specs/discovery-search-layout.spec.mjs:19:1 › Discovery leading search icon leaves space for input text
+[2/2] [chromium-mobile] › e2e/specs/discovery-search-layout.spec.mjs:23:1 › Discovery leading search icon leaves space for input text @mobile
+  2 passed (6.1s)

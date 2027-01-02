@@ -1,0 +1,16 @@
+Creating test database for alias 'default'...
+ERROR: test_web_csrf_scope_and_destination_non_disclosure (accounts.test_account_merge_interest_choices.InterestChoiceTests.test_web_csrf_scope_and_destination_non_disclosure)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "accounts/test_account_merge_interest_choices.py", line 141, in test_web_csrf_scope_and_destination_non_disclosure
+    self.assertEqual(client.post(path, payload).status_code, 403)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+KeyError: 'csrftoken'
+
+----------------------------------------------------------------------
+Ran 62 tests in 23.695s
+
+FAILED (errors=1)
+Destroying test database for alias 'default'...
+Found 62 test(s).
+System check identified no issues (0 silenced).

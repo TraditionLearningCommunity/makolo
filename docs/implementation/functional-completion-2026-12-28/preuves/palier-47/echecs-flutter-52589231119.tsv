@@ -1,0 +1,31 @@
+1	mobile/test/c7_space_owner_continuity_test.dart: Space projection observed while sync is offline is read-only
+2	mobile/test/conversation_details_screen_test.dart: detail avoids duplicate identity and empty invitation sections
+3	mobile/test/space_passport_screen_test.dart: Space Passport uses one owner fetch for all four variants
+4	mobile/test/conversation_mature_repository_test.dart: C1: offline snapshots persist, but owner revocation withdraws them
+5	mobile/test/feature_root_routes_test.dart: personal roots are owned by distinct feature screens
+6	mobile/test/lot_3_conversation_feedback_test.dart: one pending conversation send cannot be tapped twice
+7	mobile/test/lot_3_conversation_feedback_test.dart: unconfirmed send preserves the text and offers safe retry
+8	mobile/test/interoperability_screen_test.dart: Profile Connexions keeps scopes isolated and humanizes capabilities
+9	mobile/test/interoperability_screen_test.dart: Profile Connexions preserves distinct connection states
+10	mobile/test/interoperability_screen_test.dart: personal Intelligence shows a real Discovery continuation
+11	mobile/test/interoperability_screen_test.dart: offline cached connections remain visible without explanation
+12	mobile/test/conversation_mature_repository_test.dart: C2: N1 detail groups distinct Points and offers inline confirmation
+13	mobile/test/interoperability_screen_test.dart: refresh uses Z16 and retains a known connection after failure
+14	mobile/test/interoperability_screen_test.dart: an absent projection without a sync owner never spins forever
+15	mobile/test/interoperability_screen_test.dart: wide and text scale remain a readable pane
+16	mobile/test/conversation_mature_repository_test.dart: C1_bus: detail keeps the composer fixed and context accessible
+17	mobile/test/resources_screen_test.dart: Mes ressources is a compact three-family hub
+18	mobile/test/resources_screen_test.dart: Mes ressources prefers dedicated Trust counts over a stale aggregate
+19	mobile/test/conversation_mature_repository_test.dart: C2_bus: Point author, time, types and media stay in the conversation
+20	mobile/test/conversation_mature_repository_test.dart: C2_bus: narrow Point bubble supports enlarged text and dark theme
+21	mobile/test/resources_screen_test.dart: Mes documents keeps search views filter and sort compact
+22	mobile/test/resources_screen_test.dart: Nouveau document stays a short professional form
+23	mobile/test/resources_screen_test.dart: a document already visible keeps its safe summary offline
+24	mobile/test/resources_screen_test.dart: sensitive document keeps explicit download but no offline retention promise
+25	mobile/test/me_profile_privacy_test.dart: validation shows field error and retries save without losing edits
+26	mobile/test/me_profile_privacy_test.dart: invalid local phone is blocked, HTTPS is normalized before PATCH
+27	mobile/test/me_profile_privacy_test.dart: editor groups all Accounts fields and keeps email read-only
+28	mobile/test/me_profile_privacy_test.dart: identifier has a separate guarded Accounts action
+29	mobile/test/me_profile_privacy_test.dart: Accounts gender and birth date are editable from Passport
+30	mobile/test/discovery_recognition_offline_test.dart: automatic Discovery images rotate at ten without deleting Reader files
+31	mobile/test/discovery_recognition_offline_test.dart: manual Reader retention replacement and removal serialize correctly

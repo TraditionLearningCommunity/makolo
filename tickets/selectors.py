@@ -1,11 +1,13 @@
 from django.db.models import Q
+from django.urls import reverse
+from django.utils import timezone
 
 from authorization.constants import PermissionCode
 from authorization.services import activity_ids_with_permission, space_ids_with_permission
 from commerce.models import OfferStatus
 from events.models import EventStatus, EventVisibility
 
-from .models import Ticket, TicketOrder, TicketTransfer, TicketType, TicketWaitlistEntry
+from .models import Ticket, TicketOrder, TicketTransfer, TicketType, TicketWaitlistEntry, TransferStatus
 
 
 def _space_filter(prefix: str, space_ids) -> Q:
@@ -16,7 +18,7 @@ def _space_filter(prefix: str, space_ids) -> Q:
 
 def get_public_ticket_types_for_event(event):
     return (
-        TicketType.objects.select_related("event__activity", "offer", "capacity_pool")
+        TicketType.objects.select_related("event__activity", "offer__occurrence", "capacity_pool")
         .filter(
             event=event,
             offer__status=OfferStatus.ACTIVE,
@@ -42,8 +44,13 @@ def get_ticket_types_visible_to(user):
         event__activity__status=EventStatus.PUBLISHED,
         event__activity__visibility__in=[EventVisibility.PUBLIC, EventVisibility.UNLISTED],
     )
+    from groups.selectors import filter_queryset_by_activity_group_eligibility
+    eligible_public = filter_queryset_by_activity_group_eligibility(
+        queryset.filter(public_filter), user, activity_id_field="event__activity_id"
+    )
     if not getattr(user, "is_authenticated", False):
-        return queryset.filter(public_filter)
+        return eligible_public
+    public_filter = Q(pk__in=eligible_public.values("pk"))
 
     activity_ids = activity_ids_with_permission(user, PermissionCode.ACTIVITY_MANAGE)
     if activity_ids is None:
@@ -95,8 +102,8 @@ def get_tickets_visible_to(user):
 
 def get_waitlist_entries_visible_to(user):
     queryset = TicketWaitlistEntry.objects.select_related(
-        "ticket_type__event__activity",
-        "ticket_type__offer",
+        "ticket_type__event__activity__space",
+        "ticket_type__offer__occurrence",
         "ticket_type__capacity_pool",
         "user",
         "offered_order__commerce_order",
@@ -125,3 +132,28 @@ def get_ticket_transfers_visible_to(user):
         return queryset
     contextual = _space_filter("ticket__event__", space_ids)
     return queryset.filter(Q(sender=user) | Q(recipient=user) | contextual).distinct()
+
+
+def ticket_transfer_web_path_for_access(*, access, profile):
+    """Read-only owner handoff to the existing Ticket Web workshop.
+
+    This never authorizes a transfer: the Ticket service still decides the
+    command and recipient. Ordinary Access without a Ticket has no handoff.
+    """
+    if access.beneficiary_id != getattr(profile, "pk", None):
+        return None
+    ticket = (
+        Ticket.objects.filter(access=access, owner=profile)
+        .select_related("access", "event", "ticket_type__offer__occurrence")
+        .first()
+    )
+    if ticket is None or not ticket.is_valid:
+        return None
+    # An existing pending proposal can be managed in its own Web workshop;
+    # otherwise require the same confirmed future deadline as Ticket create.
+    pending = ticket.transfers.filter(status=TransferStatus.PENDING, sender=profile).exists()
+    occurrence = ticket.ticket_type.offer.occurrence
+    deadline = occurrence.end_at if occurrence and occurrence.end_at else ticket.event.end_at
+    if not pending and (deadline is None or deadline <= timezone.now()):
+        return None
+    return reverse("tickets:detail", kwargs={"pk": ticket.pk})

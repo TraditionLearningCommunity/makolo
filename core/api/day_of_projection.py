@@ -60,6 +60,7 @@ def _access_rows(*, profile, occurrence, live_payload):
             credential is not None
             and access.status == AccessStatus.VALID
             and bool(live_row.get("usable"))
+            and live_payload.get("phase") not in {"cancelled", "after"}
         )
         links = {
             "detail": reverse(
@@ -78,7 +79,7 @@ def _access_rows(*, profile, occurrence, live_payload):
             {
                 "identity": {"kind": "access", "id": str(access.pk)},
                 "state": access.status,
-                "usable": bool(live_row.get("usable")),
+                "usable": bool(live_row.get("usable")) and live_payload.get("phase") not in {"cancelled", "after"},
                 "truth": "observed",
                 "validity": {
                     "from": _iso(access.valid_from),
@@ -355,7 +356,7 @@ def build_personal_day_of_data(*, profile, occurrence, live_payload):
             f"/api/v1/operations/occurrences/{occurrence.pk}/readiness/"
         ),
     }
-    if phase in DAY_OF_LIVE_PHASES:
+    if occurrence.live_enabled and phase in DAY_OF_LIVE_PHASES:
         links["live"] = f"/api/v1/me/occurrences/{occurrence.pk}/live/"
         capabilities.append("open_live")
     if any(row["credential"]["presentable"] for row in accesses):

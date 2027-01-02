@@ -1,0 +1,16 @@
+{% load static socialaccount %}
+<div class="mk-auth-providers">
+    {% for provider in socialaccount_providers %}
+    <form method="post" action="{% provider_login_url provider.id process='login' next=return_to %}" class="mk-auth-provider-form">
+        {% csrf_token %}
+        {% if provider.id == 'google' %}
+        <button type="submit" class="mk-google-signin">
+            <span class="mk-google-signin-mark"><img src="{% static 'brand/google-g.png' %}" alt="" width="20" height="20"></span>
+            <span class="mk-google-signin-label">Continuer avec Google</span>
+        </button>
+        {% else %}
+        <button type="submit" class="mk-btn mk-btn-ghost min-h-11 w-full justify-center">Continuer avec {{ provider.name }}</button>
+        {% endif %}
+    </form>
+    {% endfor %}
+</div>

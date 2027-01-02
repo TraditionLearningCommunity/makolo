@@ -1,0 +1,10 @@
+
+Running 6 tests using 1 worker
+
+[1/6] [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:143:1 › global panel opens three independent windows and restores a minimized discussion
+[2/6] [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:154:1 › floating window and draft survive a real HTMX page swap
+[3/6] [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:183:1 › lost ACK keeps the draft and reuses the same intention without a duplicate bubble
+[4/6] [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:198:1 › owner ACK during a stale delta schedules a new delta without waiting for periodic polling
+[5/6] [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:220:1 › revocation removes visible private history and disables the composer
+[6/6] [chromium-mobile] › e2e/specs/conversations-messaging.spec.mjs:230:1 › narrow screens show one active window and stay inside the viewport @mobile
+  6 passed (17.8s)

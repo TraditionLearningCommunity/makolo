@@ -76,7 +76,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      expect(find.text('Connectez-vous à Makolo'), findsOneWidget);
+      expect(find.text('Connexion'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('login-email')), '@amina');
       await tester.enterText(
         find.byKey(const Key('login-password')),

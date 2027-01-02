@@ -13,6 +13,28 @@ void main() {
 
     final raw = sqlite3.open(file.path);
     raw.execute('''
+      CREATE TABLE projection_snapshots (
+        profile_id TEXT NOT NULL,
+        projection_kind TEXT NOT NULL,
+        resource_key TEXT NOT NULL DEFAULT '',
+        schema_version INTEGER NOT NULL,
+        payload_json TEXT NOT NULL,
+        received_at INTEGER NOT NULL,
+        source_generated_at INTEGER,
+        source_updated_at INTEGER,
+        last_verified_online_at INTEGER,
+        fresh_until INTEGER,
+        expires_at INTEGER,
+        freshness_policy_id TEXT,
+        PRIMARY KEY (profile_id, projection_kind, resource_key)
+      );
+      INSERT INTO projection_snapshots (
+        profile_id, projection_kind, resource_key, schema_version,
+        payload_json, received_at
+      ) VALUES (
+        'profile-a', 'conversation.exchange.entry', 'entry-preserved', 1,
+        '{"point_id":"point-1","sequence":1}', 1
+      );
       CREATE TABLE outbox_operations (
         operation_id TEXT NOT NULL PRIMARY KEY,
         profile_id TEXT NOT NULL,
@@ -61,5 +83,22 @@ void main() {
         .customSelect('SELECT * FROM outbox_operations')
         .get();
     expect(rows.single.data['operation_id'], 'op-preserved');
+    final projections = await database
+        .customSelect('SELECT * FROM projection_snapshots')
+        .get();
+    expect(projections.single.data['resource_key'], 'entry-preserved');
+    final indexes = await database
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type='index' AND name IN "
+          "('conversation_entry_profile_sequence','outbox_profile_state')",
+        )
+        .get();
+    expect(
+      indexes.map((row) => row.data['name']),
+      unorderedEquals([
+        'conversation_entry_profile_sequence',
+        'outbox_profile_state',
+      ]),
+    );
   });
 }

@@ -1,0 +1,11 @@
+# Palier 22 — responsabilités cumulées, historique mobile et fixture Jour J
+
+Parent P21 f5992d5f114f56ba98a4192833160dfbf0c12d70. CI complète P16 finalement terminée : [job Django 162408457393](https://github.com/TraditionLearningCommunity/makolo/actions/runs/52496822933/job/162408457393), 4 487 méthodes exécutées, 28 échecs, 3 erreurs, 86 ignorées en 3 179,205 s ; 4 488 annoncées par discovery des tests. Six voies PostgreSQL vertes, E2E 148/175 (25 échecs, 2 ignorés). P14 précédent : 4 486 méthodes, 41 échecs, 17 erreurs, 86 ignorées. Les ensembles ne sont pas strictement identiques. Des échecs hors périmètre intelligence restent séparés ; aucune CI intégrale verte revendiquée.
+
+## Trois scénarios P16 reproduits
+
+- Team : le rôle standard est volontairement cumulatif. Une action réelle ajoutait Marketing à Finance ; les deux mandats étaient actifs dans la base mais la carte/détail montrait seulement Finance. Projection des rôles standards actifs via current_mandates() pour le Space courant, sans modifier l'autorité ou la responsabilité principale, avec libellé explicite d'ajout. Test Django exclut l'autre Space et le mandat révoqué. E2E : Finance et Marketing visibles ; ajout/retrait du mandat Activity manager, formulaire Access limité au Festival, GET grant 403 après révocation et la consultation Finance reste 200. Lecture SQL confirme activity-manager révoqué et finance/marketing actifs.
+- Mobile participant : navigation par la carte visible unique plutôt que le premier duplicat DOM caché, retour Moi depuis Historique, Mes accès et QR propriétaire, Profil/Préférences, absence de débordement.
+- L7 mobile : la séquence beforeAll visual réinitialisait la base (prepare_e2e), après laquelle le compte synthétique M8C n'existait plus ; vérification avant=true, après=false, restauration=true. Le hook afterAll rétablit maintenant prepare_m8c_e2e sans modification de l'authentification. Aucune image ou tolérance visuelle modifiée. Le scénario L7 mobile est passé ; la suite visuelle complète n'a pas été rejouée, seule la séquence de fixtures a été reproduite.
+
+Résultats : 3/3 Chromium, 4/4 Django, node×3 et diff-check. [Compteurs](preuves/palier-22/compteurs.txt). Pas de nouveau droit, migration, IA, main, données réelles, déploiement ou validation sur appareil.

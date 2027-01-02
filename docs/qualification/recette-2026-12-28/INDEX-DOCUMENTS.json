@@ -1,0 +1,30 @@
+{
+  "commit": "2683041703637dc749edd0ce3e0a8f563e3ad02f",
+  "documents": 440,
+  "families": {
+    ".agents": 10,
+    ".specify": 6,
+    "AGENTS.md": 1,
+    "ANTIGRAVITY_HANDOFF_MAKOLO.md": 1,
+    "README.md": 1,
+    "docs": 9,
+    "docs/api": 2,
+    "docs/architecture": 184,
+    "docs/experience": 1,
+    "docs/implementation": 99,
+    "docs/operations": 19,
+    "docs/pre_implementation_design": 27,
+    "docs/product": 2,
+    "docs/qualification": 1,
+    "docs/testing": 1,
+    "docs/ux": 45,
+    "mobile": 1,
+    "specs/001-spec-kit-integrity-guard": 7,
+    "specs/003-mobile-me-mature": 7,
+    "specs/003-mobile-now-mature": 5,
+    "specs/003-mobile-ongoing-mature": 5,
+    "specs/004-mobile-discovery-mature": 5,
+    "static": 1
+  },
+  "note": "Index de chemin et titres uniquement, pas lecture intégrale qualifiée"
+}

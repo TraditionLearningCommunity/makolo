@@ -163,13 +163,12 @@ def team_for_console(context, *, query=""):
         member_mandates = mandates_by_profile.get(membership.user_id, [])
         space_mandates = [m for m in member_mandates if m.scope_type == AuthorityScope.SPACE]
         membership.console_mandates = space_mandates
+        membership.console_standard_space_mandates = [
+            m for m in space_mandates
+            if m.role.is_system and m.role.code in STANDARD_SPACE_ROLE_CODES
+        ]
         membership.console_standard_space_mandate = next(
-            (
-                m
-                for m in space_mandates
-                if m.role.is_system and m.role.code in STANDARD_SPACE_ROLE_CODES
-            ),
-            None,
+            iter(membership.console_standard_space_mandates), None,
         )
         membership.console_custom_space_mandates = [m for m in space_mandates if not m.role.is_system]
         membership.console_activity_mandates = [m for m in member_mandates if m.scope_type == AuthorityScope.ACTIVITY]
@@ -215,7 +214,7 @@ def audiences_for_console(context):
 
 
 def promotions_for_console(context):
-    return Promotion.objects.filter(organization=context.space).select_related("event").order_by("name")
+    return Promotion.objects.filter(organization=context.space).select_related("event", "canonical_targeting__activity").order_by("name")
 
 
 def incidents_for_console(context):

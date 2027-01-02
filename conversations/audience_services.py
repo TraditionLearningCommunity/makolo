@@ -3,7 +3,7 @@ from __future__ import annotations
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q, Value
 from django.utils import timezone
 
 from activities.involvement_models import ActivityInvolvement, ActivityInvolvementStatus
@@ -20,7 +20,7 @@ from .audience_models import (
     ConversationAudienceSet,
     ConversationAudienceStatus,
 )
-from .core_models import ConversationContextKind, ConversationParticipation, ConversationParticipationStatus
+from .core_models import ConversationContext, ConversationContextKind, ConversationParticipation, ConversationParticipationStatus
 from .services import can_manage_conversation
 
 
@@ -202,6 +202,129 @@ def _involvement_profile_ids(*, activity, occurrence=None, function_kind=None):
     return set(qs.values_list("profile_id", flat=True).distinct())
 
 
+def conversation_candidates_for_profile(profile, *, at=None):
+    """Conservative SQL shortlist for read projections, never an access grant.
+
+    Every source used by conversation_viewer_ids must have a corresponding
+    candidate path here. Mandates and involvement deliberately overselect:
+    canonical can_view_conversation remains mandatory for each returned row.
+    No copied membership, persistent cache or cross-request authorization.
+    """
+    from access.models import Access
+    from activities.participant_selectors import (
+        ACTIVE_PARTICIPATION_ACCESS_STATUSES,
+        ACTIVE_PARTICIPATION_JOURNEY_STATUSES,
+    )
+    from journeys.models import Journey
+    from .collective_models import ConversationCollectiveAccess, ConversationCollectiveStatus
+    from .core_models import Conversation
+
+    qs = Conversation.objects.all()
+    if not getattr(profile, "is_authenticated", False) or not getattr(profile, "is_active", False):
+        return qs.none()
+    if profile.is_superuser:
+        return qs
+
+    def ids(queryset, field):
+        return queryset.order_by().values(field)
+
+    memberships = GroupMembership.objects.filter(profile=profile, status=GroupMembershipStatus.ACTIVE)
+    teams = TeamMembership.objects.filter(user=profile, status=TeamMembershipStatus.ACTIVE)
+    groups = ids(memberships, "group_id")
+    spaces = ids(teams, "team__organization_id")
+    mandates = _current_mandates(at).filter(profile=profile)
+    mandate_spaces = ids(mandates.filter(scope_type=AuthorityScope.SPACE), "space_id")
+    mandate_groups = ids(mandates.filter(scope_type=AuthorityScope.GROUP), "group_id")
+    mandate_activities = ids(mandates.filter(scope_type=AuthorityScope.ACTIVITY), "activity_id")
+    mandate_dossiers = ids(mandates.filter(scope_type=AuthorityScope.DOSSIER), "dossier_id")
+    participations = ConversationParticipation.objects.filter(
+        profile=profile, status=ConversationParticipationStatus.ACTIVE,
+    )
+    collectives = ConversationCollectiveAccess.objects.filter(
+        status=ConversationCollectiveStatus.ACTIVE,
+    ).filter(Q(group_id__in=groups) | Q(group__owner_profile=profile) | Q(space_id__in=spaces))
+    access = Access.objects.filter(beneficiary=profile, status__in=ACTIVE_PARTICIPATION_ACCESS_STATUSES)
+    journeys = Journey.objects.filter(beneficiary=profile, status__in=ACTIVE_PARTICIPATION_JOURNEY_STATUSES)
+    involvement = ActivityInvolvement.objects.filter(profile=profile, status=ActivityInvolvementStatus.ACTIVE)
+
+    candidate = (
+        Q(pk__in=ids(participations, "conversation_id"))
+        | Q(pk__in=ids(collectives, "conversation_id"))
+        | Q(context__space_id__in=spaces)
+        | Q(context__space_id__in=mandate_spaces)
+        | Q(context__group_id__in=groups)
+        | Q(context__group__owner_profile=profile)
+        | Q(context__group_id__in=mandate_groups)
+        | Q(context__group__space_id__in=mandate_spaces)
+        | Q(context__activity__owner_profile=profile)
+        | Q(context__activity_id__in=mandate_activities)
+        | Q(context__activity__space_id__in=mandate_spaces)
+        | Q(context__activity_id__in=ids(access, "activity_id"))
+        | Q(context__activity_id__in=ids(journeys, "activity_id"))
+        | Q(context__activity_id__in=ids(involvement, "activity_id"))
+        | Q(context__occurrence__activity__owner_profile=profile)
+        | Q(context__occurrence__activity_id__in=mandate_activities)
+        | Q(context__occurrence__activity__space_id__in=mandate_spaces)
+        | Q(context__occurrence_id__in=ids(access, "occurrence_id"))
+        | Q(context__occurrence_id__in=ids(journeys, "occurrence_id"))
+        | Q(context__occurrence__activity_id__in=ids(involvement, "activity_id"))
+        | Q(context__dossier__owner_profile=profile)
+        | Q(context__dossier_id__in=mandate_dossiers)
+        | Q(context__dossier__owning_space_id__in=mandate_spaces)
+        | Q(context__project__owner_profile=profile)
+        | Q(context__project__owning_space_id__in=mandate_spaces)
+        | Q(context__journey__beneficiary=profile)
+        | Q(context__journey__initiated_by=profile)
+        | Q(context__journey__activity_id__in=mandate_activities)
+        | Q(context__journey__activity__space_id__in=mandate_spaces)
+        | Q(context__action_proposal__need__owner_profile=profile)
+        | Q(context__action_proposal__candidate_profile=profile)
+        | Q(context__action_proposal__initiated_by=profile)
+        | Q(context__action_proposal__responded_by=profile)
+        | Q(context__action_proposal__need__space_id__in=mandate_spaces)
+        | Q(context__action_proposal__candidate_space_id__in=mandate_spaces)
+        | Q(context__direct_profile_a=profile)
+        | Q(context__direct_profile_b=profile)
+    )
+    return qs.filter(candidate)
+
+
+def annotate_explicit_list_viewers(queryset, profile):
+    """Prove two sufficient branches of conversation_viewer_ids in SQL.
+
+    Explicit ACTIVE participation and the DIRECT pair are unconditionally
+    included in that canonical union; its final active-User filter applies
+    to both. Every other candidate still requires the complete resolver.
+    The annotation is scoped to the single list read and current Profile.
+    """
+    active_profile = User.objects.filter(pk=profile.pk, is_active=True)
+    active_participation = ConversationParticipation.objects.filter(
+        conversation_id=OuterRef("pk"), profile_id=profile.pk,
+        profile__is_active=True, status=ConversationParticipationStatus.ACTIVE,
+    )
+    return queryset.annotate(
+        _list_grant_profile=Value(str(profile.pk)),
+        _list_active_profile=Exists(active_profile),
+        _list_active_participation=Exists(active_participation),
+    )
+
+
+def has_explicit_list_viewer_grant(profile, conversation):
+    if (not getattr(profile, "is_authenticated", False)
+            or getattr(conversation, "_list_grant_profile", None) != str(profile.pk)
+            or not getattr(conversation, "_list_active_profile", False)):
+        return False
+    try:
+        context = conversation.context
+    except ConversationContext.DoesNotExist:
+        return False
+    return bool(
+        conversation._list_active_participation
+        or (context.kind == ConversationContextKind.DIRECT
+            and profile.pk in {context.direct_profile_a_id, context.direct_profile_b_id})
+    )
+
+
 def conversation_viewer_ids(conversation, *, at=None):
     """Live derived viewer candidates; no copied recipient rows are authoritative."""
 
@@ -213,6 +336,11 @@ def conversation_viewer_ids(conversation, *, at=None):
         ).values_list("profile_id", flat=True)
     )
     ids |= conversation_manager_ids(conversation, at=at)
+
+    # Accepted Group/Space invitations grant dynamic viewer eligibility only.
+    # Mandates, authorities and historical group membership are not copied.
+    from .participant_services import collective_viewer_ids
+    ids |= collective_viewer_ids(conversation)
 
     if context.kind == ConversationContextKind.SPACE:
         ids |= set(
@@ -286,28 +414,42 @@ def _rule_profile_ids(rule, *, at=None):
     return set()
 
 
-def resolve_audience_ids(audience_set: ConversationAudienceSet, *, at=None):
+def resolve_audience_ids(audience_set: ConversationAudienceSet, *, at=None, read_cache=None):
     if audience_set.status != ConversationAudienceStatus.ACTIVE:
         return set()
+    # Only a caller-owned read cache; canonical resolution still re-evaluates
+    # on every new request. Share the viewer boundary across its audience sets.
+    conversation = audience_set.conversation
+    at = at or timezone.now()
+    key = ("conversation_viewer_ids", conversation.pk, at)
+    if read_cache is None:
+        viewers = conversation_viewer_ids(conversation, at=at)
+    else:
+        if key not in read_cache:
+            read_cache[key] = conversation_viewer_ids(conversation, at=at)
+        viewers = read_cache[key]
     include = set()
     exclude = set()
     rules = audience_set.rules.select_related(
         "profile", "group", "activity", "occurrence", "action_proposal__need"
     ).all()
     for rule in rules:
-        values = _rule_profile_ids(rule, at=at)
+        values = (
+            viewers if rule.kind == ConversationAudienceRuleKind.ALL_CONVERSATION_VIEWERS
+            else _rule_profile_ids(rule, at=at)
+        )
         if rule.operation == ConversationAudienceRuleOperation.INCLUDE:
             include |= values
         else:
             exclude |= values
     # Audience rules can narrow a Conversation, never grant access outside its live boundary.
-    return (include - exclude) & conversation_viewer_ids(audience_set.conversation, at=at)
+    return (include - exclude) & viewers
 
 
-def profile_in_audience(profile, audience_set: ConversationAudienceSet, *, at=None) -> bool:
+def profile_in_audience(profile, audience_set: ConversationAudienceSet, *, at=None, read_cache=None) -> bool:
     if not getattr(profile, "is_authenticated", False) or not getattr(profile, "is_active", False):
         return False
-    return profile.pk in resolve_audience_ids(audience_set, at=at)
+    return profile.pk in resolve_audience_ids(audience_set, at=at, read_cache=read_cache)
 
 
 @transaction.atomic

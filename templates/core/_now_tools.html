@@ -1,0 +1,14 @@
+<form class="mk-now-tools" data-now-tools method="get" action="{{ request.path }}">
+  {% if space_context %}<input type="hidden" name="responsibility" value="{{ selected_responsibility.key }}">{% endif %}
+  <label class="mk-now-search"><span>Rechercher dans Maintenant</span><input type="search" name="q" value="{{ home.search_query }}" data-now-query="{{ home.search_query }}" data-now-search placeholder="Rechercher une situation" autocomplete="off" maxlength="120"></label>
+  <fieldset class="mk-now-categories">
+    <legend>Situations</legend>
+    <label><input type="radio" name="category" value="" {% if not home.category %}checked{% endif %}>Tout</label>
+    <label><input type="radio" name="category" value="day_of" {% if home.category == "day_of" %}checked{% endif %}>Jour J</label>
+    <label><input type="radio" name="category" value="live" {% if home.category == "live" %}checked{% endif %}>Makolo Live</label>
+  </fieldset>
+  <button type="submit" class="mk-action-button" data-variant="secondary">Rechercher les situations</button>
+  <label data-now-local-filter hidden>Réponse attendue<select data-now-filter="response" name="response" data-now-selected="{{ request.GET.response }}"><option value="">Toutes</option></select></label>
+  <label data-now-local-filter hidden>Échéance<select data-now-filter="timing" name="timing" data-now-selected="{{ request.GET.timing }}"><option value="">Toutes</option></select></label>
+  <p data-now-filter-status role="status" hidden></p>
+</form>

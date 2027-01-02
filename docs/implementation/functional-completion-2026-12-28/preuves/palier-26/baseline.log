@@ -1,0 +1,71 @@
+Using existing test database for alias 'default'...
+FFFFFFF
+======================================================================
+FAIL: test_discover_home_is_intent_first_but_keeps_advanced_filters (discovery.test_i4_ux.Discover2027UxTests.test_discover_home_is_intent_first_but_keeps_advanced_filters)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/discovery/test_i4_ux.py", line 24, in test_discover_home_is_intent_first_but_keeps_advanced_filters
+    self.assertContains(response, "Choisir :")
+AssertionError: False is not true : Couldn't find 'Choisir :' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+======================================================================
+FAIL: test_natural_intent_is_rendered_as_visible_constraints (discovery.test_i4_ux.Discover2027UxTests.test_natural_intent_is_rendered_as_visible_constraints)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/discovery/test_i4_ux.py", line 38, in test_natural_intent_is_rendered_as_visible_constraints
+    self.assertContains(response, "Compris :")
+AssertionError: False is not true : Couldn't find 'Compris :' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+======================================================================
+FAIL: test_discovery_uses_human_timezone_copy_and_external_ux_asset (discovery.test_product_ux.DiscoveryProductUxTests.test_discovery_uses_human_timezone_copy_and_external_ux_asset)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/discovery/test_product_ux.py", line 13, in test_discovery_uses_human_timezone_copy_and_external_ux_asset
+    self.assertContains(response, "Les horaires des activités planifiées sont affichés dans leur heure locale.")
+AssertionError: False is not true : Couldn't find 'Les horaires des activités planifiées sont affichés dans leur heure locale.' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+======================================================================
+FAIL: test_map_failure_keeps_discovery_usable_without_network (discovery.test_product_ux.DiscoveryProductUxTests.test_map_failure_keeps_discovery_usable_without_network)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/discovery/test_product_ux.py", line 22, in test_map_failure_keeps_discovery_usable_without_network
+    self.assertIn("map.on('error', failGracefully)", script)
+[Ligne longue de rendu ou valeur fixture omise]
+
+======================================================================
+FAIL: test_empty_watch_list_uses_product_language (discovery.test_watches.DiscoveryWatchTests.test_empty_watch_list_uses_product_language)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/discovery/test_watches.py", line 66, in test_empty_watch_list_uses_product_language
+    self.assertContains(response, "Aucune veille enregistrée.")
+AssertionError: False is not true : Couldn't find 'Aucune veille enregistrée.' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+======================================================================
+FAIL: test_owner_can_opt_into_live_and_beneficiary_can_then_read (core.test_occurrence_experience_web.CanonicalOccurrenceWebTests.test_owner_can_opt_into_live_and_beneficiary_can_then_read)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/core/test_occurrence_experience_web.py", line 73, in test_owner_can_opt_into_live_and_beneficiary_can_then_read
+    self.assertContains(live, "Couverture")
+AssertionError: False is not true : Couldn't find 'Couverture' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+======================================================================
+FAIL: test_reuse_confirmation_does_not_claim_requirement_satisfaction (personal_assets.test_q2_views.Q2LibraryViewTests.test_reuse_confirmation_does_not_claim_requirement_satisfaction)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/personal_assets/test_q2_views.py", line 80, in test_reuse_confirmation_does_not_claim_requirement_satisfaction
+    self.assertContains(
+AssertionError: False is not true : Couldn't find 'Cet ajout ne confirme pas que ses conditions sont remplies.' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+----------------------------------------------------------------------
+Ran 7 tests in 1.461s
+
+FAILED (failures=7)
+Preserving test database for alias 'default'...
+Found 7 test(s).
+System check identified no issues (0 silenced).

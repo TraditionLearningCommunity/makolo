@@ -1,0 +1,14 @@
+Makolo E2E fixtures prepared.
+[Mot de passe de fixture omis]
+Paid event: festival-makolo-e2e
+Paid ticket type: 4485a1a2-1e27-44ec-b034-5fac962b3701
+Canonical non-event activity: 6988e1e9-2081-401d-b554-94fdee9482f4
+On-site reservation activity: 88a9ddee-dd3a-41f0-9154-b708b5a6cf01
+Pending invitation activity: 7bb7cc83-6385-4aeb-88aa-93ee8a0f6dd7
+
+Running 3 tests using 1 worker
+
+[1/3] [chromium-desktop] › e2e/specs/account.spec.mjs:152:1 › account menu becomes actionable only after its controller is ready
+[2/3] [chromium-desktop] › e2e/specs/conversations-messaging.spec.mjs:100:1 › closed discussion panel does not poll while unrelated work or logout proceeds
+[3/3] [chromium-desktop] › e2e/specs/manual-access-grant.spec.mjs:5:1 › authorized manager grants and revokes a canonical Access without payment
+  3 passed (28.8s)

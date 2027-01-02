@@ -1,0 +1,14 @@
+{
+  "wide": {
+    "listRight": 854.09375,
+    "listTop": 879.265625,
+    "mapLeft": 874.09375,
+    "mapTop": 879.265625,
+    "columns": "590.094px 533.891px"
+  },
+  "mobile": {
+    "viewport": 390,
+    "scrollWidth": 390,
+    "columns": "358px"
+  }
+}

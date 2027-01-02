@@ -36,6 +36,8 @@ class OperationsIncidentCreateForm(forms.ModelForm):
 
 
 class OperationsIncidentUpdateForm(forms.ModelForm):
+    expected_version = forms.CharField(max_length=100, widget=forms.HiddenInput())
+
     class Meta:
         model = OperationsIncident
         fields = ["status", "severity", "assigned_to", "resolution"]
@@ -44,6 +46,8 @@ class OperationsIncidentUpdateForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["assigned_to"].queryset = User.objects.filter(is_staff=True, is_active=True).order_by("email")
+        if self.instance.updated_at is not None:
+            self.initial.setdefault("expected_version", self.instance.updated_at.isoformat())
 
 
 class OrganizationReviewForm(forms.Form):

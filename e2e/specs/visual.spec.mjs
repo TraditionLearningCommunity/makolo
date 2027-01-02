@@ -5,8 +5,11 @@ import { login } from '../helpers/auth.mjs';
 // Discovery baselines deliberately cover the richer universal-card presentation and the
 // reviewed light/dark, nearby and participant-dashboard states. Update them only after
 // reviewing rendered CI artifacts; never relax the visual diff gate to accept a change.
-const shot = async (page, name, options = {}) => {
-  await expect(page).toHaveScreenshot(name, {
+const shot = async (page, name, options = {}, collectDifferences = false) => {
+  // Soft screenshot assertions still fail the test; collecting each named
+  // delta avoids repeated CI runs when a shared visual primitive changes.
+  const comparison = collectDifferences ? expect.soft(page) : expect(page);
+  await comparison.toHaveScreenshot(name, {
     fullPage: true,
     animations: 'disabled',
     caret: 'hide',
@@ -73,6 +76,14 @@ async function stableDiscoveryMap(page) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  const field = await page.evaluate(() => {
+    const list = document.querySelector('#discovery-list-panel').getBoundingClientRect();
+    const map = document.querySelector('#discovery-map-panel').getBoundingClientRect();
+    return { listRight: list.right, listTop: list.top, mapLeft: map.left, mapTop: map.top };
+  });
+  // Wide Discovery is one owner field beside its spatial view.
+  expect(field.mapLeft, JSON.stringify(field)).toBeGreaterThan(field.listRight);
+  expect(Math.abs(field.mapTop - field.listTop), JSON.stringify(field)).toBeLessThanOrEqual(1);
 }
 
 async function enableDiscoveryNearby(page) {
@@ -81,7 +92,11 @@ async function enableDiscoveryNearby(page) {
   await context.setGeolocation({ latitude: -11.6647, longitude: 27.4794 });
   await page.getByRole('button', { name: 'Autour de moi' }).click();
   await expect(page).toHaveURL(/lat=-11\.6647/);
-  await expect(page.getByText(/Proximité active/)).toBeVisible();
+  await expect(page).toHaveURL(/lon=27\.4794/);
+  await expect(page.locator('#discover-geolocation-status')).toHaveText('Résultats autour de vous.');
+  const nearby = page.getByRole('region', { name: 'Explorer autour de vous' });
+  await expect(nearby).toBeVisible();
+  await expect(nearby).toContainText('Rayon 10 km');
 }
 
 async function assertDesktopShellStable(page) {
@@ -118,15 +133,26 @@ async function assertDesktopShellStable(page) {
 test.beforeAll(() => {
   execFileSync('python', ['manage.py', 'prepare_e2e'], { stdio: 'inherit' });
   execFileSync('python', ['manage.py', 'prepare_transport_e2e'], { stdio: 'inherit' });
-  execFileSync('python', ['manage.py', 'prepare_discovery_e2e'], { stdio: 'inherit' });
+  execFileSync('python', ['manage.py', 'prepare_discovery_e2e', '--visual-fixture'], { stdio: 'inherit' });
 });
 
-// Visual fixtures intentionally reset the shared E2E database. Restore downstream
-// domain fixtures after this spec so later tests remain independent from spec order
-// without changing the visual baselines captured here.
+// The visual-only data is deliberately different from the ordinary relative
+// dates. Restore the canonical E2E seed sequence on a fresh reset (no second
+// migrate/collectstatic), so subsequent specs cannot inherit the visual cohort.
 test.afterAll(() => {
-  execFileSync('python', ['manage.py', 'prepare_services_e2e'], { stdio: 'inherit' });
-  execFileSync('python', ['manage.py', 'prepare_subscriptions_e2e'], { stdio: 'inherit' });
+  execFileSync('python', ['manage.py', 'prepare_e2e'], { stdio: 'inherit' });
+  execFileSync('python', ['manage.py', 'shell', '-c',
+    'from accounts.models import User; from authorization.constants import SystemRoleCode; from authorization.services import grant_activity_role; from events.models import Event; scanner = User.objects.get(email="scanner@e2e.makolo.test"); event = Event.objects.select_related("activity", "organizer").get(slug="festival-makolo-e2e"); grant_activity_role(profile=scanner, activity=event.activity, role_code=SystemRoleCode.ACTIVITY_SCANNER, granted_by=event.organizer, source="e2e-fixture")',
+  ], { stdio: 'inherit' });
+  execFileSync('python', ['manage.py', 'shell', '-c',
+    'import importlib; from django.apps import apps; importlib.import_module("authorization.migrations.0015_dossier_scope").seed_dossier_authority(apps, None)',
+  ], { stdio: 'inherit' });
+  for (const command of [
+    'prepare_transport_e2e', 'prepare_discovery_e2e', 'prepare_services_e2e',
+    'prepare_subscriptions_e2e', 'prepare_m2_e2e', 'prepare_m4_e2e', 'prepare_m8c_e2e',
+  ]) {
+    execFileSync('python', ['manage.py', command], { stdio: 'inherit' });
+  }
 });
 
 
@@ -176,16 +202,19 @@ test.skip('representative light desktop surfaces @visual', async ({ page }) => {
 
 
 test('representative dark desktop surfaces @visual', async ({ page }) => {
+  // Four existing 7-second comparisons plus login/navigation. Keep every
+  // functional assertion hard and the individual snapshot settings intact.
+  test.setTimeout(90_000);
   await login(page, 'visual.participant@e2e.makolo.test');
   await setAccountAppearance(page, 'dark');
   await page.goto('/me/');
-  await shot(page, 'participant-dashboard-dark-desktop.png');
+  await shot(page, 'participant-dashboard-dark-desktop.png', {}, true);
   await page.goto('/discover/');
   await expect(page.locator('#discovery-map')).toHaveCount(0);
-  await shot(page, 'discovery-dark-desktop.png');
+  await shot(page, 'discovery-dark-desktop.png', {}, true);
   await enableDiscoveryNearby(page);
   await stableDiscoveryMap(page);
-  await shot(page, 'discovery-nearby-dark-desktop.png');
+  await shot(page, 'discovery-nearby-dark-desktop.png', {}, true);
 
   await page.context().clearCookies();
   await login(page, 'scanner@e2e.makolo.test');
@@ -193,7 +222,7 @@ test('representative dark desktop surfaces @visual', async ({ page }) => {
   await page.goto('/scanner/event/festival-makolo-e2e/');
   await stableScanner(page);
   await assertDesktopShellStable(page);
-  await shot(page, 'scanner-dark-desktop.png');
+  await shot(page, 'scanner-dark-desktop.png', {}, true);
 });
 
 

@@ -220,7 +220,7 @@ def sync_organization_contacts(organization):
 
 @transaction.atomic
 def set_marketing_consent(*, contact: CRMContact, actor, subscribed: bool, source: str):
-    contact = CRMContact.objects.select_for_update().select_related("organization", "user").get(pk=contact.pk)
+    contact = CRMContact.objects.select_for_update(of=("self",)).select_related("organization", "user").get(pk=contact.pk)
     if not user_can_manage_crm(actor, contact.organization):
         raise PermissionDenied("Vous n’avez pas le droit de modifier le consentement CRM.")
     source = (source or "").strip()
@@ -424,7 +424,7 @@ def _snapshot_campaign(campaign: CommunicationCampaign):
 @transaction.atomic
 def launch_campaign(*, campaign: CommunicationCampaign, actor=None):
     campaign = (
-        CommunicationCampaign.objects.select_for_update()
+        CommunicationCampaign.objects.select_for_update(of=("self",))
         .select_related("organization", "segment", "event", "template")
         .get(pk=campaign.pk)
     )
@@ -558,7 +558,7 @@ def capture_campaign_click(*, request, token: str):
 def _claim_recipient(recipient_id):
     with transaction.atomic():
         recipient = (
-            CampaignRecipient.objects.select_for_update()
+            CampaignRecipient.objects.select_for_update(of=("self", "campaign", "contact"))
             .select_related("campaign", "campaign__event", "contact", "user")
             .get(pk=recipient_id)
         )
@@ -791,7 +791,7 @@ def unsubscribe_from_token(token: str):
         payload = signing.loads(token, salt=UNSUBSCRIBE_SIGNING_SALT)
     except signing.BadSignature as exc:
         raise ValidationError("Lien de désabonnement invalide.") from exc
-    contact = CRMContact.objects.select_for_update().select_related("user", "organization").filter(pk=payload.get("contact_id")).first()
+    contact = CRMContact.objects.select_for_update(of=("self",)).select_related("user", "organization").filter(pk=payload.get("contact_id")).first()
     if not contact:
         raise ValidationError("Contact CRM introuvable.")
     contact.marketing_consent = MarketingConsent.UNSUBSCRIBED

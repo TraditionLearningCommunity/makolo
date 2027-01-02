@@ -1,0 +1,124 @@
+00:00 +0: loading mobile/test/dossier_compact_layout_test.dart
+00:00 +0: mobile/test/dossier_compact_layout_test.dart: Dossier title, compact actions and views fit a small phone
+00:02 +0 -1: mobile/test/dossier_compact_layout_test.dart: Dossier title, compact actions and views fit a small phone [E]
+00:07 +0 -1: mobile/test/avatar_sheet_test.dart: Avatar exposes global app actions without Compte et paramètres
+00:09 +1 -1: mobile/test/avatar_sheet_test.dart: Avatar exposes global app actions without Compte et paramètres
+00:09 +1 -2: mobile/test/billing_screen_test.dart: renders a server-backed plan and a real billing obligation
+00:09 +1 -2: mobile/test/avatar_sheet_test.dart: Avatar exposes global app actions without Compte et paramètres [E]
+00:09 +2 -2: mobile/test/billing_screen_test.dart: renders a server-backed plan and a real billing obligation
+00:09 +3 -2: mobile/test/avatar_sheet_test.dart: Avatar dismisses before account change or logout
+00:09 +4 -2: mobile/test/billing_screen_test.dart: empty billing stays compact and hides implementation language
+00:11 +5 -2: mobile/test/appuis_silent_refresh_test.dart: Appuis keeps acquired content without three network warnings
+00:11 +6 -2: mobile/test/appuis_silent_refresh_test.dart: Appuis keeps acquired content without three network warnings
+00:11 +7 -2: mobile/test/appuis_silent_refresh_test.dart: Appuis keeps acquired content without three network warnings
+00:12 +8 -2: mobile/test/appuis_silent_refresh_test.dart: Appuis keeps acquired content without three network warnings
+00:12 +9 -2: mobile/test/appuis_silent_refresh_test.dart: Appuis keeps acquired content without three network warnings
+00:12 +10 -2: mobile/test/appuis_silent_refresh_test.dart: Appuis keeps acquired content without three network warnings
+00:12 +11 -2: mobile/test/appuis_silent_refresh_test.dart: Appuis keeps acquired content without three network warnings
+00:12 +12 -2: mobile/test/appuis_silent_refresh_test.dart: Appuis keeps acquired content without three network warnings
+00:12 +13 -2: mobile/test/appuis_silent_refresh_test.dart: Appuis keeps acquired content without three network warnings
+00:12 +14 -2: mobile/test/appuis_silent_refresh_test.dart: Appuis keeps acquired content without three network warnings
+00:12 +15 -2: mobile/test/appuis_silent_refresh_test.dart: Appuis keeps acquired content without three network warnings
+00:12 +16 -2: mobile/test/appuis_silent_refresh_test.dart: Appuis keeps acquired content without three network warnings
+00:12 +17 -2: mobile/test/conversation_exchange_stream_test.dart: offline screen renders useful Drift messages with no refresh skeleton
+00:12 +18 -2: mobile/test/conversation_exchange_stream_test.dart: offline screen renders useful Drift messages with no refresh skeleton
+00:12 +19 -2: mobile/test/conversation_exchange_stream_test.dart: offline screen renders useful Drift messages with no refresh skeleton
+00:12 +19 -2: mobile/test/appuis_silent_refresh_test.dart: Appuis refresh is not locked by a former profile request
+00:12 +20 -2: mobile/test/conversation_exchange_stream_test.dart: offline screen renders useful Drift messages with no refresh skeleton
+00:12 +21 -2: mobile/test/conversation_exchange_stream_test.dart: offline screen renders useful Drift messages with no refresh skeleton
+00:13 +21 -3: mobile/test/conversation_exchange_stream_test.dart: offline screen renders useful Drift messages with no refresh skeleton [E]
+00:15 +21 -3: mobile/test/ux_action_and_preview_test.dart: action feedback shows processing, failure and confirmation
+00:16 +22 -3: mobile/test/ux_action_and_preview_test.dart: action transition respects reduced motion
+00:16 +23 -3: mobile/test/ux_action_and_preview_test.dart: skeletons reflect the two different feed surfaces
+00:16 +24 -3: mobile/test/ux_action_and_preview_test.dart: quick preview opens only on deliberate request
+00:17 +25 -3: mobile/test/ux_action_and_preview_test.dart: processing and unavailable actions refuse repeated taps
+00:17 +26 -3: mobile/test/ux_action_and_preview_test.dart: follow icon distinguishes Wi-Fi off, on, and recoverable error
+00:17 +27 -3: mobile/test/ux_action_and_preview_test.dart: follow scope shares confirmed state without duplicate requests
+00:17 +28 -3: loading mobile/test/space_work_g4_depth_test.dart
+00:18 +28 -3: mobile/test/space_work_g4_depth_test.dart: MT6 Creative shows real dates but no fabricated action
+00:19 +29 -3: mobile/test/space_work_g4_depth_test.dart: MT6 Media paginates real owner dates and disables old links
+00:19 +30 -3: mobile/test/space_work_g4_depth_test.dart: MT6 rejects a published image bound to a different owner
+00:20 +31 -3: mobile/test/space_work_g4_depth_test.dart: MT6 create requires owner capability and global responsibility
+00:20 +32 -3: loading mobile/test/lf5_outbox_reconciliation_test.dart
+00:20 +32 -3: mobile/test/lf5_outbox_reconciliation_test.dart: concurrent reconnect processors atomically claim an operation once
+00:20 +33 -3: mobile/test/lf5_outbox_reconciliation_test.dart: foreign and unresolved dependencies cannot authorize replay
+00:21 +34 -3: mobile/test/lf5_outbox_reconciliation_test.dart: idempotent mutations without owner key cannot be sent
+00:21 +35 -3: mobile/test/lf5_outbox_reconciliation_test.dart: cyclic dependencies never send either owner mutation
+00:21 +36 -3: mobile/test/lf5_outbox_reconciliation_test.dart: a retryable failed prerequisite does not conflict its dependent
+00:21 +37 -3: mobile/test/lf5_outbox_reconciliation_test.dart: owner confirmation can safely release a previously ambiguous intent
+00:21 +38 -3: mobile/test/lf5_outbox_reconciliation_test.dart: crashed in-flight non-replayable action awaits owner decision
+00:21 +39 -3: loading mobile/test/journey_universal_composition_test.dart
+00:22 +39 -3: mobile/test/journey_universal_composition_test.dart: technical checks remain owner truth but not a fake UI counter
+00:22 +40 -3: mobile/test/journey_universal_composition_test.dart: universal empty composition shows no invented territory
+00:22 +41 -3: mobile/test/journey_universal_composition_test.dart: active and awaiting owner facts are different situations
+00:22 +42 -3: mobile/test/journey_universal_composition_test.dart: an owner blocker dominates action; rejected request is not waiting
+00:22 +43 -3: mobile/test/journey_universal_composition_test.dart: multiple owner actions remain multiple, not one fabricated CTA
+00:22 +44 -3: mobile/test/journey_universal_composition_test.dart: two checks leading to the same owner depth are one choice
+00:22 +45 -3: mobile/test/journey_universal_composition_test.dart: a technical, repeated objective is not an extra user task
+00:22 +46 -3: mobile/test/journey_universal_composition_test.dart: rich owner facts show only contextual territories they authorize
+00:22 +47 -3: mobile/test/journey_universal_composition_test.dart: real dependency graph reveals branches without a percentage
+00:22 +48 -3: mobile/test/journey_universal_composition_test.dart: terminal owner Journey overrides all stale current actions
+00:22 +49 -3: mobile/test/journey_universal_composition_test.dart: Jour J is tappable only on date and with owner admission
+00:23 +50 -3: loading mobile/test/now_cross_surface_contract_test.dart
+00:25 +50 -3: mobile/test/now_cross_surface_contract_test.dart: shared server semantics select S1-S5 identically on Flutter
+00:25 +51 -3: loading mobile/test/occurrence_experience_content_test.dart
+00:27 +51 -3: mobile/test/occurrence_experience_content_test.dart: Jour J does not fabricate a time or hide place instructions
+00:28 +52 -3: mobile/test/occurrence_experience_content_test.dart: Jour J can show participant and organizer moves together
+00:28 +53 -3: mobile/test/occurrence_experience_content_test.dart: Makolo Live shows coverage and owner facts without fake streaming
+00:28 +54 -3: mobile/test/occurrence_experience_content_test.dart: L5 independent owner depths keep direct actions visible
+00:29 +55 -3: loading mobile/test/launch_gate_test.dart
+00:33 +55 -3: mobile/test/launch_gate_test.dart: native splash releases after local preparation and a drawn destination
+00:35 +56 -3: mobile/test/launch_gate_test.dart: native branded launch does not replay a Flutter animation or add delay
+00:35 +57 -3: mobile/test/launch_gate_test.dart: preparation retains the static final mark without restarting launch
+00:36 +58 -3: mobile/test/launch_gate_test.dart: returning from background does not replay branding
+00:36 +59 -3: mobile/test/launch_gate_test.dart: priority login route survives native branded launch
+00:37 +59 -4: mobile/test/launch_gate_test.dart: priority login route survives native branded launch [E]
+00:37 +59 -4: mobile/test/launch_gate_test.dart: new installation completes onboarding then reaches guest
+00:37 +60 -4: mobile/test/launch_gate_test.dart: authenticated launch remains local-first on network failure
+00:38 +60 -5: mobile/test/launch_gate_test.dart: authenticated launch remains local-first on network failure [E]
+00:38 +60 -5: mobile/test/launch_gate_test.dart: reduce motion shows a static mark and completes launch
+00:38 +61 -5: loading mobile/test/auth_entry_test.dart
+00:39 +61 -5: mobile/test/auth_entry_test.dart: login stores the authenticated Profile and device account
+00:41 +62 -5: mobile/test/auth_entry_test.dart: login accepts the canonical Makolo identifier
+00:42 +63 -5: mobile/test/auth_entry_test.dart: quick access is opt-in and never requires a stored password
+00:42 +64 -5: mobile/test/auth_entry_test.dart: invalid login keeps input and shows a human error
+00:42 +65 -5: mobile/test/auth_entry_test.dart: login cannot be submitted twice while busy
+00:43 +66 -5: mobile/test/auth_entry_test.dart: password visibility can be toggled
+00:43 +67 -5: mobile/test/auth_entry_test.dart: signup validation prevents an invalid request
+00:43 +68 -5: mobile/test/auth_entry_test.dart: signup does not probe e-mail availability
+00:44 +69 -5: mobile/test/auth_entry_test.dart: locally invalid identifier never hits availability API
+00:44 +70 -5: mobile/test/auth_entry_test.dart: signup checks Makolo identifier after debounce
+00:44 +71 -5: mobile/test/auth_entry_test.dart: stale identifier response never overwrites latest value
+00:44 +72 -5: mobile/test/auth_entry_test.dart: transport failure defaults to Makolo unavailability without offline proof
+00:44 +73 -5: mobile/test/auth_entry_test.dart: HTTP failure is not an offline or transport failure
+00:44 +74 -5: mobile/test/auth_entry_test.dart: Google-specific unavailability differs from Makolo failure
+00:44 +75 -5: mobile/test/auth_entry_test.dart: failed automatic identifier check remains silent
+00:45 +76 -5: mobile/test/auth_entry_test.dart: established device offline state is allowed to name offline
+00:45 +77 -5: mobile/test/auth_entry_test.dart: signup creates the account and authenticates immediately
+00:46 +78 -5: mobile/test/auth_entry_test.dart: signup works without email and signs in with username
+00:47 +79 -5: mobile/test/auth_entry_test.dart: forgot password uses a neutral full-screen confirmation
+00:48 +80 -5: mobile/test/auth_entry_test.dart: password reset explains when this environment cannot deliver mail
+00:48 +81 -5: mobile/test/auth_entry_test.dart: signup explains an email already linked to an account
+00:49 +82 -5: mobile/test/auth_entry_test.dart: account switch opens the device account chooser
+00:49 +83 -5: mobile/test/auth_entry_test.dart: protected intent explains sign-in and preserves destination
+00:49 +84 -5: mobile/test/auth_entry_test.dart: expired session explains reconnect and preserves route once
+00:49 +85 -5: mobile/test/auth_entry_test.dart: entry remains usable with large text
+00:49 +86 -5: mobile/test/auth_entry_test.dart: empty login validates both fields without calling the API
+00:49 +87 -5: mobile/test/auth_entry_test.dart: login keyboard next focuses password and done authenticates once
+00:49 +88 -5: mobile/test/auth_entry_test.dart: signup busy disables fields and actions then preserves input on error
+00:50 +89 -5: mobile/test/auth_entry_test.dart: signup keyboard focus and password toggles preserve values
+00:51 +90 -5: mobile/test/auth_entry_test.dart: Auth drafts restore nonsecret fields and never persist passwords
+00:52 +91 -5: mobile/test/auth_entry_test.dart: Login remains accessible and scrollable above the keyboard at large text
+00:52 +92 -5: mobile/test/auth_entry_test.dart: Signup remains accessible and scrollable above the keyboard at large text
+00:52 +93 -5: loading mobile/test/space_us_country_choices_test.dart
+00:54 +93 -5: mobile/test/space_us_country_choices_test.dart: Space reuses the Profile country names and canonical ISO codes
+00:54 +94 -5: mobile/test/space_us_country_choices_test.dart: country selection stores the code, not the visible label
+00:54 +95 -5: loading mobile/test/now_owner_action_test.dart
+00:55 +95 -5: mobile/test/now_owner_action_test.dart: proposal focus does not infer authority from an arbitrary URL
+00:55 +96 -5: mobile/test/now_owner_action_test.dart: existing ticket owner APIs are callable only for the matching resource
+00:55 +97 -5: mobile/test/now_owner_action_test.dart: owner-issued direct decision is the only callable action
+00:55 +98 -5: loading mobile/test/dossier_2027_overview_test.dart
+00:56 +98 -5: mobile/test/dossier_2027_overview_test.dart: Dossier overview shows real people, a next action and linked Journeys
+00:57 +98 -6: mobile/test/dossier_2027_overview_test.dart: Dossier overview shows real people, a next action and linked Journeys [E]
+
+Arrêt volontaire après plus de trois minutes sans sortie (rc130, 98 succès et 6 échecs visibles, incomplet).

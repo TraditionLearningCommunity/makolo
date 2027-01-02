@@ -1,0 +1,6 @@
+FAIL: test_group_gate_is_rechecked_on_generic_detail_and_bookmark_replay (discovery.test_c1_correctness.C1DiscoveryCorrectnessTests.test_group_gate_is_rechecked_on_generic_detail_and_bookmark_replay)
+FAIL: test_saved_activity_withdrawal_hides_subject_but_keeps_own_removal (discovery.test_c1_correctness.C1DiscoveryCorrectnessTests.test_saved_activity_withdrawal_hides_subject_but_keeps_own_removal)
+Ran 2 tests in 1.441s
+FAILED (failures=2)
+Found 2 test(s).
+SHA256 journal brut : 2cbc720cd94b09fa4881352a2807598a7b6ebe502875d6b61d863a199ebc65fb

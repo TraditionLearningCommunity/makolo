@@ -9,7 +9,7 @@ import 'package:makolo_mobile/features/auth/auth_entry_frame.dart';
 void main() {
   for (final dark in [false, true]) {
     testWidgets(
-      'violet Auth labels and field semantics in ${dark ? "dark" : "light"} mode',
+      'editorial Auth labels and field semantics in ${dark ? "dark" : "light"} mode',
       (tester) async {
         final semantics = tester.ensureSemantics();
 
@@ -44,17 +44,26 @@ void main() {
           tester.getBottomLeft(find.text('Identifiant Makolo')).dy,
           lessThan(tester.getTopLeft(find.byKey(const Key('identifier'))).dy),
         );
-        expect(input.decoration!.fillColor, MakoloColors.warm);
+        expect(input.decoration!.fillColor, MakoloColors.lightSurface);
         expect(input.style!.color, MakoloColors.ink);
         expect(
           tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
-          MakoloColors.indigo,
+          MakoloColors.warm,
         );
+        // The 11 December editorial decision separates the violet header
+        // from the light body, even under the global dark theme.
+        final hero = find.byKey(const Key('auth-editorial-header'));
+        expect(hero, findsOneWidget);
+        final decorated = tester.widget<DecoratedBox>(
+          find.descendant(of: hero, matching: find.byType(DecoratedBox)).first,
+        );
+        final gradient = (decorated.decoration as BoxDecoration).gradient!;
+        expect(gradient.colors, [MakoloColors.indigo, MakoloColors.deep]);
         expect(input.autofillHints, [AutofillHints.username]);
         expect(input.textInputAction, TextInputAction.next);
         expect(
           tester.widget<Text>(find.text('Identifiant Makolo')).style!.color,
-          Colors.white,
+          MakoloColors.ink,
         );
         expect(
           tester.widget<MakoloMark>(find.byType(MakoloMark)).white,
@@ -116,8 +125,16 @@ void main() {
     await tester.tap(find.text('Se connecter'));
     expect(calls, 1);
     final style = tester.widget<FilledButton>(find.byType(FilledButton)).style!;
-    expect(style.backgroundColor!.resolve({}), Colors.white);
-    expect(style.foregroundColor!.resolve({}), MakoloColors.deep);
+    expect(style.backgroundColor!.resolve({}), MakoloColors.indigo);
+    expect(style.foregroundColor!.resolve({}), Colors.white);
+    expect(
+      style.backgroundColor!.resolve({WidgetState.disabled}),
+      const Color(0xFFE4DFF6),
+    );
+    expect(
+      style.foregroundColor!.resolve({WidgetState.disabled}),
+      MakoloColors.deep,
+    );
     semantics.dispose();
   });
 

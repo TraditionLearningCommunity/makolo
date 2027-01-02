@@ -1,0 +1,24 @@
+
+[baseline.log]
+Running 2 tests using 1 worker
+  2 failed
+
+[check.log]
+Running 2 tests using 1 worker
+  1 failed
+  1 passed (23.7s)
+
+[panel-fixed.log]
+Running 1 test using 1 worker
+  1 failed
+
+[final.log]
+Running 4 tests using 1 worker
+  1 failed
+  3 passed (28.0s)
+
+[retry.log]
+Running 4 tests using 1 worker
+  4 passed (21.3s)
+
+Final intermédiaire CSP Alpine écarté ; retry définitif 4/4, gates console/pageerror/CSP existantes inchangées. Node×3 et diff-check OK.

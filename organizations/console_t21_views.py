@@ -1,6 +1,10 @@
 from django.db.models import Q
 from django.urls import reverse
 
+from analytics_app.selectors import get_service_analytics_activities
+from authorization.constants import PermissionCode
+from authorization.selectors import has_direct_space_permission
+
 from .console_insights import (
     analytics_insights,
     automation_rules_insights,
@@ -20,10 +24,13 @@ class SpaceConsoleAnalyticsView(BaseAnalyticsView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["analytics"] = analytics_insights(self.space_console)
+        if has_direct_space_permission(self.request.user, self.space, PermissionCode.ANALYTICS_VIEW):
+            services = get_service_analytics_activities(self.request.user).filter(space=self.space)
+            context["service_activities"] = services.order_by("title", "id")[:40]
         growth = self.space_console.workspace_module("growth")
         context["advanced_growth_url"] = (
             reverse("analytics:growth-organization", kwargs={"slug": self.space.slug})
-            if growth
+            if growth and "view" in growth.get("capabilities", [])
             else None
         )
         return context

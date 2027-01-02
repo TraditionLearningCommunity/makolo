@@ -1,0 +1,18 @@
+# Q05 · R03 — Offrir un avantage de reconnaissance à un Profil
+
+Base e773268. Le catalogue propriétaire distinguait déjà les crédits personnels et collectifs, les bénéficiaires compatibles, les possibilités réservées à un tiers et le consentement du bénéficiaire. Le parcours Appuis mobile écartait pourtant les avantages non admissibles pour soi, le POST personnel ne savait pas désigner de tiers et le formulaire Web exigeait un identifiant interne. La reconnaissance n'est ni un paiement ni un score de valeur humaine.
+
+## Raccordement
+
+- Web : tableau Recognition personnel/Space, recherche volontaire par nom ou identifiant public, sélection explicite, coût en crédits et attente de consentement indiqués. Le POST ne confond pas un bénéficiaire absent avec soi-même. Droits Space directs, pages privées non mises en cache.
+- Flutter : Mes/Nos appuis → Utiliser mes/nos crédits → Offrir → sélection nominative → confirmation explicite. Même fiche que l'usage personnel, sans nouvelle surface durable ni stockage des destinataires. Le propriétaire est relu avant envoi, le chemin API et le Profil authentifié sont liés à l'intention, aucun envoi automatique différé. Le solde est relu, pas décrémenté côté client. L'état demandé n'est pas un bénéfice activé.
+- API : l'action gift_profile est indépendante de redeem. Le sélecteur Sharing existant borne la recherche aux profils publics recherchables, limités et actifs, sans adresse électronique. La référence publique UserProfile est résolue côté serveur vers la véritable FK User ; aucun bénéficiaire n'est dérivé d'un nom ou d'un score. Le coût explicite est confronté au coût sous verrou métier. Une même clé ne peut servir à un autre propriétaire, avantage, bénéficiaire ou coût attendu. Les refus/consentements restent aux propriétaires Recognition ; le service existant restitue les crédits au propriétaire en cas de refus.
+- Préservation : API historique Space, dépenses personnelles existantes, services propriétaires, règles de consentement, tables et historiques. Aucune migration ni nouvelle infrastructure. Aucun paiement, retrait, fournisseur, intelligence, communication externe ni donnée réelle mobilisés. La sélection d'un autre Space (historique) n'est pas remplacée par un nouveau sélecteur dans ce lot. Les autres domaines de réalisation demeurent propriétaires des effets.
+
+## Contrôles
+
+Les tests Django et Flutter sont locaux, avec données synthétiques et transport simulé pour Flutter. Voir résultats et limites ci-dessous. Aucun déploiement. Les tests matériels Android et la recette graphique réelle ne sont pas couverts ; les contrôles concurrents PostgreSQL ne peuvent pas être certifiés par SQLite.
+
+- Django Recognition : 79 tests exécutés, 77 réussis et 2 ignorés conditionnels. Après précision des assertions Sharing et référence vide, quatre tests ciblés ont réussi. Le cas de la dépense Space utilise un mandat direct et refuse l'étranger ; la dépense ne débite pas le solde personnel.
+- Flutter : 25 tests historiques Appuis/Crédits réussis. Trois nouveaux tests de l'entrée réelle Mes appuis réussis : offre nominative et résultat propriétaire relu (100→80), variation de coût sans POST, changement de Profil pendant vérification sans POST. L'analyse ciblée des quatre fichiers Dart ne signale aucune anomalie. Les premiers échecs de fixture (Mandate manquant et recherche du nom ambiguë dans le test Flutter) ont été corrigés sans modifier les assertions métier.
+- Ce contrôle apporte une continuité fonctionnelle du geste Profile ; il ne certifie ni tous les effets possibles des Reward ni les autres capacités Q05. En particulier, acceptation/activation de chaque catégorie de bénéfice, sélection de Space et tests matériels restent hors de cette preuve.

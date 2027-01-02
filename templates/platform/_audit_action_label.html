@@ -1,0 +1,32 @@
+{% if row.action == 'organization.lifecycle_changed' or row.action == 'platform.space_lifecycle_decision' %}
+  {% if row.after.lifecycle == 'suspended' %}Suspension d’une organisation{% elif row.after.lifecycle == 'archived' %}Archivage d’une organisation{% elif row.after.lifecycle == 'active' %}Rétablissement d’une organisation{% else %}Changement de situation d’une organisation{% endif %}
+{% elif row.action == 'organization.verification_changed' %}Modification de la vérification d’une organisation
+{% elif row.action == 'event.moderation.unlist' %}Retrait d’un événement de la découverte
+{% elif row.action == 'event.moderation.private' %}Passage d’un événement en accès privé
+{% elif row.action == 'event.moderation.cancel' %}Annulation d’un événement
+{% elif row.action == 'event.moderation.restore_public' %}Rétablissement de la visibilité publique d’un événement
+{% elif row.action == 'incident.created' %}Ouverture d’un incident
+{% elif row.action == 'incident.updated' %}Mise à jour d’un incident
+{% elif row.action == 'platform.opportunity.create' %}Brouillon d’opportunité créé
+{% elif row.action == 'platform.opportunity.create_revision' %}Brouillon d’opportunité préparé
+{% elif row.action == 'opportunity.merge_decision' %}Fusion d’opportunités
+{% elif row.action == 'subscription.plan_version.prepare' %}Brouillon de remplacement préparé
+{% elif row.action == 'subscription.plan_version.billing_terms_removed' %}Conditions tarifaires du brouillon retirées
+{% elif row.action == 'subscription.plan_entitlement.value_changed' %}Valeur d’une fonctionnalité modifiée dans le brouillon
+{% elif row.action == 'subscription.plan_version.publish' %}Publication d’une version d’offre
+{% elif row.action == 'subscription.plan_version.retire' %}Retrait d’une version d’offre
+{% elif row.action == 'recognition.policy_rule_copied' %}Règle désactivée préparée
+{% elif row.action == 'recognition.policy_draft_edited' %}Configuration de brouillon modifiée
+{% elif row.action == 'recognition.policy_requested_start_edited' %}Date souhaitée de prise d’effet modifiée
+{% elif row.action == 'recognition.policy_draft_prepared' %}Nouvelle version de politique préparée
+{% elif row.action == 'recognition.policy_simulated' %}Simulation de politique enregistrée
+{% elif row.action == 'recognition.policy_published' %}Publication d’une politique de reconnaissance
+{% elif row.action == 'recognition.policy_scheduled' %}Publication planifiée
+{% elif row.action == 'recognition.reward_version_prepared' %}Version de récompense préparée
+{% elif row.action == 'recognition.reward.activate' %}Récompense mise à disposition
+{% elif row.action == 'recognition.reward.pause' %}Récompense suspendue
+{% elif row.action == 'recognition.achievement.activate' %}Distinction activée
+{% elif row.action == 'recognition.achievement.pause' %}Distinction suspendue
+{% elif row.action == 'presentation.official_template.retire' %}Retrait d’un modèle officiel Makolo
+{% elif row.action == 'presentation.official_template.suspend' %}Suspension d’un modèle officiel Makolo
+{% else %}Intervention enregistrée{% endif %}

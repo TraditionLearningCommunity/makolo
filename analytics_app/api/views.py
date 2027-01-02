@@ -1,4 +1,5 @@
 from django.shortcuts import get_object_or_404
+from django.http import Http404
 
 from authorization.constants import PermissionCode
 from authorization.selectors import space_ids_with_direct_permission
@@ -10,7 +11,7 @@ from rest_framework.views import APIView
 from analytics_app.event_adapter import build_event_analytics
 from analytics_app.growth_contract import build_growth_portfolio, build_organization_growth
 from analytics_app.permissions import (
-    user_can_view_activity_financials,
+    activity_analytics_financial_visibility,
     user_can_view_event_financials,
 )
 from analytics_app.selectors import (
@@ -110,7 +111,13 @@ class ServiceActivityAnalyticsAPIView(APIView):
 
     def get(self, request, pk):
         activity = get_object_or_404(get_service_analytics_activities(request.user), pk=pk)
-        financial_visible = user_can_view_activity_financials(request.user, activity)
+        financial_visible = activity_analytics_financial_visibility(
+            request.user, activity,
+            scope=request.query_params.get("scope"),
+            organization=request.query_params.get("organization"),
+        )
+        if financial_visible is None:
+            raise Http404
         return Response(
             {
                 "activity": {

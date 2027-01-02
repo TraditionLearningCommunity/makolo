@@ -24,6 +24,7 @@ from .occurrence_live import (
     _spatial_payload,
     _timing_payload,
     occurrence_live_phase,
+    occurrence_day_of_eligible,
     participant_readiness_projection,
 )
 from .operational_readiness import resolve_operational_readiness
@@ -33,7 +34,7 @@ def participant_occurrence_live_available(*, occurrence, actor):
     """Cheap owner-domain capability check without building the Live payload."""
     if not actor or not getattr(actor, "is_authenticated", False):
         return False
-    return profile_is_checkpoint_beneficiary(actor, occurrence)
+    return occurrence_day_of_eligible(occurrence) and profile_is_checkpoint_beneficiary(actor, occurrence)
 
 
 def resolve_participant_occurrence_live(*, occurrence, actor, observed_at=None):

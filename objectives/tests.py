@@ -17,7 +17,8 @@ from .models import (
     DossierJourneyLink,
     DossierLifecycle,
 )
-from .selectors import visible_dependencies_for_profile, visible_linked_journeys
+from .selectors import (visible_active_dependency_counts_for_dossiers,
+                        visible_dependencies_for_profile, visible_linked_journeys)
 from .services import (
     add_dependency,
     create_dossier,
@@ -194,6 +195,35 @@ class D2CrossJourneyDependencyTests(TestCase):
         self.assertEqual(response.status_code, 404)
         dependency.refresh_from_db()
         self.assertEqual(dependency.state, DossierJourneyDependencyState.ACTIVE)
+
+    def test_batched_active_dependency_counts_preserve_visibility_and_state(self):
+        add_dependency(actor=self.owner, dossier=self.dossier,
+                       dependent_link=self.links["a"], required_link=self.links["b"])
+        waived = add_dependency(actor=self.owner, dossier=self.dossier,
+                                dependent_link=self.links["c"], required_link=self.links["d"])
+        waive_dependency(actor=self.owner, dossier=self.dossier, dependency=waived,
+                         reason="Vérifié hors procédure.")
+        private_activity = Activity.objects.create(owner_profile=self.other, created_by=self.other, title="Privé")
+        private_journey = Journey.objects.create(
+            initiated_by=self.other, beneficiary=self.other, activity=private_activity,
+            workflow=WorkflowKind.SERVICE, status=JourneyStatus.DRAFT)
+        private_link = DossierJourneyLink.objects.create(dossier=self.dossier, journey=private_journey,
+                                                         linked_by=self.other)
+        # A historical dependency with a hidden endpoint is not a visible fact.
+        DossierJourneyDependency.objects.create(dossier=self.dossier, dependent_link=self.links["a"],
+                                               required_link=private_link, created_by=self.other)
+        other_dossier = create_dossier(actor=self.owner, owner_profile=self.owner, title="Dossier vide")
+        ids = [self.dossier.pk, other_dossier.pk]
+        counts = visible_active_dependency_counts_for_dossiers(self.owner, ids)
+        expected = {d.pk: visible_dependencies_for_profile(self.owner, d).filter(
+            state=DossierJourneyDependencyState.ACTIVE).count()
+            for d in [self.dossier, other_dossier]}
+        self.assertEqual({pk: counts.get(pk, 0) for pk in ids}, expected)
+        self.assertEqual(expected, {self.dossier.pk: 1, other_dossier.pk: 0})
+        self.assertEqual(visible_active_dependency_counts_for_dossiers(self.other, ids), {})
+        # Even a formerly visible link that has since been inactivated is excluded.
+        DossierJourneyLink.objects.filter(pk=self.links["b"].pk).update(is_active=False)
+        self.assertEqual(visible_active_dependency_counts_for_dossiers(self.owner, ids), {})
 
     def test_fulfilled_is_the_only_automatic_satisfaction_rule(self):
         dependency = add_dependency(actor=self.owner, dossier=self.dossier, dependent_link=self.links["a"], required_link=self.links["b"])

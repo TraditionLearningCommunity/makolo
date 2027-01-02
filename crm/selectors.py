@@ -1,5 +1,10 @@
 from datetime import timedelta
 from decimal import Decimal
+from urllib.parse import urlencode
+from uuid import UUID
+
+from django.http import Http404
+from django.shortcuts import get_object_or_404
 
 from django.db.models import (
     Count,
@@ -18,6 +23,7 @@ from django.utils import timezone
 
 from authorization.constants import PermissionCode
 from authorization.services import space_ids_with_permission
+from authorization.selectors import has_direct_space_permission
 from organizations.models import OrganizationFollow
 from partners.models import AttributionStatus, ReferralAttribution
 from promotions.models import PromotionRedemption, RedemptionStatus
@@ -47,6 +53,30 @@ def _visible_organization_ids(user):
     if not getattr(user, "is_authenticated", False):
         return []
     return space_ids_with_permission(user, PermissionCode.CRM_VIEW)
+
+
+def contact_scope_query(organization_id):
+    return "?" + urlencode({"organization": str(organization_id), "scope": "space"})
+
+
+def get_contact_for_request(request, pk, *, manage=False):
+    """Preserve historical owner access; explicit Space handoffs require direct authority."""
+    if request.GET.get("scope") != "space":
+        return get_object_or_404(get_contacts_visible_to(request.user), pk=pk)
+    try:
+        organization_id = UUID(request.GET.get("organization", ""))
+    except (TypeError, ValueError):
+        raise Http404()
+    contact = get_object_or_404(
+        CRMContact.objects.select_related("organization", "user"),
+        pk=pk, organization_id=organization_id,
+    )
+    if not has_direct_space_permission(request.user, contact.organization, PermissionCode.CRM_VIEW):
+        raise Http404()
+    if manage and not has_direct_space_permission(request.user, contact.organization, PermissionCode.CRM_MANAGE):
+        raise Http404()
+    return contact
+
 
 
 def get_contacts_visible_to(user):

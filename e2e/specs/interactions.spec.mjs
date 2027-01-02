@@ -50,13 +50,27 @@ test('keyboard supports Tab, Shift+Tab, Enter and Escape on the mature app shell
   await page.keyboard.press('Enter');
   await expect(page.locator('#main-content')).toBeFocused();
 
-  const conversations = page.locator('header').getByRole('link', { name: /^Conversations/ });
-  const notifications = page.locator('header').getByRole('link', { name: 'Notifications', exact: true });
+  const topbar = page.locator('#app-topbar');
+  const quickNavigation = topbar.getByRole('button', { name: /navigation rapide/i });
+  const notifications = topbar.getByRole('link', { name: /^Notifications/ });
   await notifications.focus();
   await page.keyboard.press('Shift+Tab');
-  await expect(conversations).toBeFocused();
+  await expect(quickNavigation).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(notifications).toBeFocused();
+
+  // Discussions now lives in the global exchange panel, not in the topbar.
+  const launch = page.getByRole('button', { name: /^Discussions/ });
+  await launch.focus();
+  await page.keyboard.press('Enter');
+  await expect(launch).toHaveAttribute('aria-expanded', 'true');
+  const panel = page.getByRole('region', { name: 'Discussions', exact: true });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('searchbox', { name: 'Rechercher une discussion' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(launch).toHaveAttribute('aria-expanded', 'false');
+  await expect(launch).toBeFocused();
 
   const userMenuButton = page.getByRole('button', { name: 'Menu utilisateur' });
   await expect(userMenuButton).toHaveAttribute('aria-expanded', 'false');
@@ -64,9 +78,13 @@ test('keyboard supports Tab, Shift+Tab, Enter and Escape on the mature app shell
   await page.keyboard.press('Enter');
   await expect(userMenuButton).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('menu')).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Agir comme', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'Compte', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(userMenuButton).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('menu')).toBeHidden();
+  await expect(userMenuButton).toBeFocused();
 
   await userMenuButton.click();
   await page.getByRole('menuitem', { name: 'Compte', exact: true }).click();
@@ -89,8 +107,15 @@ test('mobile primary navigation stays visible and does not overflow @mobile', as
   }
   await expect(mobileNav.getByRole('link', { name: 'Makolo Mark' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ouvrir la navigation' })).toHaveCount(0);
+  const userMenuButton = page.getByRole('button', { name: 'Menu utilisateur' });
+  await userMenuButton.tap();
+  await expect(userMenuButton).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('menuitem', { name: 'Compte', exact: true })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+  await userMenuButton.tap();
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(mobileNav).toBeVisible();
 });
 
 
@@ -110,6 +135,7 @@ test('critical discovery smoke also runs on Firefox @firefox-only @firefox', asy
   await page.goto('/discover/');
   await expect(page.getByText('Festival Makolo E2E').first()).toBeVisible();
   await page.getByRole('link', { name: 'Festival Makolo E2E' }).first().click();
+  await page.getByRole('link', { name: 'Voir l’événement', exact: true }).click();
   await expect(page.getByRole('link', { name: /Acheter le billet/i })).toBeVisible();
 });
 
@@ -170,17 +196,26 @@ test('expanded personal surfaces keep context while compact links stay available
 
   await page.goto('/me/ongoing/');
   await expect(page.locator('.mk-workspace')).toHaveAttribute('data-workspace-layout', 'master-detail');
-  const expandedItem = page.locator('.mk-ongoing-card--expanded').first();
-  const compactItem = page.locator('.mk-ongoing-card--compact').first();
+  const expandedItem = page.locator('.mk-ongoing-card--expanded[href]').first();
+  const compactItem = expandedItem.locator('..').locator('.mk-ongoing-card--compact');
   await expect(expandedItem).toBeVisible();
   await expect(compactItem).toBeHidden();
 
   const originalUrl = page.url();
   const selectedTitle = await expandedItem.getByRole('heading').textContent();
-  await expandedItem.click();
+  const unit = expandedItem.locator('..');
+  await unit.locator('[data-ongoing-focus-trigger]').click();
   await expect(page).toHaveURL(originalUrl);
-  await expect(page.locator('#ongoing-dates')).toBeVisible();
   await expect(page.locator('#ongoing-detail-body')).toContainText(selectedTitle.trim());
+  await page.locator('#ongoing-n2-close').click();
+  await page.getByRole('link', { name: 'Voir les dates', exact: true }).click();
+  await expect(page.locator('#ongoing-calendar')).toHaveAttribute('open', '');
+  await expect(page.locator('#ongoing-calendar .mk-ongoing-calendar__panel')).toBeVisible();
+  await page.locator('#ongoing-calendar summary').click();
+  const ownerHref = await expandedItem.getAttribute('href');
+  expect(ownerHref).toBeTruthy();
+  await expandedItem.click();
+  await expect(page).toHaveURL(new URL(ownerHref, originalUrl).href);
 
   await page.goto('/me/moi/');
   await expect(page.locator('.mk-me-grid')).toHaveCSS('display', 'grid');

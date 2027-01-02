@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from requirements.contracts import RequirementAssessmentState
 
+from .billing_models import PlanVersionBillingTerms
 from .contracts import (
     CatalogVisibility,
     PlanEligibilityStatus,
@@ -16,7 +18,7 @@ from .contracts import (
     SubscriptionTransitionKind,
     SubscriptionTransitionStatus,
 )
-from .eligibility import resolve_plan_eligibility
+from .eligibility import _acquisition_requirements, requirement_public_description, resolve_plan_eligibility
 from .entitlements import resolve_effective_entitlements
 from .models import FeatureDefinition, PlanVersion
 from .ongoing_models import SubscriptionOngoingRequirementState
@@ -54,8 +56,8 @@ _SUBSCRIPTION_STATUS = {
 }
 
 _TRANSITION_STATUS = {
-    SubscriptionTransitionStatus.REQUESTED: ("Demande reçue", "Votre demande a bien été enregistrée."),
-    SubscriptionTransitionStatus.IN_PROGRESS: ("En cours", "Makolo vérifie la demande en cours."),
+    SubscriptionTransitionStatus.REQUESTED: ("Choix enregistré", "Makolo prépare la suite de votre changement."),
+    SubscriptionTransitionStatus.IN_PROGRESS: ("À finaliser", "Le paiement ou une condition du changement reste à finaliser."),
     SubscriptionTransitionStatus.READY: ("Prête", "Le changement peut maintenant être finalisé."),
     SubscriptionTransitionStatus.COMPLETED: ("Terminée", "Le changement de formule est terminé."),
     SubscriptionTransitionStatus.REJECTED: ("Non aboutie", "La demande ne peut pas être finalisée."),
@@ -65,10 +67,10 @@ _TRANSITION_STATUS = {
 }
 
 _ELIGIBILITY_STATUS = {
-    PlanEligibilityStatus.AVAILABLE: ("Disponible", "Cette formule peut être demandée.", "success"),
+    PlanEligibilityStatus.AVAILABLE: ("Disponible", "Vous pouvez choisir cette formule.", "success"),
     PlanEligibilityStatus.CONDITIONALLY_AVAILABLE: (
         "Conditions à remplir",
-        "Cette formule peut être demandée, mais certaines conditions doivent encore être remplies.",
+        "Certaines conditions doivent être remplies avant son activation.",
         "warning",
     ),
     PlanEligibilityStatus.NOT_ELIGIBLE: (
@@ -103,6 +105,27 @@ def _benefits(version):
     )
 
 
+def billing_terms_display(version):
+    """Owner terms, never inferred price, payment or renewal."""
+    try:
+        terms = version.billing_terms
+    except PlanVersionBillingTerms.DoesNotExist:
+        return None
+    units = {"day": "jour", "week": "semaine", "month": "mois", "year": "an"}
+    unit = units[terms.billing_period_unit]
+    count = terms.billing_period_count
+    period = unit if count == 1 else f"{count} {unit}" + ("" if unit == "mois" else "s")
+    amount = f"{terms.amount:.2f}"
+    return {
+        "amount": amount,
+        "currency": terms.currency,
+        "period": period,
+        "label": f"{amount} {terms.currency} / {period}",
+        "payment_due_days": terms.payment_due_days,
+        "grace_period_days": terms.grace_period_days,
+    }
+
+
 def _item_card(item):
     version = item.plan_version
     return {
@@ -111,11 +134,20 @@ def _item_card(item):
         "name": version.name,
         "description": version.short_description,
         "benefits": _benefits(version),
+        "billing": billing_terms_display(version),
         "kind": item.item_type,
     }
 
 
-def _capability_rows(subscription):
+# Presentation wording only: FeatureDefinition remains the canonical technical catalog.
+_CAPABILITY_COPY = {
+    "activities.create": "Créez et organisez vos activités dans Makolo.",
+    "team.members": "Nombre de personnes pouvant collaborer dans votre Espace.",
+    "custom_roles": "Définissez des responsabilités adaptées à votre Espace.",
+}
+
+
+def _capability_rows(subscription, *, include_sources=False):
     results = resolve_effective_entitlements(subscription.subject)
     active = {code: result for code, result in results.items() if result.effective_value is not None}
     if not active:
@@ -134,21 +166,42 @@ def _capability_rows(subscription):
         else:
             value_label = str(result.effective_value)
         usage_label = None
+        progress_max = None
         if result.usage is not None:
             usage_label = f"{result.usage} utilisés sur {result.effective_value}"
+            if Decimal(str(result.effective_value)) > 0:
+                progress_max = result.effective_value
+        availability = {
+            "feature_disabled": "Non incluse",
+            "limit_reached": "Limite atteinte",
+            "over_limit": "Limite dépassée",
+            "subscription_suspended": "Suspendue",
+            "requirement_unsatisfied": "Condition à remplir" if result.condition_label else "Indisponible",
+        }.get(result.reason_code, "Limitée")
         rows.append(
             {
                 "code": code,
                 "name": feature.name,
-                "description": feature.description,
+                "description": _CAPABILITY_COPY.get(code, feature.description),
                 "value": result.effective_value,
                 "value_label": value_label,
                 "usage": result.usage,
                 "remaining": result.remaining,
                 "usage_label": usage_label,
+                "progress_max": progress_max,
+                "availability_label": "Disponible" if result.allowed else availability,
+                "condition_label": result.condition_label,
+                "condition_detail": result.condition_detail,
                 "allowed": result.allowed,
                 "over_limit": result.over_limit,
                 "reason_code": result.reason_code,
+                **({"sources": tuple(
+                    {
+                        "type": source.source_type,
+                        "plan_code": source.plan_code,
+                        "version": source.plan_version,
+                    } for source in result.sources
+                )} if include_sources else {}),
             }
         )
     return tuple(rows)
@@ -186,6 +239,31 @@ def _eligibility_requirements(result):
     return tuple(rows)
 
 
+def build_offer_catalog_presentation(version):
+    """Shared stable offer content, without subject eligibility or entitlement facts."""
+    return {
+        "plan_version_id": str(version.pk),
+        "name": version.name,
+        "description": version.short_description,
+        "benefits": _benefits(version),
+        "billing": billing_terms_display(version),
+        "plan_type": version.plan.plan_type,
+    }
+
+
+def build_offer_preparation_preview(version):
+    """The catalogue content as prepared; do not evaluate any synthetic subscriber."""
+    requirements = []
+    for requirement in _acquisition_requirements(version):
+        title, detail = requirement_public_description(requirement)
+        if title:
+            requirements.append({"label": title, "detail": detail})
+    return {
+        **build_offer_catalog_presentation(version),
+        "requirements": tuple(requirements),
+    }
+
+
 def _catalog_rows(subscription, active_items):
     active_version_ids = {item.plan_version_id for item in active_items}
     active_addon_plan_ids = {
@@ -198,7 +276,7 @@ def _catalog_rows(subscription, active_items):
             plan__is_active=True,
             plan__subject_type=subscription.subject_type,
         )
-        .select_related("plan")
+        .select_related("plan", "billing_terms")
         .prefetch_related("benefits", "requirements")
         .order_by("display_order", "plan__code", "version")
     )
@@ -217,14 +295,14 @@ def _catalog_rows(subscription, active_items):
         label, explanation, tone = _ELIGIBILITY_STATUS[result.status]
         if result.status == PlanEligibilityStatus.CONDITIONALLY_AVAILABLE and not requirements:
             label = "Disponibilité à confirmer"
-            explanation = "Cette formule peut être demandée. Sa disponibilité finale sera confirmée après la demande."
+            explanation = "Cette formule nécessite encore une vérification de ses conditions."
+        if current:
+            label = "Formule actuelle"
+            explanation = "Cette formule est déjà incluse dans votre abonnement."
+            tone = "neutral"
         rows.append(
             {
-                "plan_version_id": str(version.pk),
-                "name": version.name,
-                "description": version.short_description,
-                "benefits": _benefits(version),
-                "plan_type": version.plan.plan_type,
+                **build_offer_catalog_presentation(version),
                 "current": current,
                 "eligibility": result.status,
                 "eligibility_label": label,
@@ -296,13 +374,25 @@ def _ongoing_rows(subscription):
     return tuple(rows)
 
 
-def build_subscription_product_view(subscription, *, can_manage, include_catalog=True):
+def _effective_funded_base(subscription):
+    """Present the same effective BASE as Entitlements, retaining the personal fallback."""
+    from .contracts import SubscriptionPlanType
+    from .coverage_entitlements import resolved_funded_allocations
+
+    for allocation in resolved_funded_allocations(subscription.subject):
+        version = allocation.coverage.plan_version
+        if allocation.selected_base and version.plan.plan_type == SubscriptionPlanType.BASE:
+            return allocation
+    return None
+
+
+def build_subscription_product_view(subscription, *, can_manage, include_catalog=True, include_sources=False):
     active_items = list(
         SubscriptionItem.objects.filter(
             subscription=subscription,
             status=SubscriptionItemStatus.ACTIVE,
         )
-        .select_related("plan", "plan_version")
+        .select_related("plan", "plan_version", "plan_version__billing_terms")
         .prefetch_related("plan_version__benefits")
         .order_by("item_type", "starts_at", "id")
     )
@@ -313,6 +403,23 @@ def build_subscription_product_view(subscription, *, can_manage, include_catalog
     addon_items = tuple(
         item for item in active_items if item.item_type == SubscriptionPlanType.ADDON
     )
+    funded_base = _effective_funded_base(subscription)
+    personal_base_card = _item_card(base_item) if base_item else None
+    if funded_base is not None:
+        version = funded_base.coverage.plan_version
+        current_base_card = {
+            "item_id": None,
+            "plan_version_id": str(version.pk),
+            "name": version.name,
+            "description": version.short_description,
+            "benefits": _benefits(version),
+            "kind": SubscriptionPlanType.BASE,
+            "funded": True,
+            "allocation_id": str(funded_base.pk),
+            "personal_fallback": personal_base_card,
+        }
+    else:
+        current_base_card = personal_base_card
     label, explanation, tone = _SUBSCRIPTION_STATUS[subscription.status]
     return SubscriptionProductView(
         subscription=subscription,
@@ -325,9 +432,9 @@ def build_subscription_product_view(subscription, *, can_manage, include_catalog
             "tone": tone,
             "grace_until": subscription.grace_until,
         },
-        current_base=_item_card(base_item) if base_item else None,
+        current_base=current_base_card,
         active_addons=tuple(_item_card(item) for item in addon_items),
-        capabilities=_capability_rows(subscription),
+        capabilities=_capability_rows(subscription, include_sources=include_sources),
         catalog=_catalog_rows(subscription, active_items) if include_catalog else (),
         transition=_transition_row(subscription),
         ongoing_conditions=_ongoing_rows(subscription),

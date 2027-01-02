@@ -1,0 +1,32 @@
+test_api_create_reads_explicit_target_and_workspace_list_stays_scoped (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_api_create_reads_explicit_target_and_workspace_list_stays_scoped) ... WARNING django.request: Bad Request: /api/v1/promotions/promotions/
+WARNING django.request: Forbidden: /api/v1/promotions/promotions/
+ok
+test_legacy_event_quote_cannot_bypass_canonical_activity_target (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_legacy_event_quote_cannot_bypass_canonical_activity_target) ... ok
+test_omitted_audience_on_web_edit_does_not_make_restricted_code_public (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_omitted_audience_on_web_edit_does_not_make_restricted_code_public) ... WARNING django.request: Forbidden (Permission denied): /promotions/900513d0-d0e4-40fa-8142-6257a3a64dba/edit/
+Traceback (most recent call last):
+  File "<recette-isolee>/makolo-venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "<recette-isolee>/makolo-venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<recette-isolee>/makolo-venv/lib/python3.12/site-packages/django/views/generic/base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<recette-isolee>/makolo-p36-work/promotions/views.py", line 107, in dispatch
+    raise PermissionDenied("Vous ne pouvez pas modifier cette offre.")
+django.core.exceptions.PermissionDenied: Vous ne pouvez pas modifier cette offre.
+ok
+test_web_create_edit_and_toggle_preserve_non_event_owner_and_checkout (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_web_create_edit_and_toggle_preserve_non_event_owner_and_checkout) ... ok
+test_web_refuses_foreign_target_and_incompatible_canonical_offer (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_web_refuses_foreign_target_and_incompatible_canonical_offer) ... ok
+test_create_form_validates_event_and_audience_with_canonical_space (promotions.test_forms.PromotionFormTests.test_create_form_validates_event_and_audience_with_canonical_space) ... ok
+test_audience_restriction_cannot_be_bypassed_by_knowing_code (promotions.test_commerce_promotions.CommercePromotionTests.test_audience_restriction_cannot_be_bypassed_by_knowing_code) ... ok
+test_fixed_discount_is_decimal_and_client_cannot_choose_discount (promotions.test_commerce_promotions.CommercePromotionTests.test_fixed_discount_is_decimal_and_client_cannot_choose_discount) ... ok
+test_percentage_discount_targets_offer_and_snapshots_server_totals (promotions.test_commerce_promotions.CommercePromotionTests.test_percentage_discount_targets_offer_and_snapshots_server_totals) ... ok
+test_ticket_type_bridge_materializes_offer_target (promotions.test_commerce_promotions.CommercePromotionTests.test_ticket_type_bridge_materializes_offer_target) ... ok
+test_window_inactive_and_cross_space_offer_are_rejected (promotions.test_commerce_promotions.CommercePromotionTests.test_window_inactive_and_cross_space_offer_are_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 4.197s
+
+OK

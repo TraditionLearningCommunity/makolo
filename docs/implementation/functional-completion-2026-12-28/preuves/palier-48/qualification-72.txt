@@ -1,0 +1,82 @@
+00:00 +0: loading mobile/test/resources_screen_test.dart
+00:00 +0: mobile/test/resources_screen_test.dart: Resource headings omit misleading zero counters
+00:00 +1: mobile/test/resources_screen_test.dart: Mes ressources is a compact three-family hub
+00:01 +2: mobile/test/resources_screen_test.dart: Mes ressources prefers dedicated Trust counts over a stale aggregate
+00:01 +3: mobile/test/resources_screen_test.dart: Mes documents keeps search views filter and sort compact
+00:02 +4: mobile/test/resources_screen_test.dart: Nouveau document stays a short professional form
+00:02 +5: mobile/test/resources_screen_test.dart: a document already visible keeps its safe summary offline
+00:02 +6: mobile/test/resources_screen_test.dart: sensitive document keeps explicit download but no offline retention promise
+00:03 +7: mobile/test/resources_screen_test.dart: PersonalAsset detail keeps provenance honest and copy concise
+00:03 +8: loading mobile/test/resource_resilience_checkpoint4_screen_test.dart
+00:03 +8: mobile/test/resource_resilience_checkpoint4_screen_test.dart: resource hub keeps navigation and unknown counts when aggregate refresh fails
+00:04 +9: mobile/test/resource_resilience_checkpoint4_screen_test.dart: documents never turn a failed first acquisition into an empty state
+00:05 +10: mobile/test/resource_resilience_checkpoint4_screen_test.dart: documents keep acquired content without passive network narration at 1.6x
+00:05 +11: mobile/test/resource_resilience_checkpoint4_screen_test.dart: normal document without a retained copy does not attempt an offline network download
+00:05 +12: mobile/test/resource_resilience_checkpoint4_screen_test.dart: sensitive document stays understandable offline without an active share action
+00:05 +13: mobile/test/resource_resilience_checkpoint4_screen_test.dart: Trust collection failure is unavailable rather than a false empty
+00:05 +14: mobile/test/resource_resilience_checkpoint4_screen_test.dart: revoked Trust detail hides verification and sharing capabilities
+00:05 +15: loading mobile/test/conversation_details_screen_test.dart
+00:06 +15: mobile/test/conversation_details_screen_test.dart: detail hero and restricted members are local-first
+00:07 +16: mobile/test/conversation_details_screen_test.dart: restricted members show the confirmed personal participation
+00:07 +17: mobile/test/conversation_details_screen_test.dart: detail avoids duplicate identity and empty invitation sections
+00:08 +18: mobile/test/conversation_details_screen_test.dart: authorized media index and personal settings are separate
+00:09 +19: loading mobile/test/space_passport_screen_test.dart
+00:10 +19: mobile/test/space_passport_screen_test.dart: Space Passport uses one owner fetch for all four variants
+00:11 +20: loading mobile/test/discovery_recognition_offline_test.dart
+00:12 +20: mobile/test/discovery_recognition_offline_test.dart: automatic retention rejects first-party nonpublic URLs
+00:12 +21: mobile/test/discovery_recognition_offline_test.dart: public card bytes survive cache purge but are not an explicit save
+00:12 +22: mobile/test/discovery_recognition_offline_test.dart: parallel public recognition writes keep the final complete bytes
+00:12 +23: mobile/test/discovery_recognition_offline_test.dart: automatic Discovery images rotate at ten without deleting Reader files
+00:12 +24: mobile/test/discovery_recognition_offline_test.dart: manual Reader retention is independent of automatic card bytes
+00:12 +25: mobile/test/discovery_recognition_offline_test.dart: identical published path on a foreign origin is not trusted
+00:12 +26: mobile/test/discovery_recognition_offline_test.dart: replacing retained image leaves one complete copy, not staging data
+00:12 +27: mobile/test/discovery_recognition_offline_test.dart: owner revocation wins over a pending recognition write
+00:12 +28: mobile/test/discovery_recognition_offline_test.dart: manual Reader retention replacement and removal serialize correctly
+00:12 +29: loading mobile/test/lot_3_conversation_feedback_test.dart
+00:13 +29: mobile/test/lot_3_conversation_feedback_test.dart: one pending conversation send cannot be tapped twice
+00:14 +30: mobile/test/lot_3_conversation_feedback_test.dart: unconfirmed send preserves the text and offers safe retry
+00:15 +31: loading mobile/test/feature_root_routes_test.dart
+00:16 +31: mobile/test/feature_root_routes_test.dart: personal roots are owned by distinct feature screens
+00:18 +32: mobile/test/feature_root_routes_test.dart: a Space root route does not grant a Space actor context
+00:18 +33: mobile/test/feature_root_routes_test.dart: depth routes remain registered after router fragmentation
+00:19 +34: mobile/test/feature_root_routes_test.dart: unknown route uses the app fallback
+00:19 +35: loading mobile/test/conversation_mature_repository_test.dart
+00:20 +35: mobile/test/conversation_mature_repository_test.dart: Point response waits for owner confirmation and reprojections
+00:20 +36: mobile/test/conversation_mature_repository_test.dart: invitation decision refreshes invitation and conversation owners
+00:20 +37: mobile/test/conversation_mature_repository_test.dart: C1: failed first list load finishes with an actionable error
+00:22 +38: mobile/test/conversation_mature_repository_test.dart: C1: failed first detail load finishes with an actionable error
+00:22 +39: mobile/test/conversation_mature_repository_test.dart: C1: invitations fail independently of the conversation list
+00:23 +40: mobile/test/conversation_mature_repository_test.dart: C1: an empty collection still shows pending invitations
+00:23 +41: mobile/test/conversation_mature_repository_test.dart: C1: offline snapshots persist, but owner revocation withdraws them
+00:23 +42: mobile/test/conversation_mature_repository_test.dart: C2: search and context lookup use real owner endpoints
+00:23 +43: mobile/test/conversation_mature_repository_test.dart: C2: N1 detail groups distinct Points and offers inline confirmation
+00:24 +44: mobile/test/conversation_mature_repository_test.dart: C1_bus: detail keeps the composer fixed and context accessible
+00:24 +45: mobile/test/conversation_mature_repository_test.dart: C2_bus: Point author, time, types and media stay in the conversation
+00:24 +46: mobile/test/conversation_mature_repository_test.dart: C2_bus: narrow Point bubble supports enlarged text and dark theme
+00:24 +47: mobile/test/conversation_mature_repository_test.dart: C3: composition sends owner commands, keeps client reference and refreshes
+00:24 +48: mobile/test/conversation_mature_repository_test.dart: C3: context ensure creates through owner and rejects implicit direct
+00:24 +49: mobile/test/conversation_mature_repository_test.dart: C3: inline text is sent once and a failed send retains its draft
+00:25 +50: mobile/test/conversation_mature_repository_test.dart: C3: Poll shortcut opens a real editor with fields
+00:25 +51: mobile/test/conversation_mature_repository_test.dart: C4: FormRequest publishes through owner and refreshes projections
+00:25 +52: mobile/test/conversation_mature_repository_test.dart: C4: scoped Exchange pagination consumes only owner result
+00:25 +53: mobile/test/conversation_mature_repository_test.dart: C4: media MIME and private media transport are owner-scoped
+00:25 +54: mobile/test/conversation_mature_repository_test.dart: C4: immediate Form editor and real owner button are available
+00:26 +55: mobile/test/conversation_mature_repository_test.dart: C4: Point Form Request continues into canonical owner
+00:26 +56: mobile/test/conversation_mature_repository_test.dart: C4: FILE PointResponse upload confirms the existing Point
+00:26 +57: mobile/test/conversation_mature_repository_test.dart: C4: a FILE Point offers its actual upload action
+00:26 +58: mobile/test/conversation_mature_repository_test.dart: visual N1 image resolver refuses arbitrary URL and preserves owner
+00:26 +59: mobile/test/conversation_mature_repository_test.dart: visual N1 uses owner card without repeating long context and preserves direct route
+00:26 +60: loading mobile/test/conversation_exchange_stream_test.dart
+00:27 +60: mobile/test/conversation_exchange_stream_test.dart: local projection and watermark survive repository reconstruction
+00:27 +61: mobile/test/conversation_exchange_stream_test.dart: delta page and watermark commit atomically; malformed later row rolls back
+00:27 +62: mobile/test/conversation_exchange_stream_test.dart: historical acquisition cannot overwrite a newer edit or tombstone
+00:27 +63: mobile/test/conversation_exchange_stream_test.dart: same server identity reconciles without duplicated bubbles
+00:27 +64: mobile/test/conversation_exchange_stream_test.dart: Profile caches and revocation never touch another Profile
+00:27 +65: mobile/test/conversation_exchange_stream_test.dart: reconnection drains all delta pages before advancing to stream head
+00:27 +66: mobile/test/conversation_exchange_stream_test.dart: revocation purges local messages instead of rendering stale private history
+00:27 +67: mobile/test/conversation_exchange_stream_test.dart: new Profile response cannot be persisted in the old Profile store
+00:27 +68: mobile/test/conversation_exchange_stream_test.dart: remote search paginates through the owner and context navigation preserves its target
+00:27 +69: mobile/test/conversation_exchange_stream_test.dart: local search retains useful results when remote acquisition fails
+00:27 +70: mobile/test/conversation_exchange_stream_test.dart: a visible later bubble cannot acknowledge earlier unseen messages
+00:27 +71: mobile/test/conversation_exchange_stream_test.dart: offline screen renders useful Drift messages with no refresh skeleton
+00:28 +72: All tests passed!

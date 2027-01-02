@@ -1,4 +1,7 @@
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
+from rest_framework.exceptions import ValidationError as APIValidationError
 
 from rest_framework import permissions, status, viewsets
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -7,7 +10,7 @@ from rest_framework.views import APIView
 
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from accounts.models import NotificationPreference
 from accounts.social_providers import social_provider_statuses
@@ -102,10 +105,10 @@ class SocialProviderStatusAPIView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
-        return Response({"providers": social_provider_statuses()})
+        return Response({"providers": social_provider_statuses(request._request)})
 
 
-class RegisterAPIView(APIView):
+class RegisterAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [RegistrationThrottle]
 
@@ -122,16 +125,29 @@ class RegisterAPIView(APIView):
         )
 
 
-class LoginAPIView(TokenObtainPairView):
+class LoginAPIView(PrivateNoStoreMixin, TokenObtainPairView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [LoginThrottle]
     serializer_class = MakoloTokenObtainPairSerializer
 
 
+class PrivateTokenRefreshAPIView(PrivateNoStoreMixin, TokenRefreshView):
+    """Keep the canonical JWT refresh implementation; do not cache credentials."""
+
+
 class LogoutAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request):
+        from notifications.api.serializers import PushLogoutReceiptSerializer
+        from notifications.push import revoke_push_registration
+
+        push_receipt = None
+        if "push_registration" in request.data:
+            serializer = PushLogoutReceiptSerializer(data=request.data["push_registration"])
+            serializer.is_valid(raise_exception=True)
+            push_receipt = serializer.validated_data
         refresh_token = request.data.get("refresh")
         if not refresh_token:
             from rest_framework.exceptions import ValidationError
@@ -148,7 +164,12 @@ class LogoutAPIView(APIView):
 
             raise ValidationError({"refresh": "Refresh token invalide."}) from exc
 
-        return Response({"message": "Déconnexion effectuée."})
+        result = {"message": "Déconnexion effectuée."}
+        if push_receipt is not None:
+            result["push_revoked"] = revoke_push_registration(
+                user=request.user, **push_receipt,
+            )
+        return Response(result)
 
 
 class MeAPIView(PrivateNoStoreMixin, APIView):
@@ -158,7 +179,7 @@ class MeAPIView(PrivateNoStoreMixin, APIView):
         return Response(UserDetailSerializer(request.user, context={"request": request}).data)
 
 
-class UserViewSet(viewsets.ModelViewSet):
+class UserViewSet(PrivateNoStoreMixin, viewsets.ModelViewSet):
     queryset = get_users()
     permission_classes = [permissions.IsAuthenticated]
     http_method_names = ["get", "patch", "delete", "head", "options"]
@@ -223,7 +244,7 @@ class PasswordForgotAPIView(APIView):
         return Response(
             {
                 "message": (
-                    "Si un compte actif correspond à cette adresse, "
+                    "Si un compte actif possède cette adresse vérifiée, "
                     "la demande de réinitialisation a été traitée."
                 ),
                 "email_delivery": email_delivery_mode(),
@@ -239,11 +260,14 @@ class PasswordResetAPIView(APIView):
     def post(self, request):
         serializer = PasswordResetSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        reset_password(
-            uid=serializer.validated_data["uid"],
-            token=serializer.validated_data["token"],
-            new_password=serializer.validated_data["new_password"],
-        )
+        try:
+            reset_password(
+                uid=serializer.validated_data["uid"],
+                token=serializer.validated_data["token"],
+                new_password=serializer.validated_data["new_password"],
+            )
+        except DjangoValidationError as exc:
+            raise APIValidationError(getattr(exc, "message_dict", None) or exc.messages) from exc
         return Response({"message": "Mot de passe réinitialisé. Connectez-vous à nouveau."})
 
 

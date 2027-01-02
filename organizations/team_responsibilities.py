@@ -16,7 +16,7 @@ from authorization.services import (
     can,
     get_system_role,
     grant_activity_role,
-    replace_standard_space_role,
+    grant_standard_space_role,
     revoke_all_space_mandates,
     revoke_mandate,
 )
@@ -101,7 +101,7 @@ def _sync_legacy_space_role(*, membership, space, role_code, actor):
 
 @transaction.atomic
 def update_member_space_responsibility(*, membership, actor, role_code):
-    """Replace one member's standard Space responsibility without touching membership history."""
+    """Add one Space Mandate without removing other current responsibilities."""
 
     space = _lock_space(membership.team.organization)
     membership = _lock_membership(membership=membership, space=space)
@@ -116,7 +116,7 @@ def update_member_space_responsibility(*, membership, actor, role_code):
     if current_owner or target_role.code == SystemRoleCode.SPACE_OWNER:
         _require_ownership_management(actor=actor, space=space)
 
-    mandate = replace_standard_space_role(
+    mandate = grant_standard_space_role(
         profile=membership.user,
         space=space,
         role_code=target_role.code,
@@ -170,7 +170,10 @@ def revoke_member_activity_responsibility(*, membership, actor, mandate):
 
     try:
         mandate = (
-            Mandate.objects.select_for_update()
+            # The Mandate owner row is the mutation target. The optional
+            # activity/space relations are read and validated, never locked
+            # through a nullable PostgreSQL outer join.
+            Mandate.objects.select_for_update(of=("self",))
             .select_related("activity__space", "role")
             .order_by()
             .get(pk=mandate.pk)
@@ -248,8 +251,82 @@ def remove_member_from_space(*, membership, actor):
     return membership
 
 
+def space_ownership_options(*, actor, space, membership_id=None):
+    """Read the existing owner's eligible actions; read is not a grant.
+
+    Only an active distinct collaborator may be appointed. An existing,
+    current co-owner may receive a transmission (the actor relinquishes),
+    but does not need another appointment. The mutation rechecks under lock.
+    """
+    _require_team_management(actor=actor, space=space)
+    _require_ownership_management(actor=actor, space=space)
+    if not _is_current_owner(profile=actor, space=space):
+        raise PermissionDenied("Le transfert doit être initié par un Owner actuel.")
+    role = get_system_role(SystemRoleCode.SPACE_OWNER, scope_type=AuthorityScope.SPACE)
+    actor_active = TeamMembership.objects.filter(
+        team__organization=space, team__is_default=True,
+        user=actor, status=TeamMembershipStatus.ACTIVE,
+    ).exists()
+    # The existing transmission also promises continuing administration.
+    # An ACTIVE but non-current Admin mandate cannot be renewed implicitly.
+    admin_role = get_system_role(SystemRoleCode.SPACE_ADMIN, scope_type=AuthorityScope.SPACE)
+    actor_admin_active = Mandate.objects.filter(
+        profile=actor, space=space, scope_type=AuthorityScope.SPACE,
+        role=admin_role, status=MandateStatus.ACTIVE,
+    ).exists()
+    actor_admin_current = current_mandates().filter(
+        profile=actor, space=space, scope_type=AuthorityScope.SPACE, role=admin_role,
+    ).exists()
+    can_transmit = actor_active and (not actor_admin_active or actor_admin_current)
+    current = set(current_mandates().filter(
+        space=space, scope_type=AuthorityScope.SPACE, role=role,
+    ).values_list("profile_id", flat=True))
+    active = set(Mandate.objects.filter(
+        space=space, scope_type=AuthorityScope.SPACE, role=role,
+        status=MandateStatus.ACTIVE,
+    ).values_list("profile_id", flat=True))
+    # The owner grant service returns an existing ACTIVE mandate even if
+    # its window expired. Do not advertise those non-current mandates as
+    # an admissible appointment; repairing them is a separate owner task.
+    blocked = active - current
+    memberships = (
+        TeamMembership.objects.filter(
+            team__organization=space, team__is_default=True,
+            status=TeamMembershipStatus.ACTIVE, user__is_active=True,
+        )
+        .exclude(user=actor)
+        .exclude(user_id__in=blocked)
+        .select_related("user")
+        .order_by("user__first_name", "user__last_name", "pk")
+    )
+    if membership_id is not None:
+        memberships = memberships.filter(pk=membership_id)
+    candidates = []
+    for membership in memberships:
+        already_owner = membership.user_id in current
+        can_add = not already_owner
+        if not (can_add or can_transmit):
+            continue
+        candidates.append({
+            "membership_id": str(membership.pk),
+            "profile": {
+                "id": str(membership.user_id),
+                "name": membership.user.full_name or membership.user.username,
+            },
+            "current_owner": already_owner,
+            "can_add_coowner": can_add,
+            "can_transmit": can_transmit,
+        })
+    return {
+        "space_id": str(space.pk),
+        "viewer_profile_id": str(actor.pk),
+        "candidates": candidates,
+    }
+
+
 @transaction.atomic
-def transfer_space_ownership(*, membership, actor, relinquish_current_owner=True):
+def transfer_space_ownership(*, membership, actor, relinquish_current_owner=True,
+                             expected_target_owner=None, expected_target_profile_id=None):
     """Atomically transfer the acting Owner's ownership to one active collaborator.
 
     The Space row serializes concurrent ownership changes. The target receives
@@ -265,14 +342,28 @@ def transfer_space_ownership(*, membership, actor, relinquish_current_owner=True
 
     if not _is_current_owner(profile=actor, space=space):
         raise PermissionDenied("Le transfert doit être initié par un Owner actuel.")
+    if target.user_id == actor.pk:
+        raise ValidationError("Choisissez un autre collaborateur.")
+    if expected_target_profile_id is not None and target.user_id != expected_target_profile_id:
+        raise ValidationError("Le destinataire a changé. Vérifiez avant de confirmer.")
+    target_is_owner = _is_current_owner(profile=target.user, space=space)
+    if expected_target_owner is not None and target_is_owner != expected_target_owner:
+        raise ValidationError("La propriété du destinataire a changé. Vérifiez avant de confirmer.")
+    if target_is_owner and not relinquish_current_owner:
+        raise ValidationError("Cette personne est déjà propriétaire.")
 
-    target_owner = replace_standard_space_role(
+    target_owner = grant_standard_space_role(
         profile=target.user,
         space=space,
         role_code=SystemRoleCode.SPACE_OWNER,
         granted_by=actor,
         source="space-ownership-transfer",
     )
+    # Existing ACTIVE-status grants can have a closed validity window.
+    # Do not claim ownership continuity or update compatibility projections
+    # until a current owner mandate is actually established.
+    if not target_owner.is_current():
+        raise ValidationError("Le mandat Owner du destinataire n'est pas en cours de validité.")
     _sync_legacy_space_role(
         membership=target,
         space=space,
@@ -295,13 +386,33 @@ def transfer_space_ownership(*, membership, actor, relinquish_current_owner=True
         )
         if actor_membership is None:
             raise ValidationError("L'Owner courant doit rester un collaborateur actif pendant le transfert.")
-        replace_standard_space_role(
+        # Explicitly relinquish only the Owner mandate. Other active roles,
+        # including custom Space mandates, continue to coexist unchanged.
+        owner_mandate = (
+            current_mandates()
+            .select_for_update()
+            .filter(
+                profile=actor,
+                space=space,
+                scope_type=AuthorityScope.SPACE,
+                role__is_system=True,
+                role__code=SystemRoleCode.SPACE_OWNER,
+            )
+            .order_by("pk")
+            .first()
+        )
+        if owner_mandate is None:
+            raise ValidationError("Le mandat Owner courant n'est plus actif.")
+        revoke_mandate(mandate=owner_mandate, actor=actor)
+        actor_admin = grant_standard_space_role(
             profile=actor,
             space=space,
             role_code=SystemRoleCode.SPACE_ADMIN,
             granted_by=actor,
             source="space-ownership-transfer",
         )
+        if not actor_admin.is_current():
+            raise ValidationError("Votre mandat Admin n'est pas en cours de validité. Vérifiez-le avant la transmission.")
         _sync_legacy_space_role(
             membership=actor_membership,
             space=space,
@@ -317,10 +428,12 @@ def transfer_space_ownership(*, membership, actor, relinquish_current_owner=True
         action="organization.ownership_transferred",
         target_type="organization",
         target_id=space.pk,
-        summary=f"Ownership transféré pour {space.name}.",
+        summary=(f"Propriété transmise pour {space.name}." if relinquished
+                 else f"Copropriétaire ajouté pour {space.name}."),
         after={
             "new_owner_profile_id": str(target.user_id),
             "previous_owner_relinquished": relinquished,
+            "kind": "ownership_transmitted" if relinquished else "coowner_added",
         },
         metadata={"source": "space-ownership-transfer"},
     )

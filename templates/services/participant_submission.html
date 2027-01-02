@@ -1,0 +1,22 @@
+{% extends "base/app.html" %}
+{% block title %}Transmission du dossier · Makolo{% endblock %}
+{% block content %}
+<main class="mx-auto max-w-2xl space-y-4 pb-10">
+  <a class="mk-action-button" data-variant="secondary" href="{% url 'core:participant-journey-detail' journey.pk %}">Relire la démarche</a>
+  <section class="mk-panel p-5 sm:p-6">
+    <h1 class="mk-page-title">{% if submission %}Déclarer la transmission effectuée{% else %}Préparer une tentative externe{% endif %}</h1>
+    <p>{{ journey.activity.title }}</p>
+    {% if submission %}
+      <p>Tentative {{ submission.attempt }} · {{ submission.get_mode_display }} · {{ submission.get_status_display }}</p>
+      <p>Enregistrez maintenant une transmission réellement effectuée par vous. Makolo n'envoie rien au tiers et ne certifie pas sa réception.</p>
+    {% else %}
+      <p>Préparer une tentative ne transmet aucun document. Vous accomplirez la transmission auprès du tiers avant de la déclarer.</p>
+    {% endif %}
+    <form method="post" class="mt-4 space-y-3">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button type="submit" class="mk-btn mk-btn-primary">{% if submission %}Enregistrer la déclaration{% else %}Préparer{% endif %}</button>
+    </form>
+  </section>
+</main>
+{% endblock %}

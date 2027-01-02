@@ -19,7 +19,9 @@ def _sync_activity_target(promotion):
         targeting.save()
         return targeting
 
-    if targeting.activity_id != activity_id:
+    # A non-Event promotion may target an ordinary Activity. A legacy
+    # post_save (including a toggle) has no authority to erase that target.
+    if activity_id is not None and targeting.activity_id != activity_id:
         targeting.activity_id = activity_id
         targeting.full_clean()
         targeting.save(update_fields=["activity", "updated_at"])

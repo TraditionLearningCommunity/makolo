@@ -36,6 +36,11 @@ TERMINAL_TRANSITION_STATUSES = (
 )
 
 
+def transition_deadline_reached(transition, *, at):
+    """A missing deadline never expires; equality is already expired."""
+    return transition.expires_at is not None and transition.expires_at <= at
+
+
 class SubscriptionTransition(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     subscription = models.ForeignKey(Subscription, on_delete=models.CASCADE, related_name="transitions")

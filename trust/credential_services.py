@@ -125,7 +125,7 @@ def issue_credential(
 @transaction.atomic
 def revoke_credential(*, credential, actor, reason="") -> Credential:
     locked = (
-        Credential.objects.select_for_update()
+        Credential.objects.select_for_update(of=("self",))
         .select_related("activity__space", "activity__owner_profile")
         .get(pk=credential.pk)
     )

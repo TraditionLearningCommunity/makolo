@@ -1,0 +1,4 @@
+{# Continuation is owner-scoped and rendered without any client-side business logic. #}
+<div data-now-batch data-next-token="{{ home.continuation_token|default:'' }}" data-continuation-state="{{ home.continuation_state|default:'end' }}" data-coverage="{{ home.coverage_state|default:'unknown' }}" data-traversal-start="{{ home.traversal_start|default:'' }}" data-targeted="{% if home.targeted %}1{% else %}0{% endif %}" data-search-query="{{ home.search_query }}" data-category="{{ home.category }}" data-calm="{% if home.all_clear %}1{% else %}0{% endif %}" data-available="{% if home.is_unavailable %}0{% else %}1{% endif %}">
+  {% include "core/_now_stream_items.html" with items=home.page_items %}
+</div>

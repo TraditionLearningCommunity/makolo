@@ -1,8 +1,6 @@
-import importlib
 import uuid
 from datetime import timedelta
 
-from django.apps import apps
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import BaseCommand, CommandError
@@ -20,16 +18,14 @@ from journeys.collaboration_models import (
     JourneyAssignment,
     JourneyAssignmentResponsibility,
     JourneyAssignmentStatus,
-    JourneyBlocker,
     JourneyBlockerCategory,
     JourneyBlockerSeverity,
-    JourneyBlockerStatus,
     JourneyStep,
     JourneyStepKind,
     JourneyStepOrigin,
     JourneyStepStatus,
 )
-from journeys.collaboration_services import create_artifact
+from journeys.collaboration_services import create_artifact, create_blocker
 from journeys.models import Journey, JourneyStatus, WorkflowKind
 from organizations.models import Organization, Team, TeamMembership, TeamMembershipStatus
 from services.models import ServiceCurrentOutcome, ServiceDetails, ServiceJourneyContext, ServiceKind
@@ -47,10 +43,9 @@ class Command(BaseCommand):
         if not getattr(settings, "IS_E2E", False):
             raise CommandError("prepare_services_e2e est réservé à DJANGO_ENV=e2e.")
 
-        service_authority_seed = importlib.import_module(
-            "authorization.migrations.0012_services_opportunity_permissions"
-        )
-        service_authority_seed.seed_t34b_authorization(apps, None)
+        # prepare_e2e restored the complete versioned authority bundles.
+        # Do not replay the earlier destructive role-bundle reset after later
+        # permissions (notably Conversations) have already been installed.
 
         participant = User.objects.get(email="participant@e2e.makolo.test")
         staff = User.objects.get(email="staff@e2e.makolo.test")
@@ -159,14 +154,13 @@ class Command(BaseCommand):
             status_changed_by=manager,
             status_reason="e2e_services_ready",
         )
-        JourneyBlocker.objects.create(
+        create_blocker(
             journey=journey,
+            actor=manager,
             step=step,
             category=JourneyBlockerCategory.MISSING_DOCUMENT,
             severity=JourneyBlockerSeverity.HIGH,
             title="Document complémentaire requis",
-            status=JourneyBlockerStatus.ACTIVE,
-            detected_by=manager,
         )
         restricted = create_artifact(
             journey=journey,

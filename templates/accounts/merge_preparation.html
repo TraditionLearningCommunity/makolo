@@ -1,0 +1,352 @@
+{% extends 'base/app.html' %}
+{% block title %}Préparer une fusion de comptes | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-2xl space-y-6" hx-history="false">
+  <header>
+    <a href="{% url 'account:home' %}" class="mk-action-button" data-variant="ghost">Compte et sécurité</a>
+    <h1 class="mk-page-title mt-3">Préparer une fusion de comptes</h1>
+    <p class="mk-page-copy mt-2">Choisissez le compte à conserver. La préparation n’entraîne aucun transfert automatique. Les décisions que vous confirmez dans les domaines concernés restent distinctes de la fusion des comptes.</p>
+  </header>
+  {% if error %}<p role="alert" class="mk-panel p-4">{{ error }}</p>{% endif %}
+  {% for item in preparations %}
+    <section class="mk-panel p-5 space-y-3">
+      <h2 class="text-lg font-bold">Préparation en cours</h2>
+      {% if item.known %}
+        <p>Compte à conserver : @{{ item.destination }}</p>
+        <p>Autres comptes : {% for username in item.source_names %}@{{ username }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+      {% endif %}
+      <p>{{ item.current_consent_count }} consentement{{ item.current_consent_count|pluralize }} sur {{ item.participant_count }}.</p>
+      {% if item.all_consents_current %}
+        <p>Tous les comptes ont confirmé leur préparation. La fusion elle-même n’est pas encore disponible.</p>
+        <p>Ces confirmations établissent le contrôle de chaque compte, pas une identité commune. La continuité de certaines responsabilités nécessite des preuves et validations supplémentaires selon les règles des domaines. Aucun document d’identité civile n’est imposé pour cette préparation.</p>
+        {% if item.known %}
+          <section class="space-y-2" aria-label="Revoir mes informations et documents">
+            <h3 class="font-bold">Revoir mes informations et documents</h3>
+            <p>Vous pouvez consulter et gérer les informations du compte actif dans leurs espaces habituels. Ces actions ne montrent pas les documents de vos autres comptes et n’en transfèrent aucun automatiquement. Après une modification qui change la préparation, revenez pour la réexaminer.</p>
+            <div class="flex flex-wrap gap-2">
+              <a href="{% url 'account:interests' %}" class="mk-action-button" data-variant="secondary">Mes centres d’intérêt</a>
+              <a href="{% url 'account:open-to' %}" class="mk-action-button" data-variant="secondary">Mes disponibilités</a>
+              <a href="{% url 'personal_assets:documents' %}" class="mk-action-button" data-variant="secondary">Mes documents</a>
+              <a href="{% url 'sharing:passport-me-history' %}" class="mk-action-button" data-variant="secondary">Mes Passeports émis</a>
+            </div>
+            <div class="space-y-1">
+              <a href="{% url 'core:participant-journeys' %}" class="mk-action-button" data-variant="secondary">Revoir mes démarches</a>
+              <p>Pour une démarche Service qui le permet, vous pouvez examiner la structure réutilisable depuis sa fiche. Vos engagements, données personnelles et droits ne sont pas transférés. Aucun partage n'est déclenché par la préparation.</p>
+            </div>
+          </section>
+        {% endif %}
+        {% if item.identity_declaration %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="revision" value="{{ item.identity_declaration.revision }}">
+            <fieldset>
+              <legend class="font-bold">Votre déclaration sur les comptes concernés</legend>
+              <p>Vous pouvez déclarer un titulaire commun, souhaiter un examen selon les règles des domaines concernés, ou ne pas faire de déclaration. Ce choix ne déclenche pas de sollicitation ni de validation à ce stade. Il ne constitue ni une identité vérifiée ni une demande de transfert. Seule votre déclaration est affichée ici.</p>
+              <label class="block"><input type="radio" name="disposition" value="declare_common" required {% if item.identity_declaration.disposition == "declare_common" %}checked{% endif %}> Je déclare que ces comptes correspondent au même titulaire.</label>
+              <label class="block"><input type="radio" name="disposition" value="request_review" required {% if item.identity_declaration.disposition == "request_review" %}checked{% endif %}> Je souhaite un examen par les propriétaires concernés.</label>
+              <label class="block"><input type="radio" name="disposition" value="withhold" required {% if item.identity_declaration.disposition == "withhold" %}checked{% endif %}> Je ne fais pas cette déclaration.</label>
+            </fieldset>
+            <button type="submit" name="action" value="identity-declaration" class="mk-action-button" data-variant="secondary">Enregistrer mon choix</button>
+          </form>
+        {% endif %}
+        {% if item.identity_evidence_error %}<p role="alert">{{ item.identity_evidence_error }}</p>{% endif %}
+        {% if item.identity_evidence %}
+          <h3 class="font-bold">Vos vérifications individuelles</h3>
+          <p>Une vérification de votre Profil ne démontre pas que plusieurs comptes ont un titulaire commun. Vous pouvez proposer un résultat existant pour un examen ultérieur, sans partager de document, de donnée ni de droit avec les autres comptes.</p>
+          {% if item.identity_evidence.individual_pending %}<p>Votre demande de vérification individuelle est en cours chez Trust.</p>{% endif %}
+          {% if item.identity_evidence.can_request_individual %}
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="profile" value="{{ request.user.pk }}">
+              <input type="hidden" name="request_id" value="{{ item.request_id }}">
+              <input type="hidden" name="revision" value="{{ item.identity_evidence.request_revision }}">
+              <button type="submit" name="action" value="identity-individual-request" class="mk-action-button" data-variant="secondary">Demander une vérification individuelle privée (facultatif)</button>
+            </form>
+          {% endif %}
+          {% for claim in item.identity_evidence.claims %}
+            <form method="post" class="space-y-2">
+              {% csrf_token %}
+              <input type="hidden" name="profile" value="{{ request.user.pk }}">
+              <input type="hidden" name="request_id" value="{{ item.request_id }}">
+              <input type="hidden" name="claim_id" value="{{ claim.claim_id }}">
+              <input type="hidden" name="revision" value="{{ claim.revision }}">
+              <fieldset>
+                <legend>Résultat de vérification individuelle{% if claim.reviewed_at %} du {{ claim.reviewed_at|date:"d/m/Y" }}{% endif %}{% if claim.valid_until %}, valable jusqu’au {{ claim.valid_until|date:"d/m/Y" }}{% endif %}</legend>
+                <label class="block"><input type="radio" name="disposition" value="offer" required {% if claim.disposition == "offer" %}checked{% endif %}> Proposer ce résultat (aucun partage à ce stade)</label>
+                <label class="block"><input type="radio" name="disposition" value="withdraw" required {% if claim.disposition == "withdraw" %}checked{% endif %}> Ne pas proposer ou retirer la proposition</label>
+              </fieldset>
+              <button type="submit" name="action" value="identity-evidence" class="mk-action-button" data-variant="secondary">Enregistrer mon choix</button>
+            </form>
+          {% endfor %}
+        {% endif %}
+        {% if item.relation_review %}
+          <h3 class="font-bold">Examen indépendant facultatif</h3>
+          <p>Si une validation indépendante est nécessaire ou souhaitée, vous pouvez proposer un validateur disposant du mandat spécifique. La proposition seule ne divulgue rien. Un examen ne confirme aucun transfert.</p>
+          {% if item.relation_review.stale %}<p>Le périmètre a changé. Une nouvelle proposition est nécessaire.</p>{% endif %}
+          {% if item.relation_review.review_id %}
+            <p>Validateur proposé : @{{ item.relation_review.reviewer_username }}. Référence de l’examen : {{ item.relation_review.review_id }}.</p>
+            <p>Votre autorisation porte uniquement sur vos identifiants de compte (nom d'utilisateur), votre déclaration et les résultats individuels que vous avez proposés, à ce validateur et à cette fin. Aucun document ni note privée n'est accessible. Tous les comptes doivent autoriser ce même périmètre.</p>
+            <form method="post" class="space-y-2">
+              {% csrf_token %}
+              <input type="hidden" name="profile" value="{{ request.user.pk }}">
+              <input type="hidden" name="request_id" value="{{ item.request_id }}">
+              <input type="hidden" name="review_id" value="{{ item.relation_review.review_id }}">
+              <input type="hidden" name="revision" value="{{ item.relation_review.choice_revision }}">
+              <fieldset><legend>Mon autorisation d’audience</legend>
+                <label class="block"><input type="radio" name="disposition" value="approve" required {% if item.relation_review.disposition == "approve" %}checked{% endif %}> Autoriser cet examen</label>
+                <label class="block"><input type="radio" name="disposition" value="withdraw" required {% if item.relation_review.disposition == "withdraw" %}checked{% endif %}> Ne pas autoriser ou retirer mon autorisation</label>
+              </fieldset>
+              <button type="submit" name="action" value="relation-audience" class="mk-action-button" data-variant="secondary">Enregistrer mon choix</button>
+            </form>
+            {% if item.relation_review.decision == "accepted" %}<p>Le validateur a accepté les éléments présentés pour cet examen seulement.</p>{% elif item.relation_review.decision == "not_accepted" %}<p>Le validateur n'a pas accepté les éléments présentés.</p>{% elif item.relation_review.decision == "insufficient" %}<p>Le validateur a indiqué des éléments insuffisants.</p>{% elif item.relation_review.decision == "withdraw" %}<p>Le validateur a retiré sa décision.</p>{% endif %}
+          {% endif %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="revision" value="{{ item.relation_review.proposal_revision }}">
+            <label>Référence du validateur, qu’il vous a communiquée <input name="reviewer_id" type="text" maxlength="36" required class="mk-input w-full"></label>
+            <button type="submit" name="action" value="relation-propose" class="mk-action-button" data-variant="secondary">Proposer ce validateur</button>
+          </form>
+        {% endif %}
+        {% if item.known and item.is_destination %}
+          {% if item.reviewed %}
+            <p role="status">Préparation examinée. L’examen de préparation est enregistré, sans confirmation finale. Les originaux historiques restent intacts. Les décisions des domaines doivent encore être qualifiées avant toute fusion. Aucun compte ni patrimoine n’a été modifié.</p>
+          {% endif %}
+          {% if item.review_receipt %}
+            <p>Dernier examen enregistré : n° {{ item.review_receipt.sequence }}, le {{ item.review_receipt.created_at|date:"d/m/Y à H:i" }}.</p>
+            <p>Ce reçu est historique. Il ne garantit pas que les conséquences restent inchangées et ne constitue ni une confirmation finale ni une autorisation de fusion.</p>
+          {% endif %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <button type="submit" name="action" value="review" class="mk-action-button" data-variant="secondary">{% if item.review_receipt %}Réexaminer les conséquences de la préparation{% else %}Examiner les conséquences de la préparation{% endif %}</button>
+          </form>
+        {% endif %}
+      {% elif not item.known %}
+        <p>Retrouvez tous les comptes concernés sur cet appareil pour confirmer.</p>
+      {% endif %}
+      {% if item.ownership_handoff.groups or item.ownership_handoff.spaces or item.ownership_handoff.groups_incomplete or item.ownership_handoff.spaces_incomplete or item.ownership_handoff.group_authority_review or item.ownership_handoff.space_authority_review %}
+        <h3 class="font-bold">Vos responsabilités de propriétaire</h3>
+        <p>La continuité de vos responsabilités reste à vérifier. Les liens ci-dessous ouvrent les espaces habituels de gestion, sans transfert, archivage ni nomination automatique. Une décision prise dans ces espaces est une opération distincte de cette préparation.</p>
+        {% for group in item.ownership_handoff.groups %}
+          <p><a href="{{ group.url }}" class="mk-action-button" data-variant="secondary">{{ group.label }}</a>
+            {% if group.transfer_review %}Propriété à examiner.{% endif %}{% if group.archive_review %} Archivage possible dans le Groupe, sur décision explicite.{% endif %}</p>
+        {% endfor %}
+        {% for space in item.ownership_handoff.spaces %}
+          <p><a href="{{ space.url }}" class="mk-action-button" data-variant="secondary">{{ space.label }}</a> Continuité des mandats à examiner dans l’Espace. Un transfert de propriété est une nouvelle décision distincte.</p>
+        {% endfor %}
+        {% if item.ownership_handoff.groups_incomplete or item.ownership_handoff.spaces_incomplete %}
+          <p>Le nombre de responsabilités exige un examen par étapes. Aucune liste partielle ne vaut validation.</p>
+        {% endif %}
+        {% if item.ownership_handoff.group_authority_review or item.ownership_handoff.space_authority_review %}
+          <p>Une responsabilité exige une vérification préalable de l’autorité. Aucun mandat n’est réactivé par cette préparation.</p>
+        {% endif %}
+      {% endif %}
+      {% if item.group_error %}<p role="alert">{{ item.group_error }}</p>{% endif %}
+      {% if item.group_proposals %}
+        <h3 class="font-bold">Transmissions facultatives de vos Groupes personnels</h3>
+        <p>Vous pouvez proposer une transmission ordinaire de propriété, distincte d'une fusion de comptes. Le compte conservé ne voit la proposition que s'il peut déjà consulter le Groupe. Il doit l'accepter avant votre confirmation finale de cette transmission. L'opération attribue la propriété au destinataire et retire votre ancien mandat propriétaire ; vos autres responsabilités restent distinctes.</p>
+        {% for group in item.group_proposals %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="group_id" value="{{ group.group_id }}">
+            <input type="hidden" name="revision" value="{{ group.revision }}">
+            <fieldset><legend>{{ group.label }}</legend>
+              <label class="block"><input type="radio" name="disposition" value="offer" required {% if group.disposition == "offer" %}checked{% endif %}> Proposer une transmission de propriété</label>
+              <label class="block"><input type="radio" name="disposition" value="withdraw" required {% if group.disposition == "withdraw" %}checked{% endif %}> Ne pas proposer ou retirer la proposition</label>
+            </fieldset>
+            <button type="submit" name="action" value="group-transfer-proposal" class="mk-action-button" data-variant="secondary">Enregistrer la proposition</button>
+          </form>
+          {% if group.target_decision == "decline" %}<p>Le compte conservé n'a pas accepté cette proposition.</p>{% endif %}
+          {% if group.execution_revision %}
+            <form method="post" class="space-y-2">
+              {% csrf_token %}
+              <input type="hidden" name="profile" value="{{ request.user.pk }}">
+              <input type="hidden" name="request_id" value="{{ item.request_id }}">
+              <input type="hidden" name="proposal_id" value="{{ group.proposal_id }}">
+              <input type="hidden" name="revision" value="{{ group.execution_revision }}">
+              <p>Le destinataire a accepté. En confirmant, vous transmettez réellement la propriété de {{ group.label }} ; la fusion de comptes reste indisponible.</p>
+              <button type="submit" name="action" value="group-transfer-confirm" class="mk-action-button" data-variant="secondary">Confirmer la transmission de ce Groupe</button>
+            </form>
+          {% endif %}
+        {% endfor %}
+      {% endif %}
+      {% if item.group_offers %}
+        <h3 class="font-bold">Propositions de transmission de Groupes</h3>
+        <p>Vous pouvez accepter ou refuser cette transmission ordinaire. Votre acceptation ne vous rend pas propriétaire : le propriétaire actuel doit encore confirmer. Aucun autre droit n'est transféré par cette préparation.</p>
+        {% for offer in item.group_offers %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="proposal_id" value="{{ offer.proposal_id }}">
+            <input type="hidden" name="revision" value="{{ offer.revision }}">
+            <fieldset><legend>{{ offer.label }}</legend>
+              <label class="block"><input type="radio" name="disposition" value="accept" required {% if offer.disposition == "accept" %}checked{% endif %}> Accepter cette proposition</label>
+              <label class="block"><input type="radio" name="disposition" value="decline" required {% if offer.disposition == "decline" %}checked{% endif %}> Refuser ou retirer mon accord</label>
+            </fieldset>
+            <button type="submit" name="action" value="group-transfer-acceptance" class="mk-action-button" data-variant="secondary">Enregistrer ma décision</button>
+          </form>
+        {% endfor %}
+      {% endif %}
+      {% if item.group_receipts %}
+        <h3 class="font-bold">Transmissions ordinaires enregistrées</h3>
+        {% for receipt in item.group_receipts %}<p>Une transmission de Groupe a été enregistrée le {{ receipt.created_at|date:"d/m/Y à H:i" }}. Ce reçu est historique, non une garantie des droits actuels.</p>{% endfor %}
+      {% endif %}
+      {% if item.bookmark_error %}<p role="alert">{{ item.bookmark_error }}</p>{% endif %}
+      {% if item.bookmark_choices %}
+        <h3 class="font-bold">Vos favoris accessibles</h3>
+        <p>Proposez uniquement les références que vous souhaitez signaler au compte à conserver. Il ne les verra que s’il peut lui-même les consulter. Vos propres favoris restent intacts.</p>
+        {% for choice in item.bookmark_choices %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="kind" value="{{ choice.kind }}">
+            <input type="hidden" name="bookmark_id" value="{{ choice.bookmark_id }}">
+            <input type="hidden" name="revision" value="{{ choice.revision }}">
+            <fieldset><legend>{{ choice.label }}</legend>
+              <label class="block"><input type="radio" name="disposition" value="offer" required {% if choice.disposition == "offer" %}checked{% endif %}> Proposer cette référence</label>
+              <label class="block"><input type="radio" name="disposition" value="exclude" required {% if choice.disposition == "exclude" %}checked{% endif %}> Ne pas proposer ou retirer la proposition</label>
+            </fieldset>
+            <button type="submit" name="action" value="bookmark-choice" class="mk-action-button" data-variant="secondary">Enregistrer mon choix</button>
+          </form>
+        {% endfor %}
+      {% endif %}
+      {% if item.bookmark_offers %}
+        <h3 class="font-bold">Références proposées que vous pouvez consulter</h3>
+        <p>Vous pouvez enregistrer une référence dans vos favoris dès maintenant, indépendamment de la fusion. Les favoris des autres comptes restent inchangés. Un retrait ultérieur de la proposition ne supprime pas votre propre favori.</p>
+        {% for offer in item.bookmark_offers %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="proposal_id" value="{{ offer.proposal_id }}">
+            <input type="hidden" name="revision" value="{{ offer.revision }}">
+            <fieldset><legend>{{ offer.label }}{% if offer.saved %} (déjà dans vos favoris){% endif %}</legend>
+              <label class="block"><input type="radio" name="disposition" value="save" required {% if offer.disposition == "saved" or offer.disposition == "kept" %}checked{% endif %}> {% if offer.saved %}Conserver mon favori existant{% else %}Enregistrer dans mes favoris{% endif %}</label>
+              <label class="block"><input type="radio" name="disposition" value="decline" required {% if offer.disposition == "declined" %}checked{% endif %}> Ne pas enregistrer cette référence</label>
+            </fieldset>
+            <button type="submit" name="action" value="bookmark-decision" class="mk-action-button" data-variant="secondary">Confirmer mon choix</button>
+          </form>
+        {% endfor %}
+      {% endif %}
+      {% if item.private_interests_error %}<p role="alert">{{ item.private_interests_error }}</p>{% endif %}
+      {% if item.private_interests %}
+        <h3 class="font-bold">Vos intérêts non publics</h3>
+        <p>Vous seul voyez ces propositions. Un rattachement éventuel reste soumis aux vérifications de confidentialité et au plan final. Aucun intérêt n'est transféré ici.</p>
+        {% for interest in item.private_interests %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="interest_id" value="{{ interest.interest_id }}">
+            <input type="hidden" name="revision" value="{{ interest.revision }}">
+            <fieldset><legend>{{ interest.label }}</legend>
+              <label class="block"><input type="radio" name="disposition" value="exclude" required {% if interest.disposition == "exclude" %}checked{% endif %}> Ne pas proposer le transfert</label>
+              <label class="block"><input type="radio" name="disposition" value="request_private" required {% if interest.disposition == "request_private" %}checked{% endif %}> Proposer un rattachement privé (à vérifier)</label>
+            </fieldset>
+            <button type="submit" name="action" value="interest-choice" class="mk-action-button" data-variant="secondary">Enregistrer ma proposition</button>
+          </form>
+        {% endfor %}
+      {% endif %}
+      {% if item.private_open_to_error %}<p role="alert">{{ item.private_open_to_error }}</p>{% endif %}
+      {% if item.private_open_to %}
+        <h3 class="font-bold">Vos disponibilités non publiques</h3>
+        <p>Vous seul voyez ces propositions. Elles n'activent aucune disponibilité et n'autorisent aucune sollicitation sur le compte conservé.</p>
+        {% for choice in item.private_open_to %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="open_to_id" value="{{ choice.open_to_id }}">
+            <input type="hidden" name="revision" value="{{ choice.revision }}">
+            <fieldset><legend>{{ choice.label }}</legend>
+              <label class="block"><input type="radio" name="disposition" value="exclude" required {% if choice.disposition == "exclude" %}checked{% endif %}> Ne pas proposer le transfert</label>
+              <label class="block"><input type="radio" name="disposition" value="request_review" required {% if choice.disposition == "request_review" %}checked{% endif %}> Soumettre à examen propriétaire</label>
+            </fieldset>
+            <button type="submit" name="action" value="open-to-choice" class="mk-action-button" data-variant="secondary">Enregistrer ma proposition</button>
+          </form>
+        {% endfor %}
+      {% endif %}
+      {% if item.review_ack_available %}
+        <h3 class="font-bold">Prise de connaissance de l'examen</h3>
+        <p>Le compte conservé a enregistré un examen de préparation. Vous pouvez prendre connaissance de cette version, sans autoriser une fusion. Une modification des conséquences nécessite son actualisation.</p>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="profile" value="{{ request.user.pk }}">
+          <input type="hidden" name="request_id" value="{{ item.request_id }}">
+          <button type="submit" name="action" value="review-ack-preview" class="mk-action-button" data-variant="secondary">Examiner la version actuelle</button>
+        </form>
+        {% if item.acknowledgement %}
+          <p>Examen n° {{ item.acknowledgement.sequence }}, version {{ item.acknowledgement.schema_version }}, enregistré le {{ item.acknowledgement.created_at|date:"d/m/Y à H:i" }}.</p>
+          <p>Les propositions et références accessibles à votre compte figurent sur cette page. Cet examen reste partiel : les conséquences finales ne sont pas encore déterminées. Vous ne voyez pas le patrimoine ni les choix privés des autres comptes.</p>
+          <h4 class="font-bold">Ce qui doit encore être déterminé pour pouvoir confirmer une fusion</h4>
+          <ul class="space-y-1">
+            {% for family in item.acknowledgement.families %}<li><strong>{{ family.label }}</strong> : {{ family.message }}</li>{% endfor %}
+          </ul>
+          {% if item.acknowledgement.all_acknowledged %}<p>Tous les comptes ont pris connaissance de cette version. La confirmation finale et l'exécution restent indisponibles.</p>{% endif %}
+          <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="profile" value="{{ request.user.pk }}">
+            <input type="hidden" name="request_id" value="{{ item.request_id }}">
+            <input type="hidden" name="revision" value="{{ item.acknowledgement.revision }}">
+            <fieldset><legend>Ma prise de connaissance</legend>
+              <label class="block"><input type="radio" name="disposition" value="acknowledge" required {% if item.acknowledgement.disposition == "acknowledge" %}checked{% endif %}> J'ai pris connaissance de cet examen partiel et de ses limites.</label>
+              <label class="block"><input type="radio" name="disposition" value="withdraw" required {% if item.acknowledgement.disposition == "withdraw" %}checked{% endif %}> Je retire ma prise de connaissance.</label>
+            </fieldset>
+            <button type="submit" name="action" value="review-ack-choice" class="mk-action-button" data-variant="secondary">Enregistrer mon choix</button>
+          </form>
+        {% endif %}
+      {% endif %}
+      {% if item.known and not item.all_consents_current %}
+        <form method="post" class="space-y-3">
+          {% csrf_token %}
+          <input type="hidden" name="profile" value="{{ request.user.pk }}">
+          <input type="hidden" name="request_id" value="{{ item.request_id }}">
+          <label for="password-{{ item.request_id }}" class="block font-bold">Mot de passe actuel</label>
+          <input type="password" id="password-{{ item.request_id }}" name="password" autocomplete="current-password" required maxlength="4096" class="mk-input w-full">
+          <button type="submit" name="action" value="consent" class="mk-action-button" data-variant="primary">Confirmer la préparation</button>
+        </form>
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}
+          <input type="hidden" name="profile" value="{{ request.user.pk }}">
+        <input type="hidden" name="request_id" value="{{ item.request_id }}">
+        <button type="submit" name="action" value="withdraw" class="mk-action-button" data-variant="secondary">Arrêter la préparation</button>
+      </form>
+    </section>
+  {% empty %}
+    <section class="mk-panel p-5 space-y-4">
+      <h2 class="text-lg font-bold">Conserver @{{ request.user.username }}</h2>
+      {% if remembered_sources %}
+        <form method="post" class="space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="profile" value="{{ request.user.pk }}">
+          <fieldset class="space-y-2">
+            <legend class="font-bold">Comptes concernés</legend>
+            {% for source in remembered_sources %}
+              <label class="flex min-h-11 items-center gap-3">
+                <input type="checkbox" name="source" value="{{ source.pk }}"> @{{ source.username }}
+              </label>
+            {% endfor %}
+          </fieldset>
+          <label for="merge-password" class="block font-bold">Mot de passe actuel</label>
+          <input type="password" id="merge-password" name="password" autocomplete="current-password" required maxlength="4096" class="mk-input w-full">
+          <button type="submit" name="action" value="create" class="mk-action-button" data-variant="primary">Préparer</button>
+        </form>
+      {% else %}
+        <p>Connectez les autres comptes à cet appareil avant de commencer.</p>
+      {% endif %}
+      <a href="{% url 'account:switcher' %}" class="mk-action-button" data-variant="secondary">Comptes mémorisés</a>
+    </section>
+  {% endfor %}
+  {% if preparations %}<a href="{% url 'account:switcher' %}" class="mk-action-button" data-variant="secondary">Changer de compte</a>{% endif %}
+</div>
+{% endblock %}

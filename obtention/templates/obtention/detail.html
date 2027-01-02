@@ -23,6 +23,18 @@
       </div>
     </div>
 
+    {% if requirements %}
+    <div class="mt-7" aria-label="Conditions publiées">
+      <h2 class="text-lg font-extrabold">Conditions publiées</h2>
+      {% for condition in requirements %}
+      <div class="mt-3 rounded-2xl border p-4" style="border-color:var(--mk-border)">
+        <p class="font-bold">{{ condition.title }}</p>
+        <p class="text-sm">{% if condition.is_mandatory %}Obligatoire{% else %}Facultative{% endif %} · À confirmer dans la démarche</p>
+        {% if condition.description %}<p class="mt-2 whitespace-pre-line text-sm">{{ condition.description }}</p>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
     <div class="mt-7">
       <h2 class="text-lg font-extrabold">Comment l’obtenir</h2>
       {% if request.user.is_authenticated %}
@@ -31,6 +43,7 @@
         <form method="post" action="{% url 'obtention:start' obtention.pk %}">
           {% csrf_token %}
           <input type="hidden" name="mode" value="{{ mode.code }}">
+          <input type="hidden" name="configuration_version" value="{{ configuration.version }}">
           <button type="submit" class="mk-btn mk-btn-primary">{{ mode.label|default:mode.get_code_display }}</button>
         </form>
         {% endfor %}

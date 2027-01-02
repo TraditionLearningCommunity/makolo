@@ -1,0 +1,9 @@
+Ran 15 tests in 3.647s
+OK (skipped=1)
+Found 15 test(s).
+System check identified no issues (0 silenced).
+Contrôle séparé SQLite test PG-only
+Ran 1 test in 0.000s
+OK (skipped=1)
+Found 1 test(s).
+System check identified no issues (0 silenced).

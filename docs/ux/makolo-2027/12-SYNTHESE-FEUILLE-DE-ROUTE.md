@@ -1,0 +1,104 @@
+# 12 — Synthèse, décisions ouvertes et feuille de route Makolo 2027 unifiée
+
+> Phase I + II, **propositions soumises à revue ; aucun GO d'implémentation.** Le mandat d'achèvement fonctionnel et la correction des CI se poursuivent à part. L'étude ne rend ni une CI rouge acceptable, ni une proposition obligatoire.
+
+## 0. Séquence unifiée (prioritaire sur l'ordre historique de la phase I)
+
+L'ordre de la phase I proposait un pilote Now immédiatement après fixation de la référence. La phase II montre que l'isolation, la révocation, la continuité des mutations, les tests matériels et l'instrumentation légère affectent toutes les surfaces, pas seulement Now. La recommandation D13 n'est pas annulée : **intercaler une qualification du socle de confiance/continuité et la mesure de référence** avant d'implémenter le pilote ; celui-ci reste une excellente surface d'évaluation et peut être qualifié en parallèle (si GO), sans être le premier développement imposé. Motifs : [II-03](phase-2/03-CONFIANCE-PROTECTION.md), [II-04](phase-2/04-PERFORMANCE-RESSOURCES.md), [II-05](phase-2/05-QUALITE-INDUSTRIELLE.md), [II-07](phase-2/07-CONTINUITE-ECOSYSTEME.md), [II-08](phase-2/08-AUTONOMIE-ARBITRAGES.md). Statut de la révision : proposition non validée.
+
+| Porte | Résultat à obtenir | Dépendances et ordre | Sortie / risques non acceptables |
+|---|---|---|---|
+| R0 : référence fonctionnelle + revue | Relever SHA exact qualifié de l'achèvement en cours ; sécuriser le périmètre de chaque pilote après GO. | Q01–Q08 hors étude ; arbitres Q07, CI et Android réels. Aucune implémentation d'étude tant que non validée. | Journal exact des tests, skips, non-exécutions et erreurs ; pas de contournement. Des propositions peuvent être révisées si code fonctionnel évolue. |
+| R1 : socle protecteur | Éprouver origine/Scope, runtime, reprise, outbox et état sensible ; définir matrice confirmations/risque, repli des services facultatifs. | D05/D06/D07/D18, D et B2 ; coordination avec E tests, accès owner et contrôle négatif. Mesurer route locale et réseau sans télémétrie privée. | Aucune fuite, fausse validation, double mutation, perte de travail confirmé, reprise non autorisée ; pas d'activation d'une fonctionnalité sensible non certifiée. |
+| R2 : qualité et référence sur appareils | Mesurer les trajets réels : démarrage, premier résultat utile, formulaire, Mark, Documents, Now, accès et parcours Web ; créer une base comparative et objectifs modestes. | E et C en parallèle avec R1 sur données synthétiques ; reuse tests, profile builds, appareils physiques, PG. | Mesures portant le SHA, état cache/réseau/appareil, données et variance ; pas d'optimisation à l'aveugle ni métrique de rétention. |
+| R3 : simplification concrète à coût faible | (a) Now (y compris projection/widget ambient si retenu) inconnu ≠ calme, état partiel et repères fixes ; (b) reprise locale de formulaire et réemploi d'une version exacte ; (c) liens directs et indications d'action propriétaire. | D01–D04/D06/D09/D13/D14, C et B2. Pilotes indépendants si isolation qualifiée ; pas de création de kernel. | Comparaison baseline/candidat, diminution d'un geste inutile ou ressaisie vérifiée, sécurité et a11y non dégradées ; abandon si gain non substantiel. |
+| R4 : amélioration mesurée du socle | Corriger les problèmes de ressource effectivement démontrés : startups facultatifs, coalescence, cache/médias, poll/annulation, tailles projection/SQL. | Lots II-04/05 + D/B2 ; mesures R2, scope R1. Les optimisations serveur sont des propositions distinctes nécessitant validation ; pas de deuxième sync. | Seuils et régressions testés, conservation originaux, cohérence owner, budget coût complet. Une limite de débit ne modifie aucune vérité métier. |
+| R5 : intégration native ciblée | D'abord qualifier les entrées et capacités déjà déclarées (Mark, partage, scanner, notifications, widgets), puis proposer raccourci utile ; pas de nouvel écran. | B1 + D et E + A repères ; resolver/permissions OS/owner stables ; pilote sur appareil puis repli ordinaire. | Affichage verrouillé expurgé, widget sans fausse sérénité (source statique du lot B1 à qualifier), deep link revalidé, aucun droit déduit, destination habituelle conservée ; pas de dépendance obligatoire. |
+| R6 : continuité écosystème | Éprouver handoffs autorisés entre capacités et Web/mobile et multi-session, concurrence/révocation, transfert explicite uniquement si besoin démontré et autorisé. | B2, C et D ; R1, R3, R5 si entrée native. D15 : pas de CRDT universel, aucun sync de brouillon privé implicite. | Deux appareils et Web reproduisent mêmes résultats owner ; conflit détecté, version et original préservés, device loss/recovery et absence de fournisseur vérifiées. |
+| R7 : industrialisation et décision bêta | Rejouer scénarios canoniques et tests existants exacts, mesurer gains/risques/coûts et compatibilité, corriger écarts réellement observés. | E qualité avec tous les lots retenus ; la recette technique n'autorise ni paiement réel ni déploiement. | Aucun P0 ouvert sur parcours livré ; résultats honnêtes et limites, acceptation direction produit ; ni branche main ni production modifiées par le présent mandat. |
+
+Les portes ne sont pas des sprints calendaires. Les corrections fonctionnelles en cours ne sont pas retardées pour attendre R0–R7. Les actions coût/temps sont des ordres de grandeur de qualification à estimer après référence, sans achat ou engagement. Reporter B3 et F sans dépendance ; refuser l'ajout d'un moteur universel, d'une synchronisation intégrale ou d'une télémétrie intrusive. Reconsidérer un pilote seulement avec écart reproductible, coût supportable et résultat attendu. [Matrice](10-MATRICE-DECISIONS.md) et [scénarios](11-SCENARIOS-QUALIFICATION.md) sont canoniques.
+
+## Questions ouvertes unifiées (go/no-go)
+
+| Question | Responsable / moment | Critère de décision |
+|---|---|---|
+| O01 — Validation des recommandations et sélection de pilotes | Direction produit, avant changement d'étude | Distinguer règles validées par mandat (autonomie, B3/F reportés, séparation owner) et nouvelles solutions encore proposées. Choisir par besoin, pas technologie. |
+| O02 — Référence fonctionnelle et sécurité | Qualification en cours, puis R1 | CI exacte ; traiter alertes authentiques et échecs sans les masquer ; Q07 reste arbitrage distinct ; pas de mise en bêta fondée seulement sur compile APK. |
+| O03 — Appareil et données de recette | Direction technique/produit R0/R2 | Android modeste+récent et legacy attesté, deux installations isolées, Web/PG synthétique ; iOS réel si projet/hôte et environnement disponibles. Aucune manipulation disruptive de données réelles. |
+| O04 — Politique de récupération et sessions | Accounts + sécurité, R1 | Identifiant/mot de passe autonome ; moyen vérifié et récupération proportionnée, limites explicites si aucun moyen ; pas de contournement par fournisseur ou profil. |
+| O05 — Versions, réutilisation et sensibilité | Owners Forms/Requirement/Resource/Proof/Access, R1/R3 | Version et provenance contrôlées ; consentement/contextes ; seuils de fraîcheur/confirmation d'après contrat, pas de TTL universel. |
+| O06 — Priorités de simplification | Produit R2/R3 | Trois tâches réellement coûteuses sur appareil modeste, même résultat et même autorité ; comparatifs et critères objectifs. |
+| O07 — Rétention et continuité privée | Produit + owners D/B2, R6 | Brouillon local non diffusé, cycle de vie, export volontaire ou état synchronisable uniquement si besoin et consentement légitimes ; gestion appareil partagé/perdu. |
+| O08 — Télémétrie et coûts | Technique + direction R2 | Mesures essentielles, redaction, durée de rétention, coûts/quotas réels avant service supplémentaire ; diagnostic local possible. |
+| O09 — Intégrations facultatives | B1/D après R1/R3 | Versions et capacités réellement disponibles, repli, pas d'exposition verrouillée, coût maintenance ; les fonctions de base demeurent. |
+| O10 — Passage à bêta | Direction produit R7 | Preuves des améliorations retenues et de la qualification existante ; publier les limites. Toute mise en production relève d'une autorisation distincte. |
+
+---
+
+## Historique de l'étude de phase I (inchangé quant à ses résultats)
+
+
+> Statut : dossier de revue humaine, **aucune implémentation autorisée par ce document**. Base de lecture c150120d4f91f98c2f1fde636338512ef2d52aa5, PR #522. La validation de l'étude n'est pas une certification de la version fonctionnelle. Voir [document maître](README.md), puis [matrice](10-MATRICE-DECISIONS.md).
+
+## 1. Ce que l'étude établit
+
+- Au niveau des contrats, 135 capacités utilisateur, huit archétypes, portes personnelles/collectives, actions owner et continuités sont cartographiés. Des capacités seulement prévues ou dont preuve non établie demeurent incluses. Les éléments Q07 et IA reportés ne sont pas implicitement livrés.
+- Au niveau du produit, la grammaire Now/En cours/Découvrir/Moi et Space/Nous/Métier demeure la boussole. La difficulté utilisateur rapportée dans Now constitue une question de disponibilité, de vérité et de continuité, non la justification d'un dashboard d'accueil.
+- Au niveau de Flutter : l'architecture locale est déjà riche et les propriétaires métier demeurent indépendants. Réduire les répétitions dans les cues et compositions existantes est plus intéressant que créer un nouveau moteur. Les 34 OID vérifiés par le lot07/09 et neuf features modifiées relues au HEAD étayent ce choix ; le comparatif global plafonné ne démontre pas l'identité du checkout.
+- Les 10 familles F08 montrent coexistence d'acquis, risques et réserves. La présence d'un code ne suffit pas à certifier un parcours. Le cas de calme invalidé et de vide inconnu est le diagnostic le plus utile à tester précisément; la fermeture realtime après changement de contexte est un risque ciblé à qualifier, non une fuite reproduite. Une différence de widget ou d'intitulé n'est pas automatiquement une duplication.
+- Au niveau technologique, recommander l'usage natif de Flutter et Riverpod/go_router/Drift ; composants typés, design tokens, écrans déclaratifs réactifs, adaptations via contexte minimal, restauration et progressive disclosure. Les politiques locales finies, non compensatoires, peuvent être utiles pour des motifs effectivement récurrents. Rejeter par défaut SDUI complète/DSL interprétée/serveur de layout et moteur universel de règles. Schémas de formulaire bornés, flags versionnés, statecharts ou CRDT sont conditionnels à un besoin démontré ; aucune nouvelle dépendance. Personnalisation statistique, IA générative/agentic/on-device et low-code produit ne sont pas nécessaires ici.
+- La phase fonctionnelle doit fonctionner sans IA. Les améliorations de cette étude sont réalisables **pour la plupart côté client** à partir des données existantes ; là où la preuve owner de couverture/fraîcheur ou une nouvelle opération fait réellement défaut, c'est une dépendance hors périmètre, à signaler sans y suppléer localement.
+
+## 2. Choix et invariants non négociables
+
+| Sujet | Recommandation | Ce qu'il ne faut pas faire |
+|---|---|---|
+| Now | Garde explicite calme/vide/inconnu/partiel et disponibilité; traiter réessai comme une action ponctuelle | Nouvel accueil par heure/personne, feed Découvrir, « tout va bien » sans donnée |
+| Local-first | Dégradation progressive, erreur attachée à conséquence, maintien des contenus légitimes | Bannières réseau permanentes, retry sur rebuild, cacher un refus |
+| Navigation | Repères identiques, ancre d'élément, restauration scoped, focus stable | Déplacer bouton fondamental selon un score ou compter chaque interaction |
+| Identité | Scope et origine vérifiés avant toute lecture/commande, révoquer accès invalide | Cache ou préférence = permission; effacer les archives utilisateur |
+| Métier collectif | Primitives communes, compositions typées spécialisées et actions exactes | Un seul CRUD générique pour huit archétypes ou huit applications |
+| Mark | Même symbole et geste, intention et continuation owner, contenu persistant | Chatbot fictif, « Mes réceptions », provider LLM obligatoire |
+| Présentation | Réutiliser adaptateur de projection + état de surface avant abstraction | Copie de règles métier, nouvelle DB de comportement, télécommande de layout |
+| Aide | Explication courte et contextuelle, volontaire, gestes habituels | Profiling novice/expert, gamification, onboarding forcé de retour |
+| Tests | Rejouer chemins owner, native et scénarios croisés sur app/dev isolés | Tester uniquement DTO, case unitaire ou capture décorative |
+
+## 3. Risques, coûts et gates
+
+Les 18 fiches de la [matrice D01–D18](10-MATRICE-DECISIONS.md) documentent les coûts, risques/replis, alternatives et catégories de décision. Risques critiques : fuite Profile/Space, faux paiement/accès/Readiness, faux calme, perte de draft ou de patrimoine lors d'une reprise, duplication de commande. Un seul cas réel suffit à bloquer une qualification de l'amélioration. Risques moyens : sauts de scroll, contrôles qui changent place, coût rendering, état ambigu, abstraction difficile à tester. Risques de sophistication : interprétation arbitraire de schémas, surarchitecture, dépendance fournisseur, profiling ou instabilité. Les coûts indicatifs expriment un ordre de grandeur par pilote, pas un devis ni une estimation d'un backlog complet. Aucune dépense, achat de fournisseur, télémétrie ni donnée personnelle supplémentaire.
+
+## 4. Séquence de réalisation éventuelle, après GO
+
+| Phase | Entrée / travaux | Lots de décision | Prérequis et critère de sortie |
+|---|---|---|---|
+| A — Revue et référence | Revoir cette étude, actualiser SHA de clôture fonctionnelle et reprendre test/CI; préciser le cas Now rapporté sans bloquer les autres cas. Choisir environnement isolé/Android. | D01–D07/D18 | GO explicite pour tout changement; critères owner confirmés; base de comparaison et source d'exécution définies |
+| B — Now pilote | Qualifier N04-T01 à 13 et V02–V06 ; corriger uniquement gardes/rendu démontrés, pas de serveur composition. Étudier cas calme avec WAIT/MONITOR réel et compatibilité legacy sans inventer TTL. | D01–D03/D13 | Tous états pertinents distinguables, aucune fuite, aucun faux calme, aucune multiplication d'écrans; tester navigation et Mark/En cours/Découvrir non dupliqués |
+| C — Continuité | Qualifier le retour/navigation, scroll, draft, changements d'acteur et fermeture realtime. Corriger défauts mesurés à la frontière existante. | D04–D06 | V05–V09/V16/V21/V33 et preuves effectives Android pour les mécanismes natifs; aucune perte/commande en double, owner-safe même si résultat async tardif |
+| D — Cues et composables transversaux | Compare usages de state view/cues ; réutiliser primitives, réduire seulement répétitions identifiées ; erreurs/action, partial data, local-first, accessibilité. | D03/D07/D10/D11/D13 | Pareil ou meilleur sur critères de tâche et code/test, pas de perte de gestes métier; cas négatifs, 8 archétypes, rendu 320/grand, TalkBack |
+| E — Extension prudente | Découvrir, Mark, formulaires, Journey, ressources, Conversations, notifications, Mes accès, Jour J/Live et surfaces collectives : appliquer les motifs validés uniquement où utiles, pas redessiner marque | D07–D12/D14/D15 | Revue par propriétaire et parcours V10–V32 ; preuves et limites consignées, réutilisation avant création |
+| F — Recette finale | Rejouer les contrôles PR existants et les améliorations, Android, comparaisons baseline/candidat, validation sécurité et qualification de non-régression | Toutes décisions retenues | Rapport exact SHA, aucun test affaibli, pas de certification si appareil, PG, CI ou externe restant non exécutés ; aucun déploiement automatique par ce mandat |
+
+Pistes D14–D17 conditionnelles ou reportées ne sont pas un lot obligatoire à implémenter. En particulier ni SDUI globale ni IA générative. Si le pilote Now n'apporte pas de gain démontré à la lisibilité, au contrôle ou à la continuité, ne pas généraliser son architecture; revenir à la composition directe. Les tâches techniques ordinaires de finalisation fonctionnelle peuvent continuer sous leur mandat distinct, sans prendre ce dossier pour une approbation de refonte.
+
+## 5. Questions ouvertes à soumettre à la direction produit
+
+1. **GO de réalisation** : valider le dossier et choisir un pilote borné Now avec les critères objectifs; aucune décision de design générale à prendre avant essai. Je recommande B après référence A.
+2. **Définition du calme sous connaissance incomplète** : contrat Now existant autorise « Tout est en ordre » lorsqu'établi. La garde exacte et les payloads legacy/WAIT/MONITOR doivent être éprouvés ; privilégier le mécanisme de données existant, ne solliciter direction que si les propriétaires ne fournissent pas réellement de distinction exigée. Une éventuelle modification owner est hors périmètre Flutter et nécessite son propre mandat.
+3. **Restauration durable** : choix de granularité de session et de durée de conservation à établir à partir de tests de reprise; pas d'historique de navigation serveur. Si une conservation de données privées supplémentaire est réellement nécessaire, soumettre la politique de confidentialité.
+4. **Recette appareil** : accès à un Android neuf et un legacy dont l'origine est attestée, base de recette sans données sensibles et droits synthétiques. Les conditions coûteuses ou réelles (paiement, FCM, appareil, prestataires) exigent autorisation appropriée; pas d'installation risquée sur patrimoine historique.
+5. **Q07 et chaîne de production** : arbitrages métier de fusion et audit de sécurité restent traités dans programme fonctionnel dédié, non résolus par présentation. Pas de solution Flutter parallèle ni neutralisation de tests.
+6. **Technologies futures** : seulement si le pilote prouve une limitation substantielle de composants/contrats existants : formulaire metadata, flags versionnés ou autre rendu borné. Aucune validation actuelle pour serveur de composition, analytics de comportement ou IA.
+
+## 6. État de preuve et limites
+
+Le dossier cite les contrats, rapports historiques, source exactes et CI disponibles. Toute observation d'un chemin statique est étiquetée comme telle, sans transformer un état possible en incident reproduit. Les 87 textes récupérés, les 135 unités de besoin et les 34 scénarios sont des unités documentaires, **pas** des mesures de couverture, des utilisateurs ni des tests exécutés. L'arbre historique de centaines de fichiers et le plafond du comparatif API expliquent l'échantillonnage code ; les maquettes externes/images originales non accessibles et tous cas de production restent non vérifiés. Voir [index](01-SOURCES-ET-CONTRATS.md) pour limitations exactes. Les preuves CI au SHA d'étude sont bornées : Web E2E 178 PASS, MT1–8 27 tests PASS, APK DEV compile avec 67 tests pré-build, Django 4 498 tests dont 4 409 PASS/86 skips/2 failures+1 error exclusivement IA, PG cinq voies réussies avec Services interrompue et T33 restante, audit sécurité rouge. Mobile global actif lors du relevé, appareil réel non qualifié. Ces tests sont antérieurs/indépendants de la présente étude, aucune CI nouvelle n'a été lancée pour une proposition. Pas de certification de production.
+
+**Verdict de l'étude documentaire :** les 12 lots ont des livrables pour revue, avec limites de l'exhaustivité et de preuve explicites. Le bon prochain geste est une revue humaine de D01–D03 et D13, puis un GO borné pour qualifier le pilote Now. Ne pas déclencher une refonte généralisée ni une implémentation avant ce GO.
+
+
+## 7. Complément de clôture ratifié le 31 décembre 2026 à 21 h 18 CAT
+
+Les propositions historiques ci-dessus restent conservées. Le GO opérationnel du 30 décembre et le mandat explicite du 31 décembre ratifient maintenant l'objectif de produit mature, autonome, exploitable et commercialisable sans IA avancée (au-delà d'un MVP, de la bêta ou d'une CI verte). Le [plan directeur, §10](implementation/README.md#10-mandat-ratifié-du-31-décembre-2026-21-h-18-cat--maturité-exploitable-et-commercialisable-sans-ia) définit MC-1 à MC-4 comme critères de sortie de M70 : couverture Profile et huit archétypes Space par parcours réel ; chaîne commerciale et fabrique effective ; récupération/production/sécurité éprouvées ; release Android, conformité et exploitation commerciale. R7 reste une porte de qualification technique et bêta, mais M70 n'est clos commercialement que lorsque ces critères sont attestés et les reliquats non bloquants acceptés.
+
+Toutes les réalisations pertinentes convergent sur #522, après vérification de leur apport réellement absent du code courant (ne pas réouvrir les branches déjà absorbées). Platform #539 converge dans #522 lorsqu'elle est qualifiée. M90, IA avancée et systèmes intelligents restent hors exécution. Ce GO n'autorise aucune fusion dans main ni mise en production.

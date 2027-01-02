@@ -4,6 +4,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from requirements.contracts import RequirementAssessmentState, RequirementMode
+from subscriptions.billing_models import BillingPeriodUnit
 from subscriptions.contracts import RequirementDisclosure, RequirementFailurePolicy, RequirementPhase
 from subscriptions.evaluators import evaluator_definitions
 from subscriptions.models import FeatureDefinition, PlanBenefit, PlanVersion, SubscriptionPlan, technical_code_validator
@@ -68,6 +69,8 @@ def _parse_entitlement_value(feature, raw):
 
 
 class SubscriptionPlanForm(forms.ModelForm):
+    reason = forms.CharField(label="Motif de préparation", max_length=500, widget=forms.Textarea(attrs={"rows": 2}))
+
     class Meta:
         model = SubscriptionPlan
         fields = ["code", "plan_type", "subject_type", "is_default", "is_active"]
@@ -95,6 +98,42 @@ class PlanVersionForm(forms.ModelForm):
         }
 
     def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _style_fields(self)
+
+
+class PlanVersionCreateForm(PlanVersionForm):
+    reason = forms.CharField(label="Motif de préparation", max_length=500, widget=forms.Textarea(attrs={"rows": 2}))
+
+
+class PlanBillingTermsForm(forms.Form):
+    amount = forms.DecimalField(label="Montant", min_value=0, max_digits=12, decimal_places=2)
+    currency = forms.CharField(label="Devise", min_length=3, max_length=3)
+    billing_period_unit = forms.ChoiceField(
+        label="Période",
+        choices=(
+            (BillingPeriodUnit.DAY, "Jour"), (BillingPeriodUnit.WEEK, "Semaine"),
+            (BillingPeriodUnit.MONTH, "Mois"), (BillingPeriodUnit.YEAR, "Année"),
+        ),
+    )
+    billing_period_count = forms.IntegerField(label="Nombre de périodes", min_value=1)
+    payment_due_days = forms.IntegerField(label="Échéance de paiement (jours)", min_value=0)
+    grace_period_days = forms.IntegerField(label="Délai de grâce (jours)", min_value=0)
+    coverage_enabled = forms.TypedChoiceField(
+        label="Couverture de tiers", choices=(("no", "Non proposée"), ("yes", "Activée")),
+        coerce=lambda value: value == "yes", initial="no",
+    )
+    coverage_pricing_mode = forms.ChoiceField(
+        label="Tarif de couverture", choices=(("flat", "Forfait"), ("per_seat", "Par bénéficiaire")),
+        initial="flat",
+    )
+    coverage_max_quantity = forms.IntegerField(label="Plafond de bénéficiaires", min_value=1, initial=1)
+
+    def __init__(self, *args, terms=None, **kwargs):
+        if terms is not None:
+            initial = {field: getattr(terms, field) for field in self.base_fields}
+            initial["coverage_enabled"] = "yes" if terms.coverage_enabled else "no"
+            kwargs.setdefault("initial", initial)
         super().__init__(*args, **kwargs)
         _style_fields(self)
 
@@ -145,8 +184,31 @@ class RequirementFormBase(forms.Form):
     mandatory = forms.BooleanField(required=False, initial=True)
     disclosure = forms.ChoiceField(choices=RequirementDisclosure.choices)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, requirement=None, **kwargs):
+        if requirement is not None:
+            initial = {key: getattr(requirement, key) for key in (
+                "key", "title", "description", "mode", "evaluator_key", "disclosure", "position"
+            )}
+            initial.update(mandatory=requirement.is_mandatory, operator=requirement.config.get("operator", ""),
+                           threshold=requirement.config.get("value"))
+            for key in ("phase", "failure_policy", "grace_period_days"):
+                if hasattr(requirement, key):
+                    initial[key] = getattr(requirement, key)
+            kwargs.setdefault("initial", initial)
         super().__init__(*args, **kwargs)
+        if requirement is not None:
+            self.fields["key"].disabled = True
+            self.fields["key"].help_text = "Référence conservée pour cette condition."
+            labels = {
+                "key": "Référence", "title": "Intitulé", "description": "Description",
+                "mode": "Mode de vérification", "evaluator_key": "Critère automatique",
+                "operator": "Comparaison", "mandatory": "Condition obligatoire", "disclosure": "Visibilité",
+                "position": "Ordre", "phase": "Moment de vérification",
+                "failure_policy": "Si la condition n’est pas satisfaite", "grace_period_days": "Délai de grâce (jours)",
+            }
+            for field, label in labels.items():
+                if field in self.fields:
+                    self.fields[field].label = label
         _style_fields(self)
 
     def clean(self):
@@ -195,7 +257,7 @@ class EntitlementRequirementForm(RequirementFormBase):
 class EntitlementGrantForm(forms.Form):
     feature = forms.ModelChoiceField(queryset=FeatureDefinition.objects.none())
     value = forms.CharField(max_length=240)
-    reason = forms.CharField(max_length=500, widget=forms.Textarea(attrs={"rows": 3}))
+    reason = forms.CharField(max_length=320, widget=forms.Textarea(attrs={"rows": 3}))
     valid_until = forms.DateTimeField(required=False, widget=forms.DateTimeInput(attrs={"type": "datetime-local"}))
 
     def __init__(self, *args, subscription, **kwargs):
@@ -218,14 +280,6 @@ class EntitlementGrantForm(forms.Form):
             except ValidationError as exc:
                 self.add_error("value", exc)
         return cleaned
-
-
-class GrantRevokeForm(forms.Form):
-    reason = forms.CharField(max_length=500, widget=forms.Textarea(attrs={"rows": 2}))
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        _style_fields(self)
 
 
 class SubscriptionReviewForm(forms.Form):

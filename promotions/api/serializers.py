@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from activities.models import Activity
+from crm.canonical_models import Audience, AudienceStatus
 from crm.models import CommunicationCampaign
 from events.models import Event
 from organizations.models import Organization
@@ -42,6 +44,8 @@ class PromotionSerializer(serializers.ModelSerializer):
         read_only=True,
     )
     codes = PromotionCodeSerializer(many=True, read_only=True)
+    activity_id = serializers.UUIDField(source="canonical_targeting.activity_id", read_only=True, allow_null=True)
+    audience_id = serializers.UUIDField(source="canonical_targeting.audience_id", read_only=True, allow_null=True)
 
     class Meta:
         model = Promotion
@@ -51,6 +55,8 @@ class PromotionSerializer(serializers.ModelSerializer):
             "organization_name",
             "event_id",
             "event_title",
+            "activity_id",
+            "audience_id",
             "name",
             "description",
             "discount_type",
@@ -77,6 +83,12 @@ class PromotionCreateSerializer(serializers.Serializer):
     )
     event_id = serializers.PrimaryKeyRelatedField(
         source="event", queryset=Event.objects.all(), required=False, allow_null=True
+    )
+    activity_id = serializers.PrimaryKeyRelatedField(
+        source="activity", queryset=Activity.objects.all(), required=False, allow_null=True,
+    )
+    audience_id = serializers.PrimaryKeyRelatedField(
+        source="audience", queryset=Audience.objects.filter(status=AudienceStatus.ACTIVE), required=False, allow_null=True,
     )
     name = serializers.CharField(max_length=160)
     description = serializers.CharField(required=False, allow_blank=True)

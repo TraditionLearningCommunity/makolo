@@ -138,10 +138,30 @@ class Z6SurfaceBridgeTests(TestCase):
             f"/api/v1/me/occurrences/{self.occurrence.pk}/day-of/",
         )
         self.assertIn("open_day_of", data["capabilities"])
-        self.assertEqual(
-            data["links"]["live"],
-            f"/api/v1/me/occurrences/{self.occurrence.pk}/live/",
+        self.assertNotIn("live", data["links"])
+        self.assertNotIn("open_live", data["capabilities"])
+        day_of = self.client.get(data["links"]["day_of"])
+        self.assertEqual(day_of.status_code, 200)
+
+        # A real opt-in occurrence during its live phase provides both depths.
+        live = Occurrence.objects.create(
+            activity=self.activity, start_at=timezone.now()-timedelta(minutes=1),
+            end_at=timezone.now()+timedelta(hours=1),
+            status=OccurrenceStatus.SCHEDULED, live_enabled=True,
         )
+        Journey.objects.create(initiated_by=self.profile, beneficiary=self.profile,
+                               activity=self.activity, occurrence=live,
+                               workflow=WorkflowKind.REGISTRATION,
+                               status=JourneyStatus.CONFIRMED)
+        opened = self.client.get(f"/api/v1/occurrences/{live.pk}/")
+        self.assertEqual(opened.status_code, 200)
+        live_data = opened.json()["data"]
+        self.assertEqual(live_data["links"]["day_of"], f"/api/v1/me/occurrences/{live.pk}/day-of/")
+        self.assertEqual(live_data["links"]["live"], f"/api/v1/me/occurrences/{live.pk}/live/")
+        self.assertIn("open_day_of", live_data["capabilities"])
+        self.assertIn("open_live", live_data["capabilities"])
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(f"/api/v1/occurrences/{live.pk}/").status_code, 404)
 
     def test_outsider_cannot_use_occurrence_detail_to_discover_day_of(self):
         self.client.force_authenticate(self.other)

@@ -1,5 +1,7 @@
 from django.urls import path
 
+from .personal_context_web import PersonalScannerOccurrenceListView
+
 from .views import (
     AccessGateCreateView,
     AccessGateListView,
@@ -19,6 +21,7 @@ from .views import (
 app_name = "scanner"
 
 urlpatterns = [
+    path("personal-occurrences/", PersonalScannerOccurrenceListView.as_view(), name="personal-occurrences"),
     path("", ScannerHomeView.as_view(), name="home"),
     path("logs/", ScanLogListView.as_view(), name="logs"),
     path("gates/", AccessGateListView.as_view(), name="gates"),

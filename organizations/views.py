@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -8,8 +10,10 @@ from django.views.generic import CreateView, ListView, RedirectView, UpdateView
 
 from .console_context import authorized_spaces
 from .forms import OrganizationFollowPreferenceForm, OrganizationForm, OrganizationMemberForm
-from .models import Organization, OrganizationFollow, OrganizationVerificationStatus, SpaceLifecycle, TeamMembership
+from .follow_visibility import space_follow_subject_visible
+from .models import Organization, OrganizationFollow, SpaceLifecycle, TeamMembership
 from .permissions import user_can_manage_organization, user_can_manage_organization_team
+from subscriptions.ux_continuation import action_subscription_handoff, is_subscription_denial
 from .services import (
     add_or_update_member,
     create_organization,
@@ -39,6 +43,28 @@ class FollowingListView(LoginRequiredMixin, ListView):
 
     def get_queryset(self):
         return OrganizationFollow.objects.filter(user=self.request.user).select_related("organization")
+
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        for follow in context["follows"]:
+            space = follow.organization
+            follow.subject_public = space_follow_subject_visible(space)
+            follow.display_label = space.name if follow.subject_public else "Espace suivi"
+        return context
+
+    def post(self, request):
+        try:
+            follow_id = UUID(request.POST.get("follow_id", ""))
+        except (ValueError, TypeError):
+            return redirect("organizations:following")
+        follow = OrganizationFollow.objects.filter(pk=follow_id, user=request.user).first()
+        if follow is not None:
+            try:
+                unfollow_organization(follow=follow, user=request.user)
+            except OrganizationFollow.DoesNotExist:
+                pass
+        return redirect("organizations:following")
 
 
 class OrganizationCreateView(LoginRequiredMixin, CreateView):
@@ -187,6 +213,7 @@ class OrganizationMemberCreateView(LoginRequiredMixin, View):
         if not user_can_manage_organization_team(request.user, organization):
             raise PermissionDenied("Vous ne pouvez pas gérer cette équipe.")
         form = OrganizationMemberForm(request.POST)
+        subscription_handoff = None
         if form.is_valid():
             try:
                 user = find_user_for_team(email=form.cleaned_data["email"])
@@ -197,6 +224,14 @@ class OrganizationMemberCreateView(LoginRequiredMixin, View):
                     role=form.cleaned_data["role"],
                 )
             except (ValidationError, PermissionDenied) as exc:
+                if is_subscription_denial(exc):
+                    subscription_handoff = action_subscription_handoff(
+                        request, space=organization,
+                        action_url=reverse(
+                            "organizations:team-member-create",
+                            kwargs={"slug": organization.slug},
+                        ),
+                    )
                 form.add_error(None, "; ".join(getattr(exc, "messages", [str(exc)])))
             else:
                 messages.success(request, "Membre et responsabilité mis à jour.")
@@ -204,7 +239,8 @@ class OrganizationMemberCreateView(LoginRequiredMixin, View):
         return render(
             request,
             "organizations/member_form.html",
-            {"organization": organization, "space": organization, "form": form},
+            {"organization": organization, "space": organization, "form": form,
+             "subscription_handoff": subscription_handoff},
         )
 
 

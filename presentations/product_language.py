@@ -7,15 +7,7 @@ from commerce.models import PaymentMode
 from journeys.models import WorkflowKind
 
 
-ACCESS_STATUS_LABELS = {
-    AccessStatus.PENDING: "En attente",
-    AccessStatus.VALID: "Valide",
-    AccessStatus.USED: "Utilisé",
-    AccessStatus.CANCELLED: "Annulé",
-    AccessStatus.REVOKED: "Révoqué",
-    AccessStatus.EXPIRED: "Expiré",
-    AccessStatus.TRANSFERRED: "Transféré",
-}
+ACCESS_STATUS_LABELS = dict(AccessStatus.choices)
 
 
 @dataclass(frozen=True)

@@ -34,13 +34,20 @@ class AccountProfileWebTests(TestCase):
         # Appearance belongs to Settings, not to the Profile edit form.
         self.assertNotContains(response, 'name="appearance"')
         self.assertContains(response, reverse("account:settings"))
-        # The authenticated account menu may show its own e-mail; the Profile
-        # presentation must not disclose it in the main personal surface.
+        # The authenticated owner now has a read-only address and a separate
+        # verified-address management link. It is not an editable profile field
+        # and another authenticated user must not receive this address.
         main_content = response.content.decode().split('<main id="main-content"', 1)[1].split("</main>", 1)[0]
-        self.assertNotIn(self.user.email, main_content)
+        self.assertIn(self.user.email, main_content)
+        self.assertNotIn('name="email"', main_content)
+        self.assertContains(response, reverse("account:email-settings"))
         self.assertContains(response, "js/theme-preference.js")
         self.assertFalse(UserProfile.objects.filter(user=self.user).exists())
         self.assertFalse(NotificationPreference.objects.filter(user=self.user).exists())
+
+        other = User.objects.create_user(username="other-profile", email="other-profile@example.test")
+        self.client.force_login(other)
+        self.assertNotContains(self.client.get(reverse("account:profile")), self.user.email)
 
     def test_profile_update_updates_user_and_user_profile(self):
         self.client.force_login(self.user)

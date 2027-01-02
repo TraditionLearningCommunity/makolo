@@ -7,6 +7,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from organizations.permissions import organization_has_public_profile
 from notifications.models import NotificationCategory, NotificationKind
 from notifications.services import create_notification
 from promotions.models import PromotionCode
@@ -23,7 +24,7 @@ from .models import (
     MembershipStatus,
     MembershipSubscription,
 )
-from .permissions import user_can_manage_loyalty_finance, user_can_manage_loyalty_strategy
+from .permissions import user_can_manage_loyalty_finance, user_can_manage_loyalty_strategy, user_can_view_loyalty_workspace
 
 
 def _notify(user, *, title, message, dedup_key, organization_id):
@@ -47,7 +48,7 @@ def get_or_create_account(program, user):
 
 
 def recalculate_tier(account):
-    account = LoyaltyAccount.objects.select_for_update().select_related("program", "current_tier").get(pk=account.pk)
+    account = LoyaltyAccount.objects.select_for_update(of=("self", "program")).select_related("program", "current_tier").get(pk=account.pk)
     tier = (
         account.program.tiers.filter(is_active=True, threshold_points__lte=account.lifetime_earned)
         .order_by("-threshold_points", "name")
@@ -106,7 +107,7 @@ def _credit_points(*, program, user, points, kind, description, idempotency_key,
     if existing:
         return existing
     account = get_or_create_account(program, user)
-    account = LoyaltyAccount.objects.select_for_update().select_related("current_tier", "program", "user").get(pk=account.pk)
+    account = LoyaltyAccount.objects.select_for_update(of=("self", "program")).select_related("current_tier", "program", "user").get(pk=account.pk)
     try:
         with transaction.atomic():
             entry = LoyaltyLedgerEntry.objects.create(
@@ -257,12 +258,25 @@ def _create_private_benefit_code(*, promotion, created_by, starts_at, ends_at, p
 
 
 @transaction.atomic
-def request_membership(*, user, plan):
+def request_membership(*, user, plan, expected_price=None, expected_currency=None, expected_duration_days=None):
     if not getattr(user, "is_authenticated", False):
         raise PermissionDenied("Connectez-vous pour rejoindre ce membership.")
     plan = MembershipPlan.objects.select_for_update().select_related("program", "program__organization").get(pk=plan.pk)
+    if not (
+        organization_has_public_profile(plan.program.organization)
+        or user_can_view_loyalty_workspace(user, plan.program.organization)
+        or LoyaltyAccount.objects.filter(program=plan.program, user=user).exists()
+        or MembershipSubscription.objects.filter(program=plan.program, user=user).exists()
+    ):
+        raise PermissionDenied("Ce programme n'est pas accessible.")
     if not plan.is_active or not plan.program.is_active:
         raise ValidationError("Ce membership n'est pas disponible.")
+    if expected_price is not None and (
+        plan.price != expected_price
+        or plan.currency != expected_currency
+        or plan.duration_days != expected_duration_days
+    ):
+        raise ValidationError("Les conditions de cette formule ont changé. Consultez-les avant de confirmer.")
     current = MembershipSubscription.objects.filter(
         program=plan.program,
         user=user,
@@ -292,7 +306,7 @@ def request_membership(*, user, plan):
 
 @transaction.atomic
 def activate_membership(*, subscription, actor, free_self_activation=False):
-    subscription = MembershipSubscription.objects.select_for_update().select_related(
+    subscription = MembershipSubscription.objects.select_for_update(of=("self", "plan", "program")).select_related(
         "program", "program__organization", "plan", "plan__benefit_promotion", "user"
     ).get(pk=subscription.pk)
     if subscription.status == MembershipStatus.ACTIVE:
@@ -351,7 +365,7 @@ def activate_membership(*, subscription, actor, free_self_activation=False):
 
 @transaction.atomic
 def cancel_membership(*, subscription, actor):
-    subscription = MembershipSubscription.objects.select_for_update().select_related("program__organization", "user", "benefit_code").get(pk=subscription.pk)
+    subscription = MembershipSubscription.objects.select_for_update(of=("self", "program")).select_related("program__organization", "user", "benefit_code").get(pk=subscription.pk)
     is_owner = getattr(actor, "is_authenticated", False) and actor.pk == subscription.user_id
     if not is_owner and not user_can_manage_loyalty_finance(actor, subscription.program.organization):
         raise PermissionDenied("Vous ne pouvez pas annuler cette adhésion.")
@@ -360,9 +374,11 @@ def cancel_membership(*, subscription, actor):
     subscription.status = MembershipStatus.CANCELLED
     subscription.cancelled_at = timezone.now()
     subscription.save(update_fields=["status", "cancelled_at", "updated_at"])
-    if subscription.benefit_code_id and subscription.benefit_code.is_active:
-        subscription.benefit_code.is_active = False
-        subscription.benefit_code.save(update_fields=["is_active", "updated_at"])
+    if subscription.benefit_code_id:
+        code = PromotionCode.objects.select_for_update().filter(pk=subscription.benefit_code_id).first()
+        if code and code.is_active:
+            code.is_active = False
+            code.save(update_fields=["is_active", "updated_at"])
     return subscription
 
 
@@ -378,22 +394,24 @@ def expire_due_memberships(*, now=None, limit=200):
     count = 0
     for subscription_id in ids:
         with transaction.atomic():
-            subscription = MembershipSubscription.objects.select_for_update().select_related("benefit_code").get(pk=subscription_id)
+            subscription = MembershipSubscription.objects.select_for_update(of=("self",)).select_related("benefit_code").get(pk=subscription_id)
             if subscription.status != MembershipStatus.ACTIVE or not subscription.ends_at or subscription.ends_at > now:
                 continue
             subscription.status = MembershipStatus.EXPIRED
             subscription.expired_at = now
             subscription.save(update_fields=["status", "expired_at", "updated_at"])
-            if subscription.benefit_code_id and subscription.benefit_code.is_active:
-                subscription.benefit_code.is_active = False
-                subscription.benefit_code.save(update_fields=["is_active", "updated_at"])
+            if subscription.benefit_code_id:
+                code = PromotionCode.objects.select_for_update().filter(pk=subscription.benefit_code_id).first()
+                if code and code.is_active:
+                    code.is_active = False
+                    code.save(update_fields=["is_active", "updated_at"])
             count += 1
     return count
 
 
 @transaction.atomic
 def redeem_reward(*, user, reward, idempotency_key=None):
-    reward = LoyaltyReward.objects.select_for_update().select_related("program", "program__organization", "promotion", "created_by").get(pk=reward.pk)
+    reward = LoyaltyReward.objects.select_for_update(of=("self", "program")).select_related("program", "program__organization", "promotion", "created_by").get(pk=reward.pk)
     request_key = (idempotency_key or "").strip()
     ledger_key = None
     if request_key:

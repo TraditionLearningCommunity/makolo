@@ -1,0 +1,128 @@
+Using existing test database for alias 'default' ('/tmp/makolo-p28-proof/baseline.sqlite3')...
+test_legacy_order_totals_become_financial_snapshot_without_inventing_provider_truth (commerce.test_m9c_migrations.CommerceFinancialSnapshotMigrationTests.test_legacy_order_totals_become_financial_snapshot_without_inventing_provider_truth) ... ERROR
+setUpClass (conversations.test_exchange_migration.ExchangeMigrationTests) ... ERROR
+
+======================================================================
+ERROR: test_legacy_order_totals_become_financial_snapshot_without_inventing_provider_truth (commerce.test_m9c_migrations.CommerceFinancialSnapshotMigrationTests.test_legacy_order_totals_become_financial_snapshot_without_inventing_provider_truth)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/sqlite3/base.py", line 360, in execute
+    return super().execute(query, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: CHECK constraint failed: auth_role_scope_organization_valid
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/commerce/test_m9c_migrations.py", line 29, in test_legacy_order_totals_become_financial_snapshot_without_inventing_provider_truth
+    executor.migrate(self.migrate_from)
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/migrations/executor.py", line 141, in migrate
+    state = self._migrate_all_backwards(plan, full_plan, fake=fake)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/migrations/executor.py", line 219, in _migrate_all_backwards
+    self.unapply_migration(states[migration], migration, fake=fake)
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/migrations/executor.py", line 282, in unapply_migration
+    state = migration.unapply(state, schema_editor)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/migrations/migration.py", line 193, in unapply
+    operation.database_backwards(
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/migrations/operations/models.py", line 1277, in database_backwards
+    schema_editor.add_constraint(model, constraint)
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/sqlite3/schema.py", line 489, in add_constraint
+    self._remake_table(model)
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/sqlite3/schema.py", line 253, in _remake_table
+    self.execute(
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/base/schema.py", line 204, in execute
+    cursor.execute(sql, params)
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/utils.py", line 91, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/sqlite3/base.py", line 360, in execute
+    return super().execute(query, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: CHECK constraint failed: auth_role_scope_organization_valid
+
+======================================================================
+ERROR: setUpClass (conversations.test_exchange_migration.ExchangeMigrationTests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/sqlite3/base.py", line 360, in execute
+    return super().execute(query, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: UNIQUE constraint failed: django_content_type.app_label, django_content_type.model
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/base/creation.py", line 163, in deserialize_db_from_string
+    obj.save()
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/core/serializers/base.py", line 265, in save
+    models.Model.save_base(self.object, using=using, raw=True, **kwargs)
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/models/base.py", line 1008, in save_base
+    updated = self._save_table(
+              ^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/models/base.py", line 1169, in _save_table
+    results = self._do_insert(
+              ^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/models/base.py", line 1210, in _do_insert
+    return manager._insert(
+           ^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/models/query.py", line 1873, in _insert
+    return query.get_compiler(using=using).execute_sql(returning_fields)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/models/sql/compiler.py", line 1882, in execute_sql
+    cursor.execute(sql, params)
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/utils.py", line 91, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/db/backends/sqlite3/base.py", line 360, in execute
+    return super().execute(query, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: UNIQUE constraint failed: django_content_type.app_label, django_content_type.model
+
+----------------------------------------------------------------------
+Ran 1 test in 619.100s
+
+FAILED (errors=2)
+Preserving test database for alias 'default' ('/tmp/makolo-p28-proof/baseline.sqlite3')...
+Found 2 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: allauth, channels, drf_spectacular, facebook, google, messages, microsoft, openid_connect, projector, rest_framework, rest_framework_simplejwt, staticfiles
+[Ligne longue de rendu ou valeur fixture omise]
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+System check identified no issues (0 silenced).

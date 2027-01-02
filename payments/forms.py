@@ -1,10 +1,10 @@
 from django import forms
-from django.conf import settings
 
 from authorization.services import has_platform_authority
-from events.permissions import user_can_manage_event
+from events.permissions import user_can_manage_event_finance
 
 from .models import PaymentMethod, PaymentProvider
+from .providers import sandbox_payment_enabled
 
 
 class PaymentStartForm(forms.Form):
@@ -19,11 +19,11 @@ class PaymentStartForm(forms.Form):
         self.order = order
         self.user = user
         provider_choices = []
-        if getattr(settings, "PAYMENTS_SANDBOX_ENABLED", False):
+        if sandbox_payment_enabled():
             provider_choices.append(
                 (PaymentProvider.SANDBOX, PaymentProvider.SANDBOX.label)
             )
-        if order and user and user_can_manage_event(user, order.event):
+        if order and user and user_can_manage_event_finance(user, order.event):
             provider_choices.append(
                 (PaymentProvider.MANUAL, PaymentProvider.MANUAL.label)
             )
@@ -48,7 +48,7 @@ class CommercePaymentStartForm(forms.Form):
         self.order = order
         self.user = user
         provider_choices = []
-        if getattr(settings, "PAYMENTS_SANDBOX_ENABLED", False):
+        if sandbox_payment_enabled():
             provider_choices.append((PaymentProvider.SANDBOX, PaymentProvider.SANDBOX.label))
         if user and has_platform_authority(user):
             provider_choices.append((PaymentProvider.MANUAL, PaymentProvider.MANUAL.label))

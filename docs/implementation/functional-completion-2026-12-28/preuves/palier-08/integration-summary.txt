@@ -1,0 +1,51 @@
+Tests autonomes agent (SQLite isolé et widget) :
+archive/q05-crm-p08-evidence/django.log:Ran 52 tests in 23.140s
+archive/q05-crm-p08-evidence/django.log:OK
+archive/q05-crm-p08-evidence/django-crm.log:Ran 50 tests in 18.758s
+archive/q05-crm-p08-evidence/django-crm.log:OK
+archive/q05-crm-p08-evidence/django-final.log:Ran 3 tests in 1.696s
+archive/q05-crm-p08-evidence/django-final.log:OK
+archive/q04-p07-evidence/django-final.log:Ran 30 tests in 11.714s
+archive/q04-p07-evidence/django-final.log:OK
+
+Flutter intégré :
+00:07 +23: All tests passed!
+00:01 +1: All tests passed!
+Analyzing mobile...
+No issues found! (ran in 7.8s)
+Formatted 680 files (0 changed) in 6.38 seconds.
+
+Chromium synthétique Event :
+127.0.0.1 - - [28/Dec/2026 23:09:19] "GET /static/js/workspace-runtime.js HTTP/1.1" 200 7159
+127.0.0.1 - - [28/Dec/2026 23:09:19] "GET /static/js/desktop-power.js HTTP/1.1" 200 6758
+127.0.0.1 - - [28/Dec/2026 23:09:19] "GET /static/js/capability-loader.js HTTP/1.1" 200 1627
+127.0.0.1 - - [28/Dec/2026 23:09:19] "GET /static/js/makolo-interactions.js HTTP/1.1" 200 4807
+127.0.0.1 - - [28/Dec/2026 23:09:19] "GET /static/js/makolo-interactions-f2.js HTTP/1.1" 200 22151
+127.0.0.1 - - [28/Dec/2026 23:09:19] "GET /static/js/space-us-layout.js HTTP/1.1" 200 1988
+127.0.0.1 - - [28/Dec/2026 23:09:19] "GET /static/js/mark-intake.js HTTP/1.1" 200 58201
+127.0.0.1 - - [28/Dec/2026 23:09:19] "GET /static/js/conversations-entry-cache.js HTTP/1.1" 200 2964
+127.0.0.1 - - [28/Dec/2026 23:09:19] "GET /static/js/conversations-messaging.js HTTP/1.1" 200 47297
+{
+  "n2_event_waitlist": true,
+  "actual_entry": "waiting",
+  "quantity": 2,
+  "new_orders": 0
+}
+
+Django PostgreSQL 16.2 – reproduction finale isolée :
+python manage.py test --noinput --keepdb --verbosity=2 crm tickets.tests tickets.test_commerce_capacity_concurrency tickets.test_waitlist_transfer discovery.api.test_event_waitlist_preparation
+Base de recette synthétique locale, catalogue restauré 23/87/185. Ni production ni service de communication réel.
+No changes detected
+  No migrations to apply.
+test_manual_org_consent_does_not_mutate_global_account_preference (crm.test_growth.CRMDataModelGrowthTests.test_manual_org_consent_does_not_mutate_global_account_preference) ... ok
+test_opted_in_marketing_campaign_sends_email_and_in_app_notification (crm.tests.EventCRMTests.test_opted_in_marketing_campaign_sends_email_and_in_app_notification) ... ok
+test_scheduled_campaign_is_launched_by_autopilot_processor (crm.tests.EventCRMTests.test_scheduled_campaign_is_launched_by_autopilot_processor) ... ok
+test_unsubscribe_token_is_scoped_to_organizer_not_global_account (crm.tests.EventCRMTests.test_unsubscribe_token_is_scoped_to_organizer_not_global_account) ... ok
+test_group_gate_public_read_and_direct_write (discovery.api.test_event_waitlist_preparation.EventWaitlistPreparationTests.test_group_gate_public_read_and_direct_write) ... WARNING django.request: Not Found: /api/v1/events/makolo-ticket-test/ticket-types/
+test_real_sold_out_waitlist_from_web_and_api (discovery.api.test_event_waitlist_preparation.EventWaitlistPreparationTests.test_real_sold_out_waitlist_from_web_and_api) ... ok
+test_ticket_types_keep_exact_sessions_and_closed_session_cannot_join (discovery.api.test_event_waitlist_preparation.EventWaitlistPreparationTests.test_ticket_types_keep_exact_sessions_and_closed_session_cannot_join) ... WARNING django.request: Bad Request: /api/v1/tickets/waitlist/
+test_three_simultaneous_checkouts_get_at_most_two_places (tickets.test_commerce_capacity_concurrency.EventCommerceCapacityConcurrencyTests.test_three_simultaneous_checkouts_get_at_most_two_places) ... ok
+Ran 80 tests in 68.667s
+OK
+  No migrations to apply.
+Journal final : zéro deadlock/consumer failed. Première suite élargie interrompue au test de migration historique après attente prolongée; résultat non comptabilisé.

@@ -6,7 +6,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from authorization.constants import PermissionCode
+from core.api.privacy import PrivateNoStoreMixin
+from authorization.constants import PermissionCode, SystemRoleCode
 from authorization.models import AuthorityScope
 from authorization.selectors import current_mandates
 from authorization.services import can
@@ -21,6 +22,7 @@ from organizations.services import (
 )
 from organizations.team_responsibilities import (
     remove_member_from_space,
+    space_ownership_options,
     transfer_space_ownership,
     update_member_space_responsibility,
 )
@@ -144,8 +146,18 @@ class SpaceRestoreAPIView(APIView):
         return Response(build_space_workspace(request.user, space))
 
 
-class SpaceOwnershipTransferAPIView(APIView):
+class SpaceOwnershipTransferAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [IsAuthenticated]
+
+    def get(self, request, slug):
+        space = get_object_or_404(workspace_spaces(request.user), slug=slug)
+        try:
+            result = space_ownership_options(actor=request.user, space=space)
+        except (DjangoPermissionDenied, DjangoValidationError) as exc:
+            _raise_domain_error(exc)
+        response = Response(result)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
     def post(self, request, slug):
         space = get_object_or_404(workspace_spaces(request.user), slug=slug)
@@ -158,14 +170,31 @@ class SpaceOwnershipTransferAPIView(APIView):
             team__is_default=True,
         )
         try:
-            transfer_space_ownership(
+            target = transfer_space_ownership(
                 membership=membership,
                 actor=request.user,
                 relinquish_current_owner=serializer.validated_data["relinquish_current_owner"],
+                expected_target_owner=serializer.validated_data.get("expected_target_owner"),
+                expected_target_profile_id=serializer.validated_data.get("expected_target_profile_id"),
             )
         except (DjangoPermissionDenied, DjangoValidationError) as exc:
             _raise_domain_error(exc)
-        return Response(build_space_workspace(request.user, space))
+        relinquished = serializer.validated_data["relinquish_current_owner"]
+        # The existing service returns only after the transactional grant and
+        # optional relinquishment. A receipt describes this effect, not a
+        # promise that the participants' future mandates cannot change.
+        payload = build_space_workspace(request.user, space) or {}
+        payload["ownership_change"] = {
+            "space_id": str(space.pk),
+            "actor_profile_id": str(request.user.pk),
+            "target_membership_id": str(membership.pk),
+            "target_profile_id": str(target.profile_id),
+            "kind": "ownership_transmitted" if relinquished else "coowner_added",
+            "actor_relinquished": relinquished,
+        }
+        response = Response(payload)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 
@@ -175,7 +204,7 @@ def _require_team_manage(user, space):
 
 
 def _team_membership_row(membership, space):
-    standard = (
+    standards = list(
         current_mandates()
         .filter(
             profile=membership.user,
@@ -183,8 +212,15 @@ def _team_membership_row(membership, space):
             space=space,
             role__is_system=True,
         )
-        .order_by("pk")
-        .first()
+        .select_related("role")
+        .order_by("role__name", "pk")
+    )
+    # A single compatibility label must never hide the additive role set.
+    primary = next(
+        (item for item in standards if item.role.code == SystemRoleCode.SPACE_OWNER),
+        # Newest effective grant (stable code tie-break), not a random UUID.
+        max(standards, key=lambda item: (item.granted_at, item.role.code))
+        if standards else None,
     )
     return {
         "id": str(membership.pk),
@@ -194,7 +230,11 @@ def _team_membership_row(membership, space):
             "email": membership.user.email,
         },
         "status": membership.status,
-        "responsibility": standard.role.code if standard else None,
+        "responsibility": primary.role.code if primary else None,
+        "roles": [
+            {"code": item.role.code, "label": item.role.name}
+            for item in standards
+        ],
     }
 
 

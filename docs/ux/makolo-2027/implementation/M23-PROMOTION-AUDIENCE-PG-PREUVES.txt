@@ -1,0 +1,32 @@
+M23/M24 R1 — réserve P44, preuve locale synthétique
+Base backend identique P48 81b747d6535cb51a33ec955d71ac184334cd84c5
+Python 3.12.16
+PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) on x86_64-pc-linux-gnu
+Profil requirements.txt seul ; instance locale indépendante, aucune donnée réelle.
+
+python manage.py test promotions.test_activity_target_handoff promotions.test_concurrency --verbosity 2
+Creating test database for alias 'default' ('test_m23_audience_synthetic')...
+Found 7 test(s).
+[273 opérations de migration appliquées OK ; trace intégrale conservée localement]
+test_api_create_reads_explicit_target_and_workspace_list_stays_scoped (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_api_create_reads_explicit_target_and_workspace_list_stays_scoped) ... [warnings HTTP 400/403 attendus] ok
+test_legacy_event_quote_cannot_bypass_canonical_activity_target (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_legacy_event_quote_cannot_bypass_canonical_activity_target) ... ok
+test_omitted_audience_on_web_edit_does_not_make_restricted_code_public (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_omitted_audience_on_web_edit_does_not_make_restricted_code_public) ... [warning HTTP 403 attendu] ok
+test_web_create_edit_and_toggle_preserve_non_event_owner_and_checkout (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_web_create_edit_and_toggle_preserve_non_event_owner_and_checkout) ... ok
+test_web_refuses_foreign_target_and_incompatible_canonical_offer (promotions.test_activity_target_handoff.PromotionActivityHandoffTests.test_web_refuses_foreign_target_and_incompatible_canonical_offer) ... ok
+test_quota_one_allows_only_one_concurrent_commerce_order (promotions.test_concurrency.CommercePromotionConcurrencyTests.test_quota_one_allows_only_one_concurrent_commerce_order) ... ok
+test_legacy_omission_preserves_latest_restricted_audience_after_concurrent_owner_edit (promotions.test_concurrency.PromotionAudienceConcurrencyTests.test_legacy_omission_preserves_latest_restricted_audience_after_concurrent_owner_edit) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 8.944s
+
+OK
+Destroying test database for alias 'default' ('test_m23_audience_synthetic')...
+ OK
+System check identified no issues (0 silenced).
+
+Code retour 0 ; syntaxe Python et git diff --check réussis.
+Arrêt PG1 :
+LOG: received fast shutdown request
+LOG: database system is shut down
+PG1 stopped
+Aucune recette de production, aucun skip ni test désactivé.

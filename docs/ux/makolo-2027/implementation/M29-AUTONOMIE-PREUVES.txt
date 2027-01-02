@@ -1,0 +1,56 @@
+M29.1/2/7/8 — extrait des sorties locales réellement obtenues
+Base : 59f420b6b4609b72cb2e88c20b0b8ef098fc7ed0 ; main : c08012ae7684350d9a1e5dec42bd58ffba17f9fc
+Python 3.12.16, Linux, venv base requirements.txt seul, DB SQLite synthétique.
+
+python -m pip check
+No broken requirements found.
+python scripts/check_dependency_profiles.py
+runtime dependency profiles: ok
+python manage.py check
+System check identified no issues (0 silenced).
+python manage.py makemigrations --check --dry-run
+No changes detected
+
+Probe initial imports:
+crawlee: absent
+playwright: absent
+tldextract: absent
+browserforge: absent
+crawlee: loaded=False
+playwright: loaded=False
+tldextract: loaded=False
+browserforge: loaded=False
+observer.django_runtime: loaded=False
+prospector.django_runtime: loaded=False
+interpreter.django_runtime: loaded=False
+resolver.django_runtime: loaded=False
+mayele: loaded=False
+storage models: {'prospector_storage': 8, 'observer_storage': 8, 'interpreter_storage': 3, 'resolver_storage': 2, 'intelligence': 3}
+
+python scripts/check_dependency_profiles.py --verify-web-runtime
+web startup: WSGI/ASGI and URL registry initialized without acquisition packages or worker runtimes
+web startup: actor storage models preserved
+runtime dependency profiles: ok
+python -m unittest scripts.test_check_dependency_profiles
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.003s
+
+OK
+
+python manage.py test core.test_personal_surface_orchestration core.test_now_continuation core.test_ongoing_continuation core.test_mark_receipt_continuations accounts.test_task24_identity discovery.api.test_projections --verbosity 1
+Creating test database for alias 'default'...
+[réponses HTTP de refus 400/404 des scénarios négatifs et points du runner, identifiants de fixtures omis]
+----------------------------------------------------------------------
+Ran 38 tests in 4.438s
+
+OK
+Destroying test database for alias 'default'...
+Found 38 test(s).
+System check identified no issues (0 silenced).
+
+python -m pip install --dry-run --no-cache-dir --report agents-dry-run.json -r requirements-agents.txt
+Would install Protego-0.7.0 annotated-types-0.9.0 apify_fingerprint_datapoints-0.17.0 async-timeout-5.0.1 browserforge-2.1.1 cachetools-8.0.5 colorama-0.4.6 crawlee-1.10.1 filelock-4.7.0 greenlet-3.5.6 impit-0.15.4 more-itertools-11.2.1 multidict-7.3.0 playwright-1.66.1 propcache-0.5.4 psutil-7.2.2 pydantic-2.14.4 pydantic-settings-2.16.4 pydantic_core-2.50.5 requests-file-3.0.1 tldextract-5.3.2 typing-inspection-0.4.5 yarl-1.25.1
+Would install count 23
+Web dists 79
+[aucune installation du profil agents ni navigateur effectuée]

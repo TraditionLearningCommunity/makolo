@@ -1,0 +1,28 @@
+{
+  "n": 22,
+  "statut": {
+    "W02": "PASS",
+    "R01a": "PASS",
+    "R01b": "PASS",
+    "R01c": "PASS",
+    "R03a": "PASS",
+    "W07": "PASS",
+    "W08": "PASS",
+    "W09": "PASS",
+    "W10": "PASS",
+    "W11": "PASS",
+    "R06a": "PASS",
+    "R07a": "PASS",
+    "R03-R05-R12b": "PASS",
+    "R09a": "PASS",
+    "W01": "PASS",
+    "W04": "PASS",
+    "W03": "PASS",
+    "W05": "PASS",
+    "W06": "PASS",
+    "R12a": "PASS",
+    "W13": "PASS",
+    "W12": "PASS"
+  },
+  "note": "Contrôles successifs sur même code et copie de recette, W06 et R12a états synthétiques historiques, W10 reprise du même accès"
+}

@@ -4,6 +4,9 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 source scripts/e2e-env.sh
 
+# Qualify the error-ledger itself before starting the browser suite.
+node --test e2e/helpers/network-faults.test.mjs
+
 if [[ "${E2E_SKIP_PREP:-0}" != "1" ]]; then
   bash scripts/prepare-e2e.sh
 fi

@@ -1,0 +1,10 @@
+Using existing test database for alias 'default'...
+WARNING django.request: Not Found: /spaces/collectif-sans-autorite/
+........
+----------------------------------------------------------------------
+Ran 8 tests in 2.930s
+
+OK
+Preserving test database for alias 'default'...
+Found 8 test(s).
+System check identified no issues (0 silenced).

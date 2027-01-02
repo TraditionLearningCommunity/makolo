@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.db.models import F, Q
 
 from .contracts import ImpactChannel, RecognitionLedgerKind, RecognitionWindowStatus, TemporalProfile
@@ -92,7 +92,7 @@ class RecognitionPolicy(models.Model):
             raise ValidationError({"standard_window_hours": "La fenêtre doit être comprise entre 1 et 168 heures."})
         if self.pk:
             previous = RecognitionPolicy.objects.filter(pk=self.pk).first()
-            if previous and previous.status in {PolicyStatus.ACTIVE, PolicyStatus.SUPERSEDED, PolicyStatus.RETIRED}:
+            if previous and previous.status in {PolicyStatus.SCHEDULED, PolicyStatus.ACTIVE, PolicyStatus.SUPERSEDED, PolicyStatus.RETIRED}:
                 protected = (
                     "code", "version", "name", "description", "effective_from", "effective_until",
                     "parameters", "standard_window_hours",
@@ -100,12 +100,19 @@ class RecognitionPolicy(models.Model):
                 if any(getattr(previous, field) != getattr(self, field) for field in protected):
                     raise ValidationError("Une Policy publiée est immuable. Clonez-la dans une nouvelle version.")
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
+        if not self._state.adding:
+            current = type(self).objects.select_for_update().get(pk=self.pk)
+            if current.status != self.status:
+                raise ValidationError("La Policy a changé depuis son ouverture. Rechargez-la.")
         self.full_clean()
         return super().save(*args, **kwargs)
 
+    @transaction.atomic
     def delete(self, *args, **kwargs):
-        if self.status not in {PolicyStatus.DRAFT, PolicyStatus.SIMULATED}:
+        current = type(self).objects.select_for_update().get(pk=self.pk)
+        if current.status not in {PolicyStatus.DRAFT, PolicyStatus.SIMULATED}:
             raise ValidationError("Une Policy publiée ne peut pas être supprimée.")
         return super().delete(*args, **kwargs)
 
@@ -154,14 +161,29 @@ class RecognitionRule(models.Model):
             if previous and previous.policy.status not in {PolicyStatus.DRAFT, PolicyStatus.SIMULATED}:
                 raise ValidationError("Les Rules d’une Policy publiée sont immuables. Clonez la Policy.")
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
-        if self.policy_id and self.policy.status not in {PolicyStatus.DRAFT, PolicyStatus.SIMULATED} and not self._state.adding:
-            raise ValidationError("Les Rules d’une Policy publiée sont immuables. Clonez la Policy.")
+        if self.policy_id:
+            # Ordinary owner edits serialize with simulation/publication at the
+            # same Policy row. Reassignment locks both Policies in stable order.
+            policy_ids = {self.policy_id}
+            if not self._state.adding:
+                previous_id = type(self).objects.filter(pk=self.pk).values_list("policy_id", flat=True).first()
+                if previous_id is not None:
+                    policy_ids.add(previous_id)
+            locked = {policy.pk: policy for policy in
+                      RecognitionPolicy.objects.filter(pk__in=policy_ids).order_by("pk").select_for_update()}
+            if any(policy.status not in {PolicyStatus.DRAFT, PolicyStatus.SIMULATED} for policy in locked.values()):
+                raise ValidationError("Les Rules d’une Policy publiée sont immuables. Clonez la Policy.")
+            if self.policy_id in locked:
+                self.policy = locked[self.policy_id]
         self.full_clean()
         return super().save(*args, **kwargs)
 
+    @transaction.atomic
     def delete(self, *args, **kwargs):
-        if self.policy.status not in {PolicyStatus.DRAFT, PolicyStatus.SIMULATED}:
+        current_policy = RecognitionPolicy.objects.select_for_update().get(pk=self.policy_id)
+        if current_policy.status not in {PolicyStatus.DRAFT, PolicyStatus.SIMULATED}:
             raise ValidationError("Les Rules d’une Policy publiée ne peuvent pas être supprimées.")
         return super().delete(*args, **kwargs)
 
@@ -533,6 +555,45 @@ class RewardDefinition(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.points_cost} crédits)"
+
+
+class RecognitionCreditValuation(models.Model):
+    """Optional Platform-governed monetary indication for Recognition credits.
+
+    This is *not* a payable, exchange operation, withdrawal right or ledger.
+    Recognition remains the owner of the calculation; Payment owns money.
+    """
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    currency = models.CharField(max_length=3)
+    amount_per_credit = models.DecimalField(max_digits=18, decimal_places=8)
+    is_active = models.BooleanField(default=False)
+    version = models.PositiveIntegerField(default=1)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(id=1), name="rec_value_singleton"),
+            models.CheckConstraint(
+                condition=Q(amount_per_credit__gt=0),
+                name="rec_value_positive_amount",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.pk != 1:
+            errors["id"] = "Une seule valorisation Recognition est autorisée."
+        if not self.currency or len(self.currency) != 3 or not self.currency.isalpha() or self.currency != self.currency.upper():
+            errors["currency"] = "Une devise ISO à trois lettres est requise."
+        if self.amount_per_credit is None or self.amount_per_credit <= 0:
+            errors["amount_per_credit"] = "La valeur d'un crédit doit être positive."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
 
 class RecognitionRedemption(models.Model):

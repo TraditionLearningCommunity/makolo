@@ -283,9 +283,18 @@ void main() {
           responsibility: 'all',
           marker: 'A',
         ),
-        'selection': {'state': 'available'},
+        'selection': {'state': 'partial'},
         'items': [
-          {'id': 'a-1'},
+          {
+            'id': 'a-1',
+            'human_context': 'Départ A',
+            'state_meaning': 'Départ en cours',
+            'why_now': {
+              'reason': 'occurrence_ongoing',
+              'meaning': 'Le départ se déroule.',
+            },
+            'response': {'type': 'understand'},
+          },
         ],
       },
     );
@@ -300,10 +309,28 @@ void main() {
           responsibility: 'all',
           marker: 'B',
         ),
-        'selection': {'state': 'available'},
+        'selection': {'state': 'partial'},
         'items': [
-          {'id': 'b-1'},
-          {'id': 'b-2'},
+          {
+            'id': 'b-1',
+            'human_context': 'Départ B',
+            'state_meaning': 'Départ en cours',
+            'why_now': {
+              'reason': 'occurrence_ongoing',
+              'meaning': 'Le départ se déroule.',
+            },
+            'response': {'type': 'understand'},
+          },
+          {
+            'id': 'b-2',
+            'human_context': 'Dossier B',
+            'state_meaning': 'Dossier soumis',
+            'why_now': {
+              'reason': 'service_case_pending',
+              'meaning': 'Le dossier attend une suite.',
+            },
+            'response': {'type': 'wait'},
+          },
         ],
       },
     );
@@ -326,23 +353,92 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildMakoloTheme(),
-        home: SpaceShellRootScreen(
-          runtime: runtime,
-          surface: SpaceShellSurface.now,
+        home: Scaffold(
+          body: SpaceShellRootScreen(
+            runtime: runtime,
+            surface: SpaceShellSurface.now,
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('1 élément à consulter.'), findsOneWidget);
+    expect(find.text('Départ A'), findsOneWidget);
 
     await actorContext.selectSpace(spaceB);
     await tester.pumpAndSettle();
 
-    expect(find.text('2 éléments à consulter.'), findsOneWidget);
-    expect(find.text('1 élément à consulter.'), findsNothing);
+    expect(find.text('Départ B'), findsOneWidget);
+    expect(find.text('Dossier B'), findsOneWidget);
+    expect(find.text('Départ A'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     await runtime.close();
   });
+  testWidgets(
+    'Now never renders or refreshes a retained Space for a foreign active session',
+    (tester) async {
+      var networkRequests = 0;
+      final harness = await _harness((_) async {
+        networkRequests++;
+        return const MockResponse('{}', 200);
+      });
+      final space = SpaceActorIdentity(id: 'space-a', slug: 'space-a');
+      await harness.store.putProjection(
+        kind: SpaceProjectionKind.now.wireValue,
+        resourceKey: SpaceSyncKeys.resourceKey(
+          space.id,
+          perspective: const ActorPerspective.all(),
+        ),
+        schemaVersion: 1,
+        payload: {
+          ..._now(
+            id: space.id,
+            slug: space.slug,
+            responsibility: 'all',
+            marker: 'A',
+          ),
+          'selection': {'state': 'partial'},
+          'items': [
+            {
+              'id': 'a-1',
+              'human_context': 'Départ privé A',
+              'state_meaning': 'Départ en cours',
+            },
+          ],
+        },
+      );
+      await harness.actorContext.selectSpace(space);
+      const foreign = AuthSession(
+        accessToken: 'b',
+        refreshToken: 'b',
+        profileId: 'profile-b',
+      );
+      final runtime = AppRuntime(
+        tokens: MemoryTokenStore(session: foreign),
+        session: foreign,
+        recovery: SessionRecoveryController(),
+        database: harness.database,
+        store: harness.store,
+        actorContext: harness.actorContext,
+        space: harness.repository,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SpaceShellRootScreen(
+              runtime: runtime,
+              surface: SpaceShellSurface.now,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Départ privé A'), findsNothing);
+      expect(networkRequests, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await runtime.close();
+    },
+  );
 }

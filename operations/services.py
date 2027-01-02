@@ -12,7 +12,7 @@ from automation.models import (
     CRMWorkflowActionRunStatus,
 )
 from events.models import Event, EventStatus, EventVisibility
-from notifications.models import DeliveryStatus, NotificationDelivery
+from notifications.selectors import operator_delivery_observation
 from organizations.models import Organization, OrganizationVerificationStatus, SpaceLifecycle
 from payments.models import Payment, PaymentEvent, PaymentStatus, Refund, RefundStatus
 from scanner.models import ScanLog, ScanResult
@@ -373,14 +373,9 @@ def build_operations_overview(user):
         status__in=[CRMWorkflowActionRunStatus.QUEUED, CRMWorkflowActionRunStatus.PROCESSING],
         scheduled_for__lt=stale_queue_before,
     ).count()
-    failed_deliveries = NotificationDelivery.objects.filter(
-        status=DeliveryStatus.FAILED,
-        updated_at__gte=since_24h,
-    ).count()
-    overdue_deliveries = NotificationDelivery.objects.filter(
-        status__in=[DeliveryStatus.QUEUED, DeliveryStatus.PROCESSING],
-        scheduled_for__lt=stale_queue_before,
-    ).count()
+    notification_observation = operator_delivery_observation(user, at=now, include_demo=True)
+    failed_deliveries = notification_observation["failed_24h"]
+    overdue_deliveries = notification_observation["overdue"]
 
     stale_workers = WorkerHeartbeat.objects.filter(last_seen_at__lt=stale_worker_before).exclude(
         state=WorkerState.STOPPED

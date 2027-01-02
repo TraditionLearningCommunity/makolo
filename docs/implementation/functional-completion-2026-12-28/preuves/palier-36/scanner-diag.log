@@ -1,0 +1,67 @@
+
+Running 1 test using 1 worker
+
+(node:30) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/1] [chromium-desktop] › e2e/specs/visual-scanner-local.spec.mjs:175:1 › scanner-only dark strict comparison
+  1) [chromium-desktop] › e2e/specs/visual-scanner-local.spec.mjs:175:1 › scanner-only dark strict comparison 
+
+    Error: expect(page).toHaveScreenshot(expected) failed
+
+      Expected an image 1440px by 1177px, received 1440px by 1172px. 57091 pixels (ratio 0.04 of all image pixels) are different.
+
+      Snapshot: scanner-dark-desktop.png
+
+    Call log:
+      - Expect "toHaveScreenshot(scanner-dark-desktop.png)" with timeout 7000ms
+        - verifying given screenshot expectation
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - Expected an image 1440px by 1177px, received 1440px by 1172px. 57091 pixels (ratio 0.04 of all image pixels) are different.
+      - waiting 100ms before taking screenshot
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - captured a stable screenshot
+      - Expected an image 1440px by 1177px, received 1440px by 1172px. 57091 pixels (ratio 0.04 of all image pixels) are different.
+
+
+       7 | // reviewing rendered CI artifacts; never relax the visual diff gate to accept a change.
+       8 | const shot = async (page, name, options = {}) => {
+    >  9 |   await expect(page).toHaveScreenshot(name, {
+         |                      ^
+      10 |     fullPage: true,
+      11 |     animations: 'disabled',
+      12 |     caret: 'hide',
+        at shot (/workspace/scratch/8c5255c688af/makolo-p36-work/e2e/specs/visual-scanner-local.spec.mjs:9:22)
+        at /workspace/scratch/8c5255c688af/makolo-p36-work/e2e/specs/visual-scanner-local.spec.mjs:181:9
+
+    attachment #1: scanner-dark-desktop (image/png) ────────────────────────────────────────────────
+    Expected: e2e/specs/visual-scanner-local.spec.mjs-snapshots/scanner-dark-desktop-chromium-desktop-linux.png
+    Received: ../../../../tmp/makolo-p36-proof/scanner-results/visual-scanner-local-scanner-only-dark-strict-comparison-chromium-desktop/scanner-dark-desktop-actual.png
+    Diff:     ../../../../tmp/makolo-p36-proof/scanner-results/visual-scanner-local-scanner-only-dark-strict-comparison-chromium-desktop/scanner-dark-desktop-diff.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../tmp/makolo-p36-proof/scanner-results/visual-scanner-local-scanner-only-dark-strict-comparison-chromium-desktop/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../tmp/makolo-p36-proof/scanner-results/visual-scanner-local-scanner-only-dark-strict-comparison-chromium-desktop/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../tmp/makolo-p36-proof/scanner-results/visual-scanner-local-scanner-only-dark-strict-comparison-chromium-desktop/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../tmp/makolo-p36-proof/scanner-results/visual-scanner-local-scanner-only-dark-strict-comparison-chromium-desktop/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium-desktop] › e2e/specs/visual-scanner-local.spec.mjs:175:1 › scanner-only dark strict comparison 
+diagnostic_exit=1

@@ -1,0 +1,8 @@
+Identity group1 classes: only TestCase or non-transactional; group2 transaction tests retained last
+identity 2 → 1 test DB creations 247 ordered IDs identical 43c13b1f84711f32f029d780a218bbe6ed5867bd1cc931b44c5b9965cc01f6c8
+services 3 → 3 test DB creations 96 ordered IDs identical a5fbb2672f5bd75f3b700339bac06b57eec760ced154a402f9bbce9ea3d8780e
+commerce 2 → 2 test DB creations 109 ordered IDs identical 2bd10d18a29afcc149aa9789c866f9e6d0b610ad1c9827a49e9b0a4c722b7a35
+postgresql-ops-events 2 → 2 test DB creations 37 ordered IDs identical 6629bca2b8f73b1e76fe92bce7679116fa82f54d96a0c69121c111cc7beb7cad
+postgresql-ops-product 4 → 4 test DB creations 91 ordered IDs identical 2a13971fa3d7bc8f1952e9521bc2bc9b1d1548e2ac6c19d56fc054749838715e
+postgresql-ops-commerce 2 → 2 test DB creations 65 ordered IDs identical d4ac8a6c35ff5fa84ada601d18c1f7a685d13a0cf83b5fe214ceeb929b9cea0c
+PASS ordered suite equality, exact labels unchanged, no tests executed or DB connection established.

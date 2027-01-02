@@ -1,0 +1,41 @@
+00:00 +0: loading mobile/test/space_mature_composition_test.dart
+00:00 +0: mobile/test/appuis_silent_refresh_test.dart: Appuis keeps acquired content without three network warnings
+00:01 +1: mobile/test/space_mature_composition_test.dart: Work continuation uses existing actor-scoped root while owner is offline
+00:01 +2: mobile/test/space_mature_composition_test.dart: Work continuation uses existing actor-scoped root while owner is offline
+00:01 +3: mobile/test/space_mature_composition_test.dart: Work continuation uses existing actor-scoped root while owner is offline
+00:01 +4: mobile/test/space_mature_composition_test.dart: Work continuation uses existing actor-scoped root while owner is offline
+00:01 +5: mobile/test/space_mature_composition_test.dart: Work continuation uses existing actor-scoped root while owner is offline
+00:01 +6: mobile/test/space_mature_composition_test.dart: Work continuation uses existing actor-scoped root while owner is offline
+00:01 +6: mobile/test/appuis_silent_refresh_test.dart: Appuis refresh is not locked by a former profile request
+00:02 +7: mobile/test/space_mature_composition_test.dart: Work continuation uses existing actor-scoped root while owner is offline
+00:02 +8: mobile/test/space_work_commerce_create_test.dart: Commercial draft uses exact owner response and reloads its depth
+00:02 +9: mobile/test/space_work_commerce_create_test.dart: Commercial draft uses exact owner response and reloads its depth
+00:02 +10: mobile/test/space_work_commerce_create_test.dart: Commercial draft uses exact owner response and reloads its depth
+00:02 +11: mobile/test/space_work_commerce_create_test.dart: Commercial draft uses exact owner response and reloads its depth
+00:03 +12: mobile/test/space_work_commerce_create_test.dart: Commercial draft uses exact owner response and reloads its depth
+00:03 +13: mobile/test/space_work_commerce_create_test.dart: Commercial draft uses exact owner response and reloads its depth
+00:03 +14: mobile/test/appuis_dashboard_test.dart: three previews and a working full collection
+00:03 +15: mobile/test/appuis_dashboard_test.dart: three previews and a working full collection
+00:03 +16: mobile/test/appuis_dashboard_test.dart: three previews and a working full collection
+00:03 +17: mobile/test/appuis_dashboard_test.dart: three previews and a working full collection
+00:03 +18: mobile/test/appuis_dashboard_test.dart: three previews and a working full collection
+00:03 +19: mobile/test/space_mature_composition_test.dart: Activités work opens the existing owner destination
+00:03 +20: mobile/test/space_mature_composition_test.dart: Activités work opens the existing owner destination
+00:03 +21: mobile/test/space_mature_composition_test.dart: Activités work opens the existing owner destination
+00:03 +22: mobile/test/appuis_dashboard_test.dart: single indicator uses a compact banner
+00:03 +23: mobile/test/space_mature_composition_test.dart: Commerce work opens the existing owner destination
+00:03 +24: mobile/test/space_mature_composition_test.dart: Commerce work opens the existing owner destination
+00:04 +25: mobile/test/appuis_dashboard_test.dart: Space detail exposes real levels and plan benefits
+00:04 +26: mobile/test/appuis_dashboard_test.dart: Space detail exposes real levels and plan benefits
+00:04 +27: mobile/test/space_mature_composition_test.dart: Initiatives work opens the existing owner destination
+00:04 +28: mobile/test/appuis_dashboard_test.dart: membership detail makes cancellation secondary
+00:04 +29: mobile/test/appuis_dashboard_test.dart: membership detail makes cancellation secondary
+00:04 +30: mobile/test/appuis_dashboard_test.dart: membership detail makes cancellation secondary
+00:04 +31: mobile/test/appuis_dashboard_test.dart: membership detail makes cancellation secondary
+00:04 +32: mobile/test/space_mature_composition_test.dart: Transport work opens the existing owner destination
+00:04 +33: mobile/test/appuis_dashboard_test.dart: a refused action or offline depth exposes no fake success
+00:04 +34: mobile/test/appuis_dashboard_test.dart: a refused action or offline depth exposes no fake success
+00:04 +35: mobile/test/appuis_dashboard_test.dart: local content remains usable during a silent network pause
+00:05 +36: mobile/test/appuis_dashboard_test.dart: Recognition credits lead Appuis, not the program count
+00:05 +37: mobile/test/appuis_dashboard_test.dart: Space pending Recognition remains visible with zero available
+00:05 +38: All tests passed!

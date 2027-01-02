@@ -168,7 +168,7 @@ class G1ProfileWebTests(TestCase):
             "6 · Confidentialité",
             "TikTok",
             "YouTube",
-            "Makolo ne présente pas leur propriété comme vérifiée",
+            "Ces liens sont déclarés par vous et ne sont pas vérifiés.",
         ):
             self.assertContains(response, label)
 

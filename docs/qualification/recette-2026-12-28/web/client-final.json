@@ -1,0 +1,1362 @@
+[
+  {
+    "id": "W01",
+    "actor": "guest",
+    "source": "public",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "Actual public search and owner link rendered",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/discover/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/discover/possibilities/activity/a139ea14-1911-4ea8-b2d2-4659537cfa84/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/events/festival-makolo-e2e/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/o/makolo-e2e-events/",
+        "status": 200,
+        "redirects": 1
+      }
+    ],
+    "request_count": 5
+  },
+  {
+    "id": "W02",
+    "actor": "guest→participant",
+    "source": "auth next",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "Login resumes original private route",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/tickets/",
+        "status": 302,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/tickets/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      }
+    ],
+    "request_count": 3
+  },
+  {
+    "id": "W03",
+    "actor": "participant",
+    "source": "M8E",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "5 destinations present, actual ongoing Journey and resource/passport HTML",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/me/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/me/ongoing/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/me/moi/",
+        "status": 200,
+        "redirects": 0
+      }
+    ],
+    "request_count": 5
+  },
+  {
+    "id": "W04",
+    "actor": "guest",
+    "source": "Discovery N1",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "public filter, private exclusion, owner route",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/discover/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/discover/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/transport/departures/23d8b9bb-6fe8-4e5e-af54-7a77cd52b05e/",
+        "status": 200,
+        "redirects": 0
+      }
+    ],
+    "request_count": 3
+  },
+  {
+    "id": "R01b",
+    "actor": "participant",
+    "source": "Mark text",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "text form handled by real orchestrator, target Discovery",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/mark/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/mark/",
+        "status": 200,
+        "redirects": 1
+      }
+    ],
+    "request_count": 4
+  },
+  {
+    "id": "R01c",
+    "actor": "participant",
+    "source": "actual multimodal receipt, API indirect",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": {
+      "real_received": true,
+      "stage": "staged",
+      "action_confirmed": false,
+      "replay_no_duplicate": true,
+      "other_actor_denied": 404,
+      "client_JS_not_tested": true
+    },
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/mark/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/me/mark/intake/",
+        "status": 201
+      },
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      }
+    ],
+    "request_count": 6
+  },
+  {
+    "id": "R03a",
+    "actor": "participant",
+    "source": "Mark confirmation exact input shape",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "FAIL_REVIEW",
+    "reason": "Exact Mark confirmation-shaped form returns 500; target synthetic unknown; owner should reject rather than exception",
+    "path": "/mark/",
+    "headings": [
+      "Makolo n’a pas pu terminer cette action."
+    ],
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/mark/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/mark/",
+        "status": 500,
+        "redirects": 0
+      }
+    ],
+    "request_count": 4
+  },
+  {
+    "id": "W06",
+    "actor": "participant",
+    "source": "M2",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "Form submission real, linked authorized instruction, Now no longer requests form",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/me/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/questionnaires/requests/a836f1d1-6f69-456a-9a6a-6d425e3ce41c/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/questionnaires/requests/a836f1d1-6f69-456a-9a6a-6d425e3ce41c/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/me/journeys/bb3e8e9a-4009-4640-b487-76ce0238395e/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/me/",
+        "status": 200,
+        "redirects": 0
+      }
+    ],
+    "request_count": 7
+  },
+  {
+    "id": "W07",
+    "actor": "operator",
+    "source": "Services V1",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "Member-only denied and manager limited to authorized supervision",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/services/operator/journeys/2ba34e06-cf8d-4e66-8a55-f7271bac6cf0/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/services/operator/journeys/2ba34e06-cf8d-4e66-8a55-f7271bac6cf0/",
+        "status": 404,
+        "redirects": 0
+      }
+    ],
+    "request_count": 6
+  },
+  {
+    "id": "W08",
+    "actor": "participant",
+    "source": "Dossier",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "Created real Dossier, attached existing Journey, reload persisted",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/objectives/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/objectives/new/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/objectives/new/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "post",
+        "path": "/objectives/a8398837-1aa3-45e5-80e7-79c709a1c547/journeys/link/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/objectives/a8398837-1aa3-45e5-80e7-79c709a1c547/",
+        "status": 200,
+        "redirects": 0
+      }
+    ],
+    "request_count": 7
+  },
+  {
+    "id": "W09",
+    "actor": "guest→participant",
+    "source": "Sandbox payment",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "Real purchase, sandbox payment, Access and notification; no real money",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/events/festival-makolo-e2e/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/tickets/buy/festival-makolo-e2e/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "post",
+        "path": "/tickets/buy/festival-makolo-e2e/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/payments/order/c1a7d1f1-b437-4ce0-938f-e45bcf159885/new/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/payments/order/c1a7d1f1-b437-4ce0-938f-e45bcf159885/new/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "post",
+        "path": "/payments/3600c96c-8590-4b86-83f9-1520af1ef740/sandbox/complete/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/discover/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/notifications/",
+        "status": 200,
+        "redirects": 0
+      }
+    ],
+    "request_count": 9
+  },
+  {
+    "id": "W10",
+    "actor": "owner→beneficiary",
+    "source": "Access",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "Grant→beneficiary→revoke→beneficiary reflected",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/access/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/access/grant/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/spaces/makolo-e2e-events/access/grant/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/me/accesses/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/me/accesses/c0b711d9-7b4e-494d-9f1c-541180a0de1a/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/access/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/spaces/makolo-e2e-events/access/c0b711d9-7b4e-494d-9f1c-541180a0de1a/revoke/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/discover/",
+        "status": 200,
+        "redirects": 0
+      }
+    ],
+    "request_count": 16
+  },
+  {
+    "id": "W11",
+    "actor": "scanner",
+    "source": "Permission",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "Assigned scanner scope verified",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/scanner/event/festival-makolo-e2e/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/scanner/event/atelier-makolo-visuel/",
+        "status": 404,
+        "redirects": 0
+      }
+    ],
+    "request_count": 4
+  },
+  {
+    "id": "R06a",
+    "actor": "staff→participant",
+    "source": "Platform",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "Platform/Operations authorized and direct paths forbidden for participant",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/platform/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/operations/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/platform/",
+        "status": 403,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/platform/system/",
+        "status": 403,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/operations/",
+        "status": 403,
+        "redirects": 0
+      }
+    ],
+    "request_count": 9
+  },
+  {
+    "id": "R12a",
+    "actor": "participant",
+    "source": "Subscription",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "Subscription preview and actual request; activation not assumed",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/subscription/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/subscription/preview/8331a8b5-c031-42ec-beef-e268c8416a3d/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/subscription/change/8331a8b5-c031-42ec-beef-e268c8416a3d/",
+        "status": 200,
+        "redirects": 1
+      }
+    ],
+    "request_count": 5
+  },
+  {
+    "id": "W12",
+    "actor": "owner",
+    "source": "WS1",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "Collective context selected, actual pages with separate scope",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/spaces/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/discover/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/us/",
+        "status": 200,
+        "redirects": 0
+      }
+    ],
+    "request_count": 6
+  },
+  {
+    "id": "R07a",
+    "actor": "owner→outsider",
+    "source": "Space document NR",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "Restricted file exact bytes, version 1 and 2 retained, unrelated Profile cannot access",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/us/documents/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/spaces/makolo-e2e-events/us/documents/add/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "post",
+        "path": "/spaces/makolo-e2e-events/us/documents/fd374625-53a7-42bb-ba26-75c16ebc33f0/versions/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/us/documents/fd374625-53a7-42bb-ba26-75c16ebc33f0/",
+        "status": 404,
+        "redirects": 0
+      }
+    ],
+    "request_count": 8
+  },
+  {
+    "id": "R03-R05-R12b",
+    "actor": "owner",
+    "source": "W7 hubs",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": {
+      "hub_and_owner_access": [
+        [
+          "Partenaires",
+          "/spaces/makolo-e2e-events/partners/",
+          "/partners/org/makolo-e2e-events/",
+          "HTTP 200"
+        ],
+        [
+          "Fidélité",
+          "/spaces/makolo-e2e-events/loyalty/",
+          "/loyalty/manage/makolo-e2e-events/",
+          "HTTP 200"
+        ],
+        [
+          "Reconnaissance",
+          "/spaces/makolo-e2e-events/recognition/",
+          "HTTP 403"
+        ],
+        [
+          "Confiance",
+          "/spaces/makolo-e2e-events/trust/",
+          "/trust/spaces/makolo-e2e-events/console/",
+          "HTTP 200"
+        ],
+        [
+          "Financements",
+          "/spaces/makolo-e2e-events/funding/",
+          "create",
+          "HTTP 200"
+        ],
+        [
+          "Acquisition",
+          "/spaces/makolo-e2e-events/growth/",
+          "/growth/o/makolo-e2e-events/",
+          "HTTP 200"
+        ]
+      ],
+      "console_navigation_links_found": {
+        "Partenaires": true,
+        "Fidélité": true,
+        "Reconnaissance": false,
+        "Confiance": true,
+        "Financements": true,
+        "Acquisition": true
+      }
+    },
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/overview/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/partners/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/partners/org/makolo-e2e-events/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/loyalty/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/loyalty/manage/makolo-e2e-events/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/recognition/",
+        "status": 403,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/trust/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/trust/spaces/makolo-e2e-events/console/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/funding/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/funding/new/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/growth/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/growth/o/makolo-e2e-events/",
+        "status": 200,
+        "redirects": 0
+      }
+    ],
+    "request_count": 14
+  },
+  {
+    "id": "R09a",
+    "actor": "participant",
+    "source": "L7",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": "Actual non-Event Jour J with Live correctly unavailable",
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/me/accesses/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/me/accesses/ac337412-fdfa-448b-ab14-d5282abb960b/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/me/journeys/82617c25-4361-466a-bf51-55ea7ec41efa/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/me/occurrences/c2e3438d-fbb4-4bd3-9838-fbb0a446f44e/day-of/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/me/occurrences/c2e3438d-fbb4-4bd3-9838-fbb0a446f44e/live/",
+        "status": 404,
+        "redirects": 0
+      }
+    ],
+    "request_count": 7
+  },
+  {
+    "id": "SPC-READ",
+    "actor": "owner",
+    "source": "route reachability/partial only",
+    "proof": "observation fonctionnelle indirecte: Django Client, templates HTML réels, formulaires CSRF; pas navigateur/JS",
+    "status": "PASS",
+    "observed": {
+      "read_only_surfaces": [
+        [
+          "work/",
+          200,
+          [
+            "Activités",
+            "Makolo E2E Events",
+            "Activités"
+          ]
+        ],
+        [
+          "us/documents/",
+          200,
+          [
+            "Documents",
+            "Makolo E2E Events",
+            "Documents"
+          ]
+        ],
+        [
+          "pilot/",
+          200,
+          [
+            "Piloter",
+            "Makolo E2E Events",
+            "Est-ce que cela fonctionne ? Qu’est-ce qui change ? Que devons-nous ajuster ?"
+          ]
+        ],
+        [
+          "relationships/",
+          200,
+          [
+            "Personnes & relations",
+            "Makolo E2E Events",
+            "Avec qui avançons-nous ?"
+          ]
+        ],
+        [
+          "history/",
+          200,
+          [
+            "Historique",
+            "Makolo E2E Events",
+            "Historique"
+          ]
+        ],
+        [
+          "search/",
+          200,
+          [
+            "Recherche",
+            "Makolo E2E Events",
+            "Recherche"
+          ]
+        ],
+        [
+          "groups/",
+          200,
+          [
+            "Groupes",
+            "Makolo E2E Events",
+            "Groupes"
+          ]
+        ],
+        [
+          "team/",
+          200,
+          [
+            "Équipe",
+            "Makolo E2E Events",
+            "Équipes de Makolo E2E Events"
+          ]
+        ],
+        [
+          "places/",
+          200,
+          [
+            "Lieux",
+            "Makolo E2E Events",
+            "Lieux"
+          ]
+        ],
+        [
+          "offers/",
+          200,
+          [
+            "Offres / Tarifs",
+            "Makolo E2E Events",
+            "Offres / Tarifs"
+          ]
+        ],
+        [
+          "orders/",
+          200,
+          [
+            "Commandes",
+            "Makolo E2E Events",
+            "Commandes"
+          ]
+        ],
+        [
+          "payments/",
+          200,
+          [
+            "Paiements",
+            "Makolo E2E Events",
+            "Paiements"
+          ]
+        ],
+        [
+          "crm/",
+          200,
+          [
+            "CRM",
+            "Makolo E2E Events",
+            "Contacts"
+          ]
+        ],
+        [
+          "audiences/",
+          200,
+          [
+            "Audiences",
+            "Makolo E2E Events",
+            "Audiences"
+          ]
+        ],
+        [
+          "promotions/",
+          200,
+          [
+            "Promotions",
+            "Makolo E2E Events",
+            "Promotions"
+          ]
+        ],
+        [
+          "automation/",
+          200,
+          [
+            "Automatisations",
+            "Makolo E2E Events",
+            "Automatisations"
+          ]
+        ],
+        [
+          "analytics/",
+          200,
+          [
+            "Analyses",
+            "Makolo E2E Events",
+            "Analyses"
+          ]
+        ],
+        [
+          "control/",
+          200,
+          [
+            "Contrôle d’accès",
+            "Makolo E2E Events",
+            "Contrôle d’accès"
+          ]
+        ],
+        [
+          "us/connections/",
+          200,
+          [
+            "Connexions",
+            "Makolo E2E Events",
+            "Connexions"
+          ]
+        ],
+        [
+          "mark/",
+          200,
+          [
+            "Makolo Mark",
+            "Makolo E2E Events",
+            "Brouillons"
+          ]
+        ]
+      ],
+      "status": "Reachability only, not a full action; failures to review"
+    },
+    "trace": [
+      {
+        "method": "get",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "post",
+        "path": "/login/",
+        "status": 200,
+        "redirects": 1
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/work/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/us/documents/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/pilot/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/relationships/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/history/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/search/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/groups/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/team/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/places/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/offers/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/orders/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/payments/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/crm/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/audiences/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/promotions/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/automation/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/analytics/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/control/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/us/connections/",
+        "status": 200,
+        "redirects": 0
+      },
+      {
+        "method": "get",
+        "path": "/spaces/makolo-e2e-events/mark/",
+        "status": 200,
+        "redirects": 0
+      }
+    ],
+    "request_count": 22
+  }
+]

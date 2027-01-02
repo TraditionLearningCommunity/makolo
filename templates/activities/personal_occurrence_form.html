@@ -1,0 +1,13 @@
+{% extends 'base/app.html' %}
+{% block title %}Préparer une date | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-5 pb-10">
+  <a class="mk-btn mk-btn-secondary" href="{% url 'activities:personal-occurrences' activity.pk %}">Dates · {{ activity.title }}</a>
+  <h1 class="mk-page-title">{% if occurrence %}Modifier la date{% else %}Préparer une date{% endif %}</h1>
+  <form method="post" class="mk-panel space-y-4 p-5">{% csrf_token %}{{ form.non_field_errors }}
+    {% for field in form %}<div><label for="{{ field.id_for_label }}" class="mb-2 block font-bold">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}
+    <button class="mk-btn mk-btn-primary" type="submit">Enregistrer le brouillon</button>
+  </form>
+  {% if occurrence %}<form method="post" class="mk-panel p-4">{% csrf_token %}<button class="mk-btn mk-btn-secondary" name="action" value="cancel" type="submit">Annuler cette date</button></form>{% endif %}
+</div>
+{% endblock %}

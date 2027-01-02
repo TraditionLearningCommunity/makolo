@@ -1,4 +1,5 @@
 from datetime import timedelta
+from urllib.parse import urlsplit, parse_qs
 
 from django.test import TestCase
 from django.urls import reverse
@@ -79,6 +80,31 @@ class WS3SpaceWorkWebTests(TestCase):
         self.client.force_login(self.platform)
         self.assertEqual(self.client.get(self.url).status_code, 404)
 
+    def test_work_search_filters_loaded_owner_facts_and_preserves_continuation(self):
+        self.space.archetype = SpaceArchetype.GENERIC
+        self.space.save(update_fields=["archetype", "updated_at"])
+        for index in range(20):
+            self._activity(f"Atelier {index:02d}", ActivityStatus.PUBLISHED)
+        target = self._activity("École suivante", ActivityStatus.PUBLISHED)
+        self.client.force_login(self.owner)
+        response = self.client.get(self.url, {"q": "ecole", "title_only": "1"})
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Atelier 00")
+        self.assertContains(response, "La sélection peut être incomplète")
+        section = next(row for row in response.context["work_sections"] if row["key"] == "activities")
+        self.assertEqual(section["items"], [])
+        self.assertTrue(section["has_more"])
+        url = section["continuation_url"]
+        self.assertEqual(parse_qs(urlsplit(url).query)["q"], ["ecole"])
+        self.assertEqual(parse_qs(urlsplit(url).query)["title_only"], ["1"])
+        result = self.client.get(url)
+        self.assertContains(result, "École suivante")
+        self.assertEqual(result.context["work_sections"][0]["items"][0]["source"]["id"], str(target.pk))
+        self.assertContains(result, 'value="ecole"')
+        previous = result.context["work_previous_url"]
+        self.assertEqual(parse_qs(urlsplit(previous).query)["q"], ["ecole"])
+        self.assertEqual(parse_qs(urlsplit(result.context["work_root_url"]).query)["q"], ["ecole"])
+
     def test_archetype_language_is_consumed_from_server_projection(self):
         expected = {
             SpaceArchetype.GENERIC: "Activités",
@@ -99,13 +125,62 @@ class WS3SpaceWorkWebTests(TestCase):
             self.assertEqual(response.context["projection"]["primary_business_label"], label)
             self.assertContains(response, f">{label}<")
 
+    def test_generic_web_renders_real_portfolio_and_calm_question(self):
+        self.space.archetype = SpaceArchetype.GENERIC
+        self.space.save(update_fields=["archetype", "updated_at"])
+        self._activity("Atelier hebdomadaire", ActivityStatus.PUBLISHED)
+        self.client.force_login(self.owner)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Nos activités")
+        self.assertContains(response, "Atelier hebdomadaire")
+        self.assertContains(response, "travail durable")
+        self.assertNotContains(response, 'data-work-chapter="preparation"')
+        self.assertEqual(
+            [s["key"] for s in response.context["work_sections"]],
+            ["activities"],
+        )
+
+    def test_community_web_groups_actual_action_then_initiative(self):
+        self.space.archetype = SpaceArchetype.COMMUNITY
+        self.space.save(update_fields=["archetype", "updated_at"])
+        activity = self._activity("Nettoyer le quartier", ActivityStatus.PUBLISHED)
+        Occurrence.objects.create(
+            activity=activity,
+            label="Action prévue",
+            status=OccurrenceStatus.SCHEDULED,
+            start_at=timezone.now() + timedelta(days=3),
+        )
+        self.client.force_login(self.owner)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Ce que nous faisons avancer")
+        self.assertContains(response, "Nos initiatives")
+        self.assertContains(response, "Action prévue")
+        self.assertContains(response, "Nettoyer le quartier")
+        self.assertNotContains(response, "Rien ne demande d’intervention")
+        self.assertEqual(
+            [s["key"] for s in response.context["work_sections"]],
+            ["upcoming", "activities"],
+        )
+
+    def test_web_first_group_exposes_no_fake_chapter_when_empty(self):
+        self.space.archetype = SpaceArchetype.COMMUNITY
+        self.space.save(update_fields=["archetype", "updated_at"])
+        self.client.force_login(self.owner)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Aucune initiative à afficher.")
+        self.assertNotContains(response, "Nos initiatives")
+        self.assertNotContains(response, 'data-work-chapter=')
+
     def test_sections_are_projection_backed_and_empty_is_honest(self):
         self.client.force_login(self.owner)
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.context["work_has_items"])
-        self.assertContains(response, "Aucun programme ou session visible pour le moment.")
-        self.assertContains(response, "Makolo n’invente pas d’activité")
+        self.assertContains(response, "Aucun programme ni session à afficher.")
+        self.assertNotContains(response, 'data-work-chapter=')
         self.assertNotContains(response, 'id="work-preparation"')
         self.assertNotContains(response, 'id="work-upcoming"')
         self.assertNotContains(response, 'id="work-active"')
@@ -175,7 +250,7 @@ class WS3SpaceWorkWebTests(TestCase):
         self.assertNotContains(response, beneficiary.email)
         self.assertNotContains(response, "Pièce indispensable")
 
-    def test_owner_handoff_exists_only_when_projection_exposes_activity_owner(self):
+    def test_owner_handoff_points_to_existing_authorized_depths(self):
         activity = self._activity("Programme owner-backed", ActivityStatus.PUBLISHED)
         self.space.archetype = SpaceArchetype.TRANSPORT_OPERATOR
         self.space.save(update_fields=["archetype", "updated_at"])
@@ -192,12 +267,30 @@ class WS3SpaceWorkWebTests(TestCase):
         self.assertEqual(
             activity_item["owner_url"],
             reverse(
-                "organizations:console-activity-detail",
-                kwargs={"slug": self.space.slug, "activity_id": activity.pk},
-            ),
+                "organizations:space-work-depth-g3",
+                kwargs={
+                    "slug": self.space.slug,
+                    "kind": "activity",
+                    "owner_id": activity.pk,
+                },
+            ) + "?responsibility=all&from=activities",
         )
-        self.assertIsNone(route_item["owner_url"])
-        self.assertIsNone(vehicle_item["owner_url"])
+        self.assertEqual(self.client.get(activity_item["owner_url"]).status_code, 200)
+        for kind, source, item, section in (
+            ("transport_route", route, route_item, "routes"),
+            ("vehicle", vehicle, vehicle_item, "vehicles"),
+        ):
+            owner_url = reverse(
+                "organizations:space-work-depth-g3",
+                kwargs={
+                    "slug": self.space.slug,
+                    "kind": kind,
+                    "owner_id": source.pk,
+                },
+            ) + f"?responsibility=all&from={section}"
+            self.assertEqual(item["owner_url"], owner_url)
+            # A projected link must also be authorized by the actual owner read.
+            self.assertEqual(self.client.get(owner_url).status_code, 200)
 
     def test_responsibility_filters_reading_and_foreign_or_revoked_keys_are_404(self):
         allowed = self._activity("Programme autorisé", ActivityStatus.PUBLISHED)
@@ -227,6 +320,11 @@ class WS3SpaceWorkWebTests(TestCase):
         rendered = response.content.decode()
         self.assertIn("Programme autorisé", rendered)
         self.assertNotIn("Programme caché", rendered)
+        filtered = self.client.get(self.url, {"responsibility": f"mandate:{mandate.pk}", "q": "cache"})
+        self.assertEqual(filtered.status_code, 200)
+        self.assertNotContains(filtered, "Programme caché")
+        self.assertContains(filtered, "La sélection peut être incomplète")
+        self.assertEqual(filtered.context["work_match_count"], 0)
 
         self.assertEqual(
             self.client.get(
@@ -240,7 +338,7 @@ class WS3SpaceWorkWebTests(TestCase):
         self.assertEqual(
             self.client.get(
                 self.url,
-                {"responsibility": f"mandate:{mandate.pk}"},
+                {"responsibility": f"mandate:{mandate.pk}", "q": "autorise"},
             ).status_code,
             404,
         )

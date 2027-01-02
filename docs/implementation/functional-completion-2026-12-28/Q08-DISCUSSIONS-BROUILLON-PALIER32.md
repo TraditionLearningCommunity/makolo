@@ -1,0 +1,9 @@
+# Palier 32 — Préservation du brouillon de discussion (R14, Q08)
+
+La CI P26 [job E2E](https://github.com/TraditionLearningCommunity/makolo/actions/runs/52519845233/job/162486210887) a observé un brouillon vide après un remplacement HTMX. Une investigation indépendante a identifié une course : le compositeur est utilisable avant que le détail owner ne définisse le Point autorisé. Dans cet intervalle `saveDraft()` ne sauvegarde rien ; `openPoint()` réinitialise ensuite la saisie. En bloquant intentionnellement la réponse de détail, le scénario renforcé échoue sur l'ancien code (champ activé malgré Point non établi, 7 s). Cette cause est établie indépendamment ; la trace exacte de l'incident CI n'a pas été consultée et son timing précis reste inconnu.
+
+Correction minimale : compositeur masqué, saisie et envoi désactivés tant que le Point n'est pas disponible et autorisé ; sélecteur indisponible jusqu'au détail validé ; restauration du brouillon avant l'activation. Le garde d'envoi refuse un compositeur non offert. Aucun changement de propriétaire, d'API, de clé de stockage ou de règle métier. Le test conserve une vraie navigation HTMX, vérifie le détachement du Main DOM initial, un host unique, le même Profile, la clé de session Profile/Point, le brouillon préservé et aucun envoi implicite. Détail owner simulé avec délai contrôlé ; le swap HTTP utilise le serveur Django local.
+
+Validation isolée : 6/6 Chromium headless en 17,8 s (desktop et mobile), incluant trois fenêtres/minimisation, brouillon/HTMX, accusé de réception perdu, delta simultané, révocation et mobile. Syntaxe Node et contrôle du diff conformes. Fichiers runtime et test uniquement ; pas d'IA, de données réelles, de déploiement. La CI globale du nouveau SHA et la qualification Android physique restent distinctes.
+
+[Reproduction initiale](preuves/palier-32/baseline.log) (chemin local abrégé), [régression finale](preuves/palier-32/final.log).

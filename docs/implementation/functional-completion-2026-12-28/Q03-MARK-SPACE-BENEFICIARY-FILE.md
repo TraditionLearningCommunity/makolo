@@ -1,0 +1,24 @@
+# Q03 — Continuité d’une réception collective vers une démarche bénéficiaire
+
+Base ba6ad577803e481878fea1d2ae5f4600af4adacd, constats R01/R02. Les contrats Mark de décembre et Z7 prévoient une confirmation propriétaire explicite ; le propriétaire Journey/Services autorise déjà le dépôt d'une pièce au bénéfice d'un Space. Une réception confirme seulement l'intake.
+
+## Raccordement réalisé
+
+Le Space qui reçoit un document peut désormais sélectionner l'une de ses propres démarches Service actives (maximum 25, contexte bénéficiaire et service effectif) et confirmer l'ajout. Les pièces texte, PDF, Word et images admises par Journey sont qualifiées par le même service de validation des octets. Audio, texte libre, URL, autres formats et démarches closes ne déclenchent pas cette action. Aucun algorithme d'interprétation et aucun fournisseur d'intelligence.
+
+Sharing verrouille le reçu puis sa capture et la Journey. Il vérifie de nouveau les mandats directs, le Space actif, l'appartenance exacte de la destination, le contexte Service et le droit d'écriture bénéficiaire. L'Artifact est créé par le service propriétaire, dans le statut brouillon par défaut, avec classification OTHER et sensibilité SENSITIVE. Il n'est ni Proof ni satisfaction d'une Requirement. Aucun rôle provider, droit de transfert ou document de Space n'est créé. L'opération est distincte de la conservation dans les documents confidentiels du Space.
+
+L'exact même résultat est restitué lors d'une répétition de la même confirmation ; une seconde destination et la conservation en document après absorption sont rejetées. Même après retrait du reçu, un Artifact attaché à une Journey collective ne devient pas une capture personnelle. Les données sont relues depuis le propriétaire, sans succès simulé. Les octets staging sont supprimés après commit, pas avant.
+
+Web : le panneau de réception courant restitue le titre de la démarche après confirmation, y compris après rechargement. L’interface ne renvoie pas vers une fausse fiche personnelle ou un endpoint de données JSON. Flutter : choix et confirmation depuis le même panneau, puis accès à la route native des pièces de la Journey bénéficiaire du Space courant. Le POST est lié au Profile de son runtime d'origine et au contexte courant, sans mise en file automatique ni présentation d'un résultat avant confirmation. La voie personnelle est également protégée par cette même frontière transport. Aucune migration.
+
+## Preuves
+
+- SQLite réel, copie isolée et rollback : trois méthodes Django/DRF ciblées PASS, dont démarrage owner d'une démarche Service collective, confirmation explicite et réinspection. Comparaison des octets, répétition, destination étrangère/personnelle, texte libre, tentative de conservation de la même capture en document après absorption, mandat révoqué, tiers autorisé à gérer le Space mais non propriétaire du reçu, purge et absence d'évasion personnelle. Contrôles historiques d'absorption en document Space et de cloisonnement conservés.
+- Chromium headless réel, largeur 390, réseau externe bloqué : connexion de recette, upload TXT depuis Mark du Space, reçu et inspection, sélection explicite de la Journey, confirmation réelle de l'API, reload sans mutation répétée, vérification du même Artifact par l'API propriétaire. Aucune migration restante dans la copie de recette Web. Le démarrage du test Django complet sur base neuve n’a pas encore fourni de verdict au moment de ce rapport ; il ne s’ajoute pas aux trois méthodes ciblées. Le résultat brut JSON est conservé dans le journal d'exécution.
+- Flutter : 15/15 tests ciblés du repository et du panneau, incluant confirmation collective, cas d'incertitude, lien Dossier existant, ouverture de la destination dans le composant, garde de transport. Exécution sur moteur de tests, non sur appareil Android. Format canonique : 673 fichiers, zéro changement au contrôle final. Le garde de transport a été éprouvé avec un vrai MakoloApiClient et deux sessions synthétiques : deux POST autorisés du premier Profile, zéro POST après bascule au second.
+- Aucun déploiement, changement de données réelles ou recours à un service payant.
+
+## Limites restantes
+
+Le type OTHER n'est pas exportable selon le propriétaire Journey : aucun lien de téléchargement illégitime n'est fabriqué. Il reste à qualifier une vraie fiche Web bénéficiaire de la démarche collective, absente des parcours actuels ; le résultat est consultable immédiatement dans le reçu Web et dans la collection propriétaire (Flutter). La création de notes collectives, l'intake générique PersonalAsset non exposé selon Z7, le rattachement aux Requirements et les mutations provider ne sont pas déduits de cette confirmation. Les autres continuations restent dans les owners existants. Une recette PostgreSQL de concurrence spécifique et une recette Android réelle sont nécessaires avant certification globale. L'intelligence reportée ne fait pas partie de cette réserve.

@@ -9,6 +9,7 @@ from authorization.services import grant_activity_role
 from domain_events.contracts import DomainEventType
 from domain_events.services import emit_domain_event
 from organizations.services import require_space_operational
+from subscriptions.entitlements import resolve_entitlement
 
 from .models import (
     Activity,
@@ -71,7 +72,7 @@ def _emit_occurrence_created(occurrence):
 
 
 @transaction.atomic
-def create_activity(*, created_by, title, space=None, owner_profile=None, **fields) -> Activity:
+def create_activity(*, created_by, title, space=None, owner_profile=None, activity_id=None, **fields) -> Activity:
     if bool(space) == bool(owner_profile):
         raise ValidationError(
             "Toute nouvelle Activity doit appartenir soit à un Profil, soit à un Espace."
@@ -83,7 +84,17 @@ def create_activity(*, created_by, title, space=None, owner_profile=None, **fiel
             {"owner_profile": "Une Activity personnelle doit être créée par son propriétaire."}
         )
 
+    # Permission/Mandate belongs to the caller's workflow. Product capability
+    # belongs solely to the logical Activity owner, never the acting Profile.
+    entitlement_subject = space if space is not None else owner_profile
+    capability = resolve_entitlement(entitlement_subject, "activities.create")
+    if not capability.allowed:
+        raise ValidationError({
+            "subscription": "La création d'Activity n'est pas disponible pour ce sujet."
+        })
+
     activity = Activity(
+        **({"id": activity_id} if activity_id is not None else {}),
         space=space,
         owner_profile=owner_profile,
         created_by=created_by,
@@ -91,7 +102,7 @@ def create_activity(*, created_by, title, space=None, owner_profile=None, **fiel
         **fields,
     )
     activity.full_clean()
-    activity.save()
+    activity.save(force_insert=activity_id is not None)
 
     if owner_profile is not None:
         grant_activity_role(
@@ -178,10 +189,12 @@ def create_occurrence(
     status=OccurrenceStatus.DRAFT,
     schedule=None,
     schedule_local_date=None,
+    occurrence_id=None,
 ) -> Occurrence:
     if activity.space_id:
         require_space_operational(activity.space)
     occurrence = Occurrence(
+        **({"id": occurrence_id} if occurrence_id is not None else {}),
         activity=activity,
         label=label,
         start_at=start_at,
@@ -197,7 +210,7 @@ def create_occurrence(
         schedule_local_date=schedule_local_date,
     )
     occurrence.full_clean()
-    occurrence.save()
+    occurrence.save(force_insert=occurrence_id is not None)
     _emit_occurrence_created(occurrence)
     return occurrence
 
@@ -526,3 +539,52 @@ def attach_occurrence_place(*, occurrence: Occurrence, place, role=OccurrencePla
         link.position = position
         link.save(update_fields=["position", "updated_at"])
     return link
+
+@transaction.atomic
+def set_occurrence_live_enabled(*, occurrence, actor, enabled):
+    """Opt-in Live on one Occurrence, with owner authority checked on every change."""
+    from django.core.exceptions import PermissionDenied
+    from authorization.constants import PermissionCode
+    from authorization.services import can
+
+    if not isinstance(enabled, bool):
+        raise ValidationError({"enabled": "Valeur booléenne attendue."})
+    activity = occurrence.activity
+    authorized = can(
+        actor, PermissionCode.ACTIVITY_MANAGE,
+        activity=activity, include_platform=False, include_superuser=False,
+    ) or bool(
+        activity.space_id and can(
+            actor, PermissionCode.SPACE_ACTIVITIES_MANAGE,
+            activity.space, include_platform=False, include_superuser=False,
+        )
+    )
+    if not authorized:
+        raise PermissionDenied("Vous ne pouvez pas configurer Makolo Live pour cette Occurrence.")
+    current = Occurrence.objects.select_for_update().get(pk=occurrence.pk)
+    if current.live_enabled != enabled:
+        current.live_enabled = enabled
+        current.save(update_fields=["live_enabled", "updated_at"])
+    return current
+
+
+@transaction.atomic
+def update_personal_activity_draft(*, actor, activity_id, **fields):
+    """Edit the existing personal draft, without publishing or changing owner."""
+    from django.core.exceptions import PermissionDenied
+    from authorization.constants import PermissionCode
+    from authorization.services import can
+
+    if set(fields) - {"title", "short_description", "description", "visibility"}:
+        raise ValidationError("Seuls les champs de préparation du brouillon sont modifiables.")
+    activity = Activity.objects.select_for_update().filter(
+        pk=activity_id, space__isnull=True, owner_profile__isnull=False,
+    ).first()
+    if activity is None or not can(
+        actor, PermissionCode.ACTIVITY_MANAGE, activity=activity,
+        include_platform=False, include_superuser=False,
+    ):
+        raise PermissionDenied("Modification non autorisée.")
+    if activity.status != ActivityStatus.DRAFT:
+        raise ValidationError("Seul un brouillon peut être modifié ici.")
+    return update_activity_common(activity=activity, **fields)

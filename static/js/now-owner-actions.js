@@ -52,7 +52,7 @@
       ? Array.from(neighbors.querySelectorAll('button[type="submit"]'))
       : [button];
     buttons.forEach((item) => { item.disabled = true; });
-    feedback.textContent = "Envoi de votre décision au propriétaire…";
+    feedback.textContent = "Envoi de votre décision…";
     try {
       const response = await fetch(target.toString(), {
         method: "POST",
@@ -68,15 +68,20 @@
       const confirmed = response.ok && (
         ownerKind === "waitlist" && capability === "accept"
           ? uuidPattern.test(String(data.id || "")) &&
-              typeof data.status === "string"
+              String(data.waitlist_entry_id || "").toLowerCase() === ownerId.toLowerCase() &&
+              ["pending", "confirmed"].includes(data.status)
           : String(data.id || "").toLowerCase() === ownerId.toLowerCase()
       );
       if (!confirmed) throw new Error("Owner confirmation missing");
-      feedback.textContent = "Décision confirmée par le propriétaire.";
-      window.location.reload();
+      feedback.textContent = "Décision confirmée.";
+      if (ownerKind === "waitlist" && capability === "accept") {
+        window.location.assign("/tickets/orders/" + data.id + "/");
+      } else {
+        window.location.reload();
+      }
     } catch (_) {
       feedback.textContent =
-        "Cette décision n’a pas été confirmée. Vérifiez son état auprès du propriétaire.";
+        "Impossible de confirmer cette décision. Actualisez son état avant de réessayer.";
       buttons.forEach((item) => { item.disabled = false; });
       form.dataset.sending = "false";
     }

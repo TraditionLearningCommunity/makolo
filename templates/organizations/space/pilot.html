@@ -2,16 +2,17 @@
 {% block space_content %}
 <section class="mk-ws4-stack mk-ws4-pilot" aria-labelledby="space-pilot-heading">
   <header class="mk-ws4-heading">
-    <a class="mk-ws4-back" href="{{ space_us_url }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Nous</a>
+    <a class="mk-action-button" data-variant="link" href="{{ space_us_url }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Nous</a>
     <span class="mk-kicker">Piloter</span>
     <h2 id="space-pilot-heading">Est-ce que cela fonctionne ? Qu’est-ce qui change ? Que devons-nous ajuster ?</h2>
-    <p>Une lecture de recul à partir des faits analytiques que votre autorité permet réellement de voir.</p>
   </header>
 
   {% if projection.sections.analytics %}
     {% with analytics=projection.sections.analytics %}
+      {% if analytics.generated_at %}<p>Observation du {{ analytics.generated_at|date:"SHORT_DATETIME_FORMAT" }}.</p>{% endif %}
+      {% if not analytics.period %}<p>Ces mesures ne comparent pas différentes périodes.</p>{% else %}<p>Période : {{ analytics.period }}</p>{% endif %}
       {% if analytics.state == 'insufficient_data' %}
-      <div class="mk-ws4-state mk-ws4-state--wide" role="status"><i data-lucide="chart-no-axes-combined" aria-hidden="true"></i><div><strong>Pas encore assez d’activité pour dégager une tendance utile.</strong><p>Les valeurs connues restent affichées comme telles ; elles ne deviennent ni une tendance ni un score.</p></div></div>
+      <div class="mk-ws4-state mk-ws4-state--wide" role="status"><i data-lucide="chart-no-axes-combined" aria-hidden="true"></i><div><strong>Pas encore assez d’activité pour dégager une tendance utile.</strong></div></div>
       {% endif %}
 
       {% if analytics.signals %}
@@ -23,15 +24,43 @@
             {% if signal.summary %}<p>{{ signal.summary }}</p>{% endif %}
             {% if signal.why %}<p>{{ signal.why }}</p>{% endif %}
             {% if signal.evidence %}<p>Base observée : {{ signal.evidence.value }} · {{ signal.evidence.unit }}</p>{% endif %}
+            {% if signal.contributors %}
+              {% if signal.contributors.items %}
+                <h4>Événements concernés</h4>
+                <ul>
+                  {% for row in signal.contributors.items %}
+                    <li>{% if row.web_owner_url %}<a href="{{ row.web_owner_url }}">{{ row.title }}</a>{% else %}{{ row.title }}{% endif %} : {{ row.waiting_requests }} demande{{ row.waiting_requests|pluralize }} en attente</li>
+                  {% endfor %}
+                </ul>
+                {% if signal.contributors.state != "known" %}<p>Le détail de certaines demandes n’est pas établi.</p>{% endif %}
+              {% else %}<p>Le détail des événements concernés n’est pas disponible.</p>{% endif %}
+            {% endif %}
             {% if signal.uncertainty %}<p>Limite : {{ signal.uncertainty }}</p>{% endif %}
-            <small>Source : {{ signal.owner }} · Portefeuille borné aux {{ analytics.coverage.limit }} derniers événements visibles.</small>
-            {% if pilot_owner_links.analytics %}<p><a href="{{ pilot_owner_links.analytics }}">Approfondir dans Analytics</a></p>{% endif %}
+            {% if signal.coverage.kind == 'latest_visible_events' %}<small>{% include 'organizations/space/_pilot_event_coverage.html' with coverage=signal.coverage only %}</small>{% endif %}
+            {% if pilot_owner_links.analytics %}<p><a href="{{ pilot_owner_links.analytics }}">Voir les analyses détaillées</a></p>{% endif %}
           </article>{% endfor %}</div>
       </section>
       {% endif %}
 
+      {% if not analytics.signals and analytics.state != 'insufficient_data' %}
+      <p>Consultez les mesures ci-dessous. Elles ne suffisent pas à conclure sur une évolution.</p>
+      {% endif %}
+      {% if analytics.activity_metrics %}
+      <details class="mk-ws4-card" aria-labelledby="pilot-activities">
+        <summary class="mk-ws4-card-head"><div><h3 id="pilot-activities">Activités et démarches de cet Espace</h3>{% if analytics.activity_coverage.kind == "all_space_activities" %}<small>Ensemble des activités de cet Espace</small>{% endif %}</div></summary>
+        <dl class="mk-ws4-metric-grid">
+          {% for metric in analytics.activity_metrics %}
+          <div class="mk-ws4-metric">
+            <dt>{% if metric.key == 'activities_count' %}Activités{% elif metric.key == 'activities_published' %}Activités publiées{% elif metric.key == 'occurrences_count' %}Réalisations et créneaux{% elif metric.key == 'journeys_count' %}Démarches{% elif metric.key == 'journeys_fulfilled' %}Démarches réalisées{% elif metric.key == 'services_count' %}Prestations{% elif metric.key == 'service_journeys_count' %}Démarches de prestation{% elif metric.key == 'service_journeys_fulfilled' %}Démarches de prestation réalisées{% endif %}</dt>
+            <dd><strong>{{ metric.value }}</strong></dd>
+          </div>
+          {% endfor %}
+        </dl>
+      </details>
+      {% endif %}
+
       <details class="mk-ws4-card" aria-labelledby="pilot-operation">
-        <summary class="mk-ws4-card-head"><div><span class="mk-ws4-eyebrow">Faits de soutien</span><h3 id="pilot-operation">Comprendre les mesures</h3></div><span class="mk-ws4-coverage">{{ analytics.coverage.limit }} événements visibles max.</span></summary>
+        <summary class="mk-ws4-card-head"><div><span class="mk-ws4-eyebrow">Faits de soutien</span><h3 id="pilot-operation">Mesures des événements</h3></div>{% if analytics.coverage.kind == "latest_visible_events" %}<span class="mk-ws4-coverage">{% include 'organizations/space/_pilot_event_coverage.html' with coverage=analytics.coverage only %}</span>{% endif %}</summary>
         <dl class="mk-ws4-metric-grid">
           {% for metric in analytics.metrics %}
           <div class="mk-ws4-metric">
@@ -50,13 +79,13 @@
               {% if metric.state == 'known' %}
                 <strong>{{ metric.value }}{% if metric.unit == 'percent' %} %{% endif %}</strong><small>Connu</small>
               {% elif metric.state == 'insufficient_data' %}
-                <strong class="mk-ws4-word-value">Données insuffisantes</strong><small>Pas de valeur défendable</small>
+                <strong class="mk-ws4-word-value">Données insuffisantes</strong><small>Aucune mesure disponible</small>
               {% elif metric.state == 'unknown' %}
                 <strong class="mk-ws4-word-value">Inconnu</strong><small>Valeur non connue</small>
               {% elif metric.state == 'unavailable' %}
-                <strong class="mk-ws4-word-value">Indisponible</strong><small>Capacité non disponible</small>
+                <strong class="mk-ws4-word-value">Indisponible</strong><small>Donnée non accessible</small>
               {% else %}
-                <strong class="mk-ws4-word-value">{{ metric.state }}</strong><small>État projeté par le serveur</small>
+                <strong class="mk-ws4-word-value">{{ metric.state }}</strong><small>À vérifier</small>
               {% endif %}
             </dd>
           </div>
@@ -64,9 +93,28 @@
         </dl>
       </details>
 
-      {% if analytics.money %}
+      {% if analytics.observed_events and analytics.observed_events.items or analytics.observed_events and analytics.observed_events.state != "known" %}
+      <details class="mk-ws4-card" aria-labelledby="pilot-event-rows">
+        <summary class="mk-ws4-card-head"><h3 id="pilot-event-rows">Examiner les événements couverts</h3></summary>
+        {% if analytics.observed_events.items %}
+        <ul class="mk-ws4-list">
+          {% for row in analytics.observed_events.items %}
+          <li><div>
+            <strong>{% if row.web_owner_url %}<a href="{{ row.web_owner_url }}">{{ row.title }}</a>{% else %}{{ row.title }}{% endif %}</strong>
+            {% if row.start_at %}<small>Début : {{ row.start_at|date:"SHORT_DATE_FORMAT" }}</small>{% endif %}
+            <small>Accès actifs : {{ row.active_tickets }} · Accès utilisés : {{ row.used_tickets }}</small>
+            <small>Commandes confirmées : {{ row.confirmed_orders }} · Demandes en attente : {{ row.waitlist_waiting }}</small>
+          </div></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if analytics.observed_events.state != "known" %}<p>Le détail de certaines mesures n’est pas établi.</p>{% endif %}
+      </details>
+      {% endif %}
+
+      {% if projection.capabilities.view_financials and analytics.money %}
       <section class="mk-ws4-card" aria-labelledby="pilot-finance">
-        <div class="mk-ws4-card-head"><div><span class="mk-ws4-eyebrow">Flux</span><h3 id="pilot-finance">Finance visible</h3></div></div>
+        <div class="mk-ws4-card-head"><div><span class="mk-ws4-eyebrow">Flux</span><h3 id="pilot-finance">Finance visible</h3><small>Événements couverts par ces mesures</small></div></div>
         <div class="mk-ws4-money-list">
           {% for row in analytics.money %}
           <article><div><strong>{{ row.currency }}</strong><small>Devise</small></div><dl><div><dt>Brut</dt><dd>{{ row.gross }}</dd></div><div><dt>Remboursements</dt><dd>{{ row.refunds }}</dd></div><div><dt>Net</dt><dd>{{ row.net }}</dd></div></dl></article>
@@ -75,12 +123,12 @@
       </section>
       {% endif %}
 
-      {% if pilot_owner_links.analytics %}<div class="mk-ws4-actions"><a class="mk-ws4-action" href="{{ pilot_owner_links.analytics }}"><i data-lucide="chart-no-axes-combined" aria-hidden="true"></i><span><strong>Approfondir dans Analytics</strong><small>Les faits analytiques restent propriétaires de cette profondeur.</small></span><i data-lucide="chevron-right" aria-hidden="true"></i></a></div>{% endif %}
+      {% if pilot_owner_links.analytics %}<div class="mk-ws4-actions"><a class="mk-ws4-action" href="{{ pilot_owner_links.analytics }}"><i data-lucide="chart-no-axes-combined" aria-hidden="true"></i><span><strong>Voir les analyses détaillées</strong><small>Consulter les mesures détaillées.</small></span><i data-lucide="chevron-right" aria-hidden="true"></i></a></div>{% endif %}
     {% endwith %}
   {% elif projection.authority.scope == 'activity_limited' %}
-    <div class="mk-ws4-state mk-ws4-state--wide" role="status"><i data-lucide="lock-keyhole" aria-hidden="true"></i><div><strong>Pilotage global indisponible pour cette responsabilité</strong><p>Une autorité limitée à une activité ne donne pas accès aux Analytics du Space.</p></div></div>
+    <div class="mk-ws4-state mk-ws4-state--wide" role="status"><i data-lucide="lock-keyhole" aria-hidden="true"></i><div><strong>Pilotage global non accessible avec ce rôle</strong><p>Vous n’avez pas accès aux données globales de cet espace.</p></div></div>
   {% else %}
-    <div class="mk-ws4-state mk-ws4-state--wide" role="status"><i data-lucide="chart-no-axes-combined" aria-hidden="true"></i><div><strong>Pilotage indisponible avec votre autorité actuelle</strong><p>Makolo ne remplace pas une capability absente par zéro, par une estimation ou par un tableau de bord vide.</p></div></div>
+    <div class="mk-ws4-state mk-ws4-state--wide" role="status"><i data-lucide="chart-no-axes-combined" aria-hidden="true"></i><div><strong>Pilotage non accessible avec vos droits actuels</strong><p>Les données de pilotage ne sont pas accessibles avec vos droits actuels.</p></div></div>
   {% endif %}
 </section>
 {% endblock %}

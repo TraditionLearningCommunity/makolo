@@ -3,6 +3,7 @@ from django import forms
 from .models import (
     Opportunity,
     OpportunityKind,
+    OpportunityRequirementKind,
     OpportunitySourceCheckResult,
     OpportunitySourceType,
     OpportunitySubmissionStatus,
@@ -74,3 +75,10 @@ class OpportunityMergeForm(forms.Form):
         if canonical is not None:
             queryset = queryset.exclude(pk=canonical.pk)
         self.fields["duplicate"].queryset = queryset
+
+class OpportunityRequirementForm(forms.Form):
+    kind = forms.ChoiceField(label="Type de condition", choices=OpportunityRequirementKind.choices)
+    title = forms.CharField(label="Intitulé", max_length=220)
+    description = forms.CharField(label="Précisions", required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    is_mandatory = forms.BooleanField(label="Obligatoire", required=False, initial=True)
+    position = forms.IntegerField(label="Ordre", min_value=0, initial=0)

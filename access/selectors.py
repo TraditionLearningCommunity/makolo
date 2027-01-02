@@ -1,6 +1,7 @@
 from django.db.models import Q
 from django.utils import timezone
 
+from activities.models import OccurrenceStatus
 from authorization.constants import PermissionCode
 from authorization.services import activity_ids_with_permission
 
@@ -70,8 +71,11 @@ def access_credential_is_presentable_to(profile, access, *, at=None):
         return False
 
     occurrence = getattr(access, "occurrence", None)
-    if occurrence is not None and occurrence.end_at is not None and occurrence.end_at < at:
-        return False
+    if occurrence is not None:
+        if occurrence.status in {OccurrenceStatus.CANCELLED, OccurrenceStatus.COMPLETED}:
+            return False
+        if occurrence.end_at is not None and occurrence.end_at < at:
+            return False
 
     return True
 

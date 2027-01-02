@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from core.api.privacy import PrivateNoStoreMixin
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -9,13 +10,14 @@ from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
 from authorization.services import can
 from intelligence.interoperability import (
-    platform_provider_connections,
     project_provider_connection,
     provider_connections_for_space,
 )
 from organizations.models import Organization
 
+from .platform_projection import build_platform_interoperability_payload
 from .profile_projection import build_profile_interoperability_payload
+from .domain_integrations import space_domain_integrations, platform_domain_integrations
 from .projections import build_interoperability_payload
 
 
@@ -25,14 +27,14 @@ def _private_response(payload):
     return response
 
 
-class PersonalInteroperabilityAPIView(APIView):
+class PersonalInteroperabilityAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         return _private_response(build_profile_interoperability_payload(request.user))
 
 
-class SpaceInteroperabilityAPIView(APIView):
+class SpaceInteroperabilityAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, slug):
@@ -53,28 +55,16 @@ class SpaceInteroperabilityAPIView(APIView):
                 self_link=f"/api/v1/organizations/workspaces/{space.slug}/interoperability/",
                 actor=request.user,
                 authority_context=space,
+                domain_integrations=space_domain_integrations(request.user, space),
             )
         )
 
 
-class PlatformInteroperabilityAPIView(APIView):
+class PlatformInteroperabilityAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         if not can(request.user, PermissionCode.PLATFORM_MANAGE):
             raise PermissionDenied("Autorité Platform requise.")
 
-        connections = [
-            project_provider_connection(connection, manageable=True)
-            for connection in platform_provider_connections()
-        ]
-        payload = build_interoperability_payload(
-            context="platform",
-            connections=connections,
-            self_link="/api/v1/platform/interoperability/",
-            actor=request.user,
-            authority_context="platform",
-        )
-        payload["space_modules_included"] = False
-        payload["personal_modules_included"] = False
-        return _private_response(payload)
+        return _private_response(build_platform_interoperability_payload(request.user, request=request._request))

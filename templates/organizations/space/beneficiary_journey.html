@@ -1,0 +1,42 @@
+{% extends 'organizations/space/base.html' %}
+{% block space_content %}
+<section class="mk-panel p-5 sm:p-6" aria-labelledby="beneficiary-journey-title">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="min-w-0">
+      <h2 id="beneficiary-journey-title" class="text-2xl font-extrabold break-words">{{ journey.activity.title }}</h2>
+      {% if service_request.objective %}<p class="mt-2 break-words">{{ service_request.objective }}</p>{% endif %}
+      {% if service_request.opportunity %}<p class="mt-2 text-sm">{{ service_request.opportunity.title }}</p>{% endif %}
+    </div>
+    <span class="mk-badge">{{ journey.get_status_display }}</span>
+  </div>
+  {% if service_result %}<p class="mt-3 font-semibold">{{ service_result.label }}</p>{% endif %}
+  {% for check in readiness.blockers %}<p class="mt-3 text-sm">{{ check.summary }}</p>{% endfor %}
+  {% for check in readiness.actor_interventions %}<p class="mt-3 text-sm">{{ check.summary }}</p>{% endfor %}
+  {% for check in readiness.waiting %}<p class="mt-3 text-sm">{{ check.summary }}</p>{% endfor %}
+</section>
+<section class="mk-panel p-5 sm:p-6" aria-labelledby="beneficiary-pieces">
+  <h2 id="beneficiary-pieces" class="text-lg font-extrabold">Pièces de la démarche</h2>
+  <ul class="mt-3 space-y-3">
+    {% for artifact in artifacts %}
+    <li class="border-b pb-3 last:border-b-0 min-w-0" style="border-color:var(--mk-border)">
+      <p class="font-semibold break-words">{{ artifact.title }}</p>
+      <p class="text-sm" style="color:var(--mk-muted)">{{ artifact.get_status_display }} · {{ artifact.get_kind_display }} · Version {{ artifact.version }}</p>
+    </li>
+    {% empty %}<li class="text-sm">Aucune pièce disponible.</li>{% endfor %}
+  </ul>
+  {% if has_more_artifacts %}<p class="mt-3 text-sm">Les 150 pièces les plus récentes sont affichées.</p>{% endif %}
+</section>
+{% if requirements %}
+<section class="mk-panel p-5 sm:p-6" aria-labelledby="beneficiary-conditions">
+  <h2 id="beneficiary-conditions" class="text-lg font-extrabold">Conditions</h2>
+  <ul class="mt-3 space-y-3">
+    {% for assessment in requirements %}
+    <li class="flex flex-wrap justify-between gap-2">
+      <span class="break-words">{{ assessment.requirement.title }}</span><span class="mk-badge">{{ assessment.get_status_display }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+<a class="mk-action-button" data-variant="secondary" href="{{ space_mark_url }}">Revenir à Mark</a>
+{% endblock %}

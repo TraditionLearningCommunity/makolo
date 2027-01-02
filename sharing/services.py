@@ -8,6 +8,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -16,6 +17,8 @@ from authorization.services import has_platform_authority
 from activities.models import Activity, ActivityStatus, ActivityVisibility, Occurrence
 from discovery.search import get_public_occurrence
 from domain_events.contracts import DomainEventType
+from groups.community_services import profile_is_eligible_for_activity
+from organizations.models import SpaceLifecycle
 from notifications.models import NotificationCategory, NotificationKind
 from notifications.services import create_notification
 from opportunities.selectors import published_opportunities
@@ -76,7 +79,7 @@ def _public_activities():
     return Activity.objects.filter(
         status=ActivityStatus.PUBLISHED,
         visibility=ActivityVisibility.PUBLIC,
-    ).exclude(space__verification_status="suspended")
+    ).filter(Q(space__isnull=True) | Q(space__lifecycle=SpaceLifecycle.ACTIVE)).exclude(space__verification_status="suspended")
 
 
 def _create_envelope(*, created_by, subject_type, intent, expires_at=None):
@@ -95,14 +98,18 @@ def _attach_link(envelope):
     return raw_token
 
 
-def _validate_activity(*, activity, occurrence, intent):
+def _validate_activity(*, activity, occurrence, intent, created_by, recipient_user=None):
     if intent not in ACTIVITY_INTENTS:
         raise ValidationError({"intent": "Cette intention n’est pas supportée pour une Activity."})
     if intent == ShareIntent.PARTICIPATE and occurrence is None:
         raise ValidationError({"intent": "Participer exige une Occurrence précise."})
     if occurrence is not None and occurrence.activity_id != activity.pk:
         raise ValidationError({"occurrence": "L’Occurrence doit appartenir à l’Activity partagée."})
-    if not _public_activities().filter(pk=activity.pk).exists():
+    if (
+        not _public_activities().filter(pk=activity.pk).exists()
+        or not profile_is_eligible_for_activity(created_by, activity)
+        or not profile_is_eligible_for_activity(recipient_user, activity)
+    ):
         raise ValidationError("Cette Activity n’est pas partageable.")
     if occurrence is not None:
         try:
@@ -116,7 +123,9 @@ def _validate_activity(*, activity, occurrence, intent):
 
 
 def _create_activity_envelope(*, created_by, activity, occurrence=None, intent=ShareIntent.VIEW, expires_at=None):
-    occurrence = _validate_activity(activity=activity, occurrence=occurrence, intent=intent)
+    if not getattr(created_by, "is_authenticated", False) or not created_by.is_active:
+        raise PermissionDenied("Un Profil actif et authentifié est requis.")
+    occurrence = _validate_activity(activity=activity, occurrence=occurrence, intent=intent, created_by=created_by)
     envelope = _create_envelope(
         created_by=created_by,
         subject_type=ShareSubjectType.ACTIVITY,
@@ -213,6 +222,10 @@ def _create_delivery(*, envelope, recipient):
     delivery = ShareDelivery.objects.create(envelope=envelope, recipient=recipient)
     if envelope.subject_type == ShareSubjectType.JOURNEY:
         message = f"{_sender_name(envelope.created_by)} vous permet de repartir de son parcours."
+    elif envelope.subject_type == ShareSubjectType.PASSPORT:
+        message = f"{_sender_name(envelope.created_by)} vous a partagé son Passeport Makolo."
+    elif envelope.subject_type == ShareSubjectType.SPACE_DOCUMENT:
+        message = f"{_sender_name(envelope.created_by)} vous a partagé un document."
     else:
         message = f"{_sender_name(envelope.created_by)} vous a partagé une {_delivery_message(envelope)}."
     create_notification(
@@ -258,7 +271,8 @@ def _recent_duplicate_delivery(*, created_by, recipient, subject_type, intent, a
 @transaction.atomic
 def create_direct_activity_share(*, created_by, recipient, activity, occurrence=None, intent=ShareIntent.VIEW, expires_at=None):
     _validate_direct_participants(created_by=created_by, recipient=recipient)
-    occurrence = _validate_activity(activity=activity, occurrence=occurrence, intent=intent)
+    occurrence = _validate_activity(activity=activity, occurrence=occurrence, intent=intent,
+                                    created_by=created_by, recipient_user=recipient.user)
     duplicate = _recent_duplicate_delivery(
         created_by=created_by,
         recipient=recipient,
@@ -301,7 +315,7 @@ def resolve_share_link(raw_token: str):
     return link.envelope
 
 
-def resolve_activity_share_subject(envelope):
+def resolve_activity_share_subject(envelope, *, recipient_user=None):
     if envelope.subject_type != ShareSubjectType.ACTIVITY:
         raise ShareUnavailable
     try:
@@ -311,7 +325,7 @@ def resolve_activity_share_subject(envelope):
     if subject.activity_id is None:
         raise ShareUnavailable
     activity = _public_activities().filter(pk=subject.activity_id).first()
-    if activity is None:
+    if activity is None or not profile_is_eligible_for_activity(recipient_user, activity):
         raise ShareUnavailable
     occurrence = None
     if subject.occurrence_id is not None:
@@ -341,7 +355,7 @@ def resolve_opportunity_share_subject(envelope):
 
 
 def resolve_delivery_for_recipient(*, delivery_id, user, mark_opened=False):
-    if not getattr(user, "is_authenticated", False):
+    if not getattr(user, "is_authenticated", False) or not user.is_active:
         raise PermissionDenied("Authentification requise.")
     try:
         profile = user.profile
@@ -357,12 +371,29 @@ def resolve_delivery_for_recipient(*, delivery_id, user, mark_opened=False):
     if not delivery.envelope.is_active_at():
         raise ShareUnavailable
     if delivery.envelope.subject_type == ShareSubjectType.ACTIVITY:
-        resolve_activity_share_subject(delivery.envelope)
+        resolve_activity_share_subject(delivery.envelope, recipient_user=user)
     elif delivery.envelope.subject_type == ShareSubjectType.OPPORTUNITY:
         resolve_opportunity_share_subject(delivery.envelope)
     elif delivery.envelope.subject_type == ShareSubjectType.JOURNEY:
         from .journey_reuse import resolve_journey_share_subject
         resolve_journey_share_subject(delivery.envelope)
+    elif delivery.envelope.subject_type == ShareSubjectType.PASSPORT:
+        from .models import PassportShareSubject
+        from .passport_documents import snapshot_payload_is_intact
+        try:
+            snapshot = delivery.envelope.passport_subject.snapshot
+        except PassportShareSubject.DoesNotExist as exc:
+            raise ShareUnavailable from exc
+        if snapshot.is_revoked or snapshot.variant == "complete" or not snapshot_payload_is_intact(snapshot):
+            raise ShareUnavailable
+    elif delivery.envelope.subject_type == ShareSubjectType.SPACE_DOCUMENT:
+        from .models import SpaceDocumentShareSubject
+        try:
+            version = delivery.envelope.space_document_subject.version
+        except SpaceDocumentShareSubject.DoesNotExist as exc:
+            raise ShareUnavailable from exc
+        if version.document.archived_at is not None:
+            raise ShareUnavailable
     else:
         raise ShareUnavailable
     if mark_opened and delivery.opened_at is None:

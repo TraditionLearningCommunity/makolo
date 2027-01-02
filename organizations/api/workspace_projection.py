@@ -12,7 +12,7 @@ from authorization.selectors import (
 from organizations.models import Organization, TeamMembershipStatus
 from organizations.space_product import (
     operating_preset_for_space,
-    operational_footprint_for_space,
+    visible_operational_footprint_for_space,
 )
 from trust.selectors import active_public_verifications_for_space
 
@@ -154,14 +154,14 @@ def build_space_workspace(profile, space):
         if partner_finance:
             caps += ["view_finance", "manage_payouts"]
         links = {
-            "partners": f"/api/v1/partners/partners/?organization={space.pk}",
-            "campaigns": f"/api/v1/partners/campaigns/?organization={space.pk}",
-            "codes": f"/api/v1/partners/codes/?organization={space.pk}",
+            "partners": f"/api/v1/partners/partners/?organization={space.pk}&scope=space",
+            "campaigns": f"/api/v1/partners/campaigns/?organization={space.pk}&scope=space",
+            "codes": f"/api/v1/partners/codes/?organization={space.pk}&scope=space",
         }
         if partner_finance:
             links.update({
-                "commissions": f"/api/v1/partners/commissions/?organization={space.pk}",
-                "payouts": f"/api/v1/partners/payouts/?organization={space.pk}",
+                "commissions": f"/api/v1/partners/commissions/?organization={space.pk}&scope=space",
+                "payouts": f"/api/v1/partners/payouts/?organization={space.pk}&scope=space",
             })
         modules.append(_module("partners", capabilities=caps, links=links))
 
@@ -227,6 +227,8 @@ def build_space_workspace(profile, space):
             links={
                 "program": f"/api/v1/loyalty/organizations/{space.slug}/",
                 "programs": f"/api/v1/loyalty/programs/?organization={space.pk}",
+                **({"create_program": f"/api/v1/loyalty/programs/?organization={space.pk}&scope=space"}
+                   if loyalty_manage else {}),
             },
         ))
 
@@ -383,7 +385,7 @@ def build_space_workspace(profile, space):
     }
     if direct_space_authority:
         payload["operational_footprint"] = {
-            "signals": list(operational_footprint_for_space(space).signals)
+            "signals": list(visible_operational_footprint_for_space(space, profile).signals)
         }
         payload["team_summary"] = {
             "active_members": space.teams.filter(

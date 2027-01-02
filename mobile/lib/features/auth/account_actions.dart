@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -12,38 +10,43 @@ Future<void> endMakoloAccountSession({
   required AppRuntime runtime,
   required VoidCallback onAuthenticationChanged,
 }) async {
-  final profileId = runtime.session?.profileId;
-  runtime.recovery.markLoggedOut();
-  if (profileId != null) {
-    await runtime.tokens.clearAccountSession(profileId);
-  }
-
-  final api = runtime.api;
-  if (api == null) {
-    await runtime.tokens.clearSession();
-    onAuthenticationChanged();
+  final expected = runtime.session;
+  final profileId = expected?.profileId;
+  if (runtime.isClosed ||
+      expected == null ||
+      profileId == null ||
+      !expected.sameLineage(await runtime.tokens.readSession()) ||
+      runtime.isClosed) {
     return;
   }
 
-  if (runtime.config?.firebase.enabled == true) {
-    try {
-      final installationId = await runtime.tokens.deviceInstanceId();
-      await api.delete(
-        'api/v1/notifications/push/endpoints/',
-        body: {'provider': 'fcm', 'installation_id': installationId},
-      );
-    } on Object {
-      // Local logout remains authoritative for the device. A stale push
-      // endpoint is harmless and will be reconciled on a later authenticated
-      // registration.
-    }
+  void localSessionEnded() {
+    runtime.recovery.markLoggedOut();
+    onAuthenticationChanged();
   }
 
-  unawaited(
-    AuthRepository(
-      api,
+  final receipt = runtime.sealPushRegistration();
+  final api = runtime.api;
+  if (api == null) {
+    final closed = await closeLocalAccountSession(
       runtime.tokens,
-    ).logout(onLocalSessionEnded: onAuthenticationChanged),
+      expectedProfileId: profileId,
+      expectedSession: expected,
+    );
+    if (closed != null && await runtime.tokens.readSession() == null) {
+      localSessionEnded();
+    }
+    return;
+  }
+
+  // Local credentials and runtime end without any wait on push transport.
+  // On an older server or unobserved receipt, do not fall back to broad DELETE.
+  await AuthRepository(api, runtime.tokens).logout(
+    expectedProfileId: profileId,
+    expectedSession: expected,
+    pushRegistration: receipt,
+    waitForServer: false,
+    onLocalSessionEnded: localSessionEnded,
   );
 }
 
@@ -73,10 +76,14 @@ class _AccountActionsButtonState extends State<AccountActionsButton> {
     }
 
     setState(() => _busy = true);
-    await endMakoloAccountSession(
-      runtime: widget.runtime,
-      onAuthenticationChanged: widget.onAuthenticationChanged,
-    );
+    try {
+      await endMakoloAccountSession(
+        runtime: widget.runtime,
+        onAuthenticationChanged: widget.onAuthenticationChanged,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override

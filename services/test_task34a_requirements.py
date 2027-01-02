@@ -116,6 +116,115 @@ class ServiceHorizontalRequirementTests(TestCase):
             self.context.requirement_assessments.select_related("requirement").order_by("requirement__position")
         )
 
+    def test_web_service_journey_shows_requirement_owner_facts(self):
+        from django.urls import reverse
+
+        self.client.force_login(self.beneficiary)
+        response = self.client.get(
+            reverse("core:participant-journey-detail", args=[self.journey.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Conditions de ma demande")
+        self.assertContains(response, "Requirement 1")
+        self.assertContains(response, "Vérifier mes éléments")
+        self.assertNotContains(response, "Conditions obligatoires")
+
+    def test_participant_obstacle_visible_and_document_does_not_resolve_it(self):
+        from django.urls import reverse
+        from journeys.collaboration_models import (
+            JourneyArtifact, JourneyBlockerCategory, JourneyBlockerStatus,
+            JourneyArtifactStatus,
+        )
+        from journeys.collaboration_services import create_blocker, resolve_blocker
+
+        assessment = self.assessments[0]
+        step = create_requirement_step(
+            assessment=assessment, actor=self.manager, title="Fournir la pièce attendue",
+        ).journey_step
+        blocker = create_blocker(
+            journey=self.journey, step=step, actor=self.manager,
+            category=JourneyBlockerCategory.MISSING_DOCUMENT,
+            title="Document complémentaire requis",
+            description="DÉTAIL INTERNE À NE PAS PROJETER",
+        )
+        detail_url = reverse("core:participant-journey-detail", args=[self.journey.pk])
+        upload_url = reverse("services:participant-artifact-upload", args=[self.journey.pk])
+        self.client.force_login(self.beneficiary)
+        response = self.client.get(detail_url)
+        self.assertContains(response, "Document complémentaire requis")
+        self.assertContains(response, "Fournir la pièce attendue")
+        self.assertNotContains(response, "DÉTAIL INTERNE À NE PAS PROJETER")
+
+        response = self.client.post(upload_url, {
+            "title": "Pièce complémentaire", "kind": JourneyArtifactKind.OTHER,
+            "step": str(step.pk), "file": pdf_upload(),
+        }, follow=True)
+        self.assertContains(response, "Pièce complémentaire")
+        self.assertContains(response, "Document complémentaire requis")
+        artifact = JourneyArtifact.objects.get(journey=self.journey, title="Pièce complémentaire")
+        self.assertEqual(artifact.step_id, step.pk)
+        self.assertNotEqual(artifact.status, JourneyArtifactStatus.ACCEPTED)
+        blocker.refresh_from_db()
+        assessment.refresh_from_db()
+        self.assertEqual(blocker.status, JourneyBlockerStatus.ACTIVE)
+        self.assertEqual(assessment.status, RequirementAssessmentState.UNASSESSED)
+        self.assertFalse(ServiceRequirementEvidence.objects.filter(assessment=assessment, artifact=artifact).exists())
+
+        self.client.force_login(self.curator)
+        self.assertEqual(self.client.get(detail_url).status_code, 404)
+        resolve_blocker(blocker=blocker, actor=self.manager, resolution_note="Contrôle opérateur")
+        self.client.force_login(self.beneficiary)
+        response = self.client.get(detail_url)
+        self.assertNotContains(response, "Document complémentaire requis")
+
+    def test_native_evidence_handoff_never_satisfies_a_requirement(self):
+        from django.urls import reverse
+
+        assessment = self.assessments[0]
+        artifact = create_artifact(
+            journey=self.journey,
+            uploaded_file=pdf_upload(),
+            uploaded_by=self.beneficiary,
+            kind=JourneyArtifactKind.OTHER,
+            title="Dossier à examiner",
+        )
+        url = reverse(
+            "personal-detail-projections:journey-requirement-evidence",
+            kwargs={
+                "journey_id": self.journey.pk,
+                "assessment_id": assessment.pk,
+            },
+        )
+        self.client.force_login(self.beneficiary)
+        first = self.client.post(
+            url, data={"artifact_id": str(artifact.pk)},
+            content_type="application/json",
+        )
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["evidence"]["artifact_id"], str(artifact.pk))
+        again = self.client.post(
+            url, data={"artifact_id": str(artifact.pk)},
+            content_type="application/json",
+        )
+        self.assertEqual(again.status_code, 200)
+        self.assertEqual(
+            first.json()["evidence"]["id"], again.json()["evidence"]["id"],
+        )
+        assessment.refresh_from_db()
+        self.assertEqual(assessment.status, RequirementAssessmentState.UNASSESSED)
+        self.assertEqual(
+            ServiceRequirementEvidence.objects.filter(
+                assessment=assessment, artifact=artifact,
+            ).count(), 1,
+        )
+        self.client.force_login(self.curator)
+        self.assertEqual(
+            self.client.post(
+                url, data={"artifact_id": str(artifact.pk)},
+                content_type="application/json",
+            ).status_code, 404,
+        )
+
     def test_progress_uses_only_fundamental_states(self):
         states = [
             RequirementAssessmentState.UNASSESSED,

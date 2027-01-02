@@ -1,0 +1,21 @@
+# Q06 / R09 — Continuité du service dans une file opérationnelle
+
+Base : ba6ad577 (palier 05). Contrats : Jour J/Live cible mature du 09-11, L5 profondeurs owner, opérations O3. Le domaine queue distingue Live Queue de Waitlist ; aucune nouvelle règle de placement, d'accès ni d'autorité. Aucun travail IA, aucune migration ni donnée réelle.
+
+## Écart concret et raccordement
+
+Dans la profondeur native « Gérer les files », l'organisateur pouvait appeler, mettre en pause, reprendre et fermer une file, mais ne pouvait pas consulter ses entrées actives et terminer le service après avoir appelé quelqu'un. L'API existait déjà dans Operations (`operations/queue_api.py`). La profondeur n'exploite dorénavant que la liste exacte de la file ouverte : séquence, attente/appelé, actions Servi (appelé uniquement), Expirer ou Annuler (entrée active). L'identité du bénéficiaire, les autres files et les données privées non nécessaires ne sont pas inventées ou affichées. Après action, la même file est relue auprès d'Operations et une entrée terminée disparaît de ses entrées actives. La lecture n'emporte pas d'autorisation de modifier.
+
+Le participant peut quitter sa propre entrée existante ; le reçu doit porter l'identifiant de l'entrée, le statut annulé et l'identité du Profile initial. Appeler une file vide renvoie 204 : « Aucune personne à appeler », pas un appel fictif. Les reçus POST/PATCH/DELETE des gestes existants sont contrôlés : identifiant, queue/plan/unité, bénéficiaire quand pertinent, statut attendu ; 204 suppression de placement et absence d'appel sont distingués. Un 200 mal corrélé n'est jamais un succès affiché. En cas d'absence de confirmation, relecture owner avant un éventuel nouveau geste explicite ; aucune mise en file locale ou répétition automatique pour un acte physique non délégué.
+
+## Scope et transitions de contexte
+
+Avant lecture profonde et avant mutation, contrôler l'identité de l'Occurrence, viewer_profile_id, actor_space_id, surface et read_path du contrat owner. Le mandat doit toujours permettre le geste. Les changements de route, acteur et reprise invalident l'époque et annulent la requête précédente. Le nouvel écran ne reçoit ni réponses ni confirmations anciennes. L'API lie les GET/PATCH et POST déjà `postForProfile` au Profile exact (DELETE possède déjà ce contrat), et Scanner réutilise ce mécanisme. Aucun credential ou droit stocké localement ne sert de permission. La fin d'une action n'affirme que la décision owner contrôlée ; l'erreur ou résultat suivant remplace le précédent message.
+
+## Qualification effectuée
+
+- 7 nouveaux tests widget exécutent réellement les gestes utilisateur via le renderer OccurrenceOwnerDepthScreen et le transport Dio simulé, avec assertions exactes des routes et reçus : appeler et servir, 204 file vide, 200 incohérent, quitter propre entrée, mutation annulée lors de changement d'occurrence, retrait du mandat, changement de Profile dans le token store. Ancien test Scanner de course de contexte requalification : attente déterministe du dialogue (spinner animé volontairement pendant la confirmation ; pumpAndSettle ne pouvait pas terminer), mêmes assertions et aucun comportement assoupli. 8/8 ciblés réussis.
+- `operations.test_o3_queue_api` : 6/6 contrôles réels Django Client/SQL sur copie isolée par backup SQLite de la base synthétique déjà migrée du palier 05. Tests déroulent enter/call/serve, file vide 204, refus hors activité, autres profils et absence d'autorité. Il ne s'agit pas d'une nouvelle installation ni d'un contrôle PostgreSQL de concurrence. Premier échec environnemental (mauvais chemin SQLite) rectifié avec DJANGO_DB_PATH.
+- Dart 3.13.3 / Flutter 3.47.3 : pub get offline, générés existants réutilisés. Format canonique 674 fichiers, analyse ciblée et tests. Pas de connexion à un service externe ni de compte réel.
+
+Limites : recette Android sur appareil, tests de caméra et des interruptions physiques, intégration complète multi-opérateurs et concurrence PostgreSQL, reprise d'une action réellement déjà consommée en réseau interrompu (pas de replay automatique). Pas de revendication de clôture intégrale Q06. Les entrées self-join n'ont pas été ajoutées en l'absence d'un catalogue owner de files admissibles exposé au participant dans cette projection ; aucune déduction locale d'éligibilité.

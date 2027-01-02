@@ -89,7 +89,7 @@ def custom_exception_handler(exc, context):
         code = "method_not_allowed"
         message = _as_message(response.data) or "Méthode HTTP non autorisée."
     else:
-        code = "api_error"
+        code = "google_unavailable" if getattr(exc, "default_code", None) == "google_unavailable" else "api_error"
         message = _as_message(response.data) or "La requête n'a pas pu être traitée."
 
     response.data = {

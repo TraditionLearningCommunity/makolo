@@ -1,0 +1,27 @@
+{% extends 'operations/subscription_base.html' %}
+{% block subscription_content %}
+<section class="mk-panel p-5">
+<h2 class="text-xl font-bold">Droits exceptionnels accordés</h2>
+<nav class="flex flex-wrap gap-3 mt-4" aria-label="État des droits exceptionnels">
+<a class="mk-btn mk-btn-secondary" href="?scope=open"{% if grant_scope == 'open' %} aria-current="page"{% endif %}>Non retirés</a>
+<a class="mk-btn mk-btn-secondary" href="?scope=revoked"{% if grant_scope == 'revoked' %} aria-current="page"{% endif %}>Retirés</a>
+<a class="mk-btn mk-btn-secondary" href="?scope=all"{% if grant_scope == 'all' %} aria-current="page"{% endif %}>Tous</a>
+</nav>
+<p class="mt-4 text-sm">La période indiquée concerne ce droit exceptionnel uniquement. Les autres droits du titulaire peuvent avoir des sources différentes.</p>
+<div class="overflow-x-auto mt-4" role="region" aria-label="Droits exceptionnels" tabindex="0">
+<table class="w-full"><thead><tr><th scope="col">Titulaire</th><th scope="col">Droit accordé</th><th scope="col">Période</th><th scope="col">État</th><th scope="col">Dossier</th></tr></thead><tbody>
+{% for grant in page_obj %}<tr>
+<td>{% if grant.space_id %}{{ grant.space.name }}{% else %}{{ grant.profile.get_full_name|default:grant.profile.username }}{% endif %}</td>
+<td>{{ grant.feature.name }} : {{ grant.value }}</td>
+<td>Du {{ grant.valid_from|date:'d/m/Y' }}{% if grant.valid_until %} au {{ grant.valid_until|date:'d/m/Y' }}{% endif %}</td>
+<td>{% if grant.revoked_at %}Retiré{% else %}Non retiré{% endif %}</td>
+<td><a href="{% url 'operations:subscription-grant-detail' grant.pk %}" class="mk-btn mk-btn-secondary">Examiner</a></td>
+</tr>{% empty %}<tr><td colspan="5">Aucun droit exceptionnel correspondant.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if page_obj.paginator.num_pages > 1 %}<nav class="flex gap-3 mt-4" aria-label="Pages des droits">
+{% if page_obj.has_previous %}<a href="?scope={{ grant_scope }}&amp;page={{ page_obj.previous_page_number }}">Précédente</a>{% endif %}
+<span>Page {{ page_obj.number }} sur {{ page_obj.paginator.num_pages }}</span>
+{% if page_obj.has_next %}<a href="?scope={{ grant_scope }}&amp;page={{ page_obj.next_page_number }}">Suivante</a>{% endif %}
+</nav>{% endif %}
+</section>
+{% endblock %}

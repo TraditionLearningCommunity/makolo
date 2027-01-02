@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied, ValidationError as DjangoValidationError
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
@@ -39,12 +41,16 @@ def _organizations_with_permission(user, permission_code):
     return queryset
 
 
-def _visible_organizations(user):
-    return _organizations_with_permission(user, PermissionCode.PROMOTIONS_VIEW)
-
-
-def _financial_organizations(user):
-    return _organizations_with_permission(user, PermissionCode.PROMOTIONS_FINANCIALS_VIEW)
+def _selected_organizations(request, permission):
+    organizations = _organizations_with_permission(request.user, permission)
+    selected = (request.query_params.get("organization") or "").strip()
+    if not selected:
+        return organizations
+    try:
+        key = UUID(selected)
+    except ValueError:
+        return organizations.filter(slug=selected)
+    return organizations.filter(pk=key)
 
 
 def _validation_response(exc):
@@ -58,8 +64,8 @@ def _validation_response(exc):
 class PromotionListCreateAPIView(APIView):
     def get(self, request):
         queryset = Promotion.objects.filter(
-            organization__in=_visible_organizations(request.user)
-        ).select_related("organization", "event").prefetch_related("codes", "eligible_ticket_types")
+            organization__in=_selected_organizations(request, PermissionCode.PROMOTIONS_VIEW)
+        ).select_related("organization", "event", "canonical_targeting").prefetch_related("codes", "eligible_ticket_types")
         return Response(PromotionSerializer(queryset, many=True).data)
 
     def post(self, request):
@@ -80,7 +86,7 @@ class PromotionListCreateAPIView(APIView):
 
 class PromotionDetailAPIView(APIView):
     def _promotion(self, request, pk):
-        promotion = Promotion.objects.select_related("organization", "event").prefetch_related("codes", "eligible_ticket_types").filter(pk=pk).first()
+        promotion = Promotion.objects.select_related("organization", "event", "canonical_targeting").prefetch_related("codes", "eligible_ticket_types").filter(pk=pk).first()
         if not promotion:
             return None
         if not user_can_view_promotions(request.user, promotion.organization):
@@ -109,7 +115,7 @@ class PromotionToggleAPIView(APIView):
 class PromotionCodeListCreateAPIView(APIView):
     def get(self, request):
         queryset = PromotionCode.objects.filter(
-            promotion__organization__in=_visible_organizations(request.user)
+            promotion__organization__in=_selected_organizations(request, PermissionCode.PROMOTIONS_VIEW)
         ).select_related("promotion", "promotion__organization", "crm_campaign")
         promotion_id = request.query_params.get("promotion")
         if promotion_id:
@@ -147,7 +153,7 @@ class PromotionCodeToggleAPIView(APIView):
 class PromotionRedemptionListAPIView(APIView):
     def get(self, request):
         queryset = PromotionRedemption.objects.filter(
-            promotion__organization__in=_financial_organizations(request.user)
+            promotion__organization__in=_selected_organizations(request, PermissionCode.PROMOTIONS_FINANCIALS_VIEW)
         ).select_related("promotion", "code", "order", "order__event")
         promotion_id = request.query_params.get("promotion")
         if promotion_id:

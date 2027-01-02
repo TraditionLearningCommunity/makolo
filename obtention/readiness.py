@@ -71,10 +71,17 @@ def obtention_fulfillment_contributor(journey, viewer, now):
         reason = "obtention_receipt_pending"
         if viewer is None or getattr(viewer, "pk", None) == beneficiary_id:
             state = ReadinessCheckState.ACTION_REQUIRED
-            reason = "obtention_beneficiary_confirmation_required"
+            if missing_beneficiary:
+                reason = "obtention_beneficiary_confirmation_required"
+                label = f"Confirmer la réception : {row.target.title}"
+            else:
+                # Quantity is still required, but no new beneficiary
+                # confirmation is outstanding. Preserve the receipt owner
+                # action and state rather than relabeling it a confirmation.
+                label = f"Indiquer la quantité reçue : {row.target.title}"
             action = NextAction(
                 key="confirm_obtention_receipt",
-                label=f"Confirmer : {row.target.title}",
+                label=label,
                 url=f"/obtention/journeys/{journey.pk}/",
                 source="obtention",
             )
@@ -85,7 +92,13 @@ def obtention_fulfillment_contributor(journey, viewer, now):
                 state=state,
                 blocking=False,
                 reason_code=reason,
-                summary=row.target.title,
+                summary=(
+                    f"Réception à confirmer : {row.target.title}"
+                    if missing_beneficiary and action is not None
+                    else f"Quantité reçue à préciser : {row.target.title}"
+                    if missing_quantity and action is not None
+                    else row.target.title
+                ),
                 next_action=action,
             )
         )

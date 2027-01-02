@@ -1,0 +1,29 @@
+from django.core.management import call_command
+from django.test import TransactionTestCase
+
+from authorization.models import AuthorityScope, Mandate, Role, RolePermission
+from test_support.authorization_catalog import restore_test_authority_catalog
+
+
+def signature():
+    roles = Role.objects.filter(scope_type=AuthorityScope.PLATFORM)
+    return (
+        set(roles.values_list("code", "is_system", "is_active")),
+        set(RolePermission.objects.filter(role__in=roles).values_list(
+            "role__code", "permission__code", "permission__scope_type", "permission__is_active",
+        )),
+    )
+
+
+class RestoreCatalogProposalTests(TransactionTestCase):
+    def test_full_platform_signature_restored_without_reviewer_mandate(self):
+        expected = signature()
+        reviewer = Role.objects.get(code="account-relation-reviewer", is_system=True)
+        self.assertEqual(set(RolePermission.objects.filter(role=reviewer).values_list(
+            "permission__code", flat=True)), {"platform.trust.account_relation_review"})
+        self.assertFalse(Mandate.objects.filter(role=reviewer).exists())
+        call_command("flush", interactive=False, verbosity=0)
+        restore_test_authority_catalog()
+        self.assertEqual(signature(), expected)
+        reviewer = Role.objects.get(code="account-relation-reviewer", is_system=True)
+        self.assertFalse(Mandate.objects.filter(role=reviewer).exists())

@@ -34,6 +34,14 @@ String spaceStateLabel(String state) =>
     state;
 
 const spaceMetricLabels = {
+  'activities_count': 'Activités',
+  'activities_published': 'Activités publiées',
+  'occurrences_count': 'Réalisations et créneaux',
+  'journeys_count': 'Démarches',
+  'journeys_fulfilled': 'Démarches réalisées',
+  'services_count': 'Prestations',
+  'service_journeys_count': 'Démarches de prestation',
+  'service_journeys_fulfilled': 'Démarches de prestation réalisées',
   'events_count': 'Événements couverts',
   'published_count': 'Événements publiés',
   'upcoming_count': 'Événements à venir',
@@ -77,6 +85,103 @@ String? spaceOwnerRoute({
   }
   return '/space/${Uri.encodeComponent(slug)}/retrieval/'
       '${Uri.encodeComponent(kind!)}/${Uri.encodeComponent(id)}';
+}
+
+/// The origin is presentation-only. It never grants a Space permission or
+/// changes the owner selected by the server. Only known Work sections can
+/// become a return destination.
+const spaceWorkSectionKeys = <String>{
+  'preparation',
+  'upcoming',
+  'active',
+  'blocked',
+  'completed',
+  'activities',
+  'offers',
+  'routes',
+  'vehicles',
+  'requests',
+};
+
+/// Describe an existing owner destination; never infer a capability from it.
+String spaceWorkDestinationLabel(String? kind, String? archetype) =>
+    switch (kind) {
+      'activity' => switch (archetype) {
+        'community' => 'Voir l’initiative',
+        'education' => 'Voir le programme',
+        'service_provider' => 'Voir la prestation',
+        'creative' => 'Voir la création',
+        'media' => 'Voir la production',
+        'transport_operator' => 'Voir le service',
+        _ => 'Voir l’activité',
+      },
+      'occurrence' => switch (archetype) {
+        'education' => 'Voir la session',
+        'transport_operator' => 'Voir le départ',
+        _ => 'Voir la réalisation',
+      },
+      'journey' => 'Ouvrir la démarche',
+      'offer' => 'Voir l’offre',
+      'commerce_order' => 'Voir la commande',
+      'transport_route' => 'Voir la route',
+      'vehicle' => 'Voir le véhicule',
+      _ => 'Voir le détail',
+    };
+
+/// Keep the owner's exact state vocabulary when it is disclosed. This
+/// includes the Journey's actual workflow, not an inferred inscription.
+String? spaceWorkDisplayState(Object? state, Object? ownerContext) {
+  final ownerLabel = spaceText(spaceMap(ownerContext)?['owner_state_label']);
+  final value = spaceText(state);
+  return ownerLabel ?? (value == null ? null : spaceStateLabel(value));
+}
+
+String? spaceWorkOwnerRoute({
+  required String? slug,
+  required String? kind,
+  required String? id,
+  String? section,
+  bool fromCollection = false,
+  String query = '',
+  bool titleOnly = false,
+}) {
+  final route = spaceOwnerRoute(slug: slug, kind: kind, id: id);
+  if (route == null) return null;
+  if (!spaceWorkSectionKeys.contains(section)) return route;
+  return Uri.parse(route)
+      .replace(
+        queryParameters: {
+          'work_section': section!,
+          if (fromCollection) 'work_collection': '1',
+          if (fromCollection && query.trim().isNotEmpty) 'q': query.trim(),
+          if (fromCollection && titleOnly) 'title_only': '1',
+        },
+      )
+      .toString();
+}
+
+String spaceWorkReturnRoute({
+  required String slug,
+  String? section,
+  bool fromCollection = false,
+  String query = '',
+  bool titleOnly = false,
+}) {
+  if (fromCollection && spaceWorkSectionKeys.contains(section)) {
+    final path =
+        '/space/${Uri.encodeComponent(slug)}/work/'
+        '${Uri.encodeComponent(section!)}';
+    if (query.trim().isEmpty && !titleOnly) return path;
+    return Uri.parse(path)
+        .replace(
+          queryParameters: {
+            if (query.trim().isNotEmpty) 'q': query.trim(),
+            if (titleOnly) 'title_only': '1',
+          },
+        )
+        .toString();
+  }
+  return '/space/work';
 }
 
 /// Keep planned dates, availability and lifecycle instants distinct.

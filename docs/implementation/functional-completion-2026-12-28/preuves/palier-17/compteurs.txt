@@ -1,0 +1,16 @@
+== baseline ==
+  5 failed
+== ledger-tests ==
+✔ only a matching observed request consumes one exact console error (1.980603ms)
+✔ wrong method, query, origin or error cannot satisfy a mandatory fault (0.322686ms)
+✔ even after a matching failure, unrelated console errors remain errors (0.191884ms)
+✔ an optional failure is bounded to its declared window (0.301976ms)
+✔ static or external URLs and arbitrary errors cannot be declared (0.574337ms)
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
+== final ==
+  1 failed
+  8 passed (54.1s)
+== m2-retry ==
+  1 passed (12.5s)

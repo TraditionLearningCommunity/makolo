@@ -161,6 +161,94 @@ void main() {
     expect(retries, 1);
   });
 
+  testWidgets('empty status does not imply a successful verification', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: const Scaffold(
+          body: MakoloEmptyState(title: 'Aucun fait à afficher.'),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.check_circle_outline), findsNothing);
+    expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
+    expect(find.text('Aucun fait à afficher.'), findsOneWidget);
+  });
+
+  testWidgets('a status in an existing list keeps a single scroll owner', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: Scaffold(
+          body: ListView(
+            children: const [
+              MakoloEmptyState(
+                title: 'Action non disponible',
+                icon: Icons.lock_outline,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(Scrollable), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+    expect(find.text('Action non disponible'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'small keyboard viewport keeps retry reachable with large text ($brightness)',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 568);
+        tester.view.devicePixelRatio = 1;
+        tester.view.viewInsets = const FakeViewPadding(bottom: 380);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetViewInsets);
+        var retries = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildMakoloLightTheme(),
+            darkTheme: buildMakoloDarkTheme(),
+            themeMode: brightness == Brightness.dark
+                ? ThemeMode.dark
+                : ThemeMode.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: MakoloErrorState(
+                message: 'Impossible de continuer pour le moment.',
+                preservedMessage:
+                    'Votre travail déjà disponible reste conservé.',
+                onRetry: () => retries++,
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        final retry = find.text('Réessayer');
+        await tester.ensureVisible(retry);
+        await tester.pumpAndSettle();
+        expect(retry.hitTestable(), findsOneWidget);
+        expect(tester.getRect(retry).bottom, lessThanOrEqualTo(189));
+        await tester.tap(retry);
+        expect(retries, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('bottom sheet foundation opens and closes with back', (
     tester,
   ) async {
@@ -212,7 +300,9 @@ void main() {
       ),
     );
 
-    expect(find.textContaining('autorisation est refusée'), findsOneWidget);
+    expect(find.textContaining('Autorisation refusée'), findsOneWidget);
+    expect(find.textContaining('Vérifiez les réglages'), findsOneWidget);
+    expect(continued, isFalse);
     await tester.tap(find.text('Continuer'));
     expect(continued, isTrue);
   });
@@ -231,7 +321,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Informations disponibles'), findsOneWidget);
+    expect(find.text('Hors connexion'), findsOneWidget);
     expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
   });
 
@@ -253,6 +343,68 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.bySemanticsLabel('Chargement du contenu'), findsOneWidget);
+  });
+
+  for (final kind in MakoloCardSkeletonKind.values) {
+    testWidgets('initial $kind skeleton fits keyboard-constrained search', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 380);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMakoloTheme(),
+          home: Scaffold(
+            body: Column(
+              children: [
+                const TextField(),
+                Expanded(
+                  child: MakoloSurfaceStateView(
+                    state: const MakoloSurfacePresentation(
+                      availability: MakoloAvailabilityCue.loading,
+                    ),
+                    initialLoading: MakoloCardSkeleton(kind: kind),
+                    content: const Text('Contenu non disponible'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(MakoloCardSkeleton), findsOneWidget);
+      expect(find.text('Contenu non disponible'), findsNothing);
+    });
+  }
+
+  testWidgets('continuation skeleton retains the enclosing collection scroll', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: Scaffold(
+          body: ListView(
+            children: const [
+              Text('Élément connu'),
+              MakoloCardSkeleton(
+                kind: MakoloCardSkeletonKind.discover,
+                count: 1,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Élément connu'), findsOneWidget);
+    expect(find.byType(Scrollable), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('refresh preserves usable content', (tester) async {

@@ -1,0 +1,5 @@
+362 objects imported automatically (use -v 2 for details).
+
+registered 372 direct 316 indirect 97
+unclassified [] stale [] unclassified indirect [] stale indirect []
+No changes detected

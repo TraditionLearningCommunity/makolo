@@ -3,8 +3,9 @@
 <details class="mt-3 rounded-2xl border p-3" style="border-color:var(--mk-border)">
     <summary class="cursor-pointer text-xs font-bold">Ajouter une condition de disponibilité</summary>
     <form method="post" action="{% url 'operations:subscription-entitlement-requirement-create' version.pk entitlement.pk %}" class="mt-4 space-y-4">
-        {% csrf_token %}
+        {% csrf_token %}<input type="hidden" name="expected_revision" value="{{ publication_revision }}">
         {% include 'operations/_subscription_form_fields.html' with form=entitlement_requirement_form %}
+        <label class="block text-sm">Motif de l’ajout<input class="w-full rounded-xl border px-3 py-2 text-sm" name="reason" required maxlength="500"></label>
         <button class="mk-btn mk-btn-primary" type="submit">Ajouter la condition</button>
     </form>
 </details>

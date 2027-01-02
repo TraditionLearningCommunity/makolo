@@ -1,0 +1,23 @@
+00:00 +0: loading mobile/test/c4_access_scope_test.dart
+00:00 +0: mobile/test/c4_access_scope_test.dart: detail 403 redacts only its Access, even in a later list response
+00:00 +1: mobile/test/c4_access_scope_test.dart: buyer collection refusal never revokes independent beneficiary pages
+00:00 +2: mobile/test/c4_access_scope_test.dart: first page owner response reopens only its withdrawn relationship
+00:00 +3: loading mobile/test/access_collection_screen_test.dart
+00:01 +3: mobile/test/access_collection_screen_test.dart: Mes accès renders the right without exposing credential bytes
+00:02 +4: mobile/test/access_collection_screen_test.dart: purchased for other keeps the holder relationship explicit
+00:02 +5: mobile/test/access_collection_screen_test.dart: a different relationship refreshes while the old request is pending
+00:02 +6: mobile/test/access_collection_screen_test.dart: withdrawn relationship does not trap user or expose previous Profile
+00:03 +7: loading mobile/test/access_local_first_day_j_test.dart
+00:04 +7: mobile/test/access_local_first_day_j_test.dart: day-J Access facts stay readable without a keyed detail or API
+00:05 +8: mobile/test/access_local_first_day_j_test.dart: explicit owner collection revocation hides Access facts
+00:05 +9: loading mobile/test/access_collection_local_first_test.dart
+00:06 +9: mobile/test/access_collection_local_first_test.dart: accesses distinguish missing cache from confirmed empty page
+00:08 +10: loading mobile/test/access_offline_qr_test.dart
+00:09 +10: mobile/test/access_offline_qr_test.dart: QR display refuses future, reversed and expired owner windows
+00:09 +11: mobile/test/access_offline_qr_test.dart: only the owner-approved QR persists, isolated and expiry bounded
+00:09 +12: mobile/test/access_offline_qr_test.dart: late QR response cannot resurrect a 403 from another repository
+00:09 +13: mobile/test/access_offline_qr_test.dart: QR vault read cannot disclose a secret after concurrent Access 403
+00:09 +14: mobile/test/access_offline_qr_test.dart: Access repository rejects cross-Profile secure credential bindings
+00:09 +15: mobile/test/access_offline_qr_test.dart: cold offline QR display never claims an accepted AccessUse
+00:10 +16: mobile/test/access_offline_qr_test.dart: owner denial while QR is visible withdraws it immediately
+00:10 +17: All tests passed!

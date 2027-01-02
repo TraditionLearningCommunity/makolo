@@ -8,11 +8,13 @@ class MockRequest {
     required this.url,
     required this.headers,
     required this.data,
+    this.method,
   });
 
   final Uri url;
   final Map<String, dynamic> headers;
   final Object? data;
+  final String? method;
 
   String get body => data == null
       ? ''
@@ -63,6 +65,7 @@ class _MockAdapter implements HttpClientAdapter {
         url: options.uri,
         headers: options.headers,
         data: options.data,
+        method: options.method,
       ),
     );
     return ResponseBody.fromString(

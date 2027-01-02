@@ -10,11 +10,12 @@ from events.models import Event, EventStatus, EventVisibility
 from journeys.collaboration_models import JourneyStep
 from journeys.models import Journey, JourneyStatus, WorkflowKind
 from tickets.models import TicketWaitlistEntry, WaitlistStatus
-from tickets.services import create_order
+from tickets.services import create_order, join_waitlist, cancel_order, promote_waitlist_for_ticket_type
 
 from core.api.personal_projections import (
     build_personal_now_projection,
     build_personal_ongoing_projection,
+    _ongoing_temporal_facts,
 )
 
 
@@ -345,13 +346,13 @@ class Z2WaitlistBoundaryTests(TestCase):
             end_at=start + timedelta(hours=2),
             registration_start_at=timezone.now() - timedelta(hours=1),
             registration_end_at=start,
-            capacity=2,
+            capacity=1,
             published_at=timezone.now(),
         )
         self.ticket_type = self.event.ticket_types.create(
             name="Z2 place",
             price="0.00",
-            quantity_total=2,
+            quantity_total=1,
             max_per_order=1,
         )
         self.owner_order = create_order(
@@ -363,11 +364,7 @@ class Z2WaitlistBoundaryTests(TestCase):
         )
 
     def test_waiting_is_ongoing_not_now_and_offer_is_both(self):
-        entry = TicketWaitlistEntry.objects.create(
-            ticket_type=self.ticket_type,
-            user=self.user,
-            status=WaitlistStatus.WAITING,
-        )
+        entry = join_waitlist(user=self.user, ticket_type=self.ticket_type)
 
         ongoing = build_personal_ongoing_projection(self.user)
         now = build_personal_now_projection(self.user)
@@ -384,19 +381,12 @@ class Z2WaitlistBoundaryTests(TestCase):
             any(item["source"] == {"kind": "waitlist", "id": str(entry.pk)} for item in now["items"])
         )
 
-        entry.status = WaitlistStatus.OFFERED
-        entry.offered_order = self.owner_order
-        entry.offered_at = timezone.now()
-        entry.offer_expires_at = timezone.now() + timedelta(hours=2)
-        entry.save(
-            update_fields=[
-                "status",
-                "offered_order",
-                "offered_at",
-                "offer_expires_at",
-                "updated_at",
-            ]
-        )
+        cancel_order(order=self.owner_order, actor=self.owner)
+        promote_waitlist_for_ticket_type(self.ticket_type.pk)
+        entry.refresh_from_db()
+        self.assertEqual(entry.offered_order.buyer_id, self.user.pk)
+        self.assertEqual(entry.offered_order.canonical_status, "pending")
+        self.assertEqual(entry.offered_order.tickets.count(), 0)
 
         offered_ongoing = build_personal_ongoing_projection(self.user)
         offered_now = build_personal_now_projection(self.user)
@@ -425,3 +415,34 @@ class Z2WaitlistBoundaryTests(TestCase):
             and action["confirmation_required"] is True
             for action in decision["business_actions"]
         ))
+
+
+class OngoingTemporalFactsTests(TestCase):
+    def test_only_owner_human_dates_are_projected(self):
+        item = {
+            "source": {"kind": "journey", "id": "j1"},
+            "occurrence": {"kind": "occurrence", "id": "o1"},
+            "timing": {
+                "start_date": "2026-11-12",
+                "timezone": "Africa/Kinshasa",
+                "updated_at": "2026-10-26T10:00:00Z",
+            },
+            "next": {
+                "title": "Remettre le document",
+                "timing": {"due_at": "2026-11-10T13:00:00Z"},
+            },
+        }
+        facts = _ongoing_temporal_facts(item)
+        self.assertEqual([fact["kind"] for fact in facts], [
+            "occurrence_start", "next_due",
+        ])
+        self.assertEqual(facts[0]["source"]["kind"], "occurrence")
+        self.assertEqual(facts[1]["label"], "Remettre le document")
+        self.assertNotIn("updated_at", str(facts))
+
+    def test_no_technical_timestamp_becomes_calendar_fact(self):
+        self.assertEqual(_ongoing_temporal_facts({
+            "source": {"kind": "project", "id": "p1"},
+            "timing": {"created_at": "2026-10-20"},
+            "next": None,
+        }), [])

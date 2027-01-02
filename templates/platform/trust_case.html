@@ -2,38 +2,69 @@
 {% block platform_content %}
 <a class="link secondary" href="{% url 'platform_web:trust' %}">Retour à la file Confiance</a>
 <section class="section" aria-labelledby="trust-target">
-<h2 id="trust-target">Cible et état owner</h2>
-<p class="kicker">{{ case_type }} · dossier {{ case.pk }}</p>
-<p>État vérifié : <strong>{{ case_status }}</strong></p>
+<h2 id="trust-target">Situation du dossier</h2>
+
+<p>État : <strong>{{ case_status }}</strong></p>
 {% if case_type == 'verification' %}
 <p>Vérification : {{ case.get_claim_type_display }} · demandée {{ case.requested_at|date:'d/m/Y H:i' }}</p>
-<p>Contexte : {% if case.subject_space %}{{ case.subject_space.name }}{% else %}Profil concerné — identité non projetée{% endif %}</p>
+<p>Contexte : {% if case.subject_space %}{{ case.subject_space.name }}{% else %}Profil concerné{% endif %}</p>
 {% elif case_type == 'report' %}
 <p>Catégorie : {{ case.get_category_display }} · créée {{ case.created_at|date:'d/m/Y H:i' }}</p>
-<p>Contexte : {% if case.space %}{{ case.space.name }}{% else %}Contexte Journey ou Activity protégé{% endif %}</p>
-<details><summary>Lire le signalement (autorité Trust)</summary><p>{{ case.description }}</p></details>
+<p>Contexte : {% if case.space %}{{ case.space.name }}{% else %}Expérience concernée{% endif %}</p>
+<details><summary>Lire le signalement</summary><p>{{ case.description }}</p></details>
 {% elif case_type == 'dispute' %}
 <p>Créé {{ case.created_at|date:'d/m/Y H:i' }} · {% if case.respondent_space %}{{ case.respondent_space.name }}{% else %}Profile privé{% endif %}</p>
 {% if case.decision_summary %}<p>Décision existante : {{ case.decision_summary }}</p>{% endif %}
-<p>Remedy : {{ case.get_remedy_code_display }}. Une demande de remboursement ne réalise pas un Payment.</p>
+<p>Mesure demandée : {{ case.get_remedy_code_display }}. Une demande de remboursement ne déclenche pas un paiement.</p>
 {% endif %}
-{% if evidence_ids %}
-<details><summary>Pièces Evidence protégées ({{ evidence_ids|length }})</summary>
-<p class="muted">Chaque ouverture est soumise à la Permission du domaine Trust. Aucun document n'est préchargé dans cette page.</p>
+{% if related_dispute %}<p><a class="link secondary" href="{% url 'platform_web:trust-case' 'dispute' related_dispute.pk %}">Ouvrir le litige lié au signalement</a></p>{% endif %}
+{% if related_report_id %}<p><a class="link secondary" href="{% url 'platform_web:trust-case' 'report' related_report_id %}#trust-evidence">Consulter le signalement lié et ses pièces</a></p>{% endif %}
+{% if has_evidence_parent %}
+<div id="trust-evidence">
+<details open><summary>Pièces du dossier ({{ evidence_page.paginator.count }})</summary>
+<div class="wrap">
 {% for evidence_id in evidence_ids %}
-<a class="link secondary" href="{% url 'trust:evidence-download' evidence_id %}" rel="noreferrer">Ouvrir la pièce protégée {{ forloop.counter }}</a>
-{% endfor %}
+<a class="link secondary" href="{% url 'trust:evidence-download' evidence_id %}" rel="noreferrer">Consulter la pièce {{ evidence_page.start_index|add:forloop.counter0 }}</a>
+{% empty %}<p>Aucune pièce associée à ce dossier.</p>{% endfor %}
+</div>
+{% if evidence_page.has_other_pages %}
+<nav class="wrap" aria-label="Pagination des pièces du dossier">
+{% if evidence_page.has_previous %}<a class="link secondary" href="?evidence_page={{ evidence_page.previous_page_number }}{% if trust_history.number > 1 %}&amp;history_page={{ trust_history.number }}{% endif %}#trust-evidence">Précédente</a>{% endif %}
+<span>Page {{ evidence_page.number }} sur {{ evidence_page.paginator.num_pages }}</span>
+{% if evidence_page.has_next %}<a class="link secondary" href="?evidence_page={{ evidence_page.next_page_number }}{% if trust_history.number > 1 %}&amp;history_page={{ trust_history.number }}{% endif %}#trust-evidence">Suivante</a>{% endif %}
+</nav>
+{% endif %}
 </details>
+</div>
 {% endif %}
 </section>
+{% if can_read_trust_history %}
+<section class="section" aria-labelledby="trust-history">
+<h2 id="trust-history">Interventions Platform enregistrées</h2>
+<p class="muted">Les décisions enregistrées dans le journal Platform pour ce dossier. Cette liste n'est pas l'historique exhaustif des interventions Trust réalisées par d'autres parcours.</p>
+{% for entry in trust_history %}
+<div class="module"><div><strong>{{ entry.action }}</strong>
+<p class="muted">{{ entry.date|date:'d/m/Y H:i' }} · Compte opérateur : {{ entry.actor|default:'Non disponible' }} (identifiant actuel)</p>
+{% if entry.before and entry.after %}<p>{{ entry.before }} → {{ entry.after }}</p>{% else %}<p>États historiques non renseignés dans cette trace.</p>{% endif %}
+</div></div>
+{% empty %}<p>Aucune intervention Platform enregistrée pour ce dossier.</p>{% endfor %}
+{% if trust_history.has_other_pages %}
+<nav aria-label="Pages des interventions Platform">
+{% if trust_history.has_previous %}<a class="link secondary" href="?history_page={{ trust_history.previous_page_number }}{% if evidence_page.number > 1 %}&amp;evidence_page={{ evidence_page.number }}{% endif %}#trust-history">Précédente</a>{% endif %}
+<span>Page {{ trust_history.number }} sur {{ trust_history.paginator.num_pages }}</span>
+{% if trust_history.has_next %}<a class="link secondary" href="?history_page={{ trust_history.next_page_number }}{% if evidence_page.number > 1 %}&amp;evidence_page={{ evidence_page.number }}{% endif %}#trust-history">Suivante</a>{% endif %}
+</nav>{% endif %}
+</section>
+{% endif %}
+{% if error_message %}<p role="alert" class="notice">{{ error_message }}</p>{% endif %}
+{% if can_decide %}
 <section class="section" aria-labelledby="trust-consequence">
 <h2 id="trust-consequence">Conséquences des décisions disponibles</h2>
 {% for code, description in consequences %}<p class="signal"><strong>{{ code }}</strong><span>{{ description }}</span></p>{% endfor %}
-<p class="notice">La décision est revalidée côté serveur. L'état peut avoir changé depuis cette lecture ; dans ce cas aucune action ne sera appliquée.</p>
+
 </section>
 <section class="section" aria-labelledby="trust-decision">
-<h2 id="trust-decision">Décider sur cette cible</h2>
-{% if error_message %}<p role="alert" class="notice">{{ error_message }}</p>{% endif %}
+<h2 id="trust-decision">Intervenir</h2>
 <form method="post">
 {% csrf_token %}
 <input type="hidden" name="version_token" value="{{ version_token }}">
@@ -42,7 +73,10 @@
 <textarea id="trust-reason" name="reason" minlength="5" maxlength="2000" rows="4" required style="display:block;max-width:45rem;width:100%;background:#1f2937;color:white;border:1px solid #9097b1;border-radius:.5rem;padding:.75rem">{{ request.POST.reason }}</textarea>
 <p><label><input type="checkbox" name="confirm" value="1" required style="width:auto;min-width:auto"> Je confirme le dossier, l'état et la conséquence de cette décision.</label></p>
 <a class="link secondary" href="{% url 'platform_web:trust' %}">Annuler</a>
-<button type="submit">Appliquer la décision Trust à ce dossier</button>
+<button type="submit">Enregistrer la décision</button>
 </form>
 </section>
+{% else %}
+<p class="notice">Aucune décision à prendre ici dans la situation actuelle.</p>
+{% endif %}
 {% endblock %}

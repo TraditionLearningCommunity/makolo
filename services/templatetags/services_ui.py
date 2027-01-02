@@ -1,5 +1,6 @@
 from django import template
 
+from journeys.collaboration_models import JourneyBlockerStatus
 from journeys.models import WorkflowKind
 
 from services.requirement_services import derive_requirement_consequence
@@ -106,18 +107,24 @@ def service_participant_workspace(context, journey):
 
     return {
         "is_service_workspace": True,
+        "viewer": actor,
         "journey": journey,
         "service_context": service_context,
         "service_details": journey.activity.service_details,
         "requirements": requirement_rows,
         "steps": steps,
         "blockers": blockers,
+        "active_blockers": [blocker for blocker in blockers if blocker.status == JourneyBlockerStatus.ACTIVE],
         "artifacts": artifacts,
         "notes": notes,
         "obligations": obligations,
         "submissions": submissions,
         "outcomes": outcomes,
-        "timeline": _timeline(service_context, steps, artifacts, notes, obligations, submissions, outcomes),
+        "supplementary_timeline": [
+            item for item in _timeline(
+                service_context, steps, artifacts, notes, obligations, submissions, outcomes
+            ) if item["kind"] not in {"journey", "step", "payment", "note"}
+        ][:12],
         "required_steps_count": len(required_steps),
         "completed_required_steps_count": len(completed_required),
         "required_requirements_count": len(required_requirements),

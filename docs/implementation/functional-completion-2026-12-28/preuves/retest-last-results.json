@@ -1,0 +1,13 @@
+{
+  "W01": {
+    "result": "PASS",
+    "evidence": {
+      "owner": "/o/makolo-e2e-events/",
+      "return": "/discover/possibilities/activity/5e5c8fbf-eff1-47c7-9841-8e9b744d94d9/"
+    }
+  },
+  "R12a": {
+    "result": "PASS",
+    "evidence": "Owner confirmation created pending transition on prior run; expanded actual conditions."
+  }
+}

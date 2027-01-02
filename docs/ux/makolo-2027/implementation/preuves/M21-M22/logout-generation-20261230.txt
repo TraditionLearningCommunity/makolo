@@ -1,0 +1,169 @@
+Base 5ef95cfbd95fab069ed0dd5142520cc40c909f20; candidat 5160b8017176e90a144630581ccb675f0154ff20.
+Commandes : python manage.py test notifications.test_push notifications.test_push_logout_generation core.test_mobile_api_contract.MobileMVPAPIContractTests.test_jwt_refresh_logout_and_password_change_invalidate_old_credentials --verbosity 2 --noinput; env DJANGO_ENV=test avec SQLite ou PG local 16.2 UTF8, Firebase désactivé.
+makemigrations --check --dry-run --noinput : No changes detected.
+Flutter : flutter pub get --offline --enforce-lockfile; dart run build_runner build --delete-conflicting-outputs; flutter test --no-pub --reporter expanded --concurrency 1 test/account_logout_scope_test.dart test/account_session_test.dart test/api_client_test.dart test/backend_storage_binding_test.dart test/c6_push_device_controls_test.dart test/runtime_replacement_test.dart; flutter analyze et dart format sur 12 fichiers candidats. Chemins locaux retirés des logs; seuls résultats de recette synthétique.
+
+--- sqlite-m21.log (extrait des tests et verdict) ---
+Found 26 test(s).
+test_dispatch_push_uses_endpoint_and_marks_delivery_sent (notifications.test_push.PushDeliveryTests.test_dispatch_push_uses_endpoint_and_marks_delivery_sent) ... ok
+test_notification_queues_push_without_storing_raw_token_in_delivery (notifications.test_push.PushDeliveryTests.test_notification_queues_push_without_storing_raw_token_in_delivery) ... ok
+test_ordinary_information_does_not_interrupt (notifications.test_push.PushDeliveryTests.test_ordinary_information_does_not_interrupt) ... ok
+test_queued_alert_honors_changed_preferences (notifications.test_push.PushDeliveryTests.test_queued_alert_honors_changed_preferences) ... ok
+test_revoked_device_does_not_receive_queued_delivery (notifications.test_push.PushDeliveryTests.test_revoked_device_does_not_receive_queued_delivery) ... ok
+test_c6_device_inventory_is_owner_only_and_secret_free (notifications.test_push.PushEndpointApiTests.test_c6_device_inventory_is_owner_only_and_secret_free) ... /tmp/q07-venv/lib/python3.12/site-packages/django/core/handlers/base.py:61: UserWarning: No directory at: /tmp/makolo-m21.2/staticfiles/
+ok
+test_c6_device_revoke_by_uuid_preserves_other_user_and_is_idempotent (notifications.test_push.PushEndpointApiTests.test_c6_device_revoke_by_uuid_preserves_other_user_and_is_idempotent) ... WARNING django.request: Not Found: /api/v1/notifications/push/endpoints/5f51832f-11c4-4a8f-9a19-56ad7cf6bbf3/
+ok
+test_c6_revoked_device_is_not_silently_reactivated_by_token_refresh (notifications.test_push.PushEndpointApiTests.test_c6_revoked_device_is_not_silently_reactivated_by_token_refresh) ... ok
+test_c7_other_profile_cannot_silently_restore_revoked_installation (notifications.test_push.PushEndpointApiTests.test_c7_other_profile_cannot_silently_restore_revoked_installation) ... WARNING django.request: Bad Request: /api/v1/notifications/push/endpoints/
+ok
+test_cross_profile_active_endpoint_never_moves_on_background_refresh (notifications.test_push.PushEndpointApiTests.test_cross_profile_active_endpoint_never_moves_on_background_refresh) ... WARNING django.request: Bad Request: /api/v1/notifications/push/endpoints/
+ok
+test_cross_profile_explicit_transfer_requires_both_device_proofs (notifications.test_push.PushEndpointApiTests.test_cross_profile_explicit_transfer_requires_both_device_proofs) ... WARNING django.request: Bad Request: /api/v1/notifications/push/endpoints/
+ok
+test_cross_profile_revoked_endpoint_requires_explicit_opt_in (notifications.test_push.PushEndpointApiTests.test_cross_profile_revoked_endpoint_requires_explicit_opt_in) ... WARNING django.request: Bad Request: /api/v1/notifications/push/endpoints/
+ok
+test_device_model_is_private_and_survives_a_token_rotation (notifications.test_push.PushEndpointApiTests.test_device_model_is_private_and_survives_a_token_rotation) ... ok
+test_registers_token_encrypted_and_returns_no_secret (notifications.test_push.PushEndpointApiTests.test_registers_token_encrypted_and_returns_no_secret) ... ok
+test_revoke_is_scoped_to_authenticated_user (notifications.test_push.PushEndpointApiTests.test_revoke_is_scoped_to_authenticated_user) ... ok
+test_same_installation_rotates_token_without_duplicate (notifications.test_push.PushEndpointApiTests.test_same_installation_rotates_token_without_duplicate) ... ok
+test_nested_transaction_does_not_retry_sqlite_lock (notifications.test_push.PushEndpointRetryTests.test_nested_transaction_does_not_retry_sqlite_lock) ... ok
+test_sqlite_busy_replays_entire_operation_outside_transaction (notifications.test_push.PushEndpointRetryTests.test_sqlite_busy_replays_entire_operation_outside_transaction) ... ok
+test_invalid_refresh_or_receipt_never_revoke_and_legacy_logout_compatible (notifications.test_push_logout_generation.PushLogoutGenerationTests.test_invalid_refresh_or_receipt_never_revoke_and_legacy_logout_compatible) ... /tmp/q07-venv/lib/python3.12/site-packages/jwt/api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 20 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+ok
+test_late_cleanup_does_not_revoke_new_same_profile_registration (notifications.test_push_logout_generation.PushLogoutGenerationTests.test_late_cleanup_does_not_revoke_new_same_profile_registration) ... ok
+test_receipt_generation_idempotent_and_cross_profile_refused (notifications.test_push_logout_generation.PushLogoutGenerationTests.test_receipt_generation_idempotent_and_cross_profile_refused) ... ok
+test_registration_receipt_visible_only_to_current_registrant (notifications.test_push_logout_generation.PushLogoutGenerationTests.test_registration_receipt_visible_only_to_current_registrant) ... ok
+test_repeated_logout_cannot_disable_reactivated_endpoint (notifications.test_push_logout_generation.PushLogoutGenerationTests.test_repeated_logout_cannot_disable_reactivated_endpoint) ... WARNING django.request: Bad Request: /api/v1/accounts/auth/logout/
+ok
+test_jwt_refresh_logout_and_password_change_invalidate_old_credentials (core.test_mobile_api_contract.MobileMVPAPIContractTests.test_jwt_refresh_logout_and_password_change_invalidate_old_credentials) ... WARNING django.request: Unauthorized: /api/v1/accounts/auth/me/
+ok
+test_registration_and_old_generation_cleanup_serialize (notifications.test_push_logout_generation.PushLogoutGenerationConcurrencyTests.test_registration_and_old_generation_cleanup_serialize) ... skipped "Database doesn't support feature(s): has_select_for_update"
+test_two_cleanups_same_generation_are_effectively_idempotent (notifications.test_push_logout_generation.PushLogoutGenerationConcurrencyTests.test_two_cleanups_same_generation_are_effectively_idempotent) ... skipped "Database doesn't support feature(s): has_select_for_update"
+Ran 26 tests in 2.445s
+OK (skipped=2)
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+System check identified no issues (0 silenced).
+
+--- pg-m21.log (extrait des tests et verdict) ---
+Found 26 test(s).
+test_dispatch_push_uses_endpoint_and_marks_delivery_sent (notifications.test_push.PushDeliveryTests.test_dispatch_push_uses_endpoint_and_marks_delivery_sent) ... ok
+test_notification_queues_push_without_storing_raw_token_in_delivery (notifications.test_push.PushDeliveryTests.test_notification_queues_push_without_storing_raw_token_in_delivery) ... ok
+test_ordinary_information_does_not_interrupt (notifications.test_push.PushDeliveryTests.test_ordinary_information_does_not_interrupt) ... ok
+test_queued_alert_honors_changed_preferences (notifications.test_push.PushDeliveryTests.test_queued_alert_honors_changed_preferences) ... ok
+test_revoked_device_does_not_receive_queued_delivery (notifications.test_push.PushDeliveryTests.test_revoked_device_does_not_receive_queued_delivery) ... ok
+test_c6_device_inventory_is_owner_only_and_secret_free (notifications.test_push.PushEndpointApiTests.test_c6_device_inventory_is_owner_only_and_secret_free) ... /tmp/q07-venv/lib/python3.12/site-packages/django/core/handlers/base.py:61: UserWarning: No directory at: /tmp/makolo-m21.2/staticfiles/
+ok
+test_c6_device_revoke_by_uuid_preserves_other_user_and_is_idempotent (notifications.test_push.PushEndpointApiTests.test_c6_device_revoke_by_uuid_preserves_other_user_and_is_idempotent) ... WARNING django.request: Not Found: /api/v1/notifications/push/endpoints/f4b213b3-c741-4e86-81fb-a5e5f2696f6c/
+ok
+test_c6_revoked_device_is_not_silently_reactivated_by_token_refresh (notifications.test_push.PushEndpointApiTests.test_c6_revoked_device_is_not_silently_reactivated_by_token_refresh) ... ok
+test_c7_other_profile_cannot_silently_restore_revoked_installation (notifications.test_push.PushEndpointApiTests.test_c7_other_profile_cannot_silently_restore_revoked_installation) ... WARNING django.request: Bad Request: /api/v1/notifications/push/endpoints/
+ok
+test_cross_profile_active_endpoint_never_moves_on_background_refresh (notifications.test_push.PushEndpointApiTests.test_cross_profile_active_endpoint_never_moves_on_background_refresh) ... WARNING django.request: Bad Request: /api/v1/notifications/push/endpoints/
+ok
+test_cross_profile_explicit_transfer_requires_both_device_proofs (notifications.test_push.PushEndpointApiTests.test_cross_profile_explicit_transfer_requires_both_device_proofs) ... WARNING django.request: Bad Request: /api/v1/notifications/push/endpoints/
+ok
+test_cross_profile_revoked_endpoint_requires_explicit_opt_in (notifications.test_push.PushEndpointApiTests.test_cross_profile_revoked_endpoint_requires_explicit_opt_in) ... WARNING django.request: Bad Request: /api/v1/notifications/push/endpoints/
+ok
+test_device_model_is_private_and_survives_a_token_rotation (notifications.test_push.PushEndpointApiTests.test_device_model_is_private_and_survives_a_token_rotation) ... ok
+test_registers_token_encrypted_and_returns_no_secret (notifications.test_push.PushEndpointApiTests.test_registers_token_encrypted_and_returns_no_secret) ... ok
+test_revoke_is_scoped_to_authenticated_user (notifications.test_push.PushEndpointApiTests.test_revoke_is_scoped_to_authenticated_user) ... ok
+test_same_installation_rotates_token_without_duplicate (notifications.test_push.PushEndpointApiTests.test_same_installation_rotates_token_without_duplicate) ... ok
+test_nested_transaction_does_not_retry_sqlite_lock (notifications.test_push.PushEndpointRetryTests.test_nested_transaction_does_not_retry_sqlite_lock) ... ok
+test_sqlite_busy_replays_entire_operation_outside_transaction (notifications.test_push.PushEndpointRetryTests.test_sqlite_busy_replays_entire_operation_outside_transaction) ... ok
+test_invalid_refresh_or_receipt_never_revoke_and_legacy_logout_compatible (notifications.test_push_logout_generation.PushLogoutGenerationTests.test_invalid_refresh_or_receipt_never_revoke_and_legacy_logout_compatible) ... /tmp/q07-venv/lib/python3.12/site-packages/jwt/api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 20 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+ok
+test_late_cleanup_does_not_revoke_new_same_profile_registration (notifications.test_push_logout_generation.PushLogoutGenerationTests.test_late_cleanup_does_not_revoke_new_same_profile_registration) ... ok
+test_receipt_generation_idempotent_and_cross_profile_refused (notifications.test_push_logout_generation.PushLogoutGenerationTests.test_receipt_generation_idempotent_and_cross_profile_refused) ... ok
+test_registration_receipt_visible_only_to_current_registrant (notifications.test_push_logout_generation.PushLogoutGenerationTests.test_registration_receipt_visible_only_to_current_registrant) ... ok
+test_repeated_logout_cannot_disable_reactivated_endpoint (notifications.test_push_logout_generation.PushLogoutGenerationTests.test_repeated_logout_cannot_disable_reactivated_endpoint) ... WARNING django.request: Bad Request: /api/v1/accounts/auth/logout/
+ok
+test_jwt_refresh_logout_and_password_change_invalidate_old_credentials (core.test_mobile_api_contract.MobileMVPAPIContractTests.test_jwt_refresh_logout_and_password_change_invalidate_old_credentials) ... WARNING django.request: Unauthorized: /api/v1/accounts/auth/me/
+ok
+test_registration_and_old_generation_cleanup_serialize (notifications.test_push_logout_generation.PushLogoutGenerationConcurrencyTests.test_registration_and_old_generation_cleanup_serialize) ... ok
+test_two_cleanups_same_generation_are_effectively_idempotent (notifications.test_push_logout_generation.PushLogoutGenerationConcurrencyTests.test_two_cleanups_same_generation_are_effectively_idempotent) ... ok
+Ran 26 tests in 4.580s
+OK
+Destroying test database for alias 'default' ('test_postgres')...
+System check identified no issues (0 silenced).
+
+--- flutter-final.log ---
+00:00 +0: loading mobile/test/account_logout_scope_test.dart
+00:00 +0: mobile/test/account_logout_scope_test.dart: secure token store clears only matching remembered lineage
+00:00 +1: mobile/test/account_logout_scope_test.dart: local closure and remembered credential end before remote response
+00:00 +2: mobile/test/account_logout_scope_test.dart: late cleanup cannot invalidate newly active Profile
+00:00 +3: mobile/test/account_logout_scope_test.dart: old runtime logout cannot operate on new Profile
+00:00 +4: mobile/test/account_logout_scope_test.dart: old runtime cannot remove a newer same Profile login or remembered credential
+00:00 +5: mobile/test/account_logout_scope_test.dart: disposed runtime cannot clear a resumed same lineage
+00:00 +6: mobile/test/account_logout_scope_test.dart: rotated credential in same lineage can still be closed
+00:00 +7: mobile/test/account_logout_scope_test.dart: late unauthorized remote cleanup refreshes only captured credentials
+00:00 +8: mobile/test/account_logout_scope_test.dart: atomic local closure preserves different new credentials (API=true)
+00:00 +9: mobile/test/account_logout_scope_test.dart: new login after local closure is not invalidated (API=true)
+00:00 +10: mobile/test/account_logout_scope_test.dart: atomic local closure preserves different new credentials (API=false)
+00:00 +11: mobile/test/account_logout_scope_test.dart: new login after local closure is not invalidated (API=false)
+00:00 +12: mobile/test/account_logout_scope_test.dart: no receipt from older server means no broad cleanup fallback
+00:00 +13: mobile/test/account_logout_scope_test.dart: remote failure does not restore local or remembered session
+00:00 +14: mobile/test/account_logout_scope_test.dart: runtime retains highest observed generation and seals late response at logout
+00:00 +15: mobile/test/account_logout_scope_test.dart: registration receipt rejects legacy, inactive and malformed response
+00:00 +16: mobile/test/account_logout_scope_test.dart: late unauthorized push registration never borrows newer same Profile login
+00:00 +17: loading mobile/test/account_session_test.dart
+00:01 +17: mobile/test/account_session_test.dart: login retries only the read-only profile lookup after a transient failure
+00:01 +18: mobile/test/account_session_test.dart: failed profile confirmation never leaves a partial session
+00:01 +19: mobile/test/account_session_test.dart: a failed credential POST is never automatically replayed
+00:01 +20: mobile/test/account_session_test.dart: TLS errors are not presented as an unreachable server
+00:01 +21: mobile/test/account_session_test.dart: logout removes credentials even when the server is unavailable
+00:01 +22: mobile/test/account_session_test.dart: account switch preserves Profile data and keeps Profiles isolated
+00:01 +23: mobile/test/account_session_test.dart: account action opens chooser without destroying current session
+00:02 +24: loading mobile/test/api_client_test.dart
+00:03 +24: mobile/test/api_client_test.dart: public login uses JSON and stores the returned session
+00:03 +25: mobile/test/api_client_test.dart: authenticated GET carries the current access token
+00:03 +26: mobile/test/api_client_test.dart: authenticated POST preserves owner idempotency headers
+00:03 +27: mobile/test/api_client_test.dart: concurrent 401 responses share a single rotating refresh
+00:03 +28: mobile/test/api_client_test.dart: late 401 reuses an already rotated access token
+00:03 +29: mobile/test/api_client_test.dart: a late 401 never retries a mutation as another Profile
+00:03 +30: mobile/test/api_client_test.dart: late refresh 200 preserves the newly active Profile
+00:03 +31: mobile/test/api_client_test.dart: late refresh 401 preserves the newly active Profile
+00:03 +32: mobile/test/api_client_test.dart: refresh rotation is persisted before the retried mutation
+00:03 +33: mobile/test/api_client_test.dart: invalid refresh removes credentials without touching local data
+00:03 +34: mobile/test/api_client_test.dart: server errors are normalized through MakoloApiError
+00:04 +35: mobile/test/api_client_test.dart: connection failure is Makolo reachability, not proof of offline
+00:04 +36: mobile/test/api_client_test.dart: transport timeout remains distinguishable from server errors
+00:04 +37: mobile/test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.connectionTimeout
+00:04 +38: mobile/test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.sendTimeout
+00:04 +39: mobile/test/api_client_test.dart: each timeout phase preserves existing app error semantics: DioExceptionType.receiveTimeout
+00:04 +40: mobile/test/api_client_test.dart: cancellation is exposed without leaking Dio CancelToken
+00:04 +41: mobile/test/api_client_test.dart: avatar multipart sends the owner-validated image MIME type
+00:04 +42: mobile/test/api_client_test.dart: multipart upload keeps transport generic and owner path explicit
+00:04 +43: mobile/test/api_client_test.dart: download writes through a partial file and commits the destination
+00:04 +44: mobile/test/api_client_test.dart: logout after access expiry blacklists the rotated refresh
+00:04 +45: mobile/test/api_client_test.dart: remote logout cannot recreate a locally cleared session
+00:04 +46: loading mobile/test/backend_storage_binding_test.dart
+00:04 +46: mobile/test/backend_storage_binding_test.dart: legacy detection uses real file presence and vault identity keys
+00:05 +47: mobile/test/backend_storage_binding_test.dart: fresh installation binds before storage, canonical URL repeats
+00:05 +48: mobile/test/backend_storage_binding_test.dart: same Profile on a different backend never opens old outbox
+00:05 +49: mobile/test/backend_storage_binding_test.dart: legacy storage without positive provenance remains untouched
+00:05 +50: mobile/test/backend_storage_binding_test.dart: malformed or inaccessible binding fails closed without rewrite
+00:05 +51: mobile/test/backend_storage_binding_test.dart: API mount and environment differences cannot reuse binding
+00:05 +52: mobile/test/backend_storage_binding_test.dart: concurrent checks cannot bind two different origins
+00:05 +53: loading mobile/test/c6_push_device_controls_test.dart
+00:05 +53: mobile/test/c6_push_device_controls_test.dart: FCM registration, inventory and Z16 have distinct confirmations
+00:05 +54: mobile/test/c6_push_device_controls_test.dart: owned push device can be revoked only through owner DELETE
+00:07 +55: mobile/test/c6_push_device_controls_test.dart: owner denial does not confirm device removal
+00:07 +56: mobile/test/c6_push_device_controls_test.dart: stale projection has read-only device actions
+00:07 +57: mobile/test/c6_push_device_controls_test.dart: account change during confirmation prevents DELETE (rebuild=false)
+00:07 +58: mobile/test/c6_push_device_controls_test.dart: account change during confirmation prevents DELETE (rebuild=true)
+00:08 +59: loading mobile/test/runtime_replacement_test.dart
+00:17 +59: mobile/test/runtime_replacement_test.dart: runtime failure releases native splash to the recoverable error
+00:18 +60: mobile/test/runtime_replacement_test.dart: origin refusal preserves data and offers the correct recovery
+00:19 +61: mobile/test/runtime_replacement_test.dart: runtime replacement unmounts readers before using the new store
+00:20 +62: All tests passed!
+
+
+--- flutter-final-analyze.log ---
+Analyzing 12 items...                                           
+No issues found! (ran in 25.9s)
+
+
+--- flutter-final-format.log ---
+Formatted 12 files (0 changed) in 0.13 seconds.
+

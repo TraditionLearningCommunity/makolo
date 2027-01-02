@@ -58,17 +58,26 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - name: Install security tooling
+        id: install_security
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-agents.txt -r requirements-dev.txt
           python -m pip check
       - name: Reject mutable GitHub Actions references
         run: python scripts/check_action_pins.py
+      # Keep every independent audit observable even when another audit fails.
+      # A failed step still fails the job; no advisory or failure is ignored.
       - name: Audit Python runtime dependencies
-        run: |
-          python -m pip_audit -r requirements.txt
-          python -m pip_audit -r requirements-agents.txt
+        if: ${{ !cancelled() && steps.install_security.outcome == 'success' }}
+        run: python -m pip_audit -r requirements.txt
+      - name: Audit Python agent dependencies
+        if: ${{ !cancelled() && steps.install_security.outcome == 'success' }}
+        run: python -m pip_audit -r requirements-agents.txt
+      - name: Verify SQLite identifier escaping against adversarial names
+        if: ${{ !cancelled() && steps.install_security.outcome == 'success' }}
+        run: python -m unittest scripts.test_migrate_sqlite_identifiers
       - name: Bandit medium/high first-party runtime findings
+        if: ${{ !cancelled() && steps.install_security.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -87,6 +96,9 @@ jobs:
           )
           bandit -q -ll "${files[@]}"
       - name: Install locked frontend dependencies
+        id: install_frontend
+        if: ${{ !cancelled() && steps.install_security.outcome == 'success' }}
         run: npm ci
       - name: Audit frontend runtime dependencies
+        if: ${{ !cancelled() && steps.install_frontend.outcome == 'success' }}
         run: npm audit --omit=dev --audit-level=high

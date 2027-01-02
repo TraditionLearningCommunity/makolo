@@ -176,6 +176,7 @@ class ObtentionUpdateSerializer(ObtentionConfigurationSerializer):
 
 
 class ObtentionJourneyCreateSerializer(serializers.Serializer):
+    configuration_version = serializers.IntegerField(required=False, min_value=1)
     mode = serializers.ChoiceField(choices=ObtentionModeCode.choices)
     occurrence_id = serializers.UUIDField(required=False, allow_null=True)
     workflow = serializers.ChoiceField(

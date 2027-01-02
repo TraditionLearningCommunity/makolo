@@ -1,0 +1,27 @@
+{% extends "base/app.html" %}
+{% block title %}Adresse e-mail | Makolo{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-xl space-y-5">
+  <a href="{% url 'account:profile' %}#contact" class="text-sm font-semibold">Retour au profil</a>
+  <h1 class="mk-page-title">Adresse e-mail</h1>
+  <section class="mk-panel p-5 space-y-4">
+    {% if state.email %}<p class="break-all">{{ state.email }} — {% if state.email_verified %}vérifiée{% else %}non vérifiée{% endif %}</p>{% endif %}
+    {% if not state.email_verified %}<p class="text-sm" style="color:var(--mk-muted)">Une adresse vérifiée vous permet de récupérer votre compte.</p>{% endif %}
+    {% if state.pending_email %}<p class="text-sm">Confirmation en attente pour {{ state.pending_email }}. Votre adresse actuelle reste inchangée.</p>{% endif %}
+    {% if sent %}
+      <p role="status" class="text-sm">{% if sent.email_delivery == "external" %}Lien envoyé. Consultez votre boîte e-mail.{% else %}Lien généré pour le test local. Aucun e-mail n’a été envoyé à votre boîte.{% endif %}</p>
+    {% endif %}
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <div><label for="{{ form.email.id_for_label }}" class="block text-sm font-semibold mb-2">{{ form.email.label }}</label>{{ form.email }}{{ form.email.errors }}</div>
+      {% if state.has_password %}
+        <div><label for="{{ form.password.id_for_label }}" class="block text-sm font-semibold mb-2">{{ form.password.label }}</label>{{ form.password }}{{ form.password.errors }}<p class="text-xs mt-1" style="color:var(--mk-muted)">Nécessaire uniquement si vous ajoutez ou changez votre adresse.</p></div>
+      {% elif state.email_verified %}
+        <p class="text-sm">Pour changer d’adresse, <a class="underline" href="{% url 'account:password-forgot' %}">définissez d’abord un mot de passe</a> avec votre adresse actuelle.</p>
+      {% endif %}
+      <button type="submit" class="mk-action-button" data-variant="primary">Envoyer le lien de confirmation</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

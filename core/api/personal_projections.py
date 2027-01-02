@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+from functools import cache
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from django.core import signing
 from django.db import models
@@ -12,11 +15,6 @@ from objectives.readiness import resolve_owned_dossiers_readiness
 from objectives.selectors import owned_dossiers_for_profile, owned_projects_for_profile
 from payments.models import PaymentStatus
 from journeys.models import Journey
-from journeys.collaboration_models import (
-    JourneyArtifact,
-    JourneyArtifactSensitivity,
-    JourneyArtifactStatus,
-)
 from payments.selectors import get_payments_visible_to
 from preparation.contextual_actions import (
     ContextualAction,
@@ -28,7 +26,11 @@ from readiness.selectors import readiness_queryset
 from tickets.models import TransferStatus, WaitlistStatus
 from tickets.selectors import get_ticket_transfers_visible_to, get_waitlist_entries_visible_to
 
-from core.api.now_composition_projection import dossier_dependency_now_situations
+from core.api.now_acquisition import SourceAcquisition, decode_now_cursor, personal_scope, now_coverage_scope, occurrence_now_categories
+from core.api.now_composition_projection import (
+    dossier_dependency_now_situations,
+    load_now_dossier_readiness,
+)
 from core.home_presentation import resolve_mature_home_contextual_actions
 from core.participant_selectors import participant_active_accesses, participant_active_journeys
 from core.personal_surface_orchestration import (
@@ -37,6 +39,8 @@ from core.personal_surface_orchestration import (
 )
 from core.read_models import build_personal_ongoing_read_model
 
+
+NOW_LIMIT = 12
 
 ONGOING_LIMIT = 18
 ONGOING_CONTINUATION_SALT = "makolo.personal.ongoing.v1"
@@ -183,6 +187,11 @@ def _action_links(action: ContextualAction):
         )
         if identity.source_key.startswith("point:"):
             point_id = identity.source_key.split(":", 1)[1]
+            # The owner already admitted this exact Point into Now. Preserve
+            # its focus on both clients without changing the action capability.
+            links["detail"] += f"?focus_point={point_id}"
+            web = reverse("conversations:detail", kwargs={"pk": identity.context_id})
+            links["web"] = f"{web}?focus={point_id}#point-{point_id}"
             reasons = set(action.reason_codes)
             if "conversation.acknowledge" in reasons:
                 links["acknowledge"] = reverse(
@@ -389,7 +398,8 @@ def _decorate_now_semantics(
             "knowledge_context": {
                 "provenance": [source],
                 "freshness": {
-                    "state": "fresh",
+                    # The projection timestamp does not establish owner-data freshness.
+                    "state": "unknown",
                     "observed_at": _iso(observed_at),
                 },
                 "knowledge_state": "known",
@@ -409,12 +419,37 @@ def _decorate_now_semantics(
     )
 
 
-def build_personal_now_projection(profile, *, observed_at=None):
+def now_continuation_offset(token, *, profile, title_query="", category=""):
+    """Compatibility name for the opaque owner-scoped traversal state.
+
+    A previous offset-only token can no longer describe an owner frontier.
+    Reject it so the client can safely refresh rather than skip situations.
+    """
+    return decode_now_cursor(token, personal_scope(profile, title_query, category))
+
+
+def build_personal_now_projection(profile, *, observed_at=None, continuation_offset=0, title_query="", category=""):
     observed_at = observed_at or timezone.now()
+    if continuation_offset != 0 and not isinstance(continuation_offset, dict):
+        raise ValueError("Invalid Now continuation.")
+    acquisition = SourceAcquisition(
+        continuation_offset if isinstance(continuation_offset, dict) else None,
+        observed_at=observed_at, title_query=title_query, search_context="profile", category=category,
+    )
+
+    @cache
+    def dossier_readiness_batch():
+        # Local to this viewer's single projection; no cross-request cache.
+        return load_now_dossier_readiness(profile, acquisition=acquisition)
+
+    incomplete_sources = set()
     result, metadata = resolve_mature_home_contextual_actions(
         profile,
         observed_at=observed_at,
         include_prepared_start=False,
+        dossier_readiness_batch=dossier_readiness_batch,
+        incomplete_sources=incomplete_sources,
+        acquisition=acquisition,
     )
     actions = pass_now_candidates_through_molongo(result.actions)
     # Current owner-backed waiting must not compete with an intervention
@@ -440,7 +475,6 @@ def build_personal_now_projection(profile, *, observed_at=None):
             if (
                 key in active_sources
                 or key in waiting_sources
-                or len(waiting_sources) >= 3
             ):
                 continue
             waiting_sources.add(key)
@@ -452,41 +486,127 @@ def build_personal_now_projection(profile, *, observed_at=None):
                 item["owner_label"] = meta.source_label
                 web_url = action.url or meta.fallback_url
                 if web_url:
-                    item["links"]["web"] = web_url
+                    # Preserve a precise owner handoff over its legacy fallback.
+                    item["links"].setdefault("web", web_url)
             items.append((action, item))
     journey_ids = {
         item["source"]["id"]
         for _, item in items
         if item["source"]["kind"] == "journey"
     }
-    occurrence_by_journey = {
-        str(pk): occurrence_id
-        for pk, occurrence_id in Journey.objects.filter(
-            pk__in=journey_ids,
-            beneficiary=profile,
-        ).values_list("pk", "occurrence_id")
-        if occurrence_id is not None
-    }
+    occurrence_by_journey = {}
+    day_of_journey_ids = set()
+    journey_categories = {}
+    if journey_ids:
+        from operations.checkpoint_selectors import INELIGIBLE_JOURNEY_STATUSES
+        from operations.occurrence_live import occurrence_day_of_eligible
+
+        # The authorized Journey source already establishes the participant
+        # relation used by the Operations owner gate. Resolve all occurrences
+        # in a single query; do not emit a Jour J capability for a draft or
+        # infer a relationship from an unrelated occurrence.
+        linked_journeys = Journey.objects.filter(
+            pk__in=journey_ids, beneficiary=profile, occurrence__isnull=False,
+        ).select_related("occurrence").only(
+            "pk", "status", "activity_id", "occurrence_id",
+            "occurrence__id", "occurrence__activity_id", "occurrence__status",
+            "occurrence__live_enabled", "occurrence__timezone", "occurrence__start_at",
+            "occurrence__end_at", "occurrence__start_date", "occurrence__end_date",
+            "occurrence__timing_kind",
+        )
+        for journey in linked_journeys:
+            occurrence_by_journey[str(journey.pk)] = journey.occurrence_id
+            if (
+                journey.status not in INELIGIBLE_JOURNEY_STATUSES
+                and journey.activity_id == journey.occurrence.activity_id
+                and occurrence_day_of_eligible(journey.occurrence)
+            ):
+                day_of_journey_ids.add(str(journey.pk))
+                journey_categories[str(journey.pk)] = occurrence_now_categories(journey.occurrence, observed_at)
+    # Public recognition media is owned by Presentation and bound to an
+    # eligible Activity. It must not reveal private Journey attachments.
+    public_recognition_by_journey = {}
+    if journey_ids:
+        from accounts.models import UserProfile
+        from activities.models import Activity, ActivityStatus, ActivityVisibility, Occurrence
+        from groups.selectors import eligible_activity_ids_for_profile
+        from organizations.models import SpaceLifecycle
+        from presentations.media_selectors import public_presentation_media_for_activities
+
+        linked = {
+            str(pk): activity_id
+            for pk, activity_id in Journey.objects.filter(
+                pk__in=journey_ids, beneficiary=profile
+            ).values_list("pk", "activity_id")
+            if activity_id is not None
+        }
+        candidates = list(Activity.objects.filter(
+            pk__in=set(linked.values()),
+            status=ActivityStatus.PUBLISHED,
+            visibility=ActivityVisibility.PUBLIC,
+        ).select_related("space"))
+        eligible = set(eligible_activity_ids_for_profile(profile, [a.pk for a in candidates]))
+        public_owners = set(UserProfile.objects.filter(
+            user_id__in=[a.owner_profile_id for a in candidates if a.owner_profile_id],
+            public_profile=True, searchable=True, user__is_active=True,
+        ).values_list("user_id", flat=True))
+        allowed = [
+            a for a in candidates
+            if a.pk in eligible and (
+                (
+                    a.space_id is not None
+                    and a.space.public_profile
+                    and a.space.searchable
+                    and a.space.lifecycle == SpaceLifecycle.ACTIVE
+                    and a.space.verification_status != "suspended"
+                ) or (a.space_id is None and a.owner_profile_id in public_owners)
+            )
+        ]
+        if allowed:
+            occurrence_ids = set(occurrence_by_journey.values())
+            occurrences = Occurrence.objects.filter(
+                pk__in=occurrence_ids,
+                activity_id__in=[activity.pk for activity in allowed],
+            )
+            public_media = public_presentation_media_for_activities(
+                allowed, occurrences=occurrences,
+            )
+            for journey_id, activity_id in linked.items():
+                occurrence_id = occurrence_by_journey.get(journey_id)
+                images = [
+                    media for media in public_media.get(str(activity_id), [])
+                    if (media.occurrence_id is None or
+                        media.occurrence_id == str(occurrence_id))
+                    and media.mime_type in {"image/jpeg", "image/png"}
+                ]
+                images.sort(key=lambda media: (
+                    media.occurrence_id != str(occurrence_id),
+                    media.position,
+                    media.use_id,
+                ))
+                if images:
+                    media = images[0]
+                    public_recognition_by_journey[journey_id] = {
+                        "resource_ref": f"presentation_media_use:{media.use_id}",
+                        "target": "subject",
+                        "purpose": "recognize",
+                        "kind": "image",
+                        "mime_type": media.mime_type,
+                        "label": media.alt_text,
+                        "url": reverse("presentations:published-media-file",
+                                       kwargs={"use_id": media.use_id}),
+                        "authorized": True,
+                        "presentation_rank": "primary",
+                    }
+
     # These artifacts belong to their Journeys, not to Presentation.
     # Only documents already inside a Journey owned by this profile are
     # exposed. The download endpoint independently rechecks authorization.
     artifact_media_by_journey = {}
     if journey_ids:
-        artifacts = (
-            JourneyArtifact.objects.filter(
-                journey_id__in=journey_ids,
-                journey__beneficiary=profile,
-                status__in=[
-                    JourneyArtifactStatus.DRAFT,
-                    JourneyArtifactStatus.SUBMITTED,
-                    JourneyArtifactStatus.IN_REVIEW,
-                    JourneyArtifactStatus.ACCEPTED,
-                    JourneyArtifactStatus.REJECTED,
-                ],
-            )
-            .exclude(sensitivity=JourneyArtifactSensitivity.RESTRICTED)
-            .order_by("journey_id", "-uploaded_at", "-created_at")
-        )
+        from journeys.selectors import now_artifact_previews_for_beneficiary
+
+        artifacts = now_artifact_previews_for_beneficiary(profile, journey_ids)
         for artifact in artifacts:
             existing = artifact_media_by_journey.setdefault(
                 str(artifact.journey_id), []
@@ -540,18 +660,26 @@ def build_personal_now_projection(profile, *, observed_at=None):
                 "kind": "occurrence",
                 "id": str(occurrence_id),
             }
-            item["links"]["day_of"] = (
-                f"/api/v1/me/occurrences/{occurrence_id}/day-of/"
-            )
-            if "open_day_of" not in item["capabilities"]:
-                item["capabilities"].append("open_day_of")
+            if journey_id in day_of_journey_ids:
+                item["quick_filters"] = journey_categories[journey_id]
+                item["links"]["day_of"] = (
+                    f"/api/v1/me/occurrences/{occurrence_id}/day-of/"
+                )
+                if "open_day_of" not in item["capabilities"]:
+                    item["capabilities"].append("open_day_of")
         _decorate_now_semantics(action, item, observed_at=observed_at)
-        media = artifact_media_by_journey.get(journey_id)
-        if media:
-            item["media_bindings"] = list(media)
+        media = artifact_media_by_journey.get(journey_id) or []
+        recognition = public_recognition_by_journey.get(journey_id)
+        if recognition or media:
+            item["media_bindings"] = (
+                ([recognition] if recognition else []) + list(media)
+            )
 
     serialized_items = [item for _, item in items]
-    for composed in dossier_dependency_now_situations(profile, observed_at=observed_at):
+    for composed in dossier_dependency_now_situations(
+        profile, observed_at=observed_at,
+        dossier_readiness_batch=dossier_readiness_batch,
+    ):
         # Upgrade an already displayed generic Dossier blocker when the
         # owner's exact visible dependency explains it more precisely. Never
         # replace an action or the privacy-safe hidden-influence signal.
@@ -570,27 +698,72 @@ def build_personal_now_projection(profile, *, observed_at=None):
             serialized_items.append(composed)
         else:
             serialized_items[replace_at] = composed
-    is_empty = not serialized_items
+    # The owner selectors establish actual admission; the acquisition
+    # coordinator only bounds each source read and maintains continuation.
+    from operations.personal_now_attention import (
+        personal_occurrence_attention_queryset, personal_occurrence_attention_situations,
+    )
+    from payments.personal_now_attention import (
+        personal_payment_attention_queryset, personal_payment_attention_situations,
+    )
+    owner_lanes = (
+        ("personal_occurrence", personal_occurrence_attention_queryset,
+         personal_occurrence_attention_situations, 4),
+        ("personal_payment", personal_payment_attention_queryset,
+         personal_payment_attention_situations, 12),
+    )
+    for source, queryset, serialize, batch_limit in (
+        owner_lanes if getattr(profile, "is_authenticated", False) else ()
+    ):
+        rows = acquisition.window(
+            source, queryset(profile, observed_at), limit=batch_limit,
+        )
+        if acquisition.frontiers[source] != "done":
+            incomplete_sources.add(source)
+        serialized_items.extend(serialize(rows, profile, observed_at))
+    # Category selection never adds admission; only the projected owner handoffs.
+    if category:
+        serialized_items = [item for item in serialized_items if category in item.get("quick_filters", ())]
+    # Page only after owner admission, permissions and composition.
     profile_id = str(profile.pk)
+    page, continuation, had_items = acquisition.page(
+        serialized_items, limit=NOW_LIMIT, scope=personal_scope(profile, title_query, category),
+        lanes={
+            "journey": "journey", "dossier": "dossier",
+            "conversation": "conversation", "action_proposal": "action_proposal",
+            "recognition_redemption": "recognition", "waitlist": "waitlist",
+            "ticket_transfer": "ticket_transfer", "occurrence": "personal_occurrence",
+            "payment_obligation": "personal_payment",
+        },
+    )
+    has_more = continuation["state"] == "more"
+    owner_coverage_incomplete = bool(incomplete_sources) or bool(title_query or category)
+    is_calm = not had_items and not has_more and not owner_coverage_incomplete
+    is_empty = not page
+    if is_calm and not continuation_offset:
+        continuation = None
     return {
         "surface": "now_me",
         "actor": {"type": "profile", "id": profile_id},
         "viewer": {"type": "profile", "id": profile_id},
         "freshness": {"state": "fresh", "observed_at": _iso(observed_at)},
         "selection": {
-            "state": "empty" if is_empty else "ready",
-            "reason": "no_current_attention_needed" if is_empty else None,
+            "state": "partial" if owner_coverage_incomplete else ("empty" if is_calm else "ready"),
+            "reason": (
+                "owner_coverage_incomplete" if owner_coverage_incomplete
+                else "no_current_attention_needed" if is_calm else None
+            ),
         },
-        "actor_attention_state": "calm" if is_empty else "active",
+        "actor_attention_state": "calm" if is_calm else ("unknown" if is_empty else "active"),
         "capabilities": [],
         "handoffs": [],
-        "items": serialized_items,
-        "continuation": None,
-        "terminal": {
-            "state": "empty" if is_empty else "ok",
-            # Human wording remains Presentation; the server owns the state.
-            "message": None,
-        },
+        "items": page,
+        "coverage_state": "partial" if has_more or owner_coverage_incomplete else "complete",
+        # Complete means this traversal exhausted its owner sources, not that
+        # every already-consumed source is frozen against subsequent changes.
+        "coverage_scope": now_coverage_scope(acquisition),
+        "continuation": continuation,
+        "terminal": {"state": "empty" if is_calm else "ok", "message": None},
     }
 
 
@@ -762,8 +935,29 @@ def _journey_ongoing_item(journey, readiness):
     }
 
 
-def _access_ongoing_item(access):
+def _access_ongoing_item(access, *, profile):
+    # Access is a different owner, but can continue the same personal Journey.
+    # Never carry this identity across a transfer to another beneficiary.
+    journey = access.journey if access.journey_id else None
+    ticket = getattr(access, "ticket", None)
+    order = ticket.order if ticket is not None else None
+    waitlist = getattr(order, "waitlist_entry", None) if order is not None else None
+    waitlist_anchor = (
+        {"kind": "waitlist", "id": str(waitlist.pk)}
+        if waitlist is not None and waitlist.user_id == profile.pk
+        else None
+    )
+    journey_anchor = (
+        {"kind": "journey", "id": str(journey.pk)}
+        if journey is not None and journey.beneficiary_id == profile.pk
+        else None
+    )
+    anchor = waitlist_anchor or journey_anchor
     return {
+        "continuity_identity_anchor": anchor,
+        "continuity_related_basis": [
+            basis for basis in (waitlist_anchor, journey_anchor) if basis is not None
+        ],
         "kind": "access",
         "source": {"kind": "access", "id": str(access.pk)},
         "state": "available",
@@ -780,6 +974,10 @@ def _access_ongoing_item(access):
             else None
         ),
         "timing": _occurrence_timing(access.occurrence),
+        "access_window": {
+            "valid_from": _iso(access.valid_from) if access.valid_from else None,
+            "valid_until": _iso(access.valid_until) if access.valid_until else None,
+        },
         "place": _occurrence_place(access.occurrence),
         "capabilities": ["open_access"] + (["open_day_of"] if access.occurrence_id else []),
         "links": {
@@ -844,7 +1042,13 @@ def _dossier_ongoing_item(dossier, *, readiness):
         "source": {"kind": "dossier", "id": str(dossier.pk)},
         "state": state,
         "title": dossier.title,
-        "summary": "Cet objectif composé continue.",
+        "summary": {
+            ReadinessStatus.BLOCKED: "Une condition reste à régler avant de poursuivre cet objectif.",
+            ReadinessStatus.ACTION_REQUIRED: "Une action de votre part peut faire avancer cet objectif.",
+            ReadinessStatus.WAITING: "La suite de cet objectif est en attente. Vous n’avez rien à faire pour l’instant.",
+            ReadinessStatus.READY: "Ce dossier est prêt pour la prochaine étape.",
+            ReadinessStatus.COMPLETE: "Cet objectif est terminé.",
+        }.get(readiness.status, "Retrouvez les éléments et les démarches liés à cet objectif."),
         "ready": [],
         "actor_interventions": interventions,
         "continuation": continuation,
@@ -900,7 +1104,9 @@ def _project_ongoing_item(project):
 
 
 def _waitlist_ongoing_item(entry):
-    offered = entry.status == WaitlistStatus.OFFERED and entry.is_offer_active
+    state = entry.effective_state
+    offered = state == WaitlistStatus.OFFERED
+    waiting = state == WaitlistStatus.WAITING
     interventions = []
     capabilities = []
     links = {
@@ -926,17 +1132,19 @@ def _waitlist_ongoing_item(entry):
                 "links": links,
             }
         )
-    continuation = None if offered else {"state": "waiting", "summary": None}
+    continuation = {"state": "waiting", "summary": None} if waiting else None
+    summary = {
+        WaitlistStatus.OFFERED: "Une place vous est proposée.",
+        WaitlistStatus.WAITING: "Vous attendez qu’une place se libère.",
+        WaitlistStatus.EXPIRED: "L’offre a expiré.",
+        WaitlistStatus.CANCELLED: "La réservation a été annulée.",
+    }.get(state, "Cette liste d’attente n’est plus accessible actuellement.")
     return {
         "kind": "waitlist",
         "source": {"kind": "waitlist", "id": str(entry.pk)},
-        "state": "offered" if offered else "waiting",
+        "state": state,
         "title": entry.ticket_type.event.title,
-        "summary": (
-            "Une place vous est proposée."
-            if offered
-            else "Vous attendez qu’une place se libère."
-        ),
+        "summary": summary,
         "ready": [],
         "actor_interventions": interventions,
         "continuation": continuation,
@@ -1055,9 +1263,490 @@ def _funding_ongoing_item(funding):
 
 
 def _ongoing_identity(item):
-    source = item["source"]
+    source = item.get("continuity_identity_anchor") or item["source"]
     material = f'{source["kind"]}:{source["id"]}'
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:32]
+
+
+def _ongoing_n1_when(timing):
+    """Humanized owner date, never an internal timestamp."""
+    raw = timing.get("start_at") or timing.get("start_date") or timing.get("deadline_date")
+    if not isinstance(raw, str) or not raw:
+        return None
+    try:
+        if "T" in raw or " " in raw:
+            instant = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            zone = timing.get("timezone")
+            if zone and instant.tzinfo is not None:
+                instant = instant.astimezone(ZoneInfo(zone))
+            return instant.strftime("%d/%m/%Y · %H:%M")
+        return date.fromisoformat(raw).strftime("%d/%m/%Y")
+    except (TypeError, ValueError, OverflowError, KeyError):
+        return None
+
+
+# Presentation vocabulary, not canonical authority or a new business domain.
+# UI action icons are semantic tokens with a finite allowlist in each client.
+_ONGOING_KIND_PRESENTATION = {
+    "journey": ("Démarche", "route", "Comprendre la démarche"),
+    "dossier": ("Dossier", "folder-open", "Comprendre le dossier"),
+    "project": ("Projet", "folder-kanban", "Explorer le projet"),
+    "access": ("Accès", "ticket", "Comprendre mon accès"),
+    "waitlist": ("Liste d’attente", "hourglass", "Suivre ma liste d’attente"),
+    "transfer": ("Transfert", "arrow-left-right", "Comprendre le transfert"),
+    "payment": ("Paiement", "credit-card", "Comprendre le paiement"),
+    "funding": ("Financement", "hand-coins", "Comprendre le financement"),
+}
+
+
+def _ongoing_primary_action(item):
+    """Describe an owner-backed handoff, never a mutation inside En cours.
+
+    'intent' is presentation only. Owner routing and permissions are resolved
+    independently on each client and revalidated by the owner endpoint.
+    """
+    kind = item.get("kind")
+    capabilities = set(item.get("capabilities") or [])
+    links = item.get("links") or {}
+    if kind == "waitlist" and "accept" in capabilities:
+        return {"label": "Répondre à l’offre", "icon": "mail-check",
+                "intent": "respond_in_now"}
+    if kind == "transfer" and "accept" in capabilities:
+        return {"label": "Répondre au transfert", "icon": "mail-check",
+                "intent": "respond_in_now"}
+    if kind == "journey" and "open_detail" in capabilities:
+        label = ("Reprendre la démarche" if item.get("actor_interventions")
+                 else "Voir la démarche")
+        return {"label": label, "icon": "route", "intent": "open_owner"}
+    if kind == "dossier" and "open_detail" in capabilities:
+        label = ("Voir les étapes du dossier" if item.get("actor_interventions")
+                 else "Ouvrir le dossier")
+        return {"label": label, "icon": "folder-open", "intent": "open_owner"}
+    if kind == "project" and "open_detail" in capabilities:
+        return {"label": "Explorer le projet", "icon": "folder-kanban",
+                "intent": "open_owner"}
+    if kind == "access" and "open_access" in capabilities:
+        return {"label": "Voir mon accès", "icon": "ticket",
+                "intent": "open_owner"}
+    if kind == "funding" and "open_detail" in capabilities:
+        return {"label": "Voir le financement", "icon": "hand-coins",
+                "intent": "open_owner"}
+    # Web can open some owner pages even when there is no native owner route.
+    # Never invite a mutation or fabricate an actionable Flutter destination.
+    if not links.get("web"):
+        return None
+    return {
+        "waitlist": {"label": "Suivre ma liste d’attente", "icon": "hourglass",
+                     "intent": "open_owner"},
+        "transfer": {"label": "Suivre le transfert", "icon": "arrow-left-right",
+                     "intent": "open_owner"},
+        "payment": {"label": "Suivre le paiement", "icon": "credit-card",
+                    "intent": "open_owner"},
+        "funding": {"label": "Voir le financement", "icon": "hand-coins",
+                    "intent": "open_owner"},
+    }.get(kind)
+
+
+def _ongoing_n1(item):
+    """A small, additive display projection shared by Web and mobile."""
+    blocker = item.get("blocker")
+    interventions = item.get("actor_interventions") or []
+    continuation = item.get("continuation") or {}
+    kind = item.get("kind")
+    if blocker:
+        cue = {
+            "journey": ("Démarche bloquée" if item.get("state") == "blocked"
+                        else "Une étape bloquée"),
+            "dossier": "Dossier à débloquer",
+        }.get(kind, "Une étape bloquée")
+        tone = "attention"
+    elif interventions:
+        cue = {
+            "waitlist": "Offre à confirmer",
+            "transfer": "Réponse attendue",
+            "dossier": "Une étape demande votre attention",
+        }.get(kind, "De votre côté")
+        tone = "action"
+    elif continuation.get("state") == "waiting":
+        cue = {
+            "journey": "En attente",
+            "dossier": "Dossier en attente",
+            "waitlist": "En liste d’attente",
+            "transfer": "Transfert en attente",
+            "payment": "Paiement en attente",
+        }.get(kind, "En attente")
+        tone = "calm"
+    elif item.get("state") == "available":
+        cue, tone = "Accès disponible", "ready"
+    else:
+        cue, tone = None, "calm"
+    title = item.get("title") or ""
+    summary = item.get("summary") or ""
+    next_item = item.get("next") or {}
+    supporting = next_item.get("title")
+    if supporting and supporting.strip().casefold() in {
+        title.strip().casefold(), summary.strip().casefold()
+    }:
+        supporting = None
+    place = item.get("place") or {}
+    presentation = _ONGOING_KIND_PRESENTATION.get(kind)
+    return {
+        "cue": cue,
+        "tone": tone,
+        "kind_badge": (
+            {"label": presentation[0], "icon": presentation[1]}
+            if presentation else None
+        ),
+        "focus_title": presentation[2] if presentation else "Comprendre cet élément",
+        "primary_action": _ongoing_primary_action(item),
+        "supporting": supporting,
+        "when_label": _ongoing_n1_when(item.get("timing") or {}),
+        "place_label": place.get("name") or place.get("locality"),
+    }
+
+
+def _attach_ongoing_recognition_media(entries, items, *, viewer):
+    """Batch resolve published media against the same authorization as delivery."""
+    from accounts.models import UserProfile
+    from activities.models import Activity, ActivityStatus, ActivityVisibility, Occurrence
+    from groups.selectors import eligible_activity_ids_for_profile
+    from organizations.models import SpaceLifecycle
+    from presentations.media_selectors import public_presentation_media_for_activities
+    from tickets.models import Ticket, TicketType
+    from discovery.models import ActivityBookmark
+    from discovery.search import public_occurrences_for_activities
+    from groups.selectors import filter_queryset_by_activity_group_eligibility
+
+    # Ticket offers and transfers are personal pursuits of Event Activities.
+    # Resolve their owner links in batches rather than per displayed row.
+    type_ids = {
+        entry.value.ticket_type_id
+        for entry in entries if entry.kind == "waitlist"
+    }
+    ticket_ids = {
+        entry.value.ticket_id
+        for entry in entries if entry.kind == "transfer"
+    }
+    type_activities = {
+        str(ticket_type.pk): ticket_type.event.activity_id
+        for ticket_type in TicketType.objects.filter(
+            pk__in=type_ids
+        ).select_related("event")
+    } if type_ids else {}
+    ticket_activities = {
+        str(ticket.pk): ticket.event.activity_id
+        for ticket in Ticket.objects.filter(
+            pk__in=ticket_ids
+        ).select_related("event")
+    } if ticket_ids else {}
+
+    references = []
+    activity_ids = set()
+    occurrence_ids = set()
+    for entry in entries:
+        if entry.kind == "waitlist":
+            activity_id = type_activities.get(str(entry.value.ticket_type_id))
+            occurrence_id = None
+        elif entry.kind == "transfer":
+            activity_id = ticket_activities.get(str(entry.value.ticket_id))
+            occurrence_id = None
+        elif entry.kind in {"journey", "access", "funding"}:
+            activity_id = getattr(entry.value, "activity_id", None)
+            occurrence_id = getattr(entry.value, "occurrence_id", None)
+        else:
+            references.append((None, None))
+            continue
+        references.append((str(activity_id) if activity_id else None,
+                           str(occurrence_id) if occurrence_id else None))
+        if activity_id:
+            activity_ids.add(activity_id)
+        if occurrence_id:
+            occurrence_ids.add(occurrence_id)
+    if not activity_ids:
+        return
+
+    activities = list(
+        Activity.objects.filter(
+            pk__in=activity_ids,
+            status=ActivityStatus.PUBLISHED,
+            visibility=ActivityVisibility.PUBLIC,
+        ).select_related("space")
+    )
+    group_eligible = set(
+        eligible_activity_ids_for_profile(viewer, [a.pk for a in activities])
+    )
+    public_profiles = set(
+        UserProfile.objects.filter(
+            user_id__in=[a.owner_profile_id for a in activities if a.owner_profile_id],
+            public_profile=True, searchable=True, user__is_active=True,
+        ).values_list("user_id", flat=True)
+    )
+    allowed = [
+        a for a in activities
+        if a.pk in group_eligible and (
+            (
+                a.space_id is not None
+                and a.space.public_profile and a.space.searchable
+                and a.space.lifecycle == SpaceLifecycle.ACTIVE
+                and a.space.verification_status != "suspended"
+            ) or (
+                a.space_id is None and a.owner_profile_id in public_profiles
+            )
+        )
+    ]
+    if not allowed:
+        return
+    occurrences = Occurrence.objects.filter(
+        pk__in=occurrence_ids, activity_id__in=[a.pk for a in allowed]
+    )
+    media_by_activity = public_presentation_media_for_activities(
+        allowed, occurrences=occurrences
+    )
+    # Share Discovery's published PUBLIC resources; private owner documents
+    # must use their own authorized endpoints and are never inferred here.
+    from discovery.api.composition import _activity_resource_previews
+    resources_by_activity = _activity_resource_previews([a.pk for a in allowed])
+    # Reuse Discovery's public admission, not just a published Activity flag.
+    # An Ongoing entry never transfers authority to share or save its owner.
+    discoverable = {
+        str(occurrence.activity_id)
+        for occurrence in filter_queryset_by_activity_group_eligibility(
+            public_occurrences_for_activities([a.pk for a in allowed]),
+            viewer,
+        )
+    }
+    family_by_activity = {activity_id: "activity" for activity_id in discoverable}
+    allowed_ids = {str(activity.pk) for activity in allowed}
+    # Some canonical services and fundings have no public Occurrence. They
+    # still exist in Discovery, but only its own selector may admit them.
+    from discovery.api.composition import detail_candidate
+    for entry, (activity_id, _) in zip(entries, references):
+        if not activity_id or activity_id not in allowed_ids:
+            continue
+        if activity_id in family_by_activity:
+            continue
+        if entry.kind == "funding":
+            candidates = ("funding_activity",)
+        elif entry.kind in {"journey", "access"}:
+            candidates = ("service_activity",)
+        else:
+            continue
+        for family in candidates:
+            if detail_candidate(family, activity_id, profile=viewer) is not None:
+                family_by_activity[activity_id] = family
+                break
+    saved_ids = {
+        str(activity_id)
+        for activity_id in ActivityBookmark.objects.filter(
+            user=viewer, activity_id__in=family_by_activity.keys()
+        ).values_list("activity_id", flat=True)
+    }
+    for item, (activity_id, occurrence_id) in zip(items, references):
+        if not activity_id:
+            continue
+        admissible = [
+            media for media in media_by_activity.get(activity_id, [])
+            if media.occurrence_id is None or media.occurrence_id == occurrence_id
+        ]
+        admissible.sort(key=lambda media: (
+            media.occurrence_id != occurrence_id, media.position, media.use_id
+        ))
+        family = family_by_activity.get(activity_id)
+        if family:
+            # Mutation and Sharing independently reauthorize this family at
+            # execution time. A presentation reference is never a mandate.
+            saved = activity_id in saved_ids
+            item["n1"]["possibility"] = {
+                "family": family,
+                "id": activity_id,
+                "saved_state": "saved" if saved else "not_saved",
+                "capabilities": ["unsave" if saved else "save", "share"],
+                "links": {
+                    "saved": reverse(
+                        "discovery_api:item-saved",
+                        kwargs={"family": family, "item_id": activity_id},
+                    ),
+                    "share": reverse(
+                        "sharing_api:possibility",
+                        kwargs={"family": family, "item_id": activity_id},
+                    ),
+                },
+            }
+        item["resources"] = list(resources_by_activity.get(activity_id, []))
+        item["media_bindings"] = [
+            {
+                "resource": {
+                    "kind": "presentation_media_use",
+                    "id": media.use_id,
+                    "url": reverse("presentations:published-media-file",
+                                   kwargs={"use_id": media.use_id}),
+                    "mime_type": media.mime_type,
+                    "alt_text": media.alt_text,
+                },
+                "target": {"kind": "ongoing_continuity", "id": item["id"]},
+                "purpose": "RECOGNIZE",
+            }
+            for media in admissible[:3]
+            if media.mime_type in {"image/jpeg", "image/png"}
+        ]
+
+
+def _ongoing_temporal_facts(item):
+    """Owner-established human dates only, never technical timestamps."""
+    facts = []
+    timing = item.get("timing") or {}
+    source = item["source"]
+    if timing.get("start_at") or timing.get("start_date"):
+        facts.append({
+            "kind": "occurrence_start",
+            "label": "Début",
+            "at": timing.get("start_at"),
+            "date": timing.get("start_date"),
+            "timezone": timing.get("timezone"),
+            "source": item.get("occurrence") or source,
+        })
+    next_item = item.get("next") or {}
+    due_at = (next_item.get("timing") or {}).get("due_at")
+    if due_at:
+        facts.append({
+            "kind": "next_due",
+            "label": next_item.get("title") or "Échéance",
+            "at": due_at,
+            "source": source,
+        })
+    expires_at = timing.get("offer_expires_at") or timing.get("expires_at")
+    if expires_at:
+        facts.append({
+            "kind": "decision_expires" if timing.get("offer_expires_at") else "expires",
+            "label": "Répondre avant" if timing.get("offer_expires_at") else "Expiration",
+            "at": expires_at,
+            "source": source,
+        })
+    access_window = item.get("access_window") or {}
+    for field, label in (
+        ("valid_from", "Accès utilisable dès"),
+        ("valid_until", "Accès valable jusqu'au"),
+    ):
+        if access_window.get(field):
+            facts.append({
+                "kind": field,
+                "label": label,
+                "at": access_window[field],
+                "source": source,
+            })
+    seen = {(fact.get("at"), fact.get("date")) for fact in facts}
+    for intervention in item.get("actor_interventions") or []:
+        window = intervention.get("timing") or {}
+        for field in ("due_at", "expires_at"):
+            at = window.get(field)
+            if not at or (at, None) in seen:
+                continue
+            facts.append({
+                "kind": "intervention_due",
+                "label": intervention.get("title") or "Échéance",
+                "at": at,
+                "source": source,
+            })
+            seen.add((at, None))
+    return facts
+
+
+def _attach_ongoing_private_journey_resources(items, *, viewer):
+    """Project metadata only when the beneficiary may export the artifact.
+
+    No raw file URL, private storage key, QR, or secret enters this read model.
+    Export warnings and authorization remain owned by JourneyArtifact.
+    """
+    from journeys.collaboration_models import JourneyArtifact
+    from sharing.document_services import can_export_journey_artifact
+
+    journey_ids = {
+        item["source"]["id"]
+        for item in items
+        if item["source"]["kind"] == "journey"
+    }
+    if not journey_ids:
+        return
+    grouped = {}
+    for artifact in (
+        JourneyArtifact.objects.filter(journey_id__in=journey_ids)
+        .select_related("journey")
+        .order_by("journey_id", "title", "-version", "id")
+    ):
+        if not can_export_journey_artifact(viewer, artifact, "download").allowed:
+            continue
+        grouped.setdefault(str(artifact.journey_id), []).append({
+            "kind": "journey_artifact",
+            "title": artifact.title,
+            "mime_type": artifact.mime_type,
+            "description": artifact.get_status_display(),
+            "owner": {"kind": "journey", "id": str(artifact.journey_id)},
+        })
+    for item in items:
+        if item["source"]["kind"] == "journey":
+            item["resources"].extend(grouped.get(item["source"]["id"], []))
+
+
+
+def _attach_ongoing_group_context(entries, items, *, viewer):
+    """Add bounded, viewer-visible composition facts; never infer importance.
+
+    Counts describe only resources visible to this viewer. These are display
+    facts, not a rank, progress percentage, or a replacement for owner state.
+    """
+    from collections import Counter
+
+    from objectives.selectors import (
+        visible_dossier_counts_for_projects,
+        visible_active_dependency_counts_for_dossiers,
+        visible_linked_journey_pairs,
+    )
+
+    dossiers = {str(entry.value.pk): entry.value
+                for entry in entries if entry.kind == "dossier"}
+    projects = {str(entry.value.pk): entry.value
+                for entry in entries if entry.kind == "project"}
+    if not dossiers and not projects:
+        return
+
+    journey_counts = Counter()
+    if dossiers:
+        visible_pairs = visible_linked_journey_pairs(
+            viewer, tuple(dossier.pk for dossier in dossiers.values())
+        )
+        for dossier_id, journey_id in visible_pairs:
+            journey_counts[str(dossier_id)] += 1
+
+    dependency_counts = visible_active_dependency_counts_for_dossiers(
+        viewer, (dossier.pk for dossier in dossiers.values())
+    )
+    project_dossier_counts = visible_dossier_counts_for_projects(
+        viewer, (project.pk for project in projects.values())
+    )
+    for item in items:
+        source = item.get("source") or {}
+        owner_id = source.get("id")
+        if item.get("kind") == "dossier" and owner_id in dossiers:
+            dossier = dossiers[owner_id]
+            count = journey_counts[owner_id]
+            active_dependencies = dependency_counts.get(dossier.pk, 0)
+            facts = [
+                {"kind": "journey", "count": count,
+                 "label": f"{count} démarche{'s' if count != 1 else ''} liée{'s' if count != 1 else ''} visible{'s' if count != 1 else ''}"},
+            ]
+            if active_dependencies:
+                facts.append({
+                    "kind": "dependency", "count": active_dependencies,
+                    "label": f"{active_dependencies} prérequis visible{'s' if active_dependencies != 1 else ''}",
+                })
+            item["composition"] = facts
+        elif item.get("kind") == "project" and owner_id in projects:
+            count = project_dossier_counts.get(projects[owner_id].pk, 0)
+            item["composition"] = [{
+                "kind": "dossier", "count": count,
+                "label": f"{count} dossier{'s' if count != 1 else ''} visible{'s' if count != 1 else ''}",
+            }]
+
 
 
 def _decorate_ongoing_semantics(item, *, observed_at):
@@ -1077,7 +1766,10 @@ def _decorate_ongoing_semantics(item, *, observed_at):
         {
             "id": identity,
             "continuity_identity": identity,
-            "continuity_basis": [source],
+            "continuity_basis": [
+                *(item.get("continuity_related_basis") or []),
+                source,
+            ],
             "human_context": item["title"],
             "synthesis": item["summary"],
             # C0 human aliases remain available beside the structured Mature
@@ -1130,9 +1822,11 @@ def _decorate_ongoing_semantics(item, *, observed_at):
                 "knowledge_state": "known",
             },
             "relation_projections": [],
-            "temporal_facts": [],
+            "temporal_facts": _ongoing_temporal_facts(item),
             "actions": list(item.get("actor_interventions", [])),
             "media_bindings": [],
+            "resources": [],
+            "n1": _ongoing_n1(item),
             "owner_depth": {
                 "source": source,
                 "links": {
@@ -1152,17 +1846,20 @@ def _decorate_ongoing_semantics(item, *, observed_at):
     )
 
 
-def ongoing_continuation_offset(token):
+def ongoing_continuation_offset(token, *, profile):
+    """Decode an opaque, viewer-bound continuation. Never select a Profile."""
     if not token:
         return 0
     payload = signing.loads(
         token,
         salt=ONGOING_CONTINUATION_SALT,
-        max_age=60 * 60 * 24,
+        max_age=60 * 60,
     )
-    offset = int(payload["offset"])
-    if offset < 0:
-        raise ValueError("Invalid continuation offset.")
+    if not isinstance(payload, dict) or payload.get("viewer") != str(profile.pk):
+        raise ValueError("Continuation belongs to another viewer.")
+    offset = payload.get("offset")
+    if type(offset) is not int or offset < ONGOING_LIMIT or offset % ONGOING_LIMIT:
+        raise ValueError("Invalid Ongoing continuation offset.")
     return offset
 
 
@@ -1192,7 +1889,7 @@ def build_personal_ongoing_projection(
         if entry.kind == "journey":
             items.append(_journey_ongoing_item(entry.value, entry.readiness))
         elif entry.kind == "access":
-            items.append(_access_ongoing_item(entry.value))
+            items.append(_access_ongoing_item(entry.value, profile=profile))
         elif entry.kind == "dossier":
             items.append(
                 _dossier_ongoing_item(
@@ -1213,6 +1910,10 @@ def build_personal_ongoing_projection(
 
     for item in items:
         _decorate_ongoing_semantics(item, observed_at=observed_at)
+
+    _attach_ongoing_group_context(entries, items, viewer=profile)
+    _attach_ongoing_recognition_media(entries, items, viewer=profile)
+    _attach_ongoing_private_journey_resources(items, viewer=profile)
 
     is_empty = not items
     profile_id = str(profile.pk)
@@ -1240,7 +1941,7 @@ def build_personal_ongoing_projection(
             "state": "more" if has_more else "end",
             "token": (
                 signing.dumps(
-                    {"offset": continuation_offset + ONGOING_LIMIT},
+                    {"offset": continuation_offset + ONGOING_LIMIT, "viewer": profile_id},
                     salt=ONGOING_CONTINUATION_SALT,
                     compress=True,
                 )

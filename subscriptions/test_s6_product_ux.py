@@ -1,3 +1,5 @@
+import re
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -245,13 +247,31 @@ class S6SpaceUXTests(TestCase):
         target = self.published_space_base("s6.space.viewer.target", "S6 Viewer Target")
         self.client.force_login(self.viewer)
         home = reverse("organizations:console-subscription", args=[self.space.slug])
-        self.assertEqual(self.client.get(home).status_code, 200)
+        home_response = self.client.get(home)
+        self.assertEqual(home_response.status_code, 200)
         preview = reverse("organizations:console-subscription-preview", args=[self.space.slug, target.pk])
+        self.assertContains(home_response, f'href="{preview}')
+        before = SubscriptionTransition.objects.filter(subscription=self.subscription).count()
         preview_response = self.client.get(preview)
         self.assertEqual(preview_response.status_code, 200)
         self.assertNotContains(preview_response, "Confirmer le changement")
         change = reverse("organizations:console-subscription-change", args=[self.space.slug, target.pk])
         self.assertEqual(self.client.post(change, {"idempotency_key": "viewer-denied"}).status_code, 403)
+        self.assertEqual(SubscriptionTransition.objects.filter(subscription=self.subscription).count(), before)
+
+    def test_completed_base_switch_keeps_current_plan_heading_distinct_from_history(self):
+        target = self.published_space_base("s6.space.completed.target", "S6 Completed Target")
+        self.client.force_login(self.owner)
+        change = reverse("organizations:console-subscription-change", args=[self.space.slug, target.pk])
+        response = self.client.post(change, {"idempotency_key": "s6-completed-heading"}, follow=True)
+        self.assertEqual(response.status_code, 200)
+        transition = SubscriptionTransition.objects.get(subscription=self.subscription, idempotency_key="s6-completed-heading")
+        self.assertEqual(transition.status, "completed")
+        self.assertContains(response, "La nouvelle formule de l’Espace est active.")
+        self.assertContains(response, "Dernier changement")
+        self.assertContains(response, "Historique des changements")
+        headings = re.findall(r"<h2\b[^>]*>\s*S6 Completed Target\s*</h2>", response.content.decode())
+        self.assertEqual(len(headings), 1)
 
     def test_team_membership_without_mandate_cannot_open_subscription_console(self):
         self.client.force_login(self.member)

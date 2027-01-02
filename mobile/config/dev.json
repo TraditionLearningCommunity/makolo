@@ -1,6 +1,6 @@
 {
   "MAKOLO_ENVIRONMENT": "dev",
-  "MAKOLO_API_BASE_URL": "https://makolo.pythonanywhere.com/",
+  "MAKOLO_API_BASE_URL": "https://makolo-seven.vercel.app/",
   "MAKOLO_MAPS_ENABLED": "true",
   "MAKOLO_MAP_STYLE": "https://api.maptiler.com/maps/01a0f7dc-bb06-78b8-a3b9-ad87c2b75f94/style.json?key=aj0aSkjOGW9NQSHyaezr",
   "MAKOLO_FIREBASE_ENABLED": "true",
@@ -9,5 +9,9 @@
   "MAKOLO_APP_LINKS_ENABLED": "false",
   "MAKOLO_APP_LINKS_SCHEME": "",
   "MAKOLO_APP_LINKS_HOST": "",
-  "MAKOLO_BACKGROUND_LOCATION_ENABLED": "true"
+  "MAKOLO_BACKGROUND_LOCATION_ENABLED": "true",
+  "MAKOLO_GEOCODING_ENABLED": "true",
+  "MAKOLO_GEOCODING_PROVIDER": "maptiler",
+  "MAKOLO_GEOCODING_ENDPOINT": "https://api.maptiler.com/geocoding/",
+  "MAKOLO_GEOCODING_API_KEY": "axPYHvPG1C4IgemWzVlJ"
 }

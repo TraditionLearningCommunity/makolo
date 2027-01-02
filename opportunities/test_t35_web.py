@@ -53,6 +53,19 @@ class OpportunityParticipantWebTests(TestCase):
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(url).status_code, 405)
 
+    def test_untrusted_return_and_legacy_source_cannot_redirect_or_execute(self):
+        from .models import OpportunitySource
+
+        OpportunitySource.objects.filter(opportunity=self.published).update(url="javascript:alert(1)")
+        detail_url = reverse("opportunities:detail", kwargs={"pk": self.published.pk})
+        detail = self.client.get(detail_url)
+        self.assertNotContains(detail, "javascript:alert")
+        self.assertContains(detail, "Lien de la source indisponible.")
+        self.client.force_login(self.user)
+        response = self.client.post(reverse("opportunities:save-toggle", kwargs={"pk": self.published.pk}),
+                                    {"next": "https://evil.example/"})
+        self.assertRedirects(response, detail_url, fetch_redirect_response=False)
+
     def test_submission_is_owned_and_does_not_publish_anything(self):
         self.client.force_login(self.user)
         response = self.client.post(reverse("opportunities:submit"), {"url": "https://example.test/missing", "title": "Lien manquant", "comment": "Merci de vérifier"})

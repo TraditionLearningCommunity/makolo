@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 class MakoloApiError implements Exception {
@@ -73,4 +74,34 @@ class MakoloRequestCancelled implements Exception {
 
   @override
   String toString() => 'MakoloRequestCancelled';
+}
+
+enum MakoloFailureKind {
+  unreachable,
+  secureConnection,
+  server,
+  throttled,
+  authentication,
+  cancelled,
+  other,
+}
+
+MakoloFailureKind classifyMakoloFailure(Object error) {
+  if (error is MakoloRequestCancelled) return MakoloFailureKind.cancelled;
+  if (error is TimeoutException) return MakoloFailureKind.unreachable;
+  if (error is MakoloTransportError) {
+    return switch (error.code) {
+      'secure_connection_failed' => MakoloFailureKind.secureConnection,
+      'makolo_unreachable' => MakoloFailureKind.unreachable,
+      _ => MakoloFailureKind.other,
+    };
+  }
+  if (error is MakoloApiError) {
+    if (error.statusCode >= 500) return MakoloFailureKind.server;
+    if (error.statusCode == 429 || error.code == 'throttled') {
+      return MakoloFailureKind.throttled;
+    }
+    if (error.statusCode == 401) return MakoloFailureKind.authentication;
+  }
+  return MakoloFailureKind.other;
 }

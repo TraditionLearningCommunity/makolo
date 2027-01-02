@@ -1,0 +1,3 @@
+Formatted 5 files (0 changed) in 0.18 seconds.
+Analyzing 5 items...                                            
+No issues found! (ran in 32.4s)

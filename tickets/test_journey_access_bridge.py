@@ -1,11 +1,11 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from access.models import AccessStatus, AccessUseResult, CredentialStatus
-from access.services import render_access_credential, validate_access_credential
+from access.services import render_access_credential, revoke_access, validate_access_credential
 from events.models import Event, EventStatus, EventVisibility
 from journeys.models import JourneyStatus, WorkflowKind
 from organizations.models import Organization
@@ -140,6 +140,39 @@ class TicketJourneyAccessBridgeTests(TestCase):
         )
         new_credential = access.credentials.get(status=CredentialStatus.ACTIVE)
         self.assertGreater(new_credential.version, old_credential.version)
+
+    @override_settings(STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    })
+    def test_transfer_web_handoff_is_for_current_valid_ticket_beneficiary(self):
+        from django.urls import reverse
+        from rest_framework.test import APIClient
+
+        ticket = self._free_order().tickets.select_related("access").get()
+        url = f"/api/v1/me/accesses/{ticket.access_id}/"
+        web = reverse("tickets:detail", kwargs={"pk": ticket.pk})
+        client = APIClient()
+        client.force_authenticate(self.buyer)
+        data = client.get(url).json()["data"]
+        self.assertEqual(data["links"]["ticket_transfer_web"], web)
+        self.assertIn("open_ticket_transfer_web", data["capabilities"])
+        self.client.force_login(self.buyer)
+        self.assertContains(self.client.get(web), "Proposer le transfert")
+        transfer = create_ticket_transfer(ticket=ticket, sender=self.buyer,
+                                          recipient_email=self.recipient.email)
+        self.assertEqual(client.get(url).json()["data"]["links"]["ticket_transfer_web"], web)
+        self.assertContains(self.client.get(web), "Annuler le transfert")
+        accept_ticket_transfer(transfer=transfer, recipient=self.recipient)
+        old = client.get(url)
+        if old.status_code == 200:  # purchase visibility may persist
+            self.assertNotIn("ticket_transfer_web", old.json()["data"]["links"])
+        else:
+            self.assertEqual(old.status_code, 404)
+        client.force_authenticate(self.recipient)
+        self.assertEqual(client.get(url).json()["data"]["links"]["ticket_transfer_web"], web)
+        revoke_access(access=ticket.access)
+        self.assertNotIn("ticket_transfer_web", client.get(url).json()["data"]["links"])
 
     def test_cancellation_invalidates_access_but_legacy_ticket_write_does_not(self):
         order = self._free_order()

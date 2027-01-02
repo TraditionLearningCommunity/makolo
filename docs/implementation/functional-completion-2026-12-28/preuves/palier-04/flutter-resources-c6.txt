@@ -1,0 +1,7 @@
+00:00 +0: loading mobile/test/c6_space_documents_composition_test.dart
+00:00 +0: Nous resources uses the shared Resources hub presentation
+00:01 +1: Space resource rows expose a detail action and detail screen
+00:01 +2: Space document detail shares the Resources presentation without duplicate versions
+00:02 +3: Space documents retain prior list on outage but revoke on 403 or switch
+00:02 +4: An empty Space document snapshot stops claiming completeness after a failed refresh
+00:02 +5: All tests passed!

@@ -13,6 +13,8 @@ class NowSelection {
     this.selectionState,
     this.actorAttentionState,
     this.serverFreshnessState,
+    this.coverageState,
+    this.coverageScope,
     this.continuation = const NowContinuationPresentation(
       state: NowContinuationState.unknown,
     ),
@@ -24,6 +26,15 @@ class NowSelection {
   final String? selectionState;
   final String? actorAttentionState;
   final String? serverFreshnessState;
+  final String? coverageState;
+  final String? coverageScope;
+  bool get coverageComplete =>
+      coverageState == 'complete' &&
+      coverageScope == 'owner_traversal' &&
+      continuation.state == NowContinuationState.end &&
+      state.failure == MakoloFailureCue.none &&
+      state.freshness != MakoloFreshnessCue.revalidationRequired &&
+      state.freshness != MakoloFreshnessCue.expired;
   final NowContinuationPresentation continuation;
   final bool calmIsCurrent;
 
@@ -90,6 +101,15 @@ class NowSelector {
       if (situation != null) situations.add(situation);
     }
 
+    final continuation = _continuation(projection.payload['continuation']);
+    final coverageState = situations.length == items.length
+        ? _string(projection.payload['coverage_state'])
+        : null;
+    final scope = projection.payload['coverage_scope'];
+    final coverageScope = scope is Map && _string(scope['started_at']) != null
+        ? _string(scope['kind'])
+        : null;
+    final canContinue = continuation.state == NowContinuationState.more;
     final malformedOnly = items.isNotEmpty && situations.isEmpty;
     final isC0 = _string(projection.payload['surface']) == 'now_me';
     final selectionState =
@@ -115,6 +135,9 @@ class NowSelector {
         selectionState == 'empty' &&
         terminalState == 'empty' &&
         situations.isEmpty &&
+        !canContinue &&
+        coverageState != 'partial' &&
+        (!isC0 || coverageState == 'complete') &&
         freshness != FreshnessState.revalidationRequired &&
         freshness != FreshnessState.expired;
     var contractFailure = failure;
@@ -136,10 +159,13 @@ class NowSelector {
       selectionState: selectionState,
       actorAttentionState: actorAttentionState,
       serverFreshnessState: serverFreshnessState,
-      continuation: _continuation(projection.payload['continuation']),
+      continuation: continuation,
+      coverageState: coverageState,
+      coverageScope: coverageScope,
       calmIsCurrent: calmIsCurrent,
       state: MakoloSurfacePresentation(
-        availability: situations.isEmpty
+        availability:
+            situations.isEmpty && !canContinue && coverageState != 'partial'
             ? MakoloAvailabilityCue.empty
             : MakoloAvailabilityCue.content,
         freshness: _freshnessCue(freshness),
@@ -175,6 +201,19 @@ class NowSelector {
     final capabilities = _strings(raw['capabilities']);
     final links = raw['links'] is Map ? raw['links'] as Map : const {};
     final detailLink = _string(handoff?['link']) ?? _string(links['detail']);
+    // A retained pre-category projection can already expose an owner-confirmed
+    // Jour J handoff. Preserve that local fact, but never infer Makolo Live.
+    final quickFilters = raw['quick_filters'] is List
+        ? _strings(raw['quick_filters'])
+        : [
+            if (const {
+                  'occurrence_day_of',
+                  'space_occurrence_day_of',
+                }.contains(handoff?['target']) ||
+                (capabilities.contains('open_day_of') &&
+                    _string(links['day_of']) != null))
+              'day_of',
+          ];
 
     final timing = raw['timing'];
     final metadata = <String>[];
@@ -183,6 +222,13 @@ class NowSelector {
     String? whyNow = _semanticString(whyNowRaw, 'meaning');
     if (timing is Map) {
       whyNow ??= _string(timing['label']) ?? _string(timing['why_now']);
+      // Only owner-provided deadline states may qualify a date. Never infer
+      // overdue from a timestamp that could mean a start or observation.
+      if (_string(timing['deadline_state']) == 'overdue') {
+        metadata.add('Échéance dépassée');
+      } else if (_string(timing['deadline_state']) == 'due_today') {
+        metadata.add('Échéance aujourd’hui');
+      }
       for (final key in const [
         'deadline_at',
         'due_at',
@@ -190,7 +236,10 @@ class NowSelector {
         'deadline',
       ]) {
         final value = _string(timing[key]);
-        if (value != null) metadata.add(value);
+        if (value != null) {
+          final readable = _readableTiming(value);
+          if (!metadata.contains(readable)) metadata.add(readable);
+        }
       }
     }
 
@@ -327,12 +376,19 @@ class NowSelector {
     }
     return NowSituationPresentation(
       identity: identity,
+      quickFilters: List.unmodifiable(quickFilters),
       reference: reference,
       humanContext: humanContext,
       meaning: meaning,
       whyNow: whyNow,
       whyNowReason: whyNowReason,
       serverState: serverState,
+      subject:
+          _semanticString(raw['subject'], 'label') ?? _string(raw['subject']),
+      delta: _semanticString(raw['delta'], 'meaning') ?? _string(raw['delta']),
+      exitCondition:
+          _semanticString(raw['exit_condition'], 'label') ??
+          _string(raw['exit_condition']),
       consequence: _semanticString(raw['consequence'], 'effect'),
       consequenceState: _semanticString(raw['consequence'], 'state'),
       turn: _semanticString(raw['turn'], 'type'),
@@ -344,8 +400,14 @@ class NowSelector {
       relationMembers: List.unmodifiable(members),
       relations: List.unmodifiable(relations),
       makoloPreparation: List.unmodifiable(_strings(raw['makolo_preparation'])),
-      knowledgeState: _string(raw['knowledge_state']),
-      emphasis: index == 0
+      knowledgeState:
+          _nestedString(raw, 'knowledge_context', 'knowledge_state') ??
+          _string(raw['knowledge_state']),
+      attentionLevel: _semanticString(raw['attention'], 'level'),
+      emphasis:
+          (_semanticString(raw['attention'], 'level') == 'foreground' ||
+              (_semanticString(raw['attention'], 'level') == null &&
+                  index == 0))
           ? NowPresentationEmphasis.primary
           : NowPresentationEmphasis.secondary,
       responseLabel: responseLabel ?? (legacyCanOpen ? 'Ouvrir' : null),
@@ -379,6 +441,16 @@ class NowSelector {
         : 'Échéance : $formatted';
   }
 
+  // Dates are display-only; server timestamps remain authoritative.
+  String _readableTiming(String raw) {
+    final instant = DateTime.tryParse(raw);
+    if (instant == null) return raw;
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(raw)) {
+      return DateFormat('dd/MM/yyyy').format(instant);
+    }
+    return DateFormat('dd/MM/yyyy · HH:mm').format(instant.toLocal());
+  }
+
   String? _nestedString(Map payload, String parent, String child) {
     final value = payload[parent];
     return value is Map ? _string(value[child]) : null;
@@ -391,7 +463,9 @@ class NowSelector {
 
   NowContinuationPresentation _continuation(Object? raw) {
     if (raw == null) {
-      return const NowContinuationPresentation(state: NowContinuationState.end);
+      return const NowContinuationPresentation(
+        state: NowContinuationState.unknown,
+      );
     }
     if (raw is! Map) {
       return const NowContinuationPresentation(
@@ -399,7 +473,7 @@ class NowSelector {
       );
     }
     final state = switch (_string(raw['state'])?.toLowerCase()) {
-      'more' => NowContinuationState.more,
+      'more' when _string(raw['token']) != null => NowContinuationState.more,
       'end' => NowContinuationState.end,
       _ => NowContinuationState.unknown,
     };

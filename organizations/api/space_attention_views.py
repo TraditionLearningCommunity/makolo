@@ -1,4 +1,7 @@
-from rest_framework.exceptions import NotFound
+from django.core import signing
+from django.core.exceptions import ValidationError as DjangoValidationError
+from core.api.now_acquisition import NowTraversalChanged, decode_now_cursor, space_scope, now_title_query, now_category
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -29,11 +32,28 @@ class _SpaceAttentionAPIView(APIView):
 class SpaceNowAPIView(_SpaceAttentionAPIView):
     def get(self, request, slug):
         space = self.get_space(request, slug)
-        payload = build_space_now_projection(
-            profile=request.user,
-            space=space,
-            responsibility_key=(request.query_params.get("responsibility") or "").strip() or None,
-        )
+        responsibility = (request.query_params.get("responsibility") or "").strip() or None
+        try:
+            title_query = now_title_query(request.query_params.get("q"))
+            category = now_category(request.query_params.get("category"))
+            token = request.query_params.get("continuation")
+            state = (
+                decode_now_cursor(token, space_scope(request.user, space, responsibility, title_query, category))
+                if token else {}
+            )
+        except (signing.BadSignature, ValueError, TypeError) as exc:
+            raise ValidationError(
+                {"continuation": "Cette suite de résultats n'est plus disponible."}
+            ) from exc
+        try:
+            payload = build_space_now_projection(
+                profile=request.user, space=space, responsibility_key=responsibility,
+                continuation_state=state, title_query=title_query, category=category,
+            )
+        except NowTraversalChanged as exc:
+            raise ValidationError(
+                {"continuation": "Cette suite de résultats n'est plus disponible."}
+            ) from exc
         if payload is None:
             raise NotFound()
         return self.response(payload)
@@ -41,12 +61,22 @@ class SpaceNowAPIView(_SpaceAttentionAPIView):
 
 class SpaceDiscoverAPIView(_SpaceAttentionAPIView):
     def get(self, request, slug):
+        if "profile_id" in request.query_params:
+            raise ValidationError({"profile_id": ["Le Profil actif est résolu par le serveur."]})
+        if request.query_params.get("context") not in (None, "", "space"):
+            raise ValidationError({"context": ["Contexte Space incompatible."]})
+        if request.query_params.get("space") not in (None, "", slug):
+            raise ValidationError({"space": ["Space incompatible avec la route."]})
         space = self.get_space(request, slug)
-        payload = build_space_discover_projection(
-            profile=request.user,
-            space=space,
-            responsibility_key=(request.query_params.get("responsibility") or "").strip() or None,
-        )
+        try:
+            payload = build_space_discover_projection(
+                profile=request.user,
+                space=space,
+                responsibility_key=(request.query_params.get("responsibility") or "").strip() or None,
+                params=request.query_params,
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError({"discovery": exc.messages}) from exc
         if payload is None:
             raise NotFound()
         return self.response(payload)

@@ -1,0 +1,26 @@
+Using existing test database for alias 'default'...
+..FFWARNING django.request: Bad Request: /spaces/ws5-transport/mark/
+..
+======================================================================
+FAIL: test_space_mark_does_not_turn_activity_context_into_team_authority (organizations.test_ws5_space_day_of_live_scanner_mark_web.WS5SpaceDayOfLiveScannerMarkWebTests.test_space_mark_does_not_turn_activity_context_into_team_authority)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/organizations/test_ws5_space_day_of_live_scanner_mark_web.py", line 281, in test_space_mark_does_not_turn_activity_context_into_team_authority
+    self.assertIsNone(response.context["mark_handoff_url"])
+AssertionError: '' is not None
+
+======================================================================
+FAIL: test_space_mark_preserves_honest_unsupported_owner_handoff (organizations.test_ws5_space_day_of_live_scanner_mark_web.WS5SpaceDayOfLiveScannerMarkWebTests.test_space_mark_preserves_honest_unsupported_owner_handoff)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/organizations/test_ws5_space_day_of_live_scanner_mark_web.py", line 300, in test_space_mark_preserves_honest_unsupported_owner_handoff
+    self.assertIsNone(response.context["mark_handoff_url"])
+AssertionError: '' is not None
+
+----------------------------------------------------------------------
+Ran 6 tests in 2.122s
+
+FAILED (failures=2)
+Preserving test database for alias 'default'...
+Found 6 test(s).
+System check identified no issues (0 silenced).

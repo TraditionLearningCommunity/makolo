@@ -8,6 +8,8 @@ from django.db.models import Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from django.views import View
 from django.views.generic import TemplateView
 
@@ -143,6 +145,7 @@ class ProfileSearchView(LoginRequiredMixin, View):
         return JsonResponse({"results": [{"id": str(p.pk), "name": p.user.full_name or p.user.username, "username": p.user.username} for p in profiles]})
 
 
+@method_decorator(never_cache, name="dispatch")
 class ShareLandingView(TemplateView):
     template_name = "sharing/landing.html"
     def get(self, request, token):
@@ -160,10 +163,14 @@ class ShareLandingView(TemplateView):
         raise ShareUnavailable
 
 
+@method_decorator(never_cache, name="dispatch")
 class ShareActionView(View):
     AUTH_INTENTS = {ShareIntent.PARTICIPATE, ShareIntent.START_JOURNEY}
     def get(self, request, token):
-        try: envelope = resolve_share_link(token)
+        try:
+            envelope = resolve_share_link(token)
+            if envelope.subject_type == ShareSubjectType.ACTIVITY:
+                resolve_activity_share_subject(envelope)
         except ShareUnavailable as exc: raise Http404 from exc
         if envelope.intent in self.AUTH_INTENTS and not request.user.is_authenticated:
             next_url = reverse("sharing:action", kwargs={"token": token}); return redirect(f"{reverse('core:login')}?{urlencode({'next': next_url})}")
@@ -171,9 +178,9 @@ class ShareActionView(View):
         except ShareUnavailable as exc: raise Http404 from exc
 
 
-def _redirect_to_subject(request, envelope):
+def _redirect_to_subject(request, envelope, *, recipient_user=None):
     if envelope.subject_type == ShareSubjectType.ACTIVITY:
-        _, activity, occurrence = resolve_activity_share_subject(envelope)
+        _, activity, occurrence = resolve_activity_share_subject(envelope, recipient_user=recipient_user)
         if envelope.intent == ShareIntent.PARTICIPATE:
             if occurrence is None: raise ShareUnavailable
             item = build_discovery_item(occurrence, profile=request.user, participant_context=participant_state_context(request.user, [occurrence])); return redirect(item.cta_url or item.url)
@@ -186,6 +193,7 @@ def _redirect_to_subject(request, envelope):
     raise ShareUnavailable
 
 
+@method_decorator(never_cache, name="dispatch")
 class ShareDeliveryLandingView(LoginRequiredMixin, View):
     login_url = "core:login"
     def get(self, request, delivery_id):
@@ -197,26 +205,50 @@ class ShareDeliveryLandingView(LoginRequiredMixin, View):
         envelope = delivery.envelope; sender_name = (envelope.created_by.full_name or envelope.created_by.username) if envelope.created_by else "Une personne"
         context = {"delivery": delivery, "envelope": envelope, "sender_name": sender_name, "accept_url": reverse("sharing:delivery-accept", kwargs={"delivery_id": delivery.pk}), "decline_url": reverse("sharing:delivery-decline", kwargs={"delivery_id": delivery.pk}), "go_url": reverse("sharing:delivery-go", kwargs={"delivery_id": delivery.pk})}
         if envelope.subject_type == ShareSubjectType.ACTIVITY:
-            _, activity, occurrence = resolve_activity_share_subject(envelope); context.update({"subject_kind": "activity", "activity": activity, "occurrence": occurrence, "page_title": activity.title, "page_description": activity.short_description or activity.description[:320], "cta_label": "Participer" if envelope.intent == ShareIntent.PARTICIPATE else "Voir"})
+            _, activity, occurrence = resolve_activity_share_subject(envelope, recipient_user=request.user); context.update({"subject_kind": "activity", "activity": activity, "occurrence": occurrence, "page_title": activity.title, "page_description": activity.short_description or activity.description[:320], "cta_label": "Participer" if envelope.intent == ShareIntent.PARTICIPATE else "Voir"})
         elif envelope.subject_type == ShareSubjectType.OPPORTUNITY:
             _, opportunity, _, revision = resolve_opportunity_share_subject(envelope); context.update({"subject_kind": "opportunity", "opportunity": opportunity, "revision": revision, "page_title": revision.title, "page_description": revision.summary, "cta_label": "Commencer" if envelope.intent == ShareIntent.START_JOURNEY else "Découvrir"})
         elif envelope.subject_type == ShareSubjectType.JOURNEY:
             subject, source_journey = resolve_journey_share_subject(envelope); context.update({"subject_kind": "journey", "source_journey": source_journey, "page_title": source_journey.activity.title, "page_description": f"{sender_name} vous permet de repartir d’un chemin déjà préparé.", "cta_label": "Utiliser ce parcours", "journey_reuse": evaluate_journey_share(subject)})
+        elif envelope.subject_type == ShareSubjectType.SPACE_DOCUMENT:
+            version = envelope.space_document_subject.version
+            context.update({
+                "subject_kind": "space_document",
+                "page_title": version.document.title,
+                "page_description": "Document partagé avec vous",
+                "cta_label": "Télécharger",
+            })
+        elif envelope.subject_type == ShareSubjectType.PASSPORT:
+            snapshot = envelope.passport_subject.snapshot
+            context.update({
+                "subject_kind": "passport",
+                "page_title": snapshot.payload.get("identity", {}).get(
+                    "name", snapshot.public_identifier,
+                ),
+                "page_description": "Passeport Makolo",
+                "cta_label": "Consulter",
+            })
         else: raise ShareUnavailable
         context["actionable"] = envelope.intent != ShareIntent.VIEW; return context
 
 
+@method_decorator(never_cache, name="dispatch")
 class ShareDeliveryGoView(LoginRequiredMixin, View):
     login_url = "core:login"
     def get(self, request, delivery_id):
         try:
             delivery = resolve_delivery_for_recipient(delivery_id=delivery_id, user=request.user)
             if delivery.envelope.subject_type == ShareSubjectType.JOURNEY: return redirect("sharing:delivery", delivery_id=delivery.pk)
-            return _redirect_to_subject(request, delivery.envelope)
+            if delivery.envelope.subject_type == ShareSubjectType.PASSPORT:
+                return redirect("sharing:passport-delivery", delivery_id=delivery.pk)
+            if delivery.envelope.subject_type == ShareSubjectType.SPACE_DOCUMENT:
+                return redirect("sharing:space-document-delivery", delivery_id=delivery.pk)
+            return _redirect_to_subject(request, delivery.envelope, recipient_user=request.user)
         except PermissionDenied: return render(request, "sharing/unavailable.html", status=403)
         except ShareUnavailable: return render(request, "sharing/unavailable.html", status=404)
 
 
+@method_decorator(never_cache, name="dispatch")
 class ShareDeliveryAcceptView(LoginRequiredMixin, View):
     login_url = "core:login"
     def post(self, request, delivery_id):
@@ -224,11 +256,12 @@ class ShareDeliveryAcceptView(LoginRequiredMixin, View):
             delivery = resolve_delivery_for_recipient(delivery_id=delivery_id, user=request.user)
             if delivery.envelope.subject_type == ShareSubjectType.JOURNEY:
                 result = accept_journey_share(delivery_id=delivery_id, user=request.user); return redirect("core:participant-journey-detail", pk=result.journey.pk)
-            return _redirect_to_subject(request, accept_share_delivery(delivery_id=delivery_id, user=request.user).envelope)
+            return _redirect_to_subject(request, accept_share_delivery(delivery_id=delivery_id, user=request.user).envelope, recipient_user=request.user)
         except PermissionDenied: return render(request, "sharing/unavailable.html", status=403)
         except (ShareUnavailable, ValidationError): return render(request, "sharing/unavailable.html", status=404)
 
 
+@method_decorator(never_cache, name="dispatch")
 class ShareDeliveryDeclineView(LoginRequiredMixin, View):
     login_url = "core:login"
     def post(self, request, delivery_id):
@@ -238,6 +271,7 @@ class ShareDeliveryDeclineView(LoginRequiredMixin, View):
         return redirect("notifications:list")
 
 
+@method_decorator(never_cache, name="dispatch")
 class ShareQRView(View):
     def get(self, request, token):
         try:

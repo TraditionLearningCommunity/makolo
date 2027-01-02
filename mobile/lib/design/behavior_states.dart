@@ -24,7 +24,7 @@ class MakoloEmptyState extends StatelessWidget {
     super.key,
     required this.title,
     this.body,
-    this.icon = Icons.check_circle_outline,
+    this.icon = Icons.info_outline_rounded,
   });
 
   final String title;
@@ -32,25 +32,26 @@ class MakoloEmptyState extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(MakoloSpacing.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 36),
-          const SizedBox(height: MakoloSpacing.md),
-          Text(title, style: Theme.of(context).textTheme.titleLarge),
-          if (body != null) ...[
-            const SizedBox(height: MakoloSpacing.sm),
-            Text(
-              body!,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ],
+  Widget build(BuildContext context) => _CenteredStatus(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 36),
+        const SizedBox(height: MakoloSpacing.md),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        if (body != null) ...[
+          const SizedBox(height: MakoloSpacing.sm),
+          Text(
+            body!,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
         ],
-      ),
+      ],
     ),
   );
 }
@@ -68,39 +69,63 @@ class MakoloErrorState extends StatelessWidget {
   final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(MakoloSpacing.xl),
-      child: Semantics(
-        container: true,
-        liveRegion: true,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline, size: 36),
-            const SizedBox(height: MakoloSpacing.md),
-            Text(message, textAlign: TextAlign.center),
-            if (preservedMessage != null) ...[
-              const SizedBox(height: MakoloSpacing.sm),
-              Text(
-                preservedMessage!,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
-            if (onRetry != null) ...[
-              const SizedBox(height: MakoloSpacing.md),
-              FilledButton(onPressed: onRetry, child: const Text('Réessayer')),
-            ],
+  Widget build(BuildContext context) => _CenteredStatus(
+    child: Semantics(
+      container: true,
+      liveRegion: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.error_outline, size: 36),
+          const SizedBox(height: MakoloSpacing.md),
+          Text(message, textAlign: TextAlign.center),
+          if (preservedMessage != null) ...[
+            const SizedBox(height: MakoloSpacing.sm),
+            Text(
+              preservedMessage!,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
           ],
-        ),
+          if (onRetry != null) ...[
+            const SizedBox(height: MakoloSpacing.md),
+            FilledButton(onPressed: onRetry, child: const Text('Réessayer')),
+          ],
+        ],
       ),
     ),
   );
 }
 
+/// Status content should remain readable and its recovery action reachable
+/// even when the keyboard or larger text reduces the available height.
+/// A status in a list already has a scroll owner; don't add a nested viewport.
+class _CenteredStatus extends StatelessWidget {
+  const _CenteredStatus({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      const padding = EdgeInsets.all(MakoloSpacing.xl);
+      return Center(
+        child: constraints.hasBoundedHeight
+            ? SingleChildScrollView(
+                primary: false,
+                padding: padding,
+                child: child,
+              )
+            : Padding(padding: padding, child: child),
+      );
+    },
+  );
+}
+
 class OfflineBanner extends StatelessWidget {
-  const OfflineBanner({super.key});
+  const OfflineBanner({super.key, this.message = 'Hors connexion'});
+
+  final String message;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -112,10 +137,7 @@ class OfflineBanner extends StatelessWidget {
         vertical: MakoloSpacing.sm,
       ),
       color: context.makoloSurfaces.warning.withValues(alpha: 0.12),
-      child: const Text(
-        'Hors connexion · Ce qui est déjà disponible reste utilisable.',
-        textAlign: TextAlign.center,
-      ),
+      child: Text(message, textAlign: TextAlign.center),
     ),
   );
 }

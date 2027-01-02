@@ -6,9 +6,12 @@ from django.db.models import Count, Q, Sum
 from django.db.models.functions import TruncDate, TruncHour
 from django.utils import timezone
 
+from activities.models import ActivityStatus, Occurrence
 from events.models import EventStatus
 from authorization.constants import PermissionCode
 from authorization.services import space_ids_with_permission
+from authorization.selectors import has_direct_space_permission
+from journeys.models import Journey, JourneyStatus, WorkflowKind
 from payments.models import Payment, PaymentStatus, Refund, RefundStatus
 from scanner.models import ScanLog, ScanResult
 from tickets.models import (
@@ -24,11 +27,12 @@ from tickets.models import (
 )
 
 from .permissions import user_can_view_event_financials
-from .selectors import get_analytics_events
+from .selectors import get_analytics_activities, get_analytics_events
 
 
 ACTIVE_TICKET_STATUSES = [TicketStatus.VALID, TicketStatus.USED]
 SUCCESS_PAYMENT_STATUSES = [PaymentStatus.SUCCEEDED, PaymentStatus.REFUNDED]
+PORTFOLIO_EVENT_LIMIT = 40
 
 
 def _percent(numerator, denominator):
@@ -400,12 +404,52 @@ def build_event_analytics(event, user, *, days=30):
     }
 
 
+def build_space_activity_analytics(user, *, organization):
+    """Space-scoped aggregate over Activity and Journey, not Event adapters.
+
+    A Space-level mandate is required: Platform supervision and activity-only
+    authority are not permissions to consume this aggregate in a Space context.
+    Counts exclude no status silently (drafts are explicitly distinguishable).
+    """
+    if not has_direct_space_permission(user, organization, PermissionCode.ANALYTICS_VIEW):
+        return None
+    activities = get_analytics_activities(user).filter(space=organization)
+    activity_counts = activities.aggregate(
+        activities_count=Count("id", distinct=True),
+        activities_published=Count("id", filter=Q(status=ActivityStatus.PUBLISHED), distinct=True),
+        services_count=Count("id", filter=Q(service_details__isnull=False), distinct=True),
+    )
+    activity_ids = activities.order_by().values("id")
+    journeys = Journey.objects.filter(activity_id__in=activity_ids)
+    journey_counts = journeys.aggregate(
+        journeys_count=Count("id"),
+        journeys_fulfilled=Count("id", filter=Q(status=JourneyStatus.FULFILLED)),
+        service_journeys_count=Count("id", filter=Q(workflow=WorkflowKind.SERVICE, activity__service_details__isnull=False)),
+        service_journeys_fulfilled=Count("id", filter=Q(workflow=WorkflowKind.SERVICE, activity__service_details__isnull=False, status=JourneyStatus.FULFILLED)),
+    )
+    return {
+        **activity_counts,
+        **journey_counts,
+        "occurrences_count": Occurrence.objects.filter(activity_id__in=activity_ids).count(),
+        "generated_at": timezone.now(),
+    }
+
+
 def build_portfolio_analytics(user, *, organization=None):
     events_queryset = get_analytics_events(user)
     if organization is not None:
         events_queryset = events_queryset.filter(activity__space=organization)
-    events = list(events_queryset.order_by("-start_at")[:40])
+    # One extra visible row establishes whether the exact observed cohort
+    # is exhaustive; never include that sentinel in the measures.
+    observed = list(events_queryset.order_by("-start_at", "-pk")[:PORTFOLIO_EVENT_LIMIT + 1])
+    events = observed[:PORTFOLIO_EVENT_LIMIT]
     event_ids = [event.pk for event in events]
+    event_coverage = {
+        "kind": "latest_visible_events",
+        "limit": PORTFOLIO_EVENT_LIMIT,
+        "state": "partial" if len(observed) > PORTFOLIO_EVENT_LIMIT else "complete",
+        "observed_count": len(events),
+    }
     now = timezone.now()
 
     active_by_event = defaultdict(int)
@@ -448,6 +492,14 @@ def build_portfolio_analytics(user, *, organization=None):
         PermissionCode.ANALYTICS_FINANCIALS_VIEW,
     )
     finance_space_ids = None if finance_space_ids is None else set(finance_space_ids)
+    if organization is not None:
+        # Scoped Space analytics must not inherit Platform finance authority.
+        # The unscoped historical supervision view retains its owner contract.
+        finance_space_ids = (
+            {organization.pk}
+            if has_direct_space_permission(user, organization, PermissionCode.ANALYTICS_FINANCIALS_VIEW)
+            else set()
+        )
     financial_event_ids = {
         event.pk
         for event in events
@@ -527,6 +579,7 @@ def build_portfolio_analytics(user, *, organization=None):
 
     return {
         "events_count": len(events),
+        "event_coverage": event_coverage,
         "published_count": sum(event.status == EventStatus.PUBLISHED for event in events),
         "upcoming_count": sum(event.start_at > now and event.status == EventStatus.PUBLISHED for event in events),
         "active_tickets": sum(active_by_event.values()),

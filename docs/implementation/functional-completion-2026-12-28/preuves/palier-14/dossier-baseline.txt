@@ -1,0 +1,6 @@
+FAIL: test_ongoing_dossier_readiness_query_growth_is_batched (core.test_z12_projection_performance.Z12ProjectionPerformanceTests.test_ongoing_dossier_readiness_query_growth_is_batched)
+AssertionError: 86 not less than or equal to 48
+Ran 1 test in 0.836s
+FAILED (failures=1)
+Found 1 test(s).
+System check identified no issues (0 silenced).

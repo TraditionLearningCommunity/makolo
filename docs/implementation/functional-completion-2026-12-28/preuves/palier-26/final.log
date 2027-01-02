@@ -1,0 +1,79 @@
+Using existing test database for alias 'default'...
+FF..........WARNING django.request: Not Found: /discover/watches/e44a4067-ba7b-4b2f-9203-a21c9508d166/
+......WARNING django.request: Forbidden (Permission denied): /me/occurrences/c6432e2a-05aa-426a-bb4e-59253bf94513/day-of/
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/views/generic/base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/utils/decorators.py", line 48, in _wrapper
+    return bound_method(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/views/decorators/cache.py", line 80, in _view_wrapper
+    response = view_func(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/contrib/auth/mixins.py", line 73, in dispatch
+    return super().dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/views/generic/base.py", line 144, in dispatch
+    return handler(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-current/core/occurrence_experience_web.py", line 88, in post
+    set_occurrence_live_enabled(
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py", line 81, in inner
+    return func(*args, **kwds)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-current/activities/services.py", line 566, in set_occurrence_live_enabled
+    raise PermissionDenied("Vous ne pouvez pas configurer Makolo Live pour cette Occurrence.")
+django.core.exceptions.PermissionDenied: Vous ne pouvez pas configurer Makolo Live pour cette Occurrence.
+..WARNING django.request: Not Found: /me/occurrences/a4497114-a56f-46d8-9b8c-8fe187f30b3a/live/
+..WARNING django.request: Forbidden (Permission denied): /library/versions/4bf5eca9-148b-47a2-8547-79f9f3b5b8a1/download/
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-venv/lib/python3.12/site-packages/django/contrib/auth/decorators.py", line 59, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-current/personal_assets/views.py", line 289, in library_download
+    version = personal_asset_version_for_download(actor=request.user, version_id=version_id)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/8c5255c688af/makolo-current/personal_assets/services.py", line 179, in personal_asset_version_for_download
+    raise PermissionDenied("Accès refusé à Ma Bibliothèque.")
+django.core.exceptions.PermissionDenied: Accès refusé à Ma Bibliothèque.
+.WARNING django.request: Not Found: /library/92a22a26-5040-4fd5-aec2-bf6232ce118e/
+.....
+======================================================================
+FAIL: test_discover_home_is_intent_first_but_keeps_advanced_filters (discovery.test_i4_ux.Discover2027UxTests.test_discover_home_is_intent_first_but_keeps_advanced_filters)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/discovery/test_i4_ux.py", line 27, in test_discover_home_is_intent_first_but_keeps_advanced_filters
+    self.assertContains(response, 'href="?when=today&amp;period=evening"')
+AssertionError: False is not true : Couldn't find 'href="?when=today&amp;period=evening"' in the following response
+[Ligne longue de rendu ou valeur fixture omise]
+
+======================================================================
+FAIL: test_natural_intent_is_rendered_as_visible_constraints (discovery.test_i4_ux.Discover2027UxTests.test_natural_intent_is_rendered_as_visible_constraints)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/8c5255c688af/makolo-current/discovery/test_i4_ux.py", line 44, in test_natural_intent_is_rendered_as_visible_constraints
+    self.assertEqual(response.context["filters"]["vertical"], "transport")
+AssertionError: '' != 'transport'
++ transport
+
+
+----------------------------------------------------------------------
+Ran 28 tests in 4.710s
+
+FAILED (failures=2)
+Preserving test database for alias 'default'...
+Found 28 test(s).
+System check identified no issues (0 silenced).

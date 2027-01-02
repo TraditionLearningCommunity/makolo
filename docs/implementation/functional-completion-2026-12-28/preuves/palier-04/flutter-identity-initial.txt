@@ -1,0 +1,6 @@
+00:00 +0: loading mobile/test/avatar_sheet_test.dart
+00:00 +0: mobile/test/avatar_sheet_test.dart: Avatar exposes global app actions without Compte et paramètres
+00:02 +1: loading mobile/test/launch_gate_test.dart
+00:04 +1: mobile/test/launch_gate_test.dart: priority login route survives native branded launch
+00:06 +2: mobile/test/launch_gate_test.dart: authenticated launch remains local-first on network failure (no local snapshot)
+00:07 +3: mobile/test/launch_gate_test.dart: authenticated launch remains local-first on network failure (known content)

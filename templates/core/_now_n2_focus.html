@@ -1,0 +1,72 @@
+{# N2: a composed reading of the same owner facts as N1. No new state or authority. #}
+<section class="mk-now-n2-pane mk-now-n2-pane--{{ item.topology }}" aria-label="Comprendre {{ item.context_label }}">
+  <header class="mk-now-n2-header">
+    <p class="mk-eyebrow">Maintenant</p>
+    <h2>{{ item.context_label }}</h2>
+    {% if item.state %}<p class="mk-now-n2-meaning">{{ item.state }}</p>
+    {% elif item.summary %}<p class="mk-now-n2-meaning">{{ item.summary }}</p>{% endif %}
+    {% if item.summary and item.state and item.summary != item.state %}<p>{{ item.summary }}</p>{% endif %}
+    {% if item.deadline_label %}<p class="mk-now-label">{{ item.deadline_label }}</p>{% endif %}
+  </header>
+  {% if item.subject and item.subject != item.context_label %}
+    <section class="mk-now-n2-section"><h3>Sujet</h3><p>{{ item.subject }}</p></section>
+  {% endif %}
+  {% if item.delta and item.delta != item.state %}
+    <section class="mk-now-n2-section"><h3>Ce qui a changé</h3><p>{{ item.delta }}</p></section>
+  {% endif %}
+  {% if item.response_type == "wait" or item.response_type == "monitor" or item.response_type == "waiting" %}
+    <section class="mk-now-n2-section mk-now-n2-wait">
+      <h3>En attente</h3>
+      <p>{{ item.turn|default:"La suite dépend d’une prochaine réponse." }}</p>
+      {% if item.horizon %}<p>{{ item.horizon }}</p>{% endif %}
+      {% if item.exit_condition %}<p>{{ item.exit_condition }}</p>{% endif %}
+    </section>
+  {% endif %}
+  {% if item.relation_summaries and item.relation_members %}
+    {% if item.relation_summaries %}
+      <section class="mk-now-n2-section">
+        {% for summary in item.relation_summaries %}<p class="mk-now-n2-relation">{{ summary }}</p>{% endfor %}
+      </section>
+    {% endif %}
+    {% if item.relation_members %}
+      <section class="mk-now-n2-section" aria-label="Éléments concernés">
+        <ul class="mk-now-n2-relations">
+          {% for member in item.relation_members %}
+          <li><strong>{{ member.label }}</strong>{% if member.subtext %}<span>{{ member.subtext }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+  {% endif %}
+  {% if item.knowledge_state and item.knowledge_state != "known" and item.knowledge_state != "fresh" %}
+    <p class="mk-now-unit__knowledge">Information à vérifier</p>
+  {% endif %}
+  {% if item.media_labels %}
+    <section class="mk-now-n2-section" aria-label="Médias associés">
+      <h3>Éléments associés</h3>
+      <ul class="mk-now-n2-relations">{% for label in item.media_labels %}<li>{{ label }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if item.consequence and item.consequence != item.state and item.consequence != item.summary %}
+    <section class="mk-now-n2-section">
+      <h3>Ce que ça change</h3>
+      <p>{{ item.consequence }}</p>
+    </section>
+  {% endif %}
+  {% if item.why_now and item.why_now != item.summary and item.why_now != item.state %}
+    <section class="mk-now-n2-section">
+      <h3>Pourquoi maintenant</h3>
+      <p>{{ item.why_now }}</p>
+    </section>
+  {% endif %}
+  {% if item.preparation %}
+    <section class="mk-now-n2-section">
+      <h3>Déjà préparé</h3>
+      {% for preparation in item.preparation %}<p>{{ preparation }}</p>{% endfor %}
+    </section>
+  {% endif %}
+  {% if item.exit_condition and item.response_type != "wait" and item.response_type != "waiting" and item.response_type != "monitor" %}
+    <section class="mk-now-n2-section"><h3>Quand cette situation prend fin</h3><p>{{ item.exit_condition }}</p></section>
+  {% endif %}
+  {% include "core/_now_actions.html" with item=item %}
+</section>

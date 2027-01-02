@@ -1,0 +1,17 @@
+{
+  "tag": "before",
+  "events": [
+    [
+      "held_pre_send_snapshot",
+      2
+    ],
+    [
+      "owner_ack",
+      3,
+      3
+    ]
+  ],
+  "visible_within_5s": false,
+  "matching_bubbles": 0,
+  "page_errors": []
+}

@@ -29,6 +29,7 @@ from presentations.participant_state import resolve_participant_activity_state
 from core.participant_selectors import participant_state_context
 from presentations.product_language import vocabulary_for
 from operations.participant_occurrence_live import participant_occurrence_live_available
+from operations.occurrence_live import occurrence_live_phase
 from organizations.models import SpaceLifecycle
 
 
@@ -76,8 +77,6 @@ def _visible_activity_queryset(user):
         "space",
         "owner_profile",
         "event_vertical",
-    ).prefetch_related(
-        "occurrences__place_links__place",
     )
     public = _public_activity_detail_filter()
     if not _authenticated(user):
@@ -297,9 +296,7 @@ class ActivityDetailAPIView(APIView):
             request.user,
             activity,
         )
-        occurrence_queryset = activity.occurrences.prefetch_related(
-            "place_links__place"
-        ).order_by(
+        occurrence_queryset = activity.occurrences.order_by(
             "start_date",
             "start_time",
             "id",
@@ -316,11 +313,11 @@ class ActivityDetailAPIView(APIView):
         )
         occurrences = occurrence_rows[:ACTIVITY_DETAIL_OCCURRENCE_LIMIT]
         visible_occurrence_ids = {row.pk for row in occurrences}
-        pools = [
-            pool
-            for pool in pools_for_activity(activity)
-            if pool.occurrence_id is None or pool.occurrence_id in visible_occurrence_ids
-        ]
+        # Bound the database read by the same visible window as the response.
+        # Inactive pools never contribute to _capacity_rows.
+        pools = pools_for_activity(activity).select_related(None).filter(is_active=True).filter(
+            Q(occurrence_id__isnull=True) | Q(occurrence_id__in=visible_occurrence_ids)
+        )
         capacity = _capacity_rows(pools, now=observed_at)
         availability = (
             "cancelled"
@@ -403,13 +400,14 @@ class OccurrenceDetailAPIView(APIView):
             request.user,
             activity,
         )
-        pools = list(pools_for_occurrence(occurrence))
+        pools = list(pools_for_occurrence(occurrence).select_related(None))
         if not pools:
-            pools = [
-                pool
-                for pool in pools_for_activity(activity)
-                if pool.occurrence_id is None
-            ]
+            # No occurrence-specific pool exists (including inactive pools).
+            # Read only the active general pools, rather than materializing
+            # capacity attached to other occurrences.
+            pools = pools_for_activity(activity).select_related(None).filter(
+                occurrence_id__isnull=True, is_active=True
+            )
         capacity = _capacity_rows(pools, now=observed_at)
         availability = (
             "cancelled"
@@ -425,13 +423,17 @@ class OccurrenceDetailAPIView(APIView):
             availability_state=availability,
         )
 
-        live_available = (
-            participant_occurrence_live_available(
+        day_of_available = (
+            _authenticated(request.user)
+            and participant_occurrence_live_available(
                 occurrence=occurrence,
                 actor=request.user,
             )
-            if _authenticated(request.user)
-            else False
+        )
+        live_available = (
+            day_of_available
+            and occurrence.live_enabled
+            and occurrence_live_phase(occurrence, now=observed_at) in {"arrival", "live"}
         )
         live_link = None
         capabilities = []
@@ -443,10 +445,28 @@ class OccurrenceDetailAPIView(APIView):
             "self": f"/api/v1/occurrences/{occurrence.pk}/",
             "activity": f"/api/v1/activities/{activity.pk}/",
         }
-        if live_link:
+        if day_of_available:
             links["day_of"] = f"/api/v1/me/occurrences/{occurrence.pk}/day-of/"
-            links["live"] = live_link
             capabilities.append("open_day_of")
+        if live_link:
+            links["live"] = live_link
+
+        # The ordinary personal Occurrence preserves the participant handoffs.
+        # Its owner handoffs are admitted only by the existing Q06 composition,
+        # without copying operational facts or deriving rights from ownership.
+        if _authenticated(request.user) and activity.is_personal:
+            from scanner.permissions import user_can_scan_activity
+            from operations.occurrence_experience import resolve_occurrence_experience
+
+            if structural_visibility or user_can_scan_activity(request.user, activity, occurrence=occurrence):
+                experience = resolve_occurrence_experience(
+                    occurrence=occurrence, viewer=request.user, surface="day_of", observed_at=observed_at,
+                )
+                if experience and experience.get("relations", {}).get("organizer"):
+                    for key in ("day_of", "live", "scanner"):
+                        if experience["links"].get(key):
+                            links[f"owner_{key}"] = experience["links"][key]
+                            capabilities.append(f"open_owner_{key}")
 
         data = {
             "identity": {"kind": "occurrence", "id": str(occurrence.pk)},
@@ -454,6 +474,8 @@ class OccurrenceDetailAPIView(APIView):
                 "kind": "activity",
                 "id": str(activity.pk),
                 "title": activity.title,
+                # Only canonical vocabulary; no new vertical or workflow truth.
+                "vocabulary": _vocabulary(activity),
             },
             "state": {"code": occurrence.status},
             "timing": _timing(occurrence),
