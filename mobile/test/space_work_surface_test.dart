@@ -195,7 +195,12 @@ void main() {
           ),
           GoRoute(
             path: '/space/:slug/retrieval/:kind/:id',
-            builder: (_, state) => Scaffold(body: Text(state.uri.toString())),
+            builder: (_, state) => Scaffold(
+              body: Text(
+                state.uri.toString(),
+                key: const ValueKey('work-owner-destination'),
+              ),
+            ),
           ),
         ],
       );
@@ -206,10 +211,17 @@ void main() {
       await tester.ensureVisible(find.text('Confirmée'));
       expect(find.text('Confirmé'), findsNothing);
       expect(find.text('Voir la commande'), findsNothing);
-      await tester.ensureVisible(find.text('Ouvrir la démarche'));
-      await tester.tap(find.text('Ouvrir la démarche'));
+      final action = find.text('Ouvrir la démarche');
+      await tester.ensureVisible(action);
+      expect(action.hitTestable(), findsOneWidget);
+      await tester.tap(action.hitTestable());
       await tester.pumpAndSettle();
-      final uri = router.routeInformationProvider.value.uri;
+      // GoRouter's imperative push does not necessarily update the reported
+      // platform URL. Assert the actual rendered owner route and its state.
+      final destination = find.byKey(const ValueKey('work-owner-destination'));
+      expect(destination, findsOneWidget);
+      expect(router.canPop(), isTrue);
+      final uri = Uri.parse(tester.widget<Text>(destination).data!);
       expect(uri.path, '/space/atelier/retrieval/journey/a');
       expect(uri.queryParameters, {
         'work_section': 'activities',
@@ -217,6 +229,7 @@ void main() {
         'q': 'Vélo',
         'title_only': '1',
       });
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
