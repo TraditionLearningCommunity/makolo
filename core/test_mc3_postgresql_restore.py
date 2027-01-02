@@ -15,13 +15,14 @@ from uuid import uuid4
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection
-from django.test import TransactionTestCase
+from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
 from activities.models import Activity
 from conversations.media_models import ConversationPointAttachment
 from authorization.models import Role
 from journeys.models import Journey
+from journeys.collaboration_models import JourneyArtifact
 from organizations.models import Organization
 from personal_assets.models import PersonalAssetVersion
 from preparation.models import ActivityResource
@@ -30,6 +31,7 @@ from test_support.authorization_catalog import restore_test_authority_catalog
 from .test_mc3_associated_restore import synthetic_owner_fixture
 from .mc3_presentation_fixture import synthetic_presentation_fixture
 from .mc3_conversation_fixture import synthetic_conversation_fixture
+from .mc3_journey_artifact_fixture import synthetic_journey_artifact_fixture
 
 
 def _os_environment():
@@ -64,7 +66,7 @@ class _NativeRestoreHarness:
         self.assertRegex(source_name, r"^test_[A-Za-z0-9_]+$")
         self.assertIn(db["HOST"], ("127.0.0.1", "::1", "localhost"))
         self.assertTrue(db["USER"])
-        for model in (get_user_model(), Organization, Activity, Journey, PersonalAssetVersion, ActivityResource, PresentationAsset, ConversationPointAttachment):
+        for model in (get_user_model(), Organization, Activity, Journey, PersonalAssetVersion, ActivityResource, PresentationAsset, ConversationPointAttachment, JourneyArtifact):
             self.assertFalse(model.objects.exists(), "Expected empty synthetic fixture DB.")
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_database(), inet_server_addr()::text, current_user, current_setting('server_version')")
@@ -229,3 +231,27 @@ class ConversationPostgreSQLRestoreTests(_NativeRestoreHarness, TransactionTestC
             "from core.mc3_conversation_fixture import verify_conversation_manifest as verify_manifest",
             "Conversation owner attachments",
         )
+
+
+@skipUnless(
+    connection.vendor == "postgresql" and os.environ.get("MAKOLO_MC3_PG_LAB") == "1",
+    "Explicit opt-in on a disposable local PostgreSQL test cluster required",
+)
+class JourneyArtifactPostgreSQLRestoreTests(_NativeRestoreHarness, TransactionTestCase):
+    def test_native_postgresql_restore_preserves_journey_artifact_versions(self):
+        self._restore_fixture(
+            synthetic_journey_artifact_fixture, ("private_media",), 3,
+            "from core.mc3_journey_artifact_fixture import verify_journey_artifact_manifest as verify_manifest",
+            "Journey Artifact versions and export restrictions",
+        )
+
+
+@skipUnless(connection.vendor == "sqlite", "SQLite fixture check only")
+class JourneyArtifactRestoreFixtureTests(TestCase):
+    def test_journey_artifact_restore_manifest_source(self):
+        self.assertTrue(settings.IS_TEST)
+        self.assertTrue(str(connection.settings_dict["NAME"]).startswith("file:memorydb_"))
+        with tempfile.TemporaryDirectory(prefix="makolo-mc3-artifact-fixture-") as directory:
+            root = Path(directory)
+            with synthetic_journey_artifact_fixture(self, root, root / "manifest.json") as manifest:
+                self.assertEqual(len(manifest), 3)
