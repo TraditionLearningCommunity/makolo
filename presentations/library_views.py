@@ -189,7 +189,11 @@ class ModerateTemplateView(LoginRequiredMixin, View):
         elif action == "suspend":
             suspend_template_version(actor=request.user, version=version, note=request.POST.get("note", ""))
         elif action == "retire":
-            retire_template_version(actor=request.user, version=version)
+            try:
+                retire_template_version(actor=request.user, version=version)
+            except ValidationError as exc:
+                messages.error(request, "; ".join(exc.messages))
+                return redirect("presentations:library")
         else:
             raise PermissionDenied("Action de modération inconnue.")
         messages.success(request, "État du modèle mis à jour.")

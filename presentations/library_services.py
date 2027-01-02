@@ -201,12 +201,18 @@ def suspend_template_version(*, actor, version, note=""):
 
 @transaction.atomic
 def retire_template_version(*, actor, version):
+    # A security suspension must dominate the historical rendering semantics
+    # of RETIRED, including on a stale object and under concurrent decisions.
+    version = PresentationTemplateVersion.objects.select_for_update(of=("self",)).get(pk=version.pk)
+    version.template = PresentationTemplate.objects.select_for_update().get(pk=version.template_id)
     if version.template.owner_profile_id == actor.pk:
         pass
     elif version.template.owner_space_id is not None:
         _require_space_library(actor, version.template.owner_space)
     else:
         _require_platform_moderator(actor)
+    if version.status == VersionStatus.SUSPENDED:
+        raise ValidationError("Une version suspendue ne peut pas être rendue de nouveau utilisable par un retrait.")
     version.status = VersionStatus.RETIRED
     version.save(update_fields=["status"])
     return version
