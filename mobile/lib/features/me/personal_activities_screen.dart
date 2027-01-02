@@ -408,6 +408,8 @@ class _PersonalActivityEditorScreenState
       _description = TextEditingController();
   String _visibility = 'private';
   PersonalActivityItem? _existing;
+  PersonalActivityCreation? _creation;
+  bool _retryCreation = false;
   bool _busy = false, _attempted = false, _invalidated = false;
   String? _message;
   @override
@@ -425,13 +427,30 @@ class _PersonalActivityEditorScreenState
         _short.clear();
         _description.clear();
         _existing = null;
+        _creation = null;
+        _retryCreation = false;
       });
     }
   }
 
   @override
+  void didUpdateWidget(covariant PersonalActivityEditorScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.runtime, widget.runtime) ||
+        oldWidget.id != widget.id) {
+      _invalidated = true;
+      _creation = null;
+      _retryCreation = false;
+      _existing = null;
+      _title.clear();
+      _short.clear();
+      _description.clear();
+    }
+  }
+
+  @override
   void dispose() {
-    widget.runtime.actorContext?.removeListener(_actorChanged);
+    _owner.runtime.actorContext?.removeListener(_actorChanged);
     _title.dispose();
     _short.dispose();
     _description.dispose();
@@ -470,9 +489,11 @@ class _PersonalActivityEditorScreenState
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool resume = false}) async {
     if (_busy ||
-        _attempted ||
+        (_attempted && !resume) ||
+        (resume && (!_retryCreation || _creation == null)) ||
+        !identical(_owner.runtime, widget.runtime) ||
         _invalidated ||
         !_owner.available ||
         !_form.currentState!.validate()) {
@@ -480,23 +501,35 @@ class _PersonalActivityEditorScreenState
     }
     setState(() {
       _attempted = true;
+      _retryCreation = false;
       _busy = true;
       _message = null;
     });
     try {
-      final item = await _owner.save(
-        existing: _existing,
-        title: _title.text,
-        shortDescription: _short.text,
-        description: _description.text,
-        visibility: _visibility,
-      );
+      if (widget.id == null && !resume) {
+        _creation = _owner.prepareCreation(
+          title: _title.text,
+          shortDescription: _short.text,
+          description: _description.text,
+          visibility: _visibility,
+        );
+      }
+      final item = widget.id == null
+          ? await _owner.submitCreation(_creation!)
+          : await _owner.save(
+              existing: _existing,
+              title: _title.text,
+              shortDescription: _short.text,
+              description: _description.text,
+              visibility: _visibility,
+            );
       if (!mounted || _invalidated || !_owner.available) return;
       context.pop(item.id);
     } on Object catch (error) {
       if (!mounted || _invalidated) return;
       setState(() {
-        if (error is MakoloApiError && error.statusCode == 400) {
+        if (error is MakoloApiError && error.statusCode == 400 && !resume) {
+          _creation = null;
           _attempted = false;
           _message = 'Les données ont été refusées. Vérifiez les champs.';
         } else if (error is MakoloRequestCancelled ||
@@ -510,9 +543,17 @@ class _PersonalActivityEditorScreenState
             _short.clear();
             _description.clear();
           }
+          _creation = null;
           _message = 'Cette opération n’est plus autorisée.';
+        } else if (widget.id == null &&
+            error is MakoloApiError &&
+            (error.statusCode == 409 || error.statusCode == 400)) {
+          _message = 'La création ne peut pas être confirmée avec cette référence. Relisez Mes activités.';
         } else {
-          _message = 'L’enregistrement n’a pas été confirmé. Vérifiez Mes activités avant toute nouvelle tentative.';
+          _retryCreation = widget.id == null && _creation != null;
+          _message = _retryCreation
+              ? 'L’enregistrement n’a pas été confirmé. Vérifiez Mes activités ou reprenez explicitement la même demande, sans modifier ses champs.'
+              : 'L’enregistrement n’a pas été confirmé. Vérifiez Mes activités avant toute nouvelle tentative.';
         }
       });
     } finally {
@@ -790,6 +831,23 @@ class _PersonalActivityEditorScreenState
                         onPressed: _busy || _attempted || _hasUnsavedChanges
                             ? null
                             : _publish,
+                      ),
+                    ],
+                    if (widget.id == null && _attempted && !_busy) ...[
+                      if (_retryCreation)
+                        MakoloActionButton(
+                          label: 'Reprendre la même demande',
+                          onPressed: () => _save(resume: true),
+                        ),
+                      MakoloActionButton(
+                        label: 'Relire Mes activités',
+                        onPressed: () {
+                          if (Navigator.of(context).canPop()) {
+                            context.pop();
+                          } else {
+                            context.go('/me/activities');
+                          }
+                        },
                       ),
                     ],
                     MakoloActionButton(

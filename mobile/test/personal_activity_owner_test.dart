@@ -80,9 +80,13 @@ MockResponse _page(
   }),
   200,
 );
-AppRuntime _runtime(MemoryTokenStore tokens, MockHandler handler) => AppRuntime(
+AppRuntime _runtime(
+  MemoryTokenStore tokens,
+  MockHandler handler, {
+  AuthSession session = _session,
+}) => AppRuntime(
   tokens: tokens,
-  session: _session,
+  session: session,
   recovery: SessionRecoveryController(),
   api: MakoloApiClient(
     baseUri: Uri.parse('https://example.test/'),
@@ -91,6 +95,110 @@ AppRuntime _runtime(MemoryTokenStore tokens, MockHandler handler) => AppRuntime(
   ),
 );
 void main() {
+  test(
+    'creation intent restores exact owner receipt with stable UUID',
+    () async {
+      final posts = <MockRequest>[];
+      final tokens = MemoryTokenStore(session: _session);
+      final owner = PersonalActivityOwner(
+        _runtime(tokens, (request) async {
+          posts.add(request);
+          return MockResponse(
+            jsonEncode(_item()),
+            posts.length == 1 ? 201 : 200,
+          );
+        }),
+      );
+      final intent = owner.prepareCreation(
+        title: 'Exercice synthétique',
+        shortDescription: '',
+        description: '',
+        visibility: 'private',
+      );
+      final first = await owner.submitCreation(intent);
+      final second = await owner.submitCreation(intent);
+      expect(first.id, second.id);
+      expect(jsonDecode(posts.first.body), jsonDecode(posts.last.body));
+      expect(jsonDecode(posts.first.body)['creation_id'], intent.reference);
+      expect(
+        intent.reference,
+        matches(
+          RegExp(
+            r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          ),
+        ),
+      );
+      expect(intent.reference, isNot(first.id));
+      tokens.session = _other;
+      await expectLater(
+        owner.submitCreation(intent),
+        throwsA(isA<MakoloRequestCancelled>()),
+      );
+      expect(posts.length, 2);
+    },
+  );
+
+  test(
+    'creation 401 refresh preserves the exact same command and session lineage',
+    () async {
+      const initial = AuthSession(
+        accessToken: 'old',
+        refreshToken: 'refresh',
+        profileId: 'profile-a',
+        localSessionId: 'lineage',
+      );
+      final tokens = MemoryTokenStore(session: initial);
+      final commands = <MockRequest>[];
+      int refreshes = 0;
+      final owner = PersonalActivityOwner(
+        _runtime(tokens, (request) async {
+          if (request.url.path == '/api/v1/accounts/auth/refresh/') {
+            refreshes++;
+            return const MockResponse(
+              '{"access":"rotated","refresh":"refresh-2"}',
+              200,
+            );
+          }
+          commands.add(request);
+          return commands.length == 1
+              ? const MockResponse('{}', 401)
+              : MockResponse(jsonEncode(_item()), 201);
+        }, session: initial),
+      );
+      final intent = owner.prepareCreation(
+        title: 'Exercice synthétique',
+        shortDescription: '',
+        description: '',
+        visibility: 'private',
+      );
+      final item = await owner.submitCreation(intent);
+      expect(item.id, _id);
+      expect(refreshes, 1);
+      expect(commands.length, 2);
+      expect(commands[0].url.path, commands[1].url.path);
+      expect(jsonDecode(commands[0].body), jsonDecode(commands[1].body));
+      expect(jsonDecode(commands.last.body)['creation_id'], intent.reference);
+      expect(tokens.session!.sameLineage(initial), isTrue);
+      expect(tokens.session!.accessToken, 'rotated');
+    },
+  );
+
+  test('referenced creation rejects an incoherent 200 receipt', () async {
+    final owner = PersonalActivityOwner(
+      _runtime(
+        MemoryTokenStore(session: _session),
+        (request) async =>
+            MockResponse(jsonEncode(_item(title: 'Autre titre')), 200),
+      ),
+    );
+    final intent = owner.prepareCreation(
+      title: 'Exercice synthétique',
+      shortDescription: '',
+      description: '',
+      visibility: 'private',
+    );
+    await expectLater(owner.submitCreation(intent), throwsFormatException);
+  });
   test('publication exact saved revision and explicit owner receipt', () async {
     final requests = <MockRequest>[];
     final owner = PersonalActivityOwner(
@@ -471,11 +579,13 @@ void main() {
     tester,
   ) async {
     int posts = 0;
+    final commands = <Map<String, dynamic>>[];
     final runtime = _runtime(MemoryTokenStore(session: _session), (
       request,
     ) async {
       posts++;
-      return const MockResponse('{}', 503);
+      commands.add(Map<String, dynamic>.from(jsonDecode(request.body) as Map));
+      return MockResponse('{}', posts == 1 ? 503 : 409);
     });
     await tester.pumpWidget(
       MaterialApp(home: PersonalActivityEditorScreen(runtime: runtime)),
@@ -490,14 +600,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('n’a pas été confirmé'), findsOneWidget);
     expect(posts, 1);
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Enregistrer le brouillon'),
+      180,
+      scrollable: scrollable,
+    );
     expect(
       tester
-          .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Enregistrer le brouillon'),
+          .widget<MakoloActionButton>(
+            find.ancestor(
+              of: find.text('Enregistrer le brouillon'),
+              matching: find.byType(MakoloActionButton),
+            ),
           )
           .onPressed,
       isNull,
     );
+    await tester.scrollUntilVisible(
+      find.text('Reprendre la même demande'),
+      -180,
+      scrollable: scrollable,
+    );
+    await tester.tap(find.text('Reprendre la même demande'));
+    await tester.pumpAndSettle();
+    expect(posts, 2);
+    expect(commands[0], commands[1]);
+    expect(commands[0]['creation_id'], isNotNull);
+    await tester.scrollUntilVisible(
+      find.text('Relire Mes activités'),
+      180,
+      scrollable: scrollable,
+    );
+    expect(find.text('Reprendre la même demande'), findsNothing);
+    expect(find.text('Relire Mes activités'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('Relisez Mes activités'),
+      -180,
+      scrollable: scrollable,
+    );
+    expect(find.textContaining('Relisez Mes activités'), findsOneWidget);
   });
   testWidgets('draft is loaded by owner and a revoked edit clears the form', (
     tester,

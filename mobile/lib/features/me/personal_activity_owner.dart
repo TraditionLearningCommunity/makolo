@@ -1,5 +1,8 @@
+import 'dart:math';
+
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
+import '../../auth/token_store.dart';
 import '../../network/api_error.dart';
 
 const personalActivitiesPath = 'api/v1/activities/personal/';
@@ -96,6 +99,36 @@ class PersonalActivityPage {
   final bool hasServiceCasesWeb;
 }
 
+/// A command reference, not an Activity identifier. Its exact payload is frozen
+/// before the first transport; only the originating runtime may resume it.
+class PersonalActivityCreation {
+  PersonalActivityCreation._(
+    this.runtime,
+    this.session,
+    this.profileId,
+    this.reference,
+    Map<String, String> fields,
+  ) : fields = Map.unmodifiable(fields);
+
+  final AppRuntime runtime;
+  final AuthSession session;
+  final String profileId;
+  final String reference;
+  final Map<String, String> fields;
+}
+
+String _creationReference() {
+  final random = Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  final hex = bytes
+      .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+      .join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+      '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
 /// The owner explicitly sends no-store. Nothing here persists potentially
 /// revoked mandate data, and no mutation is queued for replay.
 class PersonalActivityOwner {
@@ -187,6 +220,60 @@ class PersonalActivityOwner {
     );
     if (item.id != id || item.draft == null) {
       throw const FormatException('Brouillon incohérent');
+    }
+    return item;
+  }
+
+  PersonalActivityCreation prepareCreation({
+    required String title,
+    required String shortDescription,
+    required String description,
+    required String visibility,
+  }) {
+    if (!available) throw const MakoloRequestCancelled();
+    return PersonalActivityCreation._(
+      runtime,
+      runtime.session!,
+      profileId,
+      _creationReference(),
+      {
+        'title': title.trim(),
+        'short_description': shortDescription.trim(),
+        'description': description.trim(),
+        'visibility': visibility,
+      },
+    );
+  }
+
+  Future<PersonalActivityItem> submitCreation(
+    PersonalActivityCreation intent,
+  ) async {
+    await check();
+    if (!identical(intent.runtime, runtime) ||
+        intent.profileId != profileId ||
+        !intent.session.sameLineage(runtime.session)) {
+      throw const MakoloRequestCancelled();
+    }
+    final response = await runtime.api!.postForSession(
+      personalActivitiesPath,
+      expectedSession: intent.session,
+      body: {...intent.fields, 'creation_id': intent.reference},
+    );
+    await check();
+    final item = PersonalActivityItem.fromJson(
+      response.jsonObject(),
+      profileId,
+    );
+    if (!const {201, 200}.contains(response.statusCode) ||
+        item.relationship != 'owner' ||
+        item.ownerProfileId != intent.profileId ||
+        item.state != 'draft' ||
+        item.draft == null ||
+        item.title != intent.fields['title'] ||
+        item.shortDescription != intent.fields['short_description'] ||
+        item.description != intent.fields['description'] ||
+        item.visibility != intent.fields['visibility']) {
+      throw const FormatException('Confirmation de création incohérente');
     }
     return item;
   }
