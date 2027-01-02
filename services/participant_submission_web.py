@@ -1,4 +1,6 @@
 """Manual external transmission: no provider call or implied receipt."""
+import json
+
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -57,13 +59,27 @@ def require_beneficiary(actor, journey):
 
 
 def review_version(actor, context, *, submission=None):
-    if submission is None:
-        state = "prepare:" + str(context.submissions.count())
-    else:
-        state = f"declare:{submission.pk}:{submission.status}:{submission.updated_at.isoformat()}"
+    # Capture actual owner revisions, not a new readiness score or an
+    # authorization to transmit. A stale review must be read again.
+    owner = ServiceJourneyContext.objects.filter(pk=context.pk).values_list(
+        "updated_at", "opportunity_revision_id", "current_outcome",
+        "journey__id", "journey__status", "journey__updated_at",
+        "journey__activity__updated_at",
+    ).get()
+    attempts = list(context.submissions.order_by("pk").values_list(
+        "pk", "status", "updated_at",
+    ))
+    assessments = list(context.requirement_assessments.order_by("pk").values_list(
+        "pk", "status", "updated_at",
+    ))
+    state = [
+        str(actor.pk), str(context.pk), owner, attempts, assessments,
+        context.outcome_events.count(),
+        str(submission.pk) if submission else None,
+    ]
     return salted_hmac(
-        "makolo.services.participant-submission.v1",
-        f"{actor.pk}:{context.pk}:{state}", algorithm="sha256",
+        "makolo.services.participant-submission.v2",
+        json.dumps(state, default=str, separators=(",", ":")), algorithm="sha256",
     ).hexdigest()
 
 
@@ -94,8 +110,12 @@ def declare(*, actor, submission, version, external_reference):
         ServiceSubmission.objects.select_for_update(of=("self",))
         .select_related("context__journey__activity").order_by().get(pk=submission.pk)
     )
-    require_beneficiary(actor, submission.context.journey)
-    check_version(actor, submission.context, version, submission=submission)
+    context = (
+        ServiceJourneyContext.objects.select_for_update(of=("self",))
+        .select_related("journey__activity").order_by().get(pk=submission.context_id)
+    )
+    require_beneficiary(actor, context.journey)
+    check_version(actor, context, version, submission=submission)
     if submission.status != ServiceSubmissionStatus.PREPARED or submission.mode not in EXTERNAL_MODES:
         raise StaleReview("Cette tentative a changé. Relisez la démarche avant de confirmer.")
     return t33_services.submit_service_submission(

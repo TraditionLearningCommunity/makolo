@@ -9,6 +9,7 @@ from django.contrib.auth import get_user_model
 from django.db import close_old_connections, connection, connections
 from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from access.models import Access
 from activities.services import create_activity
@@ -17,7 +18,8 @@ from authorization.services import grant_activity_role
 from payments.models import PaymentObligation
 from subscriptions.catalog_defaults import ensure_default_catalog
 
-from .models import ServiceCurrentOutcome, ServiceKind, ServiceSubmissionStatus
+from .models import ServiceCurrentOutcome, ServiceKind, ServiceOutcomeEventType, ServiceSubmissionStatus
+from . import t33_services
 from .services import create_service_details, create_service_journey
 
 
@@ -107,6 +109,32 @@ class ParticipantSubmissionWebTests(TestCase):
         attempt.refresh_from_db()
         self.assertEqual(attempt.status, ServiceSubmissionStatus.PREPARED)
         self.assertFalse(self.context.outcome_events.exists())
+
+
+    def test_review_changes_without_new_attempt_invalidate_both_commands(self):
+        old_version = self.client.get(self.prepare_url).context["form"].initial["version"]
+        self.context.objective = "Objectif de recette modifié"
+        self.context.save(update_fields=["objective", "updated_at"])
+        command = {"version": old_version, "mode": "email", "confirm": "on"}
+        self.assertEqual(self.client.post(self.prepare_url, command).status_code, 409)
+        self.assertFalse(self.context.submissions.exists())
+        command["version"] = self.client.get(self.prepare_url).context["form"].initial["version"]
+        self.assertEqual(self.client.post(self.prepare_url, command).status_code, 302)
+        attempt = self.context.submissions.get()
+        url = reverse("services:participant-submission-declare", args=[self.journey.pk, attempt.pk])
+        declaration = {
+            "version": self.client.get(url).context["form"].initial["version"],
+            "confirm": "on",
+        }
+        t33_services.record_service_outcome(
+            context=self.context, actor=self.provider, event_type=ServiceOutcomeEventType.INTERVIEW,
+            occurred_at=timezone.now(),
+        )
+        self.assertEqual(self.client.post(url, declaration).status_code, 409)
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.status, ServiceSubmissionStatus.PREPARED)
+        self.assertEqual(self.context.outcome_events.count(), 1)
+        self.assertEqual(self.context.submissions.count(), 1)
 
 
 @skipUnless(connection.vendor == "postgresql", "Requires PostgreSQL row locking.")
