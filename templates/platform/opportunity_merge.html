@@ -1,25 +1,34 @@
 {% extends "platform/page.html" %}
 {% block platform_content %}
-<a class="link secondary" href="{% url 'platform_web:curation' %}">Retour à Curation</a>
+<a class="link secondary" href="{% url 'platform_web:curation' %}">Retour à la curation</a>
 <section class="section">
-<p class="kicker">Survivant</p><h2>{{ canonical.current_revision.title|default:'Opportunity sans révision publiée' }}</h2>
-<p class="muted">Identifiant : {{ canonical.pk }} · état : {{ canonical.publication_status }}</p>
-<p class="notice">La fusion transfère les références de sauvegarde du doublon vers l'Opportunity survivante et publie un Domain Event canonique. L'Opportunity source devient fusionnée ; cette action n'est pas une simple correction éditoriale.</p>
+<p class="kicker">Opportunité conservée</p><h2>{{ canonical.current_revision.title|default:'Opportunité sans révision publiée' }}</h2>
+<p class="muted">Référence : {{ canonical.pk }} · état : {{ canonical.get_publication_status_display }}</p>
+<p class="notice">Les sauvegardes du doublon seront rattachées à l’opportunité conservée. Le doublon sera marqué comme fusionné et son historique sera conservé.</p>
 {% if error_message %}<p class="notice" role="alert">{{ error_message }}</p>{% endif %}
-<form method="get" class="formline"><label for="lookup">Rechercher le doublon</label><input id="lookup" name="q" value="{{ query }}" maxlength="100" type="search"><button type="submit">Filtrer</button></form>
+<form method="get" class="formline"><label for="lookup">Rechercher le doublon</label><input id="lookup" name="q" value="{{ query }}" maxlength="100" type="search" placeholder="Titre, organisme ou référence exacte"><button type="submit">Filtrer</button></form>
 <form method="post">
 {% csrf_token %}
 <input type="hidden" name="expected_canonical" value="{{ canonical_version }}">
-<div><label for="duplicate">Opportunity à fusionner (doublon)</label></div>
+<div><label for="duplicate">Opportunité à fusionner (doublon)</label></div>
 <select name="duplicate" id="duplicate" required style="max-width:44rem;width:100%;background:#1f2937;color:white;border:1px solid #9097b1;border-radius:.5rem;padding:.85rem;margin:.7rem 0">
-<option value="">Choisir une Opportunity distincte</option>
-{% for option in candidates %}<option value="{{ option.id }}|{{ option.version }}">{{ option.label }} — {{ option.id }}</option>{% endfor %}
+<option value="">Choisir une opportunité distincte</option>
+{% for option in candidates %}<option value="{{ option.id }}|{{ option.version }}">{% if option.label %}{{ option.label }}{% elif option.latest_label %}{{ option.latest_label }} (sans publication){% else %}Sans révision{% endif %}{% if option.label and option.latest_label and option.latest_label != option.label %} · dernière révision : {{ option.latest_label }}{% endif %} · {{ option.status }} · {{ option.id }}</option>{% endfor %}
 </select>
+{% if not candidates %}<p class="muted">Aucun doublon correspondant dans ce registre.</p>{% endif %}
+{% if candidate_page.paginator.num_pages > 1 %}
+<nav class="formline" aria-label="Pagination des doublons">
+{% if candidate_page.has_previous %}<a class="link secondary" href="{% querystring page=candidate_page.previous_page_number %}">Précédent</a>{% endif %}
+<span>Page {{ candidate_page.number }} sur {{ candidate_page.paginator.num_pages }}</span>
+{% if candidate_page.has_next %}<a class="link secondary" href="{% querystring page=candidate_page.next_page_number %}">Suivant</a>{% endif %}
+</nav>
+<p class="muted">Choisissez votre doublon sur la page affichée avant de confirmer. Un changement de page ne conserve aucune sélection.</p>
+{% endif %}
 <div><label for="reason">Raison de fusion</label></div>
 <textarea id="reason" name="reason" minlength="5" maxlength="2000" rows="4" required style="display:block;max-width:44rem;width:100%;background:#1f2937;color:white;border:1px solid #9097b1;border-radius:.5rem;padding:.75rem;margin:.7rem 0 1.2rem">{{ request.POST.reason }}</textarea>
 <label style="display:flex;align-items:start;gap:.7rem;margin:1rem 0"><input type="checkbox" name="confirm" value="1" style="min-width:auto;width:auto;margin-top:.25rem" required>Je confirme le survivant, le doublon, le transfert et la conséquence de cette fusion.</label>
 <a class="link secondary" href="{% url 'platform_web:curation' %}">Annuler</a>
-<button type="submit">Fusionner vers le survivant</button>
+<button type="submit" {% if not candidates %}disabled{% endif %}>Fusionner vers le survivant</button>
 </form>
 </section>
 {% endblock %}

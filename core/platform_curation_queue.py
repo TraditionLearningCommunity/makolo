@@ -4,6 +4,8 @@ No new admission, authority or source-status policy is introduced. Work lists
 reuse the owner attention selector, while the editorial catalogue has the same
 scope and search fields as the existing owner dashboard.
 """
+from uuid import UUID
+
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import OuterRef, Q, Subquery
@@ -18,6 +20,31 @@ from services.attention_selectors import opportunity_curator_attention
 
 PAGE_SIZE = 25
 PREVIEW_SIZE = 8
+
+
+def opportunity_catalogue_queryset(query, *, exact_reference=False):
+    """Shared editorial lookup; callers enforce their respective authorities."""
+    catalogue = Opportunity.objects.select_related("current_revision", "merged_into").annotate(
+        latest_revision_title=Subquery(
+            OpportunityRevision.objects.filter(opportunity_id=OuterRef("pk"))
+            .order_by("-version").values("title")[:1]
+        )
+    )
+    if query:
+        if exact_reference:
+            try:
+                reference = UUID(query)
+            except (ValueError, TypeError, AttributeError):
+                reference = None
+            if reference is not None and query.lower() == str(reference):
+                return catalogue.filter(pk=reference)
+        catalogue = catalogue.filter(
+            Q(current_revision__title__icontains=query)
+            | Q(current_revision__issuer_name__icontains=query)
+            | Q(revisions__title__icontains=query)
+            | Q(revisions__issuer_name__icontains=query)
+        ).distinct()
+    return catalogue
 
 
 def build_curation_queue(actor, params):
@@ -48,23 +75,7 @@ def build_curation_queue(actor, params):
             qs = qs.filter(current_revision__title__icontains=query)
         lanes.append(("withdrawn", "Retraits et démarches actives", qs.order_by("-updated_at", "pk")))
 
-    # The owner staff dashboard already allows every Opportunity authority to
-    # consult this catalogue, with the same title and issuer search. Neither
-    # submissions nor private notes, contacts or source URLs are searched here.
-    catalogue = Opportunity.objects.select_related("current_revision", "merged_into")
-    catalogue = catalogue.annotate(
-        latest_revision_title=Subquery(
-            OpportunityRevision.objects.filter(opportunity_id=OuterRef("pk"))
-            .order_by("-version").values("title")[:1]
-        )
-    )
-    if query:
-        catalogue = catalogue.filter(
-            Q(current_revision__title__icontains=query)
-            | Q(current_revision__issuer_name__icontains=query)
-            | Q(revisions__title__icontains=query)
-            | Q(revisions__issuer_name__icontains=query)
-        ).distinct()
+    catalogue = opportunity_catalogue_queryset(query)
     if status:
         catalogue = catalogue.filter(publication_status=status)
     lanes.append(("catalogue", "Catalogue des opportunités", catalogue.order_by("-updated_at", "pk")))

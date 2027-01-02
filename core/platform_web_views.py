@@ -428,17 +428,20 @@ class PlatformOpportunityMergeView(PlatformCurationView):
         context = super().get_context_data(**kwargs)
         canonical = get_object_or_404(Opportunity.objects.select_related("current_revision"), pk=self.kwargs["pk"])
         context["canonical"] = canonical
-        candidates = Opportunity.objects.exclude(
-            publication_status=OpportunityPublicationStatus.MERGED
-        ).exclude(pk=canonical.pk).select_related("current_revision")
+        from core.platform_curation_queue import opportunity_catalogue_queryset
         query = (self.request.GET.get("q") or "").strip()[:100]
-        if query:
-            candidates = candidates.filter(current_revision__title__icontains=query)
+        candidates = opportunity_catalogue_queryset(query, exact_reference=True).exclude(
+            publication_status=OpportunityPublicationStatus.MERGED,
+        ).exclude(pk=canonical.pk).order_by("-updated_at", "pk")
+        page = Paginator(candidates, 25).get_page(self.request.GET.get("page"))
         context["query"] = query
+        context["candidate_page"] = page
         context["candidates"] = [
             {"id": str(item.pk), "version": item.updated_at.isoformat(),
-             "label": item.current_revision.title if item.current_revision else str(item.pk)}
-            for item in candidates[:100]
+             "label": item.current_revision.title if item.current_revision else "",
+             "latest_label": item.latest_revision_title or "",
+             "status": item.get_publication_status_display()}
+            for item in page
         ]
         context["canonical_version"] = canonical.updated_at.isoformat()
         return context
