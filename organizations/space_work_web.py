@@ -292,7 +292,7 @@ def _compose_sections(space, projection, *, profile=None, origin_page=None, quer
                 and item["source"]["kind"] == "activity"
                 else "Ouvrir le dossier"
                 if item.get("kind") == "service_case" and item["owner_url"]
-                else "Voir le programme"
+                else "Ouvrir la démarche"
                 if item.get("kind") == "journey" and item["owner_url"]
                 else "Voir la commande"
                 if item.get("kind") == "order" and item["owner_url"]

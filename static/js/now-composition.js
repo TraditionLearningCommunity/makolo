@@ -16,11 +16,14 @@
     const normalize = value => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
     const entries = () => Array.from(stream.querySelectorAll("[data-now-identity]"));
     // Keep private search text only in this document; browser back restoration may retain it.
-    const filters = {};
+    const selectedResponse = response.dataset.nowSelected || "";
+    const selectedTiming = timing.dataset.nowSelected || "";
+    const filters = {response: Object.hasOwn(labels, selectedResponse) ? selectedResponse : "",
+      timing: ["Échéance dépassée", "Aujourd’hui"].includes(selectedTiming) ? selectedTiming : ""};
     function options(select, values, label, desired) {
       const selected = desired ?? select.value;
       select.replaceChildren(new Option("Toutes", ""));
-      [...new Set(values)].filter(Boolean).forEach(value => select.add(new Option(label(value), value)));
+      [...new Set([...values, selected])].filter(Boolean).forEach(value => select.add(new Option(label(value), value)));
       if ([...select.options].some(option => option.value === selected)) select.value = selected;
     }
     function apply(save = false, rebuild = false) {
@@ -29,7 +32,8 @@
         options(response, all.map(el => el.dataset.nowResponse).filter(value => labels[value]), value => labels[value], filters.response);
         options(timing, all.map(el => el.dataset.nowTiming), value => value, filters.timing);
       }
-      const query = normalize(search.value.trim());
+      const entered = search.value.trim().replace(/\s+/g, " ");
+      const query = entered === search.dataset.nowQuery ? "" : normalize(entered);
       let count = 0;
       for (const item of all) {
         const body = Array.from(item.querySelectorAll("[data-now-search-text], .mk-now-unit__depth, figcaption"))
@@ -53,9 +57,13 @@
       }
     }
     tools.hidden = false;
+    tools.querySelectorAll("[data-now-local-filter]").forEach(el => { el.hidden = false; });
     apply(false, true);
     tools.addEventListener("input", () => apply(true));
-    tools.addEventListener("change", () => apply(true));
+    tools.addEventListener("change", event => {
+      if (event.target.name === "category" && tools.requestSubmit) tools.requestSubmit();
+      else apply(true);
+    });
     new MutationObserver(() => apply(false, true)).observe(stream, {childList:true});
     root.addEventListener("now:coverage", () => apply(false, true));
   }

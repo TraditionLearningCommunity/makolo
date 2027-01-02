@@ -32,6 +32,7 @@ from .selectors import get_analytics_activities, get_analytics_events
 
 ACTIVE_TICKET_STATUSES = [TicketStatus.VALID, TicketStatus.USED]
 SUCCESS_PAYMENT_STATUSES = [PaymentStatus.SUCCEEDED, PaymentStatus.REFUNDED]
+PORTFOLIO_EVENT_LIMIT = 40
 
 
 def _percent(numerator, denominator):
@@ -438,8 +439,17 @@ def build_portfolio_analytics(user, *, organization=None):
     events_queryset = get_analytics_events(user)
     if organization is not None:
         events_queryset = events_queryset.filter(activity__space=organization)
-    events = list(events_queryset.order_by("-start_at")[:40])
+    # One extra visible row establishes whether the exact observed cohort
+    # is exhaustive; never include that sentinel in the measures.
+    observed = list(events_queryset.order_by("-start_at", "-pk")[:PORTFOLIO_EVENT_LIMIT + 1])
+    events = observed[:PORTFOLIO_EVENT_LIMIT]
     event_ids = [event.pk for event in events]
+    event_coverage = {
+        "kind": "latest_visible_events",
+        "limit": PORTFOLIO_EVENT_LIMIT,
+        "state": "partial" if len(observed) > PORTFOLIO_EVENT_LIMIT else "complete",
+        "observed_count": len(events),
+    }
     now = timezone.now()
 
     active_by_event = defaultdict(int)
@@ -569,6 +579,7 @@ def build_portfolio_analytics(user, *, organization=None):
 
     return {
         "events_count": len(events),
+        "event_coverage": event_coverage,
         "published_count": sum(event.status == EventStatus.PUBLISHED for event in events),
         "upcoming_count": sum(event.start_at > now and event.status == EventStatus.PUBLISHED for event in events),
         "active_tickets": sum(active_by_event.values()),

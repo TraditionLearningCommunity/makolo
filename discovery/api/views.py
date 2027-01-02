@@ -161,6 +161,9 @@ class DiscoveryItemsAPIView(PrivateDiscoveryResponseBoundary, APIView):
     def get(self, request):
         _reject_profile_override(request)
         space = _exploration_space(request)
+        shape = request.query_params.get("collection_shape")
+        if shape not in (None, "results_only"):
+            raise ValidationError({"collection_shape": "Représentation non prise en charge."})
         try:
             data = paginated_projection(
                 request.query_params,
@@ -169,6 +172,11 @@ class DiscoveryItemsAPIView(PrivateDiscoveryResponseBoundary, APIView):
             )
         except DjangoValidationError as exc:
             raise ValidationError({"discovery": exc.messages}) from exc
+        if shape == "results_only":
+            # Opt-in wire representation only: the owner has already returned
+            # the exact same list under both legacy names. Avoid serializing it
+            # twice for clients that can consume results alone.
+            data.pop("items", None)
         return Response(
             projection_envelope(
                 projection="discovery.items",

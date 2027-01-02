@@ -68,11 +68,15 @@ Future<void> _saveDiscoveryPossibility(
     throw StateError('Suppression indisponible pour cette opportunité.');
   }
   await repository.setSaved(family: item.family, id: item.id, saved: willSave);
-  try {
-    await repository.refreshItems(query);
-  } on Object {
-    // The owner already confirmed the mutation; the snapshot can refresh later.
-  }
+  // The exact item and matching local windows were already reconciled by the
+  // owner receipt. Refresh independently; do not delay confirmation for it.
+  unawaited(() async {
+    try {
+      await repository.refreshItems(query);
+    } on Object {
+      // The owner already confirmed the mutation.
+    }
+  }());
 }
 
 /// Device presentation cursor only; the signed server continuation stays
@@ -882,6 +886,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
   String? _verifiedFieldKey;
   bool _clarifying = false;
   bool _researching = false;
+  int _externalContextGeneration = 0;
   final Map<int, String> _pageTokens = {};
   String? _selectedCandidateKey;
 
@@ -912,8 +917,13 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
   @override
   void didUpdateWidget(covariant DiscoverySearchScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.repository, widget.repository)) {
-      // A new viewer cannot inherit another viewer's filters or watches.
+    if (!identical(oldWidget.repository, widget.repository) ||
+        oldWidget.initialQuery.spaceId != widget.initialQuery.spaceId ||
+        oldWidget.initialQuery.spaceSlug != widget.initialQuery.spaceSlug) {
+      // A new actor cannot inherit an old viewer's filters or external result.
+      ++_externalContextGeneration;
+      _clarifying = false;
+      _researching = false;
       _searchCoordinator.invalidate();
       _watchesStream = widget.repository.watchWatches();
       _boundResultsKey = null;
@@ -1172,12 +1182,23 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
   void _submit(String value) => _searchChanged(value, immediate: true);
 
   Future<void> _researchSources() async {
-    if (_researching || _search.text.trim().isEmpty) return;
+    if (_query.isSpace || _researching || _search.text.trim().isEmpty) return;
     final requestedText = _search.text.trim();
+    final query = _query;
+    final repository = widget.repository;
+    final generation = _externalContextGeneration;
+    bool sameContext() =>
+        mounted &&
+        generation == _externalContextGeneration &&
+        identical(repository, widget.repository);
+    bool current() =>
+        sameContext() &&
+        identical(query, _query) &&
+        _search.text.trim() == requestedText;
     setState(() => _researching = true);
     try {
-      final result = await widget.repository.researchSources(requestedText);
-      if (!mounted || _search.text.trim() != requestedText) return;
+      final result = await repository.researchSources(requestedText);
+      if (!current()) return;
       if (result.status == 'unavailable') {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1237,7 +1258,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
         ),
       );
     } on Object {
-      if (mounted) {
+      if (current()) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Impossible de rechercher des sources.'),
@@ -1245,17 +1266,24 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _researching = false);
+      if (sameContext()) setState(() => _researching = false);
     }
   }
 
   Future<void> _clarifySearch() async {
-    if (_clarifying || _search.text.trim().isEmpty) return;
+    if (_query.isSpace || _clarifying || _search.text.trim().isEmpty) return;
     final requestQuery = _query;
+    final repository = widget.repository;
+    final generation = _externalContextGeneration;
+    bool sameContext() =>
+        mounted &&
+        generation == _externalContextGeneration &&
+        identical(repository, widget.repository);
+    bool current() => sameContext() && identical(requestQuery, _query);
     setState(() => _clarifying = true);
     try {
-      final result = await widget.repository.clarifySearch(requestQuery);
-      if (!mounted || !identical(requestQuery, _query)) return;
+      final result = await repository.clarifySearch(requestQuery);
+      if (!current()) return;
       if (result.status == 'applied') {
         final params = result.criteria;
         _searchCoordinator.invalidate();
@@ -1290,13 +1318,13 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
         );
       }
     } on Object {
-      if (mounted) {
+      if (current()) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Impossible d’affiner la recherche.')),
         );
       }
     } finally {
-      if (mounted) setState(() => _clarifying = false);
+      if (sameContext()) setState(() => _clarifying = false);
     }
   }
 
@@ -1559,61 +1587,63 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
           ),
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: MakoloSpacing.inner),
-        child: Wrap(
-          spacing: MakoloSpacing.sm,
-          runSpacing: MakoloSpacing.xs,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            OutlinedButton.icon(
-              key: const Key('discover-search-clarify'),
+      if (!_query.isSpace) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: MakoloSpacing.inner),
+          child: Wrap(
+            spacing: MakoloSpacing.sm,
+            runSpacing: MakoloSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('discover-search-clarify'),
+                onPressed:
+                    _query.isSpace || _clarifying || _search.text.trim().isEmpty
+                    ? null
+                    : () => unawaited(_clarifySearch()),
+                icon: _clarifying
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.tune_rounded),
+                label: const Text('Affiner la recherche'),
+              ),
+              const Text(
+                'Frais possibles selon le service connecté.',
+                style: TextStyle(fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            MakoloSpacing.inner,
+            4,
+            MakoloSpacing.inner,
+            8,
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('discover-search-sources'),
               onPressed:
-                  _query.isSpace || _clarifying || _search.text.trim().isEmpty
+                  _query.isSpace || _researching || _search.text.trim().isEmpty
                   ? null
-                  : () => unawaited(_clarifySearch()),
-              icon: _clarifying
+                  : () => unawaited(_researchSources()),
+              icon: _researching
                   ? const SizedBox(
                       width: 16,
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.tune_rounded),
-              label: const Text('Affiner la recherche'),
+                  : const Icon(Icons.menu_book_outlined),
+              label: const Text('Explorer d’autres sources'),
             ),
-            const Text(
-              'Frais possibles selon le service connecté.',
-              style: TextStyle(fontSize: 11),
-            ),
-          ],
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(
-          MakoloSpacing.inner,
-          4,
-          MakoloSpacing.inner,
-          8,
-        ),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: const Key('discover-search-sources'),
-            onPressed:
-                _query.isSpace || _researching || _search.text.trim().isEmpty
-                ? null
-                : () => unawaited(_researchSources()),
-            icon: _researching
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.menu_book_outlined),
-            label: const Text('Explorer d’autres sources'),
           ),
         ),
-      ),
+      ],
       DiscoveryCategoryChips(
         selected: _vertical,
         listKey: const Key('discover-search-categories'),
@@ -2140,7 +2170,11 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
                     // never creates its own saved state or mutation path.
                     onSave: widget.authenticated && !_query.isSpace
                         ? (item) async {
-                            if (!current()) return;
+                            if (!current()) {
+                              throw StateError(
+                                'Contexte de découverte remplacé.',
+                              );
+                            }
                             await _saveDiscoveryPossibility(
                               repository,
                               item,
@@ -2158,6 +2192,9 @@ class _DiscoveryMapScreenState extends State<DiscoveryMapScreen> {
                     baseUri: widget.repository.api.baseUri,
                     shareApi: _query.isSpace ? null : widget.repository.api,
                     shareAuthenticated: widget.authenticated && !_query.isSpace,
+                    profileId: widget.authenticated
+                        ? widget.repository.profileId
+                        : null,
                     onRetry: () => unawaited(_refresh(force: true)),
                     onOpen: (item) {
                       if (current()) unawaited(_openDetail(item));
@@ -2419,34 +2456,29 @@ class _DiscoveryItemDetailScreenState extends State<DiscoveryItemDetailScreen> {
 
   Future<void> _setSaved(bool saved) async {
     final key = _itemKey;
+    final repository = widget.repository;
+    final generation = _generation;
+    bool current() =>
+        mounted &&
+        key == _itemKey &&
+        identical(repository, widget.repository) &&
+        generation == _generation;
     if (!widget.authenticated ||
         widget.actorQuery.isSpace ||
         _saving ||
         _refreshing ||
         _verifiedItemKey != key) {
-      return;
+      throw StateError('Enregistrement indisponible pour cette opportunité.');
     }
     final family = widget.family;
     final id = widget.id;
     setState(() => _saving = true);
     try {
-      // No optimistic mutation: the Discovery owner returns a confirmed item.
-      await widget.repository.setSaved(family: family, id: id, saved: saved);
-    } on Object {
-      if (mounted && key == _itemKey) {
-        await _refresh();
-        if (mounted && key == _itemKey) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Modification non confirmée. Actualisez avant de réessayer.',
-              ),
-            ),
-          );
-        }
-      }
+      // Never let the caller interpret an owner refusal as successful Save.
+      await repository.setSaved(family: family, id: id, saved: saved);
+      if (!current()) throw StateError('Contexte de découverte remplacé.');
     } finally {
-      if (mounted && key == _itemKey) setState(() => _saving = false);
+      if (current()) setState(() => _saving = false);
     }
   }
 

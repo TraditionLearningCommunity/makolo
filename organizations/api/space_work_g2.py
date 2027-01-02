@@ -27,10 +27,21 @@ def journey_work_preview(journey):
     A Journey's lifecycle is not a Request, payment or Occurrence status.
     Keep unknown timestamps unknown, rather than using created_at/updated_at.
     """
-    is_service = journey.workflow == WorkflowKind.SERVICE
-    work_label = "Dossier de prestation" if is_service else "Inscription"
-    subject = "Démarche de prestation" if is_service else "Inscription"
-    state_label = f"{subject} : {journey.get_status_display().lower()}"
+    # This preview is reused by all Space archetypes, not just G2. The
+    # canonical Journey workflow determines what is being described.
+    status = journey.get_status_display().lower()
+    if journey.workflow == WorkflowKind.SERVICE:
+        work_label = "Dossier de prestation"
+        state_label = f"Démarche de prestation : {status}"
+    elif journey.workflow == WorkflowKind.REGISTRATION:
+        work_label = WorkflowKind.REGISTRATION.label
+        state_label = f"{work_label} : {status}"
+    elif journey.workflow in WorkflowKind.values:
+        work_label = journey.get_workflow_display()
+        state_label = f"{work_label} : démarche {status}"
+    else:
+        work_label = "Démarche"
+        state_label = f"{work_label} : {status}"
     milestone_by_state = {
         JourneyStatus.SUBMITTED: ("submitted_at", "Soumise le"),
         JourneyStatus.PENDING_APPROVAL: ("submitted_at", "Soumise le"),

@@ -41,6 +41,9 @@ class DiscoveryFollowController extends ChangeNotifier {
   final Map<String, bool> _confirmed = <String, bool>{};
   final Set<String> _pending = <String>{};
   bool _disposed = false;
+  int _generation = 0;
+
+  int get generation => _generation;
 
   bool? followedFor(String key) => _confirmed[key];
   bool isPending(String key) => _pending.contains(key);
@@ -51,19 +54,27 @@ class DiscoveryFollowController extends ChangeNotifier {
     return true;
   }
 
-  void finish(String key) {
-    if (!_pending.remove(key) || _disposed) return;
+  void finish(String key, {int? expectedGeneration}) {
+    if (_disposed ||
+        (expectedGeneration != null && expectedGeneration != _generation) ||
+        !_pending.remove(key)) {
+      return;
+    }
     notifyListeners();
   }
 
-  void confirm(String key, bool followed) {
-    if (_disposed) return;
+  void confirm(String key, bool followed, {int? expectedGeneration}) {
+    if (_disposed ||
+        (expectedGeneration != null && expectedGeneration != _generation)) {
+      return;
+    }
     _confirmed[key] = followed;
     notifyListeners();
   }
 
   void clear() {
     if (_disposed) return;
+    ++_generation;
     _confirmed.clear();
     _pending.clear();
     notifyListeners();
@@ -230,6 +241,8 @@ class DiscoveryPossibilityUnit extends StatefulWidget {
 
 class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
   bool _saving = false;
+  int _saveRevision = 0;
+  int _followRevision = 0;
   bool _saveFailed = false;
   bool _expanded = false;
   int _galleryPage = 0;
@@ -243,20 +256,28 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
   @override
   void didUpdateWidget(covariant DiscoveryPossibilityUnit oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.profileId != widget.profileId ||
+    final scopeChanged =
+        oldWidget.profileId != widget.profileId ||
         oldWidget.shareApi != widget.shareApi ||
         oldWidget.item.candidateKey != widget.item.candidateKey ||
+        oldWidget.collectiveReadOnly != widget.collectiveReadOnly ||
+        oldWidget.allowOwnerActions != widget.allowOwnerActions ||
+        oldWidget.allowSavePrompt != widget.allowSavePrompt;
+    if (scopeChanged) {
+      ++_saveRevision;
+      _saving = false;
+    }
+    if (scopeChanged ||
         (_confirmedSaved != null &&
             widget.item.savedState ==
                 (_confirmedSaved! ? 'saved' : 'not_saved'))) {
       _confirmedSaved = null;
       _saveFailed = false;
     }
-    if (oldWidget.profileId != widget.profileId ||
-        oldWidget.shareApi != widget.shareApi ||
-        oldWidget.item.candidateKey != widget.item.candidateKey ||
+    if (scopeChanged ||
         oldWidget.item.ownerFacts?['identity'].toString() !=
             widget.item.ownerFacts?['identity'].toString()) {
+      ++_followRevision;
       _confirmedFollowed = null;
       _followingBusy = false;
       _followFailed = false;
@@ -285,20 +306,24 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
     if (widget.onSave == null) return;
     final previousState = widget.item.savedState;
     final candidateKey = widget.item.candidateKey;
+    final revision = ++_saveRevision;
+    bool current() =>
+        mounted &&
+        revision == _saveRevision &&
+        widget.item.candidateKey == candidateKey;
     setState(() {
       _saving = true;
       _saveFailed = false;
     });
     try {
       await widget.onSave!();
-      if (mounted &&
-          widget.item.candidateKey == candidateKey &&
+      if (current() &&
           !widget.allowSavePrompt &&
           widget.item.savedState == previousState) {
         setState(() => _confirmedSaved = previousState != 'saved');
       }
     } on Object {
-      if (mounted && widget.item.candidateKey == candidateKey) {
+      if (current()) {
         setState(() => _saveFailed = true);
         showMakoloNotice(
           context,
@@ -307,7 +332,7 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
         );
       }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (current()) setState(() => _saving = false);
     }
   }
 
@@ -316,6 +341,7 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
     if (!widget.allowOwnerActions ||
         widget.collectiveReadOnly ||
         !widget.shareAuthenticated ||
+        widget.profileId == null ||
         widget.shareApi == null) {
       return null;
     }
@@ -342,10 +368,16 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
   Future<void> _toggleFollow() async {
     final target = _followTarget;
     final api = widget.shareApi;
-    if (_followingBusy || target == null || api == null) return;
+    final profileId = widget.profileId;
+    if (_followingBusy || target == null || api == null || profileId == null) {
+      return;
+    }
     final key = '${target['kind']}:${target['id']}';
     final followScope = DiscoveryFollowScope.maybeOf(context);
     if (followScope != null && !followScope.begin(key)) return;
+    final scopeGeneration = followScope?.generation;
+    final revision = ++_followRevision;
+    bool current() => mounted && revision == _followRevision;
     final currentlyFollowed =
         followScope?.followedFor(key) ??
         _confirmedFollowed ??
@@ -358,21 +390,25 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
     });
     try {
       final response = currentlyFollowed
-          ? await api.delete(endpoint)
-          : await api.post(endpoint);
+          ? await api.delete(endpoint, expectedProfileId: profileId)
+          : await api.postForProfile(endpoint, expectedProfileId: profileId);
       final result = response.jsonObject();
       if (result['followed'] is! bool) {
         throw const FormatException('État du suivi non confirmé');
       }
-      if (!mounted) return;
-      final current = _followTarget;
-      if (current != null && '${current['kind']}:${current['id']}' == key) {
+      if (!current()) return;
+      final active = _followTarget;
+      if (active != null && '${active['kind']}:${active['id']}' == key) {
         final confirmed = result['followed'] as bool;
         setState(() => _confirmedFollowed = confirmed);
-        followScope?.confirm(key, confirmed);
+        followScope?.confirm(
+          key,
+          confirmed,
+          expectedGeneration: scopeGeneration,
+        );
       }
     } on Object {
-      if (mounted) {
+      if (current()) {
         setState(() => _followFailed = true);
         showMakoloNotice(
           context,
@@ -381,8 +417,8 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
         );
       }
     } finally {
-      followScope?.finish(key);
-      if (mounted) setState(() => _followingBusy = false);
+      followScope?.finish(key, expectedGeneration: scopeGeneration);
+      if (current()) setState(() => _followingBusy = false);
     }
   }
 
@@ -1277,10 +1313,25 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
     }
   }
 
+  // Only remove a standalone repeated heading; preserve an ordinary sentence
+  // beginning with the title and all distinct source facts.
+  String _withoutRepeatedHeading(String source) {
+    final value = source.trim();
+    final title = item.title.trim();
+    if (title.isEmpty) return value;
+    if (value == title) return '';
+    if (!value.startsWith(title)) return value;
+    final suffix = value.substring(title.length);
+    final boundary = RegExp(
+      r'^(?:[ \t]*\r?\n+|[ \t]*[:—–][ \t]+|[ \t]+-[ \t]+|\.[ \t]+)',
+    ).firstMatch(suffix);
+    return boundary == null ? value : suffix.substring(boundary.end).trim();
+  }
+
   String get _description {
-    final summary = item.summary.trim();
+    final summary = _withoutRepeatedHeading(item.summary);
     final raw = item.detailFacts?['description'];
-    final detail = raw is String ? raw.trim() : '';
+    final detail = raw is String ? _withoutRepeatedHeading(raw) : '';
     if (detail.isEmpty || detail == summary) return summary;
     if (summary.isEmpty || detail.contains(summary)) return detail;
     return '$summary\n\n$detail';
@@ -1333,8 +1384,9 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
                 key: const Key('discover-description-expand'),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
-                  minimumSize: const Size(48, 36),
-                  visualDensity: VisualDensity.compact,
+                  minimumSize: const Size(48, 48),
+                  foregroundColor: Theme.of(context).colorScheme.onSurface,
+                  visualDensity: VisualDensity.standard,
                   alignment: Alignment.centerLeft,
                 ),
                 onPressed: () => setState(() => _expanded = !_expanded),
@@ -1520,6 +1572,8 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
         widget.allowOwnerActions &&
         ((widget.onSave != null && canToggle) ||
             (widget.allowSavePrompt && widget.onSignIn != null));
+    final showSave = saveAvailable ||
+        (widget.allowOwnerActions && _confirmedSaved != null);
     final savePhase = _saving
         ? MakoloActionPhase.processing
         : _saveFailed
@@ -1538,7 +1592,7 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
                     (item.links['web_share'] ?? '').isNotEmpty)) ||
             (!widget.shareAuthenticated &&
                 (item.links['web'] ?? '').isNotEmpty));
-    final showActionBar = !widget.detailMode || saveAvailable || shareAvailable;
+    final showActionBar = !widget.detailMode || showSave || shareAvailable;
     final resources = _resourceEntries;
     final actionBar = <Widget>[
       const Divider(height: 1),
@@ -1549,8 +1603,9 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
         ),
         child: Row(
           children: [
-            if (saveAvailable) ...[
-              Expanded(
+            if (showSave) ...[
+              SizedBox(
+                width: 48,
                 child: MakoloRoundedActionSlot(
                   active: saved,
                   phase: savePhase,
@@ -1592,19 +1647,45 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
             ],
             if (!widget.detailMode) ...[
               Expanded(
-                child: MakoloRoundedActionSlot(
-                  child: IconButton(
-                    key: const Key('discover-primary-n1'),
-                    onPressed: () => _centralAction(context),
-                    tooltip: _centralActionLabel,
-                    icon: Icon(_centralActionIcon),
+                child: IconButton(
+                  key: const Key('discover-primary-n1'),
+                  onPressed: () => _centralAction(context),
+                  tooltip: _centralActionLabel,
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    backgroundColor: theme.colorScheme.primaryContainer,
+                    foregroundColor: theme.colorScheme.onPrimaryContainer,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                  ),
+                  icon: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(_centralActionIcon),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          _centralActionLabel,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
               if (shareAvailable) const SizedBox(width: MakoloSpacing.sm),
             ],
             if (shareAvailable)
-              Expanded(
+              SizedBox(
+                width: 48,
                 child: MakoloRoundedActionSlot(
                   child: DiscoveryShareControl(
                     item: item,

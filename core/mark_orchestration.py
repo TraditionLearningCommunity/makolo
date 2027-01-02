@@ -70,6 +70,81 @@ def explicit_mark_collection_subject(value: str) -> str:
     return subject
 
 
+def explicit_mark_multi_intent_message(value: str, *, collective: bool = False) -> str | None:
+    """Detect a bounded composition of independently recognized ordinary requests.
+
+    Do not split arbitrary conjunctions in a title, search or recipient name.
+    A single owner/confirmation remains the current continuation contract.
+    This function has no authority, lookup or mutation side effects.
+    """
+    import re
+
+    # Keep conjunctions inside free search criteria unless the next clause
+    # begins with an explicit independent request.
+    folded = unicodedata.normalize("NFKD", str(value or "").casefold())
+    folded = "".join(char for char in folded if not unicodedata.combining(char))
+    clauses = [
+        _fold(clause).strip(" .!?")
+        for clause in re.split(
+            r"[;\n]+|\s+(?:et puis|puis|et)\s+(?="
+            r"(?:ajoute(?:r)?|cree(?:r)?|retrouve|ouvre|montre|voir|continue(?:s)?|"
+            r"je veux|mes|nos|mon|ma|le scanner)\b)",
+            folded,
+        )
+        if clause.strip()
+    ]
+    if len(clauses) < 2:
+        return None
+
+    personal = {
+        "mes activites": "consulter vos activités",
+        "mes demarches": "consulter vos démarches",
+        "mes demarches en cours": "consulter vos démarches",
+        "mes projets": "consulter vos projets",
+        "mes projets en cours": "consulter vos projets",
+        "mes dossiers": "consulter vos dossiers",
+        "mes acces": "consulter vos accès",
+        "mes billets": "consulter vos accès",
+        "mes documents": "consulter vos documents",
+        "mon passeport": "ouvrir votre passeport",
+        "mon historique": "ouvrir votre historique",
+        "mes veilles": "consulter vos veilles",
+    }
+    space = {
+        "nos activites": "consulter les activités de cet Espace",
+        "les activites de cet espace": "consulter les activités de cet Espace",
+        "nos activites publiees": "consulter les activités publiées",
+        "le scanner": "ouvrir le Scanner",
+        "le jour j": "ouvrir le Jour J",
+        "l'equipe": "consulter l’équipe",
+        "un membre": "ajouter un membre de l’équipe",
+    }
+
+    def label(clause):
+        if activity_creation_requested(clause):
+            return "préparer une activité"
+        subject = explicit_mark_collection_subject(clause)
+        if collective:
+            if clause == "ajoute un membre":
+                return space["un membre"]
+            return space.get(subject) if subject != "un membre" else None
+        if clause.startswith(("continue a chercher ", "continue de chercher ",
+                              "continues a chercher ", "continues de chercher ")):
+            return "préparer une veille"
+        return personal.get(subject)
+
+    labels = [label(clause) for clause in clauses]
+    if any(item is None for item in labels) or len(set(labels)) < 2:
+        return None
+    subjects = list(dict.fromkeys(labels))
+    return (
+        "Votre demande contient plusieurs actions : "
+        + " ; ".join(subjects)
+        + ". Envoyez d’abord celle que vous souhaitez traiter, seule. "
+        "Aucune de ces actions n’a été effectuée."
+    )
+
+
 def _contains(value: str, phrases) -> bool:
     return any(phrase in value for phrase in phrases)
 
@@ -974,6 +1049,15 @@ def orchestrate_mark(*, profile, input_kind, value, context=None):
                 "Ce type de contenu ne peut pas être traité ici : "
                 f"« {input_kind} »."
             ),
+        )
+
+    multi_intent = explicit_mark_multi_intent_message(text)
+    if multi_intent:
+        return _clarification(
+            situation=situation,
+            intent="clarify_multiple_requests",
+            code="multiple_requests",
+            summary=multi_intent,
         )
 
     selected = _selected(context)

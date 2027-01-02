@@ -1,7 +1,6 @@
 from django.urls import include, path
 
 from rest_framework.routers import DefaultRouter
-from rest_framework_simplejwt.views import TokenRefreshView
 
 from .public_profile_views import PublicProfileAPIView
 from accounts.email_api import EmailVerificationAPIView
@@ -18,6 +17,7 @@ from .views import (
     PasswordChangeAPIView,
     PasswordForgotAPIView,
     PasswordResetAPIView,
+    PrivateTokenRefreshAPIView,
     RegisterAPIView,
     SocialProviderStatusAPIView,
     UpdateProfileAPIView,
@@ -50,7 +50,7 @@ urlpatterns = [
     path("auth/google/exchange/", GoogleExchangeView.as_view(), name="google-exchange"),
     path("auth/google/complete/", GoogleCompleteView.as_view(), name="google-complete"),
     path("auth/login/", LoginAPIView.as_view(), name="login"),
-    path("auth/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    path("auth/refresh/", PrivateTokenRefreshAPIView.as_view(), name="token_refresh"),
     path("auth/logout/", LogoutAPIView.as_view(), name="logout"),
     path("auth/password/forgot/", PasswordForgotAPIView.as_view(), name="password-forgot"),
     path("auth/password/reset/", PasswordResetAPIView.as_view(), name="password-reset"),

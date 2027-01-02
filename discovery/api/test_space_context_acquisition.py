@@ -89,6 +89,27 @@ class DiscoverySpaceAcquisitionTests(TestCase):
             self.assertEqual(item["engagement"]["capabilities"], [])
         self.assertEqual(response["Cache-Control"], "private, no-store")
 
+    def test_space_results_only_does_not_change_owner_admission_or_capabilities(self):
+        self.client.force_authenticate(self.viewer)
+        standard = self.client.get(self.items_url, self._space_query(include_spatial_index="compact"))
+        compact = self.client.get(self.items_url, self._space_query(
+            include_spatial_index="compact", collection_shape="results_only",
+        ))
+        self.assertEqual(compact.status_code, 200)
+        before, after = standard.data["data"], compact.data["data"]
+        self.assertNotIn("items", after)
+        for key in ("actor", "viewer", "surface", "count", "results", "spatial_index"):
+            self.assertEqual(before[key], after[key])
+        self.assertTrue(after["results"])
+        for item in after["results"]:
+            self.assertEqual(item["capabilities"], ["view"])
+            self.assertEqual(item["saved"]["state"], "unknown")
+        self.assertEqual(compact["Cache-Control"], "private, no-store")
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.get(self.items_url, self._space_query(
+            collection_shape="results_only",
+        )).status_code, 404)
+
     def test_space_route_reuses_same_items_not_a_second_selection(self):
         self.client.force_authenticate(self.viewer)
         shared = self.client.get(self.items_url, self._space_query(q="published"))

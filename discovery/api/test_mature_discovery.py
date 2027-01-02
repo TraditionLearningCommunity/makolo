@@ -315,6 +315,38 @@ class MatureDiscoveryAPITests(TestCase):
         )["data"]
         self.assertNotIn("spatial_index", second)
 
+    def test_opt_in_results_only_removes_duplicate_alias_without_losing_map_or_cursor(self):
+        import gzip
+
+        self.client.force_login(self.participant)
+        url = reverse("discovery_api:items")
+        params = {"q": "Z3", "page_size": 2, "include_spatial_index": "compact"}
+        legacy = self.client.get(url, params)
+        native = self.client.get(url, {**params, "collection_shape": "results_only"})
+        self.assertEqual(legacy.status_code, 200)
+        self.assertEqual(native.status_code, 200)
+        before, after = legacy.json()["data"], native.json()["data"]
+        self.assertEqual(before["items"], before["results"])
+        self.assertNotIn("items", after)
+        for key in ("results", "count", "actor", "viewer", "surface", "spatial_index", "exploration"):
+            self.assertEqual(after[key], before[key], key)
+        self.assertLess(len(native.content), len(legacy.content))
+        # The token remains bound to criteria and viewer, not wire aliases.
+        self.assertTrue(after["has_next"])
+        continuation = after["continuation"]["token"]
+        second = self.client.get(url, {**params, "page": 2, "continuation": continuation})
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.json()["data"]["items"], second.json()["data"]["results"])
+        self.assertNotIn("spatial_index", second.json()["data"])
+        self.assertEqual(native["Cache-Control"], "private, no-store")
+        print(
+            "DISCOVERY_PAYLOAD_BYTES",
+            "legacy", len(legacy.content), "native", len(native.content),
+            "gzip_legacy", len(gzip.compress(legacy.content, mtime=0)),
+            "gzip_native", len(gzip.compress(native.content, mtime=0)),
+            "spatial", len(__import__("json").dumps(after["spatial_index"], separators=(",", ":")).encode()),
+        )
+
     def test_spatial_index_includes_service_places_beyond_the_n1_page(self):
         # A Service is admitted as service_activity, not the Activity family.
         # Its public future OccurrencePlace is nevertheless canonical geography.

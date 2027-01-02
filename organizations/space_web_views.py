@@ -193,28 +193,35 @@ class SpaceNowView(SpaceProjectionViewMixin):
     projection_builder = staticmethod(build_space_now_projection)
 
     def get_template_names(self):
-        if (self.request.GET.get("continuation")
+        if (any(key in self.request.GET for key in ("continuation", "q", "category"))
                 and self.request.headers.get("X-Requested-With") == "XMLHttpRequest"):
             return ["core/_now_page_fragment.html"]
         return super().get_template_names()
 
     def get(self, request, *args, **kwargs):
         self._now_cursor = None
-        token = request.GET.get("continuation")
-        if token:
-            from core.api.now_acquisition import decode_now_cursor, space_scope
-            try:
+        from core.api.now_acquisition import decode_now_cursor, space_scope, now_title_query, now_category
+        try:
+            self._now_query = now_title_query(request.GET.get("q"))
+            self._now_category = now_category(request.GET.get("category"))
+            token = request.GET.get("continuation")
+            if token:
                 self._now_cursor = decode_now_cursor(
-                    token, space_scope(request.user, self.space, self.selected_responsibility["key"])
+                    token, space_scope(
+                        request.user, self.space, self.selected_responsibility["key"],
+                        self._now_query, self._now_category,
+                    )
                 )
-            except (signing.BadSignature, KeyError, ValueError, TypeError):
-                return HttpResponseBadRequest("Suite de résultats indisponible.")
+        except (signing.BadSignature, KeyError, ValueError, TypeError):
+            return HttpResponseBadRequest("Suite de résultats indisponible.")
         response = super().get(request, *args, **kwargs)
         response["Cache-Control"] = "private, no-store"
         return response
 
     def projection_kwargs(self):
         kwargs = super().projection_kwargs()
+        kwargs["title_query"] = self._now_query
+        kwargs["category"] = self._now_category
         if self._now_cursor is not None:
             kwargs["continuation_state"] = self._now_cursor
         return kwargs
@@ -226,6 +233,8 @@ class SpaceNowView(SpaceProjectionViewMixin):
 
         projection = context.get("projection") or {}
         home = _now_web_context(projection, context="space")
+        if home.targeted and context.get("projection_state") == "empty":
+            context["projection_state"] = "partial"
         context["home"] = home
         context["now_items"] = home.page_items
         return super().render_to_response(context, **response_kwargs)
@@ -476,14 +485,17 @@ class SpacePilotView(SpaceWebMixin):
         # references. Reuse the existing N2 handoff only for the all lens.
         if self.selected_responsibility["key"] == "all":
             from .space_work_web import _activity_owner_url
-            for signal in projection.get("sections", {}).get("analytics", {}).get("signals", []):
-                for row in signal.get("contributors", {}).get("items", []):
-                    ref = row.get("work_ref")
-                    if ref:
-                        row["web_owner_url"] = _activity_owner_url(
-                            self.space, {"source": ref, "capabilities": ["view"]},
-                            profile=self.request.user, section_key=ref["section"],
-                        )
+            analytics = projection.get("sections", {}).get("analytics", {})
+            rows = list(analytics.get("observed_events", {}).get("items", []))
+            for signal in analytics.get("signals", []):
+                rows.extend(signal.get("contributors", {}).get("items", []))
+            for row in rows:
+                ref = row.get("work_ref")
+                if ref:
+                    row["web_owner_url"] = _activity_owner_url(
+                        self.space, {"source": ref, "capabilities": ["view"]},
+                        profile=self.request.user, section_key=ref["section"],
+                    )
         context["projection"] = projection
         context["pilot_owner_links"] = (
             {"analytics": self._space_url("organizations:console-analytics")}

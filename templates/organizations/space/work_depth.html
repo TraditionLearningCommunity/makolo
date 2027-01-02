@@ -47,8 +47,8 @@
   <section class="mk-panel p-5 sm:p-6 space-y-3" aria-labelledby="work-depth-journey">
     <h3 id="work-depth-journey" class="text-lg font-extrabold">Cette démarche</h3>
     {% if work_depth.context.work_label %}<p class="font-semibold">{{ work_depth.context.work_label }}</p>{% endif %}
-    {% if work_depth.context.activity.title %}<p class="text-sm" style="color:var(--mk-muted)">Concerne : {{ work_depth.context.activity.title }}</p>{% endif %}
-    {% if work_depth.timing.started_at %}<p class="text-sm">Démarrée le {{ work_depth.timing.started_at|date:"SHORT_DATETIME_FORMAT" }}</p>{% endif %}
+    {% if work_depth.context.activity.title and work_depth.context.activity.title != work_depth.title %}<p class="text-sm" style="color:var(--mk-muted)">Concerne : {{ work_depth.context.activity.title }}</p>{% endif %}
+    {% if work_depth.context.journey_milestone %}<p class="text-sm">{{ work_depth.context.journey_milestone.label }} {{ work_depth.context.journey_milestone.at|date:"SHORT_DATETIME_FORMAT" }}</p>{% endif %}
   </section>
   {% endif %}
 

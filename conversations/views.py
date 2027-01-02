@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.db.models import Q
 from rest_framework.exceptions import NotFound
 from django.shortcuts import get_object_or_404, redirect, render
@@ -38,7 +38,8 @@ from .participant_services import (
 from .participation_inbox import participation_inbox_for_profile
 from .contact_models import ContactRequest, ContactRequestStatus
 from .contact_start import (
-    prepare_contact_start, execute_contact_start, pending_contact_requests, decide_contact_start,
+    prepare_contact_start, execute_contact_start, page_pending_contacts, decide_contact_start,
+    ContactCursorInvalid,
 )
 from .presentation import (
     catch_up_summary,
@@ -86,6 +87,12 @@ class ConversationListView(LoginRequiredMixin, TemplateView):
     template_name = "conversations/list.html"
     login_url = "core:login"
 
+    def get(self, request, *args, **kwargs):
+        try:
+            return super().get(request, *args, **kwargs)
+        except ContactCursorInvalid:
+            return HttpResponseBadRequest("Cette suite de demandes est indisponible.")
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         tab = (self.request.GET.get("tab") or "all").strip().lower()
@@ -93,6 +100,27 @@ class ConversationListView(LoginRequiredMixin, TemplateView):
             tab = "for-me"
         q = (self.request.GET.get("q") or "").strip()[:120]
         invitations = []
+        contact_sections = []
+        if not q and tab != "archived":
+            params = {"tab": tab}
+            keys = {"received": "contacts_received"}
+            if tab == "all":
+                keys["sent"] = "contacts_sent"
+            for key in keys.values():
+                if self.request.GET.get(key):
+                    params[key] = self.request.GET[key]
+            for direction, key in keys.items():
+                current = params.get(key)
+                page = page_pending_contacts(actor=self.request.user, direction=direction, cursor=current)
+                next_params = {**params, key: page["next_cursor"]}
+                latest_params = {k: v for k, v in params.items() if k != key}
+                contact_sections.append({
+                    "direction": direction, "rows": page["rows"], "current": current,
+                    "next_url": "?" + urlencode(next_params) if page["next_cursor"] else "",
+                    "latest_url": "?" + urlencode(latest_params) if current else "",
+                    "return_received": params.get("contacts_received", ""),
+                    "return_sent": params.get("contacts_sent", ""),
+                })
         if not q and tab != "archived":
             invitations = list(
                 ConversationInvitation.objects.filter(
@@ -121,8 +149,7 @@ class ConversationListView(LoginRequiredMixin, TemplateView):
                 "tab": tab,
                 "q": q,
                 "pending_invitations": invitations,
-                "pending_contact_requests": list(pending_contact_requests(actor=self.request.user))
-                    if not q and tab != "archived" else [],
+                "contact_sections": contact_sections,
                 "pending_collective_invitations": collective_invitations,
                 "participation_overview": (
                     participation_inbox_for_profile(self.request.user)
@@ -172,13 +199,19 @@ class ConversationStartWebView(LoginRequiredMixin, TemplateView):
         query = (self.request.GET.get("q") or "").strip()[:80]
         context.update({
             "q": query,
-            **prepare_contact_start(actor=self.request.user, query=query,
-                                    identifier=self.request.GET.get("recipient", "")),
+            **self._web_preparation(query=query, identifier=self.request.GET.get("recipient", "")),
             "message": "",
             "intent": "",
             "client_reference": str(uuid4()),
         })
         return context
+
+    def _web_preparation(self, *, query="", identifier=""):
+        data = prepare_contact_start(actor=self.request.user, query=query, identifier=identifier)
+        pending = {value for value, _ in data["pending_intents"]}
+        data["contact_intents"] = [(value, label) for value, label in data["contact_intents"]
+                                   if value not in pending]
+        return data
 
     def post(self, request):
         identifier = request.POST.get("recipient", "")
@@ -196,7 +229,7 @@ class ConversationStartWebView(LoginRequiredMixin, TemplateView):
         except (ValidationError, PermissionDenied):
             context = self.get_context_data()
             context.update({
-                **prepare_contact_start(actor=request.user, identifier=identifier),
+                **self._web_preparation(identifier=identifier),
                 "message": message[:500], "intent": intent,
                 "client_reference": reference if 1 <= len(reference) <= 80 else str(uuid4()),
                 "start_error": "Le contact n’a pas été confirmé. Vérifiez le destinataire et réessayez.",
@@ -211,6 +244,23 @@ class ConversationStartWebView(LoginRequiredMixin, TemplateView):
 @method_decorator(never_cache, name="dispatch")
 class ConversationContactRespondWebView(LoginRequiredMixin, View):
     login_url = "core:login"
+
+    def _return_to_pending(self, request):
+        tab = request.POST.get("return_tab")
+        if tab not in {"all", "for-me"}:
+            return redirect("conversations:list")
+        params = {"tab": tab}
+        for direction, key in (("received", "contacts_received"), ("sent", "contacts_sent")):
+            if direction == "sent" and tab != "all":
+                continue
+            token = request.POST.get(f"return_{direction}")
+            if token:
+                try:
+                    page_pending_contacts(actor=request.user, direction=direction, cursor=token)
+                except ContactCursorInvalid:
+                    continue
+                params[key] = token
+        return redirect(f"{reverse('conversations:list')}?{urlencode(params)}#contacts-received")
 
     def post(self, request, contact_pk):
         contact = get_object_or_404(ContactRequest, pk=contact_pk, recipient=request.user)
@@ -228,7 +278,7 @@ class ConversationContactRespondWebView(LoginRequiredMixin, View):
                 messages.success(request, "Demande refusée.")
             else:
                 messages.info(request, "Cette demande n’est plus en attente.")
-        return redirect("conversations:list")
+        return self._return_to_pending(request)
 
 
 class ConversationInlineFormRespondView(LoginRequiredMixin, View):

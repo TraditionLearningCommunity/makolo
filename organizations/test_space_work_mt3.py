@@ -291,6 +291,59 @@ class SpaceWorkG1DepthTests(TestCase):
         self.assertNotContains(result, beneficiary.email)
         self.assertTrue(result.context["work_depth"]["parent_url"])
 
+    def test_work_preview_preserves_each_journey_workflow(self):
+        activity = self.activity("Continuité commune")
+        beneficiary = User.objects.create_user(
+            username="mt3-work-beneficiary", email="private-work@example.test",
+            password="x",
+        )
+        expected = {
+            WorkflowKind.PURCHASE: ("Achat", "Achat : démarche confirmée"),
+            WorkflowKind.ORDER_APPROVAL: (
+                "Commande avec approbation", "Commande avec approbation : démarche confirmée",
+            ),
+            WorkflowKind.RESERVATION: ("Réservation", "Réservation : démarche confirmée"),
+            WorkflowKind.REGISTRATION: ("Inscription", "Inscription : confirmée"),
+            WorkflowKind.INVITATION: ("Invitation", "Invitation : démarche confirmée"),
+            WorkflowKind.SERVICE: ("Dossier de prestation", "Démarche de prestation : confirmée"),
+            WorkflowKind.FULFILLMENT: ("Accomplissement", "Accomplissement : démarche confirmée"),
+        }
+        from organizations.api.space_work_g2 import journey_work_preview
+
+        confirmed = timezone.now()
+        for workflow, (label, status) in expected.items():
+            with self.subTest(workflow=workflow):
+                candidate = Journey(workflow=workflow, status=JourneyStatus.CONFIRMED)
+                candidate.confirmed_at = confirmed
+                preview = journey_work_preview(candidate)
+                self.assertEqual(preview["work_label"], label)
+                self.assertEqual(preview["owner_state_label"], status)
+                self.assertEqual(preview["journey_milestone"]["at"], confirmed)
+                self.assertIsNone(journey_work_preview(Journey(
+                    workflow=workflow, status=JourneyStatus.CONFIRMED,
+                ))["journey_milestone"])
+                self.assertNotIn("beneficiary", preview)
+        journey = Journey.objects.create(
+            initiated_by=beneficiary, beneficiary=beneficiary, activity=activity,
+            workflow=WorkflowKind.RESERVATION, status=JourneyStatus.CONFIRMED,
+        )
+        work_url = reverse(
+            "organizations_api:workspace-work", kwargs={"slug": self.space.slug},
+        )
+        response = self.client.get(work_url, {"kind": "journey", "id": str(journey.pk)})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["selection"]["context"]["owner_state_label"],
+                         "Réservation : démarche confirmée")
+        depth = self.client.get(self.depth_url("journey", journey.pk))
+        self.assertContains(depth, "Réservation : démarche confirmée")
+        self.assertEqual(depth.context["work_depth"]["context"]["work_label"],
+                         "Réservation")
+        self.assertNotContains(depth, beneficiary.email)
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(work_url, {
+            "kind": "journey", "id": str(journey.pk),
+        }).status_code, 404)
+
     def test_native_g1_activity_selection_returns_bounded_owner_relations(self):
         activity = self.activity("Activité à plusieurs dates")
         occurrences = [

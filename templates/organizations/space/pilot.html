@@ -36,7 +36,7 @@
               {% else %}<p>Le détail des événements concernés n’est pas disponible.</p>{% endif %}
             {% endif %}
             {% if signal.uncertainty %}<p>Limite : {{ signal.uncertainty }}</p>{% endif %}
-            {% if signal.coverage.kind == 'latest_visible_events' and signal.coverage.limit %}<small>Constat limité aux {{ signal.coverage.limit }} derniers événements accessibles.</small>{% endif %}
+            {% if signal.coverage.kind == 'latest_visible_events' %}<small>{% include 'organizations/space/_pilot_event_coverage.html' with coverage=signal.coverage only %}</small>{% endif %}
             {% if pilot_owner_links.analytics %}<p><a href="{{ pilot_owner_links.analytics }}">Voir les analyses détaillées</a></p>{% endif %}
           </article>{% endfor %}</div>
       </section>
@@ -60,7 +60,7 @@
       {% endif %}
 
       <details class="mk-ws4-card" aria-labelledby="pilot-operation">
-        <summary class="mk-ws4-card-head"><div><span class="mk-ws4-eyebrow">Faits de soutien</span><h3 id="pilot-operation">Mesures des événements</h3></div>{% if analytics.coverage.kind == "latest_visible_events" and analytics.coverage.limit %}<span class="mk-ws4-coverage">Jusqu’à {{ analytics.coverage.limit }} événements consultables.</span>{% endif %}</summary>
+        <summary class="mk-ws4-card-head"><div><span class="mk-ws4-eyebrow">Faits de soutien</span><h3 id="pilot-operation">Mesures des événements</h3></div>{% if analytics.coverage.kind == "latest_visible_events" %}<span class="mk-ws4-coverage">{% include 'organizations/space/_pilot_event_coverage.html' with coverage=analytics.coverage only %}</span>{% endif %}</summary>
         <dl class="mk-ws4-metric-grid">
           {% for metric in analytics.metrics %}
           <div class="mk-ws4-metric">
@@ -93,9 +93,28 @@
         </dl>
       </details>
 
+      {% if analytics.observed_events and analytics.observed_events.items or analytics.observed_events and analytics.observed_events.state != "known" %}
+      <details class="mk-ws4-card" aria-labelledby="pilot-event-rows">
+        <summary class="mk-ws4-card-head"><h3 id="pilot-event-rows">Examiner les événements couverts</h3></summary>
+        {% if analytics.observed_events.items %}
+        <ul class="mk-ws4-list">
+          {% for row in analytics.observed_events.items %}
+          <li><div>
+            <strong>{% if row.web_owner_url %}<a href="{{ row.web_owner_url }}">{{ row.title }}</a>{% else %}{{ row.title }}{% endif %}</strong>
+            {% if row.start_at %}<small>Début : {{ row.start_at|date:"SHORT_DATE_FORMAT" }}</small>{% endif %}
+            <small>Accès actifs : {{ row.active_tickets }} · Accès utilisés : {{ row.used_tickets }}</small>
+            <small>Commandes confirmées : {{ row.confirmed_orders }} · Demandes en attente : {{ row.waitlist_waiting }}</small>
+          </div></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if analytics.observed_events.state != "known" %}<p>Le détail de certaines mesures n’est pas établi.</p>{% endif %}
+      </details>
+      {% endif %}
+
       {% if projection.capabilities.view_financials and analytics.money %}
       <section class="mk-ws4-card" aria-labelledby="pilot-finance">
-        <div class="mk-ws4-card-head"><div><span class="mk-ws4-eyebrow">Flux</span><h3 id="pilot-finance">Finance visible</h3></div></div>
+        <div class="mk-ws4-card-head"><div><span class="mk-ws4-eyebrow">Flux</span><h3 id="pilot-finance">Finance visible</h3><small>Événements couverts par ces mesures</small></div></div>
         <div class="mk-ws4-money-list">
           {% for row in analytics.money %}
           <article><div><strong>{{ row.currency }}</strong><small>Devise</small></div><dl><div><dt>Brut</dt><dd>{{ row.gross }}</dd></div><div><dt>Remboursements</dt><dd>{{ row.refunds }}</dd></div><div><dt>Net</dt><dd>{{ row.net }}</dd></div></dl></article>

@@ -269,6 +269,33 @@ class MakoloApiClient {
     );
   }
 
+  /// Bind this deferred owner PUT to the Profile and the login lineage
+  /// captured at transport entry. Neither retry nor response may borrow a
+  /// replacement login. Legacy PUT calls keep their existing contract.
+  Future<ApiResponse> putForProfile(
+    String path, {
+    required String expectedProfileId,
+    Map<String, dynamic>? body,
+    MakoloCancelHandle? cancel,
+  }) async {
+    final session = await _requireSession();
+    if (session.profileId != expectedProfileId) {
+      throw const MakoloRequestCancelled();
+    }
+    final response = await _authorized(
+      'PUT',
+      path,
+      bodyFactory: body == null ? null : () => body,
+      expectedProfileId: expectedProfileId,
+      expectedSession: session,
+      cancel: cancel,
+    );
+    if (!session.sameLineage(await _tokens.readSession())) {
+      throw const MakoloRequestCancelled();
+    }
+    return response;
+  }
+
   Future<ApiResponse> patch(
     String path, {
     Map<String, dynamic>? body,

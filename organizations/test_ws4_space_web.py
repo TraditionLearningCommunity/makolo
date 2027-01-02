@@ -512,7 +512,8 @@ class WS4SpaceWebTests(TestCase):
         self.assertEqual(events["value"], 0)
         self.assertContains(response, "<strong>0</strong>", html=True)
         self.assertContains(response, "Données insuffisantes")
-        self.assertContains(response, "Jusqu’à 40 événements consultables.")
+        self.assertContains(response, "Aucun événement accessible dans ce périmètre.")
+        self.assertNotContains(response, "d’autres ne sont pas inclus.")
         html = response.content.decode().lower()
         self.assertNotIn("health score", html)
         self.assertNotIn("performance score", html)
@@ -531,7 +532,8 @@ class WS4SpaceWebTests(TestCase):
         self.assertContains(response, "Activités et démarches de cet Espace")
         self.assertContains(response, "Prestations")
         self.assertContains(response, "Ensemble des activités de cet Espace")
-        self.assertContains(response, "Jusqu’à 40 événements consultables.")
+        self.assertContains(response, "Aucun événement accessible dans ce périmètre.")
+        self.assertNotContains(response, "d’autres ne sont pas inclus.")
         self.assertContains(response, "Ces mesures ne comparent pas différentes périodes.")
         self.assertContains(response, "Observation du ")
         self.assertNotContains(response, "Aucun signal interprétable")
@@ -590,6 +592,15 @@ class WS4SpaceWebTests(TestCase):
             "authority": {"scope": "space"},
             "sections": {"analytics": {
                 "state": "known", "metrics": [], "money": [],
+                "coverage": {"kind": "latest_visible_events", "limit": 40,
+                             "state": "partial", "observed_count": 40},
+                "observed_events": {"state": "partial", "items": [
+                    {"title": "Atelier C", "active_tickets": 2, "used_tickets": 1,
+                     "confirmed_orders": 1, "waitlist_waiting": 0,
+                     "work_ref": {"kind": "activity", "id": activity_id, "section": "activities"}},
+                    {"title": "Atelier D", "active_tickets": 0, "used_tickets": 0,
+                     "confirmed_orders": 0, "waitlist_waiting": 0},
+                ]},
                 "signals": [{"title": "Attente observée", "contributors": {
                     "state": "partial", "items": [
                         {"title": "Atelier A", "waiting_requests": 2, "work_ref": {
@@ -614,6 +625,13 @@ class WS4SpaceWebTests(TestCase):
         self.assertContains(response, "Atelier B : 1 demande en attente")
         self.assertNotContains(response, ">Atelier B</a>")
         self.assertContains(response, "Le détail de certaines demandes n’est pas établi.")
+        self.assertContains(response, "40 événements couverts ; d’autres ne sont pas inclus.")
+        self.assertContains(response, "Examiner les événements couverts")
+        self.assertContains(response, "Atelier C")
+        self.assertContains(response, "Atelier D")
+        self.assertNotContains(response, ">Atelier D</a>")
+        self.assertContains(response, "Accès actifs : 0")
+        self.assertContains(response, "Le détail de certaines mesures n’est pas établi.")
 
     def test_foreign_responsibility_never_falls_back_on_ws4_routes(self):
         foreign_space = Organization.objects.create(

@@ -32,6 +32,7 @@ from .bookmark_selectors import public_bookmark_activities, visible_bookmark_act
 from .card_contract import present_occurrence_card, present_opportunity_card, present_service_card
 from .intelligence import interpret_with_intelligence
 from .intent import AppliedConstraint, ConstraintSource, DiscoveryIntent, resolve_discovery_intent
+from .display_text import opportunity_display_text
 from .models import ActivityBookmark
 from .presentation import build_discovery_item, presenter_for
 from .search import get_public_occurrence, public_occurrences_for_activities, search_occurrences
@@ -511,6 +512,10 @@ def _web_discovery_card(item):
         else:
             added_date = parse_date(value[:10])
 
+    summary, description = opportunity_display_text(
+        representation["title"], representation.get("summary"),
+        (item.get("detail") or {}).get("description"),
+    )
     return SimpleNamespace(
         candidate_key=identity["candidate_key"],
         activity_id=(
@@ -525,8 +530,8 @@ def _web_discovery_card(item):
         date_display=added_date,
         added_label=_added_date_label(date_info.get("value")) if added_date else "",
         title=representation["title"],
-        summary=representation.get("summary") or "",
-        description=(item.get("detail") or {}).get("description") or "",
+        summary=summary,
+        description=description,
         operator_label=operator_label,
         operator_name=owner.get("display_name") or "",
         owner=owner,

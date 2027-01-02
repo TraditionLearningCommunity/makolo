@@ -63,6 +63,16 @@ void main() {
     await database.close();
   });
 
+  test('collective search cannot invoke personal clarification', () async {
+    await expectLater(
+      repository.clarifySearch(
+        const DiscoveryQuery(text: 'concert', spaceId: 'space-a', spaceSlug: 'space-a'),
+      ),
+      throwsFormatException,
+    );
+    expect(sent, isEmpty);
+  });
+
   test('clarification calls owner explicitly with bounded criteria', () async {
     final result = await repository.clarifySearch(
       const DiscoveryQuery(

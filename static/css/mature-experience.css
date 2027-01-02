@@ -448,6 +448,10 @@ a[aria-label="Revenir à Mon espace"]{display:none}
 .mk-now-tools label{display:grid;gap:4px;font-size:.78rem;font-weight:700;color:var(--mk-muted);min-width:0}
 .mk-now-tools .mk-now-search{flex:1 1 16rem}
 .mk-now-tools select,.mk-now-tools input{width:100%;max-width:100%;min-height:44px;border:1px solid var(--mk-border);background:var(--mk-surface-solid);color:var(--mk-text);border-radius:12px;padding:8px 12px}
+.mk-now-tools .mk-now-categories{display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex:1 1 auto;border:0;padding:0;min-width:0}
+.mk-now-categories legend{font-size:.78rem;font-weight:700;color:var(--mk-muted)}
+.mk-now-tools .mk-now-categories label{display:flex;flex:0 0 auto;align-items:center;gap:6px;min-height:44px;white-space:nowrap}
+.mk-now-tools .mk-now-categories input[type=radio]{width:auto;min-height:auto;padding:0;accent-color:var(--mk-text)}
 .mk-now-tools [role=status]{flex:1 0 100%;font-size:.9rem;color:var(--mk-muted)}
 .mk-now-image-dialog{margin:auto;padding:0;width:min(94vw,900px);max-width:94vw;max-height:90dvh;background:var(--mk-surface-solid);color:var(--mk-text);border:1px solid var(--mk-border);border-radius:20px;overflow:auto}
 .mk-now-image-dialog::backdrop{background:rgba(15,23,42,.72)}
@@ -455,7 +459,7 @@ a[aria-label="Revenir à Mon espace"]{display:none}
 .mk-now-image-scroll{max-height:66dvh;overflow:auto}
 .mk-now-image-scroll img{display:block;margin:auto;max-width:100%;max-height:66dvh;object-fit:contain}
 .mk-now-image-dialog:has([aria-pressed=true]) img{max-height:none;max-width:none;width:150%;height:auto}
-@media(max-width:560px){.mk-now-tools label:not(.mk-now-search){flex:1 1 9rem}.mk-now-field .mk-now-unit{gap:10px}.mk-now-unit__media{grid-template-columns:1fr}}
+@media(max-width:560px){.mk-now-tools > label:not(.mk-now-search){flex:1 1 9rem}.mk-now-field .mk-now-unit{gap:10px}.mk-now-unit__media{grid-template-columns:1fr}}
 
 .mk-now-field .mk-now-unit__more{border:0;margin:0;padding:0}
 .mk-now-field .mk-now-unit__more summary{min-height:44px}

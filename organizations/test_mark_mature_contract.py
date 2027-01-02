@@ -37,6 +37,32 @@ class MatureSpaceMarkContractTests(TestCase):
             content_type="application/json",
         )
 
+    def test_multiple_explicit_space_requests_are_clarified_before_owner_dispatch(self):
+        text = "Ajouter une activité et ouvre le scanner"
+        count = Activity.objects.count()
+        response = self.client.post(
+            reverse("organizations_api:workspace-mark", kwargs={"slug": self.space.slug}),
+            {"input": {"kind": "text", "value": text}, "context": {}},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()["data"]
+        self.assertEqual(data["state"], "needs_clarification")
+        self.assertEqual(data["question"]["code"], "multiple_requests")
+        self.assertIn("préparer une activité", data["message"])
+        self.assertIn("ouvrir le Scanner", data["message"])
+        self.assertIsNone(data["handoff"])
+        self.assertIsNone(data["action"])
+        self.assertEqual(Activity.objects.count(), count)
+        page = self.client.post(
+            reverse("organizations:space-mark", kwargs={"slug": self.space.slug}),
+            {"value": text},
+        )
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, text)
+        self.assertContains(page, "préparer une activité")
+        self.assertContains(page, "ouvrir le Scanner")
+
     def test_creation_handoff_uses_existing_owner_and_never_creates(self):
         before = Activity.objects.count()
         for archetype, surface in (

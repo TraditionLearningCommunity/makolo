@@ -630,6 +630,11 @@ class ZS4SpaceProjectionTests(TestCase):
         self.assertEqual(counts["service_journeys_fulfilled"], 1)
         self.assertEqual(analytics["signals"], [])
         self.assertEqual(analytics["metrics"][0]["value"], 0)
+        self.assertEqual(analytics["coverage"], {
+            "kind": "latest_visible_events", "limit": 40,
+            "state": "complete", "observed_count": 0,
+        })
+        self.assertEqual(analytics["observed_events"], {"state": "known", "items": []})
         self.assertNotIn("Prestation étrangère", str(analytics))
         self.assertNotIn(self.member.email, str(analytics))
 
@@ -637,6 +642,51 @@ class ZS4SpaceProjectionTests(TestCase):
         self.assertEqual(self.client.get(
             f"/api/v1/organizations/workspaces/{self.space.slug}/pilot/"
         ).status_code, 404)
+
+    def test_pilot_owner_distinguishes_exactly_forty_from_a_partial_cohort(self):
+        from events.models import Event, EventStatus, EventVisibility
+        from analytics_app.services import build_portfolio_analytics
+        now = timezone.now()
+        foreign = Organization.objects.create(
+            name="Space non inclus dans la mesure", created_by=self.owner,
+        )
+        grant_space_role(profile=self.owner, space=foreign,
+                         role=SystemRoleCode.SPACE_OWNER, granted_by=self.owner)
+
+        def event(space, title, days):
+            return Event.objects.create(
+                organizer=self.owner, organization=space, title=title,
+                status=EventStatus.PUBLISHED, visibility=EventVisibility.PUBLIC,
+                start_at=now + timedelta(days=days),
+                end_at=now + timedelta(days=days, hours=2), capacity=10,
+            )
+
+        fixture = [event(self.space, f"Date {n:02}", n + 1) for n in range(40)]
+        event(foreign, "Événement externe récent", 60)
+        path = f"/api/v1/organizations/workspaces/{self.space.slug}/pilot/"
+        self.client.force_authenticate(self.owner)
+        covered = self.client.get(path).data["sections"]["analytics"]
+        self.assertEqual(covered["coverage"], {
+            "kind": "latest_visible_events", "limit": 40,
+            "state": "complete", "observed_count": 40,
+        })
+        rows = covered["observed_events"]
+        self.assertEqual(rows["state"], "known")
+        self.assertEqual([row["id"] for row in rows["items"]],
+                         [str(item.pk) for item in reversed(fixture)])
+        older = event(self.space, "Événement hors aperçu", -1)
+        partial = self.client.get(path).data["sections"]["analytics"]
+        self.assertEqual(partial["coverage"], {
+            "kind": "latest_visible_events", "limit": 40,
+            "state": "partial", "observed_count": 40,
+        })
+        self.assertEqual(partial["observed_events"], rows)
+        self.assertEqual(partial["metrics"][0]["value"], 40)
+        self.assertNotIn(str(older.pk), str(partial["observed_events"]))
+        self.assertNotIn("Événement externe récent", str(partial))
+        self.assertEqual(build_portfolio_analytics(
+            self.owner, organization=self.space,
+        )["event_coverage"], partial["coverage"])
 
     def test_pilot_observed_waitlist_signal_preserves_provenance(self):
         from unittest.mock import patch
@@ -706,6 +756,12 @@ class ZS4SpaceProjectionTests(TestCase):
         payload = self.client.get(path).data
         signal = payload["signals"][0]
         contributors = signal["contributors"]
+        observed_rows = payload["sections"]["analytics"]["observed_events"]
+        self.assertEqual(observed_rows["state"], "known")
+        self.assertEqual(sum(row["waitlist_waiting"] for row in observed_rows["items"]), 3)
+        self.assertTrue(all("money_totals" not in row for row in observed_rows["items"]))
+        self.assertNotIn(self.member.email, str(observed_rows))
+        self.assertNotIn(str(self.member.pk), str(observed_rows))
         self.assertEqual(signal["evidence"]["value"], 3)
         self.assertEqual(contributors["state"], "known")
         self.assertEqual(sum(row["waiting_requests"] for row in contributors["items"]), 3)
@@ -736,6 +792,8 @@ class ZS4SpaceProjectionTests(TestCase):
         self.assertEqual(visible.status_code, 200)
         self.assertTrue(visible.data["signals"][0]["contributors"]["items"])
         self.assertTrue(all("work_ref" not in row for row in visible.data["signals"][0]["contributors"]["items"]))
+        self.assertTrue(all("work_ref" not in row for row in
+                            visible.data["sections"]["analytics"]["observed_events"]["items"]))
         self.assertEqual(self.client.get(work, {"kind": "activity", "id": first.activity_id}).status_code, 404)
         revoke_mandate(mandate=mandate, actor=self.owner)
         self.assertEqual(self.client.get(path).status_code, 404)

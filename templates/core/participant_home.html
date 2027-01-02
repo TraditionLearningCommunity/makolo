@@ -28,12 +28,10 @@
     </section>
     {% endif %}
 
-    {% if home.primary_attention or home.continuation_state == "more" %}
-      {% include "core/_now_tools.html" %}
+    {% include "core/_now_tools.html" %}
       <section class="mk-now-list mk-now-field" id="now-stream" aria-label="Situations actuelles">
         {% include "core/_now_stream_items.html" with items=home.page_items %}
       </section>
-    {% endif %}
 
     {% if home.primary_action and home.primary_action.identity != home.primary_attention.identity %}
     <section class="mk-now-secondary">
@@ -41,15 +39,13 @@
       {% if home.primary_action.url %}<a href="{{ home.primary_action.url }}" class="mk-now-cta mk-action-button" data-variant="primary">{{ home.primary_action.action_label }}</a>{% endif %}
     </section>
     {% endif %}
-    {% if not home.primary_attention and home.continuation_state != "more" %}
-    <section class="mk-calm-state" aria-labelledby="home-undetermined-title">
+    {% if not home.primary_attention and home.continuation_state != "more" and not home.targeted %}
+    <section class="mk-calm-state" data-now-field-empty aria-labelledby="home-undetermined-title">
       <h2 id="home-undetermined-title">Situation à vérifier</h2>
       <p>Impossible de confirmer que tout est en ordre.</p>
     </section>
     {% endif %}
-    {% if home.primary_attention or home.continuation_state == "more" %}
     {% include "core/_now_continuation_footer.html" %}
-    {% endif %}
   {% endif %}
   </div>
   {% include "core/_now_focus_panel.html" %}

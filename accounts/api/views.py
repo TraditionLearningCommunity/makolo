@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from accounts.models import NotificationPreference
 from accounts.social_providers import social_provider_statuses
@@ -108,7 +108,7 @@ class SocialProviderStatusAPIView(APIView):
         return Response({"providers": social_provider_statuses(request._request)})
 
 
-class RegisterAPIView(APIView):
+class RegisterAPIView(PrivateNoStoreMixin, APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [RegistrationThrottle]
 
@@ -125,10 +125,14 @@ class RegisterAPIView(APIView):
         )
 
 
-class LoginAPIView(TokenObtainPairView):
+class LoginAPIView(PrivateNoStoreMixin, TokenObtainPairView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [LoginThrottle]
     serializer_class = MakoloTokenObtainPairSerializer
+
+
+class PrivateTokenRefreshAPIView(PrivateNoStoreMixin, TokenRefreshView):
+    """Keep the canonical JWT refresh implementation; do not cache credentials."""
 
 
 class LogoutAPIView(APIView):
@@ -175,7 +179,7 @@ class MeAPIView(PrivateNoStoreMixin, APIView):
         return Response(UserDetailSerializer(request.user, context={"request": request}).data)
 
 
-class UserViewSet(viewsets.ModelViewSet):
+class UserViewSet(PrivateNoStoreMixin, viewsets.ModelViewSet):
     queryset = get_users()
     permission_classes = [permissions.IsAuthenticated]
     http_method_names = ["get", "patch", "delete", "head", "options"]

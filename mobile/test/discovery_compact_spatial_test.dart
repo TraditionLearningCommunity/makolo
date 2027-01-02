@@ -84,6 +84,7 @@ void main() {
   test('N1 requests the compact map index in its single owner acquisition', () {
     final path = repository.itemsSource(const DiscoveryQuery()).path;
     expect(path, contains('include_spatial_index=compact'));
+    expect(path, contains('collection_shape=results_only'));
     expect(path, isNot(contains('include_spatial_index=1')));
   });
 

@@ -406,6 +406,7 @@ class _SpaceWorkSurfaceState extends State<SpaceWorkSurface> {
       );
     }
     final itemContext = _map(item['context']);
+    final ownerStateLabel = spaceWorkDisplayState(item['state'], itemContext);
     final journeyStateLabel = source?['kind'] == 'journey'
         ? _string(itemContext?['owner_state_label'])
         : null;
@@ -479,7 +480,6 @@ class _SpaceWorkSurfaceState extends State<SpaceWorkSurface> {
       );
     }
 
-    final state = _string(item['state']);
     final activity = _map(itemContext?['activity']);
     final activityTitle = _string(activity?['title']);
     final place = _string(_map(itemContext?['place'])?['name']);
@@ -504,7 +504,17 @@ class _SpaceWorkSurfaceState extends State<SpaceWorkSurface> {
             id: _string(source?['id']),
             section: sectionKey,
             fromCollection: onLoadMore != null,
+            query: _search.input.text,
+            titleOnly: _search.titleOnly,
           )
+        : null;
+    final destination = route != null
+        ? spaceWorkDestinationLabel(
+            _string(source?['kind']),
+            _string(payload['archetype']),
+          )
+        : canOpenDayOf
+        ? 'Jour J'
         : null;
 
     return Padding(
@@ -515,7 +525,7 @@ class _SpaceWorkSurfaceState extends State<SpaceWorkSurface> {
             : canOpenDayOf
             ? () => context.push('/space/occurrences/${source!['id']}/day-of')
             : null,
-        semanticLabel: title,
+        semanticLabel: destination == null ? title : '$title · $destination',
         padding: const EdgeInsets.all(MakoloSpacing.md),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -564,7 +574,7 @@ class _SpaceWorkSurfaceState extends State<SpaceWorkSurface> {
                           style: Theme.of(context).textTheme.labelMedium,
                         ),
                       ),
-                  if (summary != null) ...[
+                  if (summary != null && summary != title) ...[
                     const SizedBox(height: MakoloSpacing.xs),
                     Text(
                       summary,
@@ -577,11 +587,9 @@ class _SpaceWorkSurfaceState extends State<SpaceWorkSurface> {
                     const SizedBox(height: MakoloSpacing.sm),
                     MakoloMetadata(items: metadataItems),
                   ],
-                  if (state != null) ...[
+                  if (ownerStateLabel != null) ...[
                     const SizedBox(height: MakoloSpacing.xs),
-                    MakoloStatus(
-                      label: journeyStateLabel ?? spaceStateLabel(state),
-                    ),
+                    MakoloStatus(label: ownerStateLabel),
                   ],
                   if (activityTitle != null && activityTitle != title)
                     Text(activityTitle),
@@ -595,6 +603,17 @@ class _SpaceWorkSurfaceState extends State<SpaceWorkSurface> {
                           '${_string(nextDate['start_date']) == null ? '' : ' · ${nextDate['start_date']}'}',
                         ),
                       ),
+                  if (route != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: MakoloSpacing.sm),
+                      child: Text(
+                        destination!,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                      ),
+                    ),
                   if (canOpenDayOf)
                     MakoloActionButton(
                       appearance: MakoloActionAppearance.quiet,
@@ -607,7 +626,7 @@ class _SpaceWorkSurfaceState extends State<SpaceWorkSurface> {
                 ],
               ),
             ),
-            if (route != null || canOpenDayOf)
+            if (route != null)
               Padding(
                 padding: const EdgeInsets.only(left: MakoloSpacing.sm, top: 2),
                 child: Icon(

@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.views.generic import TemplateView
 
 from core.api.personal_projections import build_personal_now_projection, now_continuation_offset
-from core.api.now_acquisition import NowTraversalChanged
+from core.api.now_acquisition import NowTraversalChanged, now_title_query, now_category
 
 
 def _deadline_label(timing):
@@ -368,10 +368,14 @@ def _now_web_context(data, *, context="profile"):
         continuation.get("state") if isinstance(continuation, dict) else None
     )
     traversal = data.get("coverage_scope") or {}
+    scope_kind = traversal.get("kind")
+    targeted = scope_kind in {"owner_title_search", "owner_category_search"}
     traversal_start = (
-        traversal.get("started_at") if traversal.get("kind") == "owner_traversal" else None
+        traversal.get("started_at") if targeted or scope_kind == "owner_traversal" else None
     )
     coverage = data.get("coverage_state") or "unknown"
+    if targeted and coverage == "complete":
+        coverage = "partial"
     if coverage == "complete" and not traversal_start:
         coverage = "unknown"
     if coverage not in {"partial", "complete", "unknown"}:
@@ -386,7 +390,8 @@ def _now_web_context(data, *, context="profile"):
         or selection_state == "unknown"
     )
     is_calm = (
-        data.get("actor_attention_state") == "calm"
+        not targeted
+        and data.get("actor_attention_state") == "calm"
         and coverage != "partial"
         and selection_state == "empty"
         and terminal_state == "empty"
@@ -408,6 +413,9 @@ def _now_web_context(data, *, context="profile"):
         selection_reason=selection.get("reason") or "",
         coverage_state=coverage,
         traversal_start=traversal_start,
+        targeted=targeted,
+        search_query=traversal.get("query") or "",
+        category=traversal.get("category") or "",
         continuation_state=continuation_state,
         continuation_token=(continuation.get("token") if isinstance(continuation, dict) else None),
     )
@@ -419,7 +427,7 @@ class MatureParticipantHomeView(LoginRequiredMixin, TemplateView):
 
     def get_template_names(self):
         if (
-            self.request.GET.get("continuation")
+            any(key in self.request.GET for key in ("continuation", "q", "category"))
             and self.request.headers.get("X-Requested-With") == "XMLHttpRequest"
         ):
             return ["core/_now_page_fragment.html"]
@@ -427,9 +435,11 @@ class MatureParticipantHomeView(LoginRequiredMixin, TemplateView):
 
     def get(self, request, *args, **kwargs):
         try:
+            self._now_query = now_title_query(request.GET.get("q"))
+            self._now_category = now_category(request.GET.get("category"))
             self._now_offset = now_continuation_offset(
                 request.GET.get("continuation"),
-                profile=request.user,
+                profile=request.user, title_query=self._now_query, category=self._now_category,
             )
         except (signing.BadSignature, KeyError, ValueError, TypeError):
             return HttpResponseBadRequest("Suite de résultats indisponible.")
@@ -447,6 +457,7 @@ class MatureParticipantHomeView(LoginRequiredMixin, TemplateView):
             self.request.user,
             observed_at=observed_at,
             continuation_offset=getattr(self, "_now_offset", 0),
+            title_query=self._now_query, category=self._now_category,
         )
         context["home"] = _now_web_context(data)
         return context

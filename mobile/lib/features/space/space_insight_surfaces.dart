@@ -37,6 +37,8 @@ class SpacePilotSurface extends StatelessWidget {
         ? analytics['activity_metrics'] as List
         : const [];
     final coverage = spaceMap(analytics['coverage']);
+    final observedEvents = spaceMap(analytics['observed_events']);
+    final coverageLabel = _pilotCoverageLabel(coverage);
     final generated = DateTime.tryParse(
       spaceText(analytics['generated_at']) ?? '',
     )?.toLocal();
@@ -101,11 +103,9 @@ class SpacePilotSurface extends StatelessWidget {
                         ),
                       if (spaceMap(signal['coverage'])
                           case final Map<String, dynamic> signalCoverage)
-                        if (signalCoverage['kind'] == 'latest_visible_events' &&
-                            signalCoverage['limit'] is num)
-                          Text(
-                            'Constat limité aux ${signalCoverage['limit']} derniers événements accessibles.',
-                          ),
+                        if (_pilotCoverageLabel(signalCoverage)
+                            case final String label)
+                          Text(label),
                       if (spaceMap(signal['contributors'])
                           case final Map<String, dynamic> contributors)
                         _WaitlistContributors(
@@ -144,13 +144,7 @@ class SpacePilotSurface extends StatelessWidget {
         MakoloExpansionStorageBoundary(
           child: ExpansionTile(
             title: const Text('Mesures des événements'),
-            subtitle:
-                coverage?['kind'] == 'latest_visible_events' &&
-                    coverage?['limit'] is num
-                ? Text(
-                    'Jusqu’à ${coverage!['limit']} derniers événements accessibles',
-                  )
-                : null,
+            subtitle: coverageLabel == null ? null : Text(coverageLabel),
             children: [
               for (final value in metrics)
                 if (spaceMap(value) case final Map<String, dynamic> metric)
@@ -158,10 +152,26 @@ class SpacePilotSurface extends StatelessWidget {
             ],
           ),
         ),
+        if (observedEvents != null &&
+            (observedEvents['state'] != 'known' ||
+                (observedEvents['items'] is List &&
+                    (observedEvents['items'] as List).isNotEmpty)))
+          MakoloExpansionStorageBoundary(
+            child: ExpansionTile(
+              title: const Text('Examiner les événements couverts'),
+              children: [
+                _ObservedEventRows(
+                  observation: observedEvents,
+                  onInspectActivity: onInspectActivity,
+                ),
+              ],
+            ),
+          ),
         if (money.isNotEmpty)
           MakoloExpansionStorageBoundary(
             child: ExpansionTile(
               title: const Text('Montants par devise'),
+              subtitle: const Text('Événements couverts par ces mesures'),
               children: [
                 for (final value in money)
                   if (spaceMap(value) case final Map<String, dynamic> row)
@@ -176,6 +186,85 @@ class SpacePilotSurface extends StatelessWidget {
               ],
             ),
           ),
+      ],
+    );
+  }
+}
+
+String? _pilotCoverageLabel(Map<String, dynamic>? coverage) {
+  if (coverage?['kind'] != 'latest_visible_events') return null;
+  final count = coverage?['observed_count'];
+  if (count is int && coverage?['state'] == 'complete') {
+    if (count == 0) return 'Aucun événement accessible dans ce périmètre.';
+    return count == 1
+        ? 'L’événement accessible est couvert.'
+        : 'Les $count événements accessibles sont couverts.';
+  }
+  if (count is int && coverage?['state'] == 'partial') {
+    return '$count événements couverts ; d’autres ne sont pas inclus.';
+  }
+  final limit = coverage?['limit'];
+  return limit is num ? 'Jusqu’à $limit derniers événements accessibles' : null;
+}
+
+/// Event-level rows already projected by Analytics. Separate Work authority
+/// is represented only by a disclosed work_ref, never derived from a count.
+class _ObservedEventRows extends StatelessWidget {
+  const _ObservedEventRows({
+    required this.observation,
+    this.onInspectActivity,
+  });
+
+  final Map<String, dynamic> observation;
+  final void Function(String activityId)? onInspectActivity;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = observation['items'];
+    final labels = MaterialLocalizations.of(context);
+    if (rows is! List || rows.isEmpty) {
+      return const Text('Le détail des événements n’est pas établi.');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final raw in rows)
+          if (spaceMap(raw) case final Map<String, dynamic> row)
+            if (spaceText(row['title']) case final String title)
+              Builder(
+                builder: (context) {
+                  final start = DateTime.tryParse(
+                    spaceText(row['start_at']) ?? '',
+                  )?.toLocal();
+                  final ref = spaceMap(row['work_ref']);
+                  final id = ref?['kind'] == 'activity'
+                      ? spaceText(ref?['id'])
+                      : null;
+                  String number(String key) =>
+                      row[key] is int ? '${row[key]}' : 'Inconnu';
+                  return ListTile(
+                    title: Text(title),
+                    subtitle: Text([
+                      if (start != null)
+                        'Début : ${labels.formatMediumDate(start)}',
+                      'Accès actifs : ${number('active_tickets')}',
+                      'Accès utilisés : ${number('used_tickets')}',
+                      'Commandes confirmées : ${number('confirmed_orders')}',
+                      'Demandes en attente : ${number('waitlist_waiting')}',
+                      if (id != null && onInspectActivity != null)
+                        'Voir l’activité liée',
+                    ].join('\n')),
+                    trailing: id != null && onInspectActivity != null
+                        ? const Icon(Icons.chevron_right_rounded)
+                        : null,
+                    onTap: id != null && onInspectActivity != null
+                        ? () => onInspectActivity!(id)
+                        : null,
+                  );
+                },
+              ),
+        if (observation['state'] != 'known')
+          const Text('Le détail de certaines mesures n’est pas établi.'),
       ],
     );
   }

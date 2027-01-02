@@ -1031,23 +1031,37 @@ class ConversationInvitationListAPIView(ConversationProfileScopeMixin, PrivateNo
         invitations = invitations[:limit]
         collective = collective_invitation_inbox(request.user, limit=limit + 1)
         more_collective = len(collective) > limit
-        from .contact_start import pending_contact_requests, pending_sent_contact_requests
-        contacts = list(pending_contact_requests(actor=request.user, limit=limit + 1))
-        sent_contacts = list(pending_sent_contact_requests(actor=request.user, limit=limit + 1))
+        from .contact_start import page_pending_contacts, ContactCursorInvalid
+        try:
+            contact_page = page_pending_contacts(
+                actor=request.user, direction="received", limit=limit,
+                cursor=request.query_params.get("contacts_received"),
+            )
+            sent_page = page_pending_contacts(
+                actor=request.user, direction="sent", limit=limit,
+                cursor=request.query_params.get("contacts_sent"),
+            )
+        except ContactCursorInvalid as exc:
+            raise DRFValidationError({"cursor": "Cette suite de demandes est indisponible."}) from exc
+        contacts = contact_page["rows"]
+        sent_contacts = sent_page["rows"]
         return Response({
             "viewer_profile_id": str(request.user.pk),
             "contact_requests": [{
                 "id": str(item.pk), "sender": item.sender.username,
                 "message": item.message, "intent": item.get_intent_display(),
                 "status": item.status, "created_at": item.created_at,
-            } for item in contacts[:limit]],
-            "more_contact_requests": len(contacts) > limit,
+                "can_accept": item.can_accept,
+            } for item in contacts],
+            "more_contact_requests": bool(contact_page["next_cursor"]),
+            "contact_requests_next": contact_page["next_cursor"],
             "sent_contact_requests": [{
                 "id": str(item.pk), "recipient": item.recipient.username,
                 "message": item.message, "intent": item.get_intent_display(),
                 "status": item.status, "created_at": item.created_at,
-            } for item in sent_contacts[:limit]],
-            "more_sent_contact_requests": len(sent_contacts) > limit,
+            } for item in sent_contacts],
+            "more_sent_contact_requests": bool(sent_page["next_cursor"]),
+            "sent_contact_requests_next": sent_page["next_cursor"],
             "results": [
                 {
                     "id": str(invitation.pk),

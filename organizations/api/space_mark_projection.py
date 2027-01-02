@@ -14,7 +14,11 @@ from activities.selectors import occurrence_with_places
 from authorization.constants import PermissionCode
 from authorization.services import can
 from authorization.selectors import has_direct_space_permission
-from core.mark_orchestration import activity_creation_requested, explicit_mark_collection_subject
+from core.mark_orchestration import (
+    activity_creation_requested,
+    explicit_mark_collection_subject,
+    explicit_mark_multi_intent_message,
+)
 from operations.space_day_of import build_space_operator_day_of
 from organizations.models import SpaceArchetype
 from organizations.services import add_or_update_member, find_user_for_team
@@ -86,6 +90,15 @@ def orchestrate_space_mark(*, profile, space, input_kind, value, context, observ
             intent="unsupported_input",
             message="Saisissez votre demande par écrit.",
             result={"reason": "input_kind_not_supported"},
+        )
+
+    multi_intent = explicit_mark_multi_intent_message(value, collective=True)
+    if multi_intent:
+        return _response(
+            state="needs_clarification",
+            intent="clarify_multiple_requests",
+            message=multi_intent,
+            question={"code": "multiple_requests", "summary": multi_intent, "options": []},
         )
 
     folded = _fold(value)

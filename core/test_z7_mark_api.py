@@ -49,6 +49,45 @@ class Z7MakoloMarkAPIContractTests(TestCase):
             format="json",
         )
 
+    def test_explicit_multiple_requests_keep_original_text_and_do_not_execute_first_match(self):
+        self.client.force_authenticate(self.user)
+        cases = (
+            ("Ajouter une activité et retrouve mon passeport", "préparer une activité", "ouvrir votre passeport"),
+            ("Continue à chercher un cours et retrouve mon passeport", "préparer une veille", "ouvrir votre passeport"),
+            ("Mes projets ; mes démarches", "consulter vos projets", "consulter vos démarches"),
+        )
+        activities = Activity.objects.count()
+        watches = DiscoveryWatch.objects.count()
+        for text, first, second in cases:
+            with self.subTest(text=text):
+                response = self._post(text)
+                self.assertEqual(response.status_code, 200)
+                data = response.json()["data"]
+                self.assertEqual(data["state"], "needs_clarification")
+                self.assertEqual(data["question"]["code"], "multiple_requests")
+                self.assertIn(first, data["message"])
+                self.assertIn(second, data["message"])
+                self.assertIsNone(data["handoff"])
+                self.assertIsNone(data["action"])
+        self.assertEqual(Activity.objects.count(), activities)
+        self.assertEqual(DiscoveryWatch.objects.count(), watches)
+
+        browser = Client()
+        browser.force_login(self.user)
+        text = cases[0][0]
+        page = browser.post(reverse("core:makolo-mark"), {"intent": text})
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, text)
+        self.assertContains(page, "préparer une activité")
+        self.assertContains(page, "ouvrir votre passeport")
+
+    def test_single_watch_with_conjunction_is_not_split_into_multiple_requests(self):
+        self.client.force_authenticate(self.user)
+        response = self._post("Continue à chercher Python et Django")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"]["state"], "completed")
+        self.assertEqual(DiscoveryWatch.objects.filter(owner=self.user).count(), 1)
+
     def test_explicit_creation_and_plural_collections_open_owner_without_mutation(self):
         self.client.force_authenticate(self.user)
         cases = (

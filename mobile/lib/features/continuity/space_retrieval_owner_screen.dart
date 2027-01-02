@@ -79,11 +79,14 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
     if (!_actorValid) return;
     // This is an explicit Métier destination, not a generic Navigator back:
     // the previous route may be Search, History or a nested N3.
+    final criteria = GoRouterState.of(context).uri.queryParameters;
     context.go(
       spaceWorkReturnRoute(
         slug: widget.spaceActor.space.slug,
         section: _workSection,
         fromCollection: widget.fromWorkCollection,
+        query: criteria['q'] ?? '',
+        titleOnly: criteria['title_only'] == '1',
       ),
     );
   }
@@ -210,7 +213,7 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
     }
     return {
       'title': item!['title'],
-      'type': payload['primary_business_label'],
+      'type': spaceText(spaceMap(item['context'])?['work_label']) ?? _depthTitle,
       'status': item['state'],
       'summary': item['summary'],
       'timing': item['timing'],
@@ -343,6 +346,9 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
       'status': payload['status'],
       'summary': activity is Map ? activity['title'] : null,
       'timing': payload['cancelled_at'],
+      'context': {
+        'owner_state_label': spaceMap(selected?['context'])?['owner_state_label'],
+      },
       'owner_depth': selected?['owner_depth'],
       'space_archetype': work['archetype'],
     };
@@ -455,9 +461,10 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
                   section: _workSection,
                   fromCollection: widget.fromWorkCollection,
                 );
-                final journeyStateLabel = widget.kind == 'journey'
-                    ? spaceText(itemContext?['owner_state_label'])
-                    : null;
+                final ownerStateLabel = spaceWorkDisplayState(
+                  data['status'],
+                  itemContext,
+                );
                 final milestone = widget.kind == 'journey'
                     ? spaceMap(itemContext?['journey_milestone'])
                     : null;
@@ -478,14 +485,13 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
                     MakoloDetailHeader(
                       title: spaceText(data['title']) ?? 'Détail',
                       eyebrow: spaceText(data['type']),
-                      subtitle: spaceText(data['summary']),
-                      status: spaceText(data['status']) == null
+                      subtitle: spaceText(data['summary']) ==
+                              spaceText(data['title'])
                           ? null
-                          : MakoloStatus(
-                              label:
-                                  journeyStateLabel ??
-                                  spaceStateLabel(data['status'] as String),
-                            ),
+                          : spaceText(data['summary']),
+                      status: ownerStateLabel == null
+                          ? null
+                          : MakoloStatus(label: ownerStateLabel),
                     ),
                     if (data['crm'] case final Map<String, dynamic> crm)
                       SpaceCrmContactTags(
@@ -669,10 +675,28 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
                     if (activityRoute != null)
                       ListTile(
                         title: Text(
-                          spaceText(activity?['title']) ?? 'Activité liée',
+                          spaceText(activity?['title']) == spaceText(data['title'])
+                              ? 'Voir l’activité liée'
+                              : spaceText(activity?['title']) ?? 'Activité liée',
                         ),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: () => context.push(activityRoute),
+                        onTap: () {
+                          final criteria = GoRouterState.of(context)
+                              .uri.queryParameters;
+                          final linked = Uri.parse(activityRoute);
+                          final fields = {
+                            ...linked.queryParameters,
+                            if (widget.fromWorkCollection &&
+                                (criteria['q'] ?? '').isNotEmpty)
+                              'q': criteria['q']!,
+                            if (widget.fromWorkCollection &&
+                                criteria['title_only'] == '1')
+                              'title_only': '1',
+                          };
+                          context.push(fields.isEmpty
+                              ? activityRoute
+                              : linked.replace(queryParameters: fields).toString());
+                        },
                       ),
                     if (data['presentation']
                         case final MpsPresentationPackage package)

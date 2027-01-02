@@ -21,23 +21,48 @@
     <a href="?tab=for-me" {% if tab == 'for-me' %}aria-current="page"{% endif %}>À traiter</a>
     <a href="?tab=archived" {% if tab == 'archived' %}aria-current="page"{% endif %}>Archives</a>
   </nav>
-  {% if pending_contact_requests %}
-    <section aria-labelledby="contact-requests-heading" class="mb-7 space-y-3">
-      <h2 id="contact-requests-heading" class="text-base font-extrabold">Demandes de contact</h2>
-      {% for contact in pending_contact_requests %}
-      <article class="mk-panel space-y-2 px-5 py-4">
-        <p class="font-semibold">@{{ contact.sender.username }}</p>
+  {% for section in contact_sections %}
+    {% if section.rows or section.current %}
+    <section id="contacts-{{ section.direction }}" aria-labelledby="contacts-heading-{{ section.direction }}" class="mb-7 space-y-3">
+      <h2 id="contacts-heading-{{ section.direction }}" class="text-base font-extrabold">{% if section.direction == "received" %}Demandes de contact reçues{% else %}Demandes de contact envoyées{% endif %}</h2>
+      {% for contact in section.rows %}
+      <article class="mk-panel space-y-2 px-5 py-4" data-contact-request="{{ contact.pk }}">
+        {% if section.direction == "received" %}
+        <p class="font-semibold">{% if contact.sender.username_configured %}@{{ contact.sender.username }}{% else %}Profil Makolo{% endif %}</p>
+        {% else %}
+        <p class="font-semibold">À {% if contact.recipient.username_configured %}@{{ contact.recipient.username }}{% else %}un Profil Makolo{% endif %}</p>
+        <p class="text-sm" style="color:var(--mk-muted)">En attente de réponse</p>
+        {% endif %}
         <p>{{ contact.get_intent_display }}</p>
-        <p>{{ contact.message }}</p>
+        <p style="overflow-wrap:anywhere">{{ contact.message }}</p>
+        <p class="text-xs" style="color:var(--mk-muted)">{{ contact.created_at|date:'d/m/Y à H:i' }}</p>
+        {% if section.direction == "received" %}
         <form method="post" action="{% url 'conversations:contact-respond' contact.pk %}" class="flex flex-wrap gap-2">
           {% csrf_token %}
+          <input type="hidden" name="return_tab" value="{{ tab }}">
+          <input type="hidden" name="return_received" value="{{ section.return_received }}">
+          <input type="hidden" name="return_sent" value="{{ section.return_sent }}">
           <button class="mk-action-button" data-variant="secondary" name="decision" value="decline" type="submit">Refuser</button>
+          {% if contact.can_accept %}
           <button class="mk-action-button" data-variant="primary" name="decision" value="accept" type="submit">Accepter et ouvrir</button>
+          {% else %}
+          <span class="text-sm" style="color:var(--mk-muted)">Acceptation indisponible</span>
+          {% endif %}
         </form>
+        {% endif %}
       </article>
+      {% empty %}
+      <p role="status">Plus de demandes en attente dans cette suite.</p>
       {% endfor %}
+      {% if section.next_url or section.latest_url %}
+      <nav class="flex flex-wrap gap-2" aria-label="{% if section.direction == 'received' %}Suite des demandes reçues{% else %}Suite des demandes envoyées{% endif %}">
+        {% if section.latest_url %}<a class="mk-action-button" data-variant="secondary" href="{{ section.latest_url }}#contacts-{{ section.direction }}">Revenir aux plus récentes</a>{% endif %}
+        {% if section.next_url %}<a class="mk-action-button" data-variant="secondary" href="{{ section.next_url }}#contacts-{{ section.direction }}">Afficher les demandes suivantes</a>{% endif %}
+      </nav>
+      {% endif %}
     </section>
-  {% endif %}
+    {% endif %}
+  {% endfor %}
   {% if not q and pending_invitations %}
     <section aria-labelledby="pending-invitations-heading" class="mb-7">
       <h2 id="pending-invitations-heading" class="mb-3 text-base font-extrabold">Invitations</h2>

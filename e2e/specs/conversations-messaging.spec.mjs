@@ -283,6 +283,8 @@ test('Web delivery requires durable cache and reads require real message interac
 });
 
 test('dedicated conversations has a separate person picker and no duplicate panel @mobile', async ({page}) => {
+  // This scenario now includes receipt reload and a second Profile decision.
+  test.setTimeout(60_000);
   await page.setViewportSize({width:390,height:844});
   await login(page,'owner@e2e.makolo.test');
   await expect(page.locator('.mk-messaging-launch')).toBeVisible();
@@ -308,4 +310,32 @@ test('dedicated conversations has a separate person picker and no duplicate pane
   await expect(page.getByRole('button',{name:'Envoyer la demande'})).toBeVisible();
   await expectNoSeriousAxeViolations(page);
   expect(await page.locator('body').evaluate(node=>node.scrollWidth)).toBeLessThanOrEqual(390);
+
+  const message = 'Recette synthétique : demande de contact à relire';
+  await page.locator('#contact-intent').selectOption('question');
+  await page.getByLabel('Votre message').fill(message);
+  await page.getByRole('button',{name:'Envoyer la demande'}).click();
+  await expect(page).toHaveURL(/\/conversations\/$/);
+  const sent = page.locator('#contacts-sent');
+  const receipt = sent.locator('[data-contact-request]').filter({hasText:message});
+  await expect(receipt).toContainText('En attente de réponse');
+  await expect(receipt.getByRole('button',{name:'Accepter et ouvrir'})).toHaveCount(0);
+  await page.reload();
+  await expect(receipt).toBeVisible();
+  await page.getByRole('link',{name:'Nouvelle conversation'}).click();
+  await page.getByLabel('Nom ou identifiant Makolo').fill('e2e-participant');
+  await page.getByRole('button',{name:'Rechercher',exact:true}).click();
+  await page.getByRole('link',{name:/@e2e-participant/}).click();
+  await expect(page.getByText('Demandes déjà en attente :')).toBeVisible();
+  await expect(page.locator('#contact-intent option[value="question"]')).toHaveCount(0);
+  await expect(page.locator('#contact-intent option[value="collaboration"]')).toHaveCount(1);
+
+  // End the synthetic pending request via its actual recipient, not a fixture reset.
+  await logout(page);
+  await login(page,'participant@e2e.makolo.test');
+  await page.goto('/conversations/');
+  const received = page.locator('#contacts-received [data-contact-request]').filter({hasText:message});
+  await expect(received).toBeVisible();
+  await received.getByRole('button',{name:'Refuser',exact:true}).click();
+  await expect(page.locator('#contacts-received [data-contact-request]').filter({hasText:message})).toHaveCount(0);
 });

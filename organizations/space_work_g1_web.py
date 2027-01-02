@@ -262,7 +262,10 @@ class SpaceWorkG1DepthView(SpaceWebMixin):
             journey = Journey.objects.filter(pk=identity, activity=activity).first()
             if journey is None:
                 raise Http404
-            owner_status = journey.get_status_display()
+            owner_status = (
+                (selection.get("context") or {}).get("owner_state_label")
+                or journey.get_status_display()
+            )
 
         context.update({
             "work_depth": {

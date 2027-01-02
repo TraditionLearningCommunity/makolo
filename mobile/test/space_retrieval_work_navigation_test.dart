@@ -78,6 +78,7 @@ Future<GoRouter> _mount(
             'source': {'kind': query['kind'], 'id': query['id']},
             'title': isOccurrence ? 'Session lundi' : 'Programme du collectif',
             'context': {
+              if (isOccurrence) 'owner_state_label': 'Réalisation prévue',
               if (isOccurrence)
                 'activity': {'id': 'act-1', 'title': 'Programme lié'},
             },
@@ -150,11 +151,32 @@ void main() {
     expect(router.canPop(), isFalse);
     expect(find.widgetWithText(AppBar, 'Réalisation'), findsOneWidget);
     expect(find.text('Session lundi'), findsOneWidget);
+    expect(find.text('Réalisation prévue'), findsOneWidget);
     expect(find.text('Retour à Métier'), findsNothing);
     expect(find.byTooltip('Navigation'), findsNothing);
     await tester.tap(find.byTooltip('Ouvrir la collection Métier'));
     await tester.pumpAndSettle();
     expect(find.text('Collection upcoming'), findsOneWidget);
+  });
+
+  testWidgets('Direct collection return preserves presentation-only criteria', (
+    tester,
+  ) async {
+    final initial = spaceWorkOwnerRoute(
+      slug: 'atelier',
+      kind: 'occurrence',
+      id: 'occ-1',
+      section: 'upcoming',
+      fromCollection: true,
+      query: 'École',
+      titleOnly: true,
+    )!;
+    final router = await _mount(tester, initialLocation: initial);
+    await tester.tap(find.byTooltip('Ouvrir la collection Métier'));
+    await tester.pumpAndSettle();
+    final uri = router.routeInformationProvider.value.uri;
+    expect(uri.path, '/space/atelier/work/upcoming');
+    expect(uri.queryParameters, {'q': 'École', 'title_only': '1'});
   });
 
   testWidgets('Direct denied N3 still returns to canonical Work root', (

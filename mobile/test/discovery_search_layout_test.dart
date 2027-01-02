@@ -63,6 +63,62 @@ Future<void> _seed(ProfileStore store, DiscoveryQuery query) async {
 }
 
 void main() {
+  PresentationHarness.testWithLocalStorage(
+    'collective Discovery keeps internal filters without unusable personal external commands',
+    (tester) async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, 'profile-a');
+      final tokens = MemoryTokenStore(
+        session: const AuthSession(
+          accessToken: 'synthetic-access',
+          refreshToken: 'synthetic-refresh',
+          profileId: 'profile-a',
+        ),
+      );
+      final api = MakoloApiClient(
+        baseUri: Uri.parse('https://makolo.invalid/'),
+        tokenStore: tokens,
+        dio: MockClient(
+          (_) async => const MockResponse('{"code":"server_error"}', 500),
+        ).dio,
+      );
+      addTearDown(api.close);
+      final discovery = DiscoveryRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+        api: api,
+        sync: SyncEngine(
+          api: api, store: store, database: database, profileId: 'profile-a',
+        ),
+      );
+      await PresentationHarness.pump(
+        tester,
+        viewport: const Size(320, 720),
+        brightness: Brightness.dark,
+        textScale: 2,
+        child: DiscoverySearchScreen(
+          repository: discovery,
+          initialQuery: const DiscoveryQuery(
+            text: 'concert', spaceId: 'space-a', spaceSlug: 'space-a',
+          ),
+          onOpenActivity: (_) {},
+          onOpenItem: (_, _) {},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('discover-search-field')), findsOneWidget);
+      expect(find.byKey(const Key('discover-search-categories')), findsOneWidget);
+      expect(find.byKey(const Key('discover-search-filter-toggle')), findsOneWidget);
+      expect(find.byKey(const Key('discover-search-clarify')), findsNothing);
+      expect(find.byKey(const Key('discover-search-sources')), findsNothing);
+      expect(find.text('Frais possibles selon le service connecté.'), findsNothing);
+      expect(discovery.activeExploration.isSpace, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final (brightness, textScale) in [
     (Brightness.light, 1.0),
     (Brightness.dark, 2.0),

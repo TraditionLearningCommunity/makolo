@@ -426,8 +426,9 @@ class DiscoveryRepository {
   /// No offline queue or persistence: research is billed only by an explicit
   /// owner call and its results stay contextual to this search.
   Future<DiscoverySourceResearch> researchSources(String text) async {
-    final response = (await api.post(
+    final response = (await api.postForProfile(
       'api/v1/discovery/research/',
+      expectedProfileId: profileId,
       body: {'q': text.trim()},
     )).jsonObject();
     final meta = response['meta'];
@@ -478,6 +479,9 @@ class DiscoveryRepository {
   /// One explicit server-side Intelligence attempt; never stored in Drift,
   /// an outbox, or the Profile's projection history.
   Future<DiscoveryClarification> clarifySearch(DiscoveryQuery query) async {
+    if (query.isSpace) {
+      throw const FormatException('Clarification indisponible dans ce contexte.');
+    }
     const allowed = {
       'q',
       'place',
@@ -497,8 +501,9 @@ class DiscoveryRepository {
       for (final entry in query.parameters.entries)
         if (allowed.contains(entry.key)) entry.key: entry.value,
     };
-    final response = (await api.post(
+    final response = (await api.postForProfile(
       'api/v1/discovery/clarify/',
+      expectedProfileId: profileId,
       body: {'criteria': input},
     )).jsonObject();
     if (response['meta'] is! Map ||
@@ -542,12 +547,12 @@ class DiscoveryRepository {
     if (query.isSpace && (query.spaceId == null || query.spaceId!.isEmpty)) {
       throw const FormatException('Missing verified Space actor');
     }
+    final path =
+        '${query.path}${query.path.contains('?') ? '&' : '?'}collection_shape=results_only';
     return SyncSourceDefinition(
       sourceKey: 'discovery:${query.fingerprint}',
       owner: 'Discovery',
-      path: query.page == 1
-          ? '${query.path}${query.path.contains('?') ? '&' : '?'}include_spatial_index=compact'
-          : query.path,
+      path: query.page == 1 ? '$path&include_spatial_index=compact' : path,
       projectionKind: itemsProjectionKind,
       resourceKey: query.fingerprint,
       category: SyncSourceCategory.collection,
@@ -1934,7 +1939,7 @@ class DiscoveryRepository {
   }) async {
     final path = 'api/v1/discovery/items/$family/$id/saved/';
     final response = saved
-        ? await api.put(path)
+        ? await api.putForProfile(path, expectedProfileId: profileId)
         : await api.delete(path, expectedProfileId: profileId);
     if (!saved && response.statusCode == 204) {
       // The owner removed this Profile's saved intent, but the subject is

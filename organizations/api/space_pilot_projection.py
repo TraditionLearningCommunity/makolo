@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from analytics_app.services import build_portfolio_analytics, build_space_activity_analytics
+from analytics_app.services import (
+    PORTFOLIO_EVENT_LIMIT, build_portfolio_analytics, build_space_activity_analytics,
+)
 from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
 
@@ -18,52 +20,87 @@ def _metric(key, value, *, unit="count", period=None):
     }
 
 
-def _waiting_contributors(analytics, *, profile, space, waiting):
-    """Decompose exactly the same owner observation; no second waitlist query."""
+def _event_coverage(analytics):
+    """The owner can establish completion only at selection time."""
+    result = {"kind": "latest_visible_events", "limit": PORTFOLIO_EVENT_LIMIT}
+    raw = analytics.get("event_coverage")
+    if (isinstance(raw, dict)
+            and raw.get("kind") == result["kind"]
+            and raw.get("limit") == result["limit"]
+            and raw.get("state") in {"complete", "partial"}
+            and type(raw.get("observed_count")) is int
+            and 0 <= raw["observed_count"] <= PORTFOLIO_EVENT_LIMIT
+            and raw["observed_count"] == analytics.get("events_count")
+            and (raw["state"] != "partial" or raw["observed_count"] == PORTFOLIO_EVENT_LIMIT)):
+        result.update(state=raw["state"], observed_count=raw["observed_count"])
+    return result
+
+
+def _observed_events(analytics, *, profile, space):
+    """Inspectable rows of the same owner cohort, without personal or financial facts."""
     cards = analytics.get("event_cards")
-    if not isinstance(cards, list) or len(cards) > 40:
-        return {"state": "unavailable", "items": []}
-    rows = []
-    seen = set()
-    consistent = len(cards) == analytics.get("events_count") and len(cards) <= 40
+    unavailable = {"state": "unavailable", "items": []}
+    if not isinstance(cards, list) or len(cards) > PORTFOLIO_EVENT_LIMIT:
+        return unavailable
+    rows, seen = [], set()
+    consistent = len(cards) == analytics.get("events_count")
+    metrics = ("active_tickets", "used_tickets", "confirmed_orders", "waitlist_waiting")
     for card in cards:
         if not isinstance(card, dict):
             consistent = False
             continue
         event = card.get("event")
-        quantity = card.get("waitlist_waiting")
-        if (event is None or type(quantity) is not int or quantity < 0
-                or event.activity.space_id != space.pk or event.pk in seen):
+        if (event is None or event.activity.space_id != space.pk
+                or event.pk in seen
+                or any(type(card.get(key)) is not int or card[key] < 0 for key in metrics)):
             consistent = False
             continue
         seen.add(event.pk)
-        if quantity:
-            rows.append((event, quantity))
-    subtotal = sum(quantity for _, quantity in rows)
-    if subtotal > waiting or not rows:
-        return {"state": "unavailable", "items": []}
+        rows.append((event, card))
+    for key in metrics:
+        subtotal = sum(card[key] for _, card in rows)
+        total = analytics.get(key)
+        if type(total) is not int or total < 0 or subtotal > total:
+            return unavailable
+        consistent = consistent and subtotal == total
+    if not rows and (cards or not consistent):
+        return unavailable
     work_sections = space_activity_work_inspection_sections(
-        profile=profile, space=space,
-        activity_ids=[event.activity_id for event, _ in rows],
-    )
+        profile=profile, space=space, activity_ids=[event.activity_id for event, _ in rows],
+    ) if rows else {}
     items = []
-    for event, quantity in rows:
+    for event, card in rows:
         activity_id = str(event.activity_id)
         section = work_sections.get(activity_id)
         items.append({
             "id": str(event.pk),
             "title": event.activity.title,
-            "waiting_requests": quantity,
+            "start_at": event.start_at,
+            **{key: card[key] for key in metrics},
             **({"work_ref": {"kind": "activity", "id": activity_id, "section": section}}
                if section is not None else {}),
         })
+    return {"state": "known" if consistent else "partial", "items": items}
+
+
+def _waiting_contributors(observed_events, *, waiting):
+    """Reuse the same inspectable cohort, not a separate selection or query."""
+    rows = [
+        {"id": row["id"], "title": row["title"],
+         "waiting_requests": row["waitlist_waiting"],
+         **({"work_ref": row["work_ref"]} if "work_ref" in row else {})}
+        for row in observed_events["items"] if row["waitlist_waiting"] > 0
+    ]
+    subtotal = sum(row["waiting_requests"] for row in rows)
+    if subtotal > waiting or not rows:
+        return {"state": "unavailable", "items": []}
     return {
-        "state": "known" if consistent and subtotal == waiting else "partial",
-        "items": items,
+        "state": "known" if observed_events["state"] == "known" and subtotal == waiting else "partial",
+        "items": rows,
     }
 
 
-def _known_signals(analytics, *, profile, space):
+def _known_signals(analytics, *, coverage, observed_events):
     """Interpret established owner measurements without inferring trends or causes."""
     signals = []
     waiting = analytics.get("waitlist_waiting")
@@ -78,10 +115,10 @@ def _known_signals(analytics, *, profile, space):
             "uncertainty": "Ce constat ne prouve ni saturation globale, ni évolution dans le temps.",
             "owner": "Analytics",
             "source": {"kind": "portfolio_analytics", "metric": "waitlist_waiting"},
-            "coverage": {"kind": "latest_visible_events", "limit": 40},
+            "coverage": coverage,
             "period": None,
             "links": {"deep": "analytics"},
-            "contributors": _waiting_contributors(analytics, profile=profile, space=space, waiting=waiting),
+            "contributors": _waiting_contributors(observed_events, waiting=waiting),
         })
     return signals
 
@@ -151,7 +188,11 @@ def build_space_pilot_projection(*, profile, space):
                 }
             )
 
-        signals = _known_signals(analytics, profile=profile, space=space)
+        coverage = _event_coverage(analytics)
+        observed_events = _observed_events(analytics, profile=profile, space=space)
+        signals = _known_signals(
+            analytics, coverage=coverage, observed_events=observed_events,
+        )
         sections["analytics"] = {
             "state": state,
             "metrics": metrics,
@@ -161,10 +202,8 @@ def build_space_pilot_projection(*, profile, space):
             "signals": signals,
             "source": {"kind": "analytics", "id": str(space.pk)},
             "generated_at": analytics["generated_at"],
-            "coverage": {
-                "kind": "latest_visible_events",
-                "limit": 40,
-            },
+            "coverage": coverage,
+            "observed_events": observed_events,
             "links": {
                 "deep": f"/api/v1/analytics/overview/?organization={space.slug}"
             },
