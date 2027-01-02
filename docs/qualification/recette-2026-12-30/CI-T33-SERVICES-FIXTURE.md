@@ -1,6 +1,6 @@
 # T33 Services — Fixture PostgreSQL après nouveaux contrôles PP14
 
-Base a8af00f1328960b3ef4b53d82a03e4aa9ef7a9b4. CI source 334e4b8, job [164977399927](https://github.com/TraditionLearningCommunity/makolo/actions/runs/), segment « Payments and Services T33 PostgreSQL tests ». Journal officiel consulté : commande exacte
+Base a8af00f1328960b3ef4b53d82a03e4aa9ef7a9b4. CI source 334e4b8, job [164977399927](https://github.com/TraditionLearningCommunity/makolo/actions/runs/53272865796/job/164977399927), segment « Payments and Services T33 PostgreSQL tests ». Journal officiel consulté : commande exacte
 
     python manage.py test payments.test_task33_obligations payments.test_task33_concurrency services.test_task33_external_flows services.test_operator_external_outcome services.test_task33_concurrency
 
@@ -13,3 +13,10 @@ Correction test-only : retrait de serialized_rollback dans la seule classe T33 S
 Vérification des labels : le job commerce exécute la commande T33 ci-dessus ; les suites Services T31/T34A/T32 sont une autre commande distincte (base de test recréée), Commerce/Capacity une autre ; PP03 publication et PP01 création sont dans la fenêtre PostgreSQL core distincte. Ne pas fusionner ces commandes en prétendant résoudre le défaut. Le nouveau services.test_participant_submission_web peut être ajouté dans la même commande T33 après la correction, sans remplacer aucun label ni nouveau job : sa classe transactionnelle restaure ses données owner et ne recourt pas à la sérialisation globale. Réservé au montage root, le workflow n'est pas changé ici.
 
 Le code exact et le journal ont été consultés via GitHub. La correction n'est pas qualifiée PostgreSQL tant que les 27 tests historiques et PP14 ajoutés n'ont pas été exécutés sur le même moteur. Aucun environnement local inscriptible/PG dans cet agent ; SQLite ne démontre pas ce comportement de désérialisation PG ni ces courses. Aucun test sauté supplémentaire, aucun ref ou déploiement.
+
+
+## Rejeu PostgreSQL indépendant du 2 janvier 2027
+
+Sur le SHA #522 publié `b5f99b18a7f94118f6f0217b8c2dd489b4d3f87d`, archive Git exacte, PostgreSQL 16.16 natif et synthétique loopback, Python 3.12.16, Django 5.2.20, `DJANGO_ENV=test`, rôle et DB jetables. Premier démarrage du banc : extension pg_trgm absente du build local ; aucun test exécuté. Installation du module officiel de la même source 16.16 (aucune modification de migration ni contournement), nouveau lancer sur DB de test isolée.
+
+`python manage.py test payments.test_task33_obligations payments.test_task33_concurrency services.test_task33_external_flows services.test_operator_external_outcome services.test_participant_submission_web services.test_task33_concurrency subscriptions.test_lot3_enforcement subscriptions.test_lot5_team_concurrency --keepdb --noinput -v 1` : **43/43 PASS, aucun skip ni échec, 53.605 s hors migrations**, check propre. Les courses et trois tests T33 historiques réellement exécutés, la collision de fixture ne se reproduit pas. Journal SHA256 `09dedf4bddc404b07ee12972b4a63d482ece500ced769ca40970bf1832b4629f`, cluster arrêté proprement. La preuve locale est distincte du résultat CI distant. Aucun accès à données réelles, déploiement ni affaiblissement de contrôle.
