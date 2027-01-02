@@ -4,16 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../../design/action_controls.dart';
 
-import 'package:go_router/go_router.dart';
-
 import '../../data/local/profile_store.dart';
-import '../../design/behavior_states.dart';
 import '../../design/makolo_components.dart';
 import '../../design/makolo_patterns.dart';
 import '../../design/makolo_theme.dart';
 import '../../design/surface_states.dart';
 import '../../presentation/humanization.dart';
 import '../../presentation/projection_surface_adapter.dart';
+import '../../presentation/search/progressive_search_coordinator.dart';
 import '../../selectors/projection_selector.dart';
 import '../../sync/freshness.dart';
 import '../../sync/owner_source_state.dart';
@@ -44,6 +42,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
   String? _selectedHistoryKey;
   List<StoredProjection> _remotePages = [];
   bool _searching = false;
+  bool _searchPending = false;
+  bool _retrySearch = false;
+  bool _retrySearchMore = false;
+  bool _criteriaActive() => _query.isNotEmpty || _filter != 'all';
+  final _queryController = TextEditingController();
+  late final ProgressiveSearchCoordinator _searchCoordinator;
   int _searchGeneration = 0;
   bool _loadingMore = false;
   bool _loadFailed = false;
@@ -61,12 +65,71 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ? widget.initialFilter
         : 'all';
     _scroll.addListener(_checkEnd);
-    if (_filter != 'all') unawaited(_restoreCachedSearch());
+    _searchCoordinator = ProgressiveSearchCoordinator(
+      onSearch: (_) => _remoteSearch(),
+    );
+    if (_filter != 'all') {
+      unawaited(_restoreCachedSearch());
+      if (widget.repository.sync != null) {
+        _searchPending = true;
+        _searchCoordinator.changed();
+      }
+    }
     unawaited(_acquireOrRefresh());
   }
 
   @override
+  void didUpdateWidget(covariant HistoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository)) {
+      _searchCoordinator.invalidate();
+      _searchGeneration++;
+      _searching = false;
+      _searchPending = false;
+      _remoteHistory = null;
+      _remotePages = [];
+      _selectedHistoryKey = null;
+      _queryController.clear();
+      _query = '';
+      _filter =
+          const {'all', 'access', 'journey'}.contains(widget.initialFilter)
+          ? widget.initialFilter
+          : 'all';
+      _loadFailed = false;
+      _lastRequested = null;
+      _retrySearch = false;
+      _loadedView = null;
+      _mayLoadNext = false;
+      _loadingMore = false;
+      _refreshing = false;
+      _requestedInitialRefresh = false;
+      _acquiringHistory = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(_acquireOrRefresh());
+        if (_criteriaActive()) {
+          unawaited(_restoreCachedSearch());
+          if (widget.repository.sync != null) {
+            _searchPending = true;
+            _searchCoordinator.changed();
+          }
+        }
+      });
+    } else if (oldWidget.initialFilter != widget.initialFilter) {
+      final next =
+          const {'all', 'access', 'journey'}.contains(widget.initialFilter)
+          ? widget.initialFilter
+          : 'all';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _setCriteria(_query, next);
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    _searchCoordinator.dispose();
+    _queryController.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -79,6 +142,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         _loadFailed ||
         _loadingMore ||
         _searching ||
+        _searchPending ||
         current == null ||
         !current.hasMore) {
       return;
@@ -97,9 +161,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Future<void> _acquireOrRefresh() async {
     if (_requestedInitialRefresh) return;
     _requestedInitialRefresh = true;
-    final first = await widget.repository.readPage(offset: 0);
-    final source = await widget.repository.readFirstPageSource();
-    if (!mounted || source.invalidated) return;
+    final repo = widget.repository;
+    final first = await repo.readPage(offset: 0);
+    final source = await repo.readFirstPageSource();
+    if (!mounted || !identical(repo, widget.repository) || source.invalidated) {
+      return;
+    }
     if (first == null ||
         HistoryRepository.freshnessPolicy.evaluate(
               first,
@@ -109,59 +176,68 @@ class _HistoryScreenState extends State<HistoryScreen> {
             FreshnessState.fresh) {
       await _refreshFirst();
     }
-    if (mounted) unawaited(_acquireRemainingHistory());
+    if (mounted && identical(repo, widget.repository)) {
+      unawaited(_acquireRemainingHistory());
+    }
   }
 
   Future<void> _acquireRemainingHistory() async {
     if (_acquiringHistory) return;
     _acquiringHistory = true;
+    final repo = widget.repository;
     try {
       // Persist available owner pages directly into the Profile database.
-      await widget.repository.prepareHistoryOffline(
-        shouldContinue: () => mounted,
+      await repo.prepareHistoryOffline(
+        shouldContinue: () =>
+            mounted && identical(repo, widget.repository) && !_criteriaActive(),
       );
     } on Object {
       // Previously acquired pages remain visible on network failure.
     } finally {
-      _acquiringHistory = false;
+      if (identical(repo, widget.repository)) _acquiringHistory = false;
     }
   }
 
   Future<void> _refreshFirst() async {
     if (_refreshing) return;
+    final repo = widget.repository;
     setState(() {
       _refreshing = true;
       _loadFailed = false;
       _lastRequested = null;
     });
     try {
-      await widget.repository.refreshPage(offset: 0);
+      await repo.refreshPage(offset: 0);
     } on Object {
       // Existing pages remain readable.
     } finally {
-      if (mounted) setState(() => _refreshing = false);
+      if (mounted && identical(repo, widget.repository)) {
+        setState(() => _refreshing = false);
+      }
     }
   }
 
   Future<void> _loadMore(_HistoryView view) async {
     if (_loadingMore || !view.hasMore || _loadFailed) return;
+    final repo = widget.repository;
+    final generation = _searchGeneration;
     setState(() => _loadingMore = true);
     try {
-      await widget.repository.refreshPage(offset: view.nextOffset);
-      final received = await widget.repository.readPage(
-        offset: view.nextOffset,
-      );
+      await repo.refreshPage(offset: view.nextOffset);
+      final received = await repo.readPage(offset: view.nextOffset);
       if (received == null) {
         throw StateError('History continuation unavailable');
       }
     } on Object {
       // Keep the currently cached history for retry.
-      if (mounted) {
+      if (mounted &&
+          identical(repo, widget.repository) &&
+          generation == _searchGeneration) {
         _lastRequested = null;
         setState(() => _loadFailed = true);
       }
     } finally {
-      if (mounted) {
+      if (mounted && identical(repo, widget.repository)) {
         setState(() => _loadingMore = false);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _checkEnd();
@@ -200,12 +276,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
   };
 
   Future<void> _remoteSearch({bool more = false}) async {
-    if (_searching) return;
+    if (_searching || widget.repository.sync == null) return;
     final generation = ++_searchGeneration;
     final query = _query;
     final filter = _filter;
     setState(() {
       _searching = true;
+      _searchPending = false;
+      _retrySearch = false;
       if (!more) {
         _loadFailed = false;
         _lastRequested = null;
@@ -248,7 +326,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
           _filter == filter) {
         // Preserve the already available local History on remote failure.
         _lastRequested = null;
-        setState(() => _loadFailed = true);
+        setState(() {
+          _loadFailed = true;
+          _retrySearch = true;
+          _retrySearchMore = more;
+        });
       }
     } finally {
       if (mounted &&
@@ -260,6 +342,33 @@ class _HistoryScreenState extends State<HistoryScreen> {
           if (mounted) _checkEnd();
         });
       }
+    }
+  }
+
+  void _setCriteria(String query, String filter) {
+    if (_query == query && _filter == filter) return;
+    _searchCoordinator.invalidate();
+    setState(() {
+      _searchGeneration++;
+      _searching = false;
+      _searchPending = false;
+      _query = query;
+      _filter = filter;
+      _remoteHistory = null;
+      _remotePages = [];
+      _selectedHistoryKey = null;
+      _lastRequested = null;
+      _loadFailed = false;
+      _retrySearch = false;
+    });
+    if (_criteriaActive()) {
+      unawaited(_restoreCachedSearch());
+      if (widget.repository.sync != null) {
+        _searchPending = true;
+        _searchCoordinator.changed();
+      }
+    } else {
+      unawaited(_acquireRemainingHistory());
     }
   }
 
@@ -303,6 +412,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<StoredProjection>>(
+      key: ObjectKey(widget.repository),
       stream: widget.repository.watchCachedPages(),
       initialData: const [],
       builder: (context, pagesSnapshot) {
@@ -313,6 +423,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
             final pages = pagesSnapshot.data ?? const [];
             final source = sourceSnapshot.data ?? OwnerSourceState.unknown;
             if (source.invalidated) {
+              _searchCoordinator.invalidate();
+              _searchGeneration++;
+              _remoteHistory = null;
+              _remotePages = [];
+              _searching = false;
+              _searchPending = false;
+              _loadedView = null;
+              _mayLoadNext = false;
               return Scaffold(
                 appBar: AppBar(title: const Text('Historique')),
                 body: const Center(
@@ -351,6 +469,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             final effectiveView = _remoteHistory ?? view;
             _loadedView = effectiveView;
             _mayLoadNext =
+                widget.repository.sync != null &&
                 !source.invalidated &&
                 source.lastErrorCode == null &&
                 source.reachability != ReachabilityState.unreachable &&
@@ -388,13 +507,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 drafts: const [],
                 pendingOperations: const [],
               ),
-              availability: available
-                  ? effectiveView.items.isEmpty
-                        ? MakoloAvailabilityCue.empty
-                        : MakoloAvailabilityCue.content
-                  : _refreshing
-                  ? MakoloAvailabilityCue.loading
-                  : MakoloAvailabilityCue.initial,
+              // The search surface itself remains usable even if its
+              // owner rows have not been acquired or are empty. The text
+              // within it distinguishes unknown coverage from a result.
+              availability: MakoloAvailabilityCue.content,
               reachability: source.reachability,
               failure: source.lastErrorCode != null && available
                   ? MakoloFailureCue.recoverable
@@ -406,24 +522,18 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 title: const Text('Historique'),
                 actions: [
                   MakoloIconActionButton(
-                    tooltip: 'Rechercher dans Makolo',
-                    onPressed: () => context.push('/search'),
-                    icon: Icons.search,
-                  ),
-                  MakoloIconActionButton(
                     tooltip: 'Actualiser',
-                    onPressed: _refreshing ? null : _refreshFirst,
+                    onPressed: _refreshing || _searching
+                        ? null
+                        : _criteriaActive() && widget.repository.sync != null
+                        ? () => _searchCoordinator.changed(immediate: true)
+                        : _refreshFirst,
                     icon: Icons.refresh_rounded,
                   ),
                 ],
               ),
               body: MakoloSurfaceStateView(
                 state: surface,
-                empty: const MakoloEmptyState(
-                  title: 'Aucun historique à afficher',
-                  body: 'Vous retrouverez ici vos démarches et accès passés.',
-                ),
-                initialLoading: const SizedBox.expand(),
                 onRetry: _refreshFirst,
                 content: Row(
                   children: [
@@ -435,24 +545,33 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         padding: const EdgeInsets.all(MakoloSpacing.inner),
                         children: [
                           TextField(
-                            decoration: const InputDecoration(
+                            key: const Key('history-search-input'),
+                            controller: _queryController,
+                            maxLength: 120,
+                            textInputAction: TextInputAction.search,
+                            decoration: InputDecoration(
+                              counterText: '',
                               labelText: 'Rechercher dans mon historique',
-                              prefixIcon: Icon(Icons.search),
+                              prefixIcon: const Icon(Icons.search),
+                              suffixIcon: _query.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Effacer la recherche',
+                                      icon: const Icon(Icons.clear),
+                                      onPressed: () {
+                                        _queryController.clear();
+                                        _setCriteria('', _filter);
+                                      },
+                                    ),
                             ),
-                            onChanged: (value) {
-                              setState(() {
-                                _searchGeneration++;
-                                _searching = false;
-                                _query = value.trim();
-                                _remoteHistory = null;
-                                _remotePages = [];
-                                _selectedHistoryKey = null;
-                                _lastRequested = null;
-                                _loadFailed = false;
-                              });
-                              unawaited(_restoreCachedSearch());
+                            onChanged: (value) =>
+                                _setCriteria(value.trim(), _filter),
+                            onSubmitted: (_) {
+                              if (_criteriaActive() &&
+                                  widget.repository.sync != null) {
+                                _searchCoordinator.changed(immediate: true);
+                              }
                             },
-                            onSubmitted: (_) => _remoteSearch(),
                           ),
                           const SizedBox(height: 12),
                           Wrap(
@@ -472,37 +591,27 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                         : 'Démarches',
                                   ),
                                   selected: _filter == filter,
-                                  onSelected: (_) {
-                                    setState(() {
-                                      _searchGeneration++;
-                                      _searching = false;
-                                      _filter = filter;
-                                      _remoteHistory = null;
-                                      _remotePages = [];
-                                      _selectedHistoryKey = null;
-                                      _lastRequested = null;
-                                      _loadFailed = false;
-                                    });
-                                    unawaited(_restoreCachedSearch());
-                                  },
+                                  onSelected: (_) =>
+                                      _setCriteria(_query, filter),
                                 ),
                             ],
                           ),
                           const SizedBox(height: MakoloSpacing.sm),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: MakoloIconActionButton(
-                              tooltip: 'Rechercher dans l’historique',
-                              onPressed: _searching ? null : _remoteSearch,
-                              icon: Icons.search,
-                            ),
-                          ),
                           if (_searching) const LinearProgressIndicator(),
 
                           if (visible.isEmpty)
-                            const Text(
-                              'Aucun résultat correspondant parmi les '
-                              'éléments disponibles.',
+                            Text(
+                              _searching
+                                  ? 'Recherche en cours…'
+                                  : !available
+                                  ? _refreshing
+                                        ? 'Recherche de vos événements…'
+                                        : 'Les événements restent à vérifier.'
+                                  : !effectiveView.hasMore &&
+                                        (!_criteriaActive() ||
+                                            _remoteHistory != null)
+                                  ? 'Aucun résultat dans les sources consultées.'
+                                  : 'Aucun résultat parmi les éléments disponibles. D’autres résultats restent à vérifier.',
                             ),
                           for (
                             var index = 0;
@@ -542,12 +651,36 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                     _loadFailed = false;
                                     _lastRequested = null;
                                   });
-                                  if (_remoteHistory == null) {
-                                    unawaited(_loadMore(view));
+                                  if (_retrySearch) {
+                                    unawaited(
+                                      _remoteSearch(more: _retrySearchMore),
+                                    );
                                   } else {
-                                    unawaited(_remoteSearch(more: true));
+                                    unawaited(_loadMore(view));
                                   }
                                 },
+                              ),
+                            ),
+                          if (effectiveView.hasMore &&
+                              widget.repository.sync == null)
+                            const Text(
+                              'D’autres résultats restent à vérifier.',
+                            ),
+                          if (widget.repository.sync != null &&
+                              effectiveView.hasMore &&
+                              !_loadFailed &&
+                              !_loadingMore &&
+                              !_searching &&
+                              !_searchPending &&
+                              (!_criteriaActive() || _remoteHistory != null))
+                            Center(
+                              child: MakoloActionButton(
+                                label: 'Afficher davantage',
+                                appearance: MakoloActionAppearance.quiet,
+                                onPressed: _remoteHistory == null
+                                    ? () => unawaited(_loadMore(view))
+                                    : () =>
+                                          unawaited(_remoteSearch(more: true)),
                               ),
                             ),
                           if (!_loadFailed &&
@@ -555,15 +688,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               !_searching &&
                               !effectiveView.hasMore &&
                               visible.isNotEmpty &&
-                              source.lastErrorCode == null &&
-                              source.reachability !=
-                                  ReachabilityState.unreachable &&
-                              ((_query.isEmpty && _filter == 'all') ||
-                                  _remoteHistory != null))
+                              (!_criteriaActive() || _remoteHistory != null))
                             const Center(
                               child: Padding(
                                 padding: EdgeInsets.all(MakoloSpacing.md),
-                                child: Text('Vous avez tout vu'),
+                                child: Text(
+                                  'Fin des résultats dans les sources consultées.',
+                                ),
                               ),
                             ),
                         ],
@@ -700,18 +831,27 @@ class _HistoryView {
         );
       }
     }
-    final last = ordered.last;
-    final page = _map(last.payload['page']);
-    final lastOffset = page['offset'] is num
-        ? (page['offset'] as num).toInt()
-        : _offset(last);
-    final limit = page['limit'] is num
-        ? (page['limit'] as num).toInt()
-        : HistoryRepository.defaultLimit;
+    // A later cached page is useful, but cannot attest that earlier
+    // pages have been acquired. Follow the contiguous owner offsets.
+    var nextOffset = 0;
+    var hasMore = true;
+    for (final snapshot in ordered) {
+      final page = _map(snapshot.payload['page']);
+      if (_offset(snapshot) != nextOffset ||
+          page['offset'] != nextOffset ||
+          page['limit'] is! int ||
+          (page['limit'] as int) < 1 ||
+          page['has_more'] is! bool) {
+        break;
+      }
+      nextOffset += page['limit'] as int;
+      hasMore = page['has_more'] == true;
+      if (!hasMore) break;
+    }
     return _HistoryView(
       items: items,
-      hasMore: page['has_more'] == true,
-      nextOffset: lastOffset + limit,
+      hasMore: hasMore,
+      nextOffset: nextOffset,
       firstPage: ordered.firstWhere(
         (page) => _offset(page) == 0,
         orElse: () => ordered.first,
