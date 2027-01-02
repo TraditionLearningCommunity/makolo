@@ -1,0 +1,190 @@
+"""Opt-in PostgreSQL + associated files restoration laboratory (test data only)."""
+import hashlib
+import ipaddress
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from unittest import skipUnless
+from uuid import uuid4
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test import TransactionTestCase
+from django.utils import timezone
+
+from activities.models import Activity
+from authorization.models import Role
+from journeys.models import Journey
+from organizations.models import Organization
+from personal_assets.models import PersonalAssetVersion
+from preparation.models import ActivityResource
+from test_support.authorization_catalog import restore_test_authority_catalog
+from .test_mc3_associated_restore import synthetic_owner_fixture
+
+
+def _os_environment():
+    return {name: os.environ[name] for name in (
+        "PATH", "SystemRoot", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL",
+    ) if name in os.environ}
+
+
+def _sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+@skipUnless(
+    connection.vendor == "postgresql" and os.environ.get("MAKOLO_MC3_PG_LAB") == "1",
+    "Explicit opt-in on a disposable local PostgreSQL test cluster required",
+)
+class AssociatedPostgreSQLRestoreTests(TransactionTestCase):
+    def _run(self, command, *, env, timeout=300):
+        result = subprocess.run(
+            command, env=env, cwd=settings.BASE_DIR, capture_output=True,
+            text=True, encoding="utf-8", check=False, timeout=timeout,
+        )
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+        return result.stdout
+
+    def test_native_postgresql_dump_restore_with_associated_owner_files(self):
+        # Never use this harness with an application or real service database.
+        self.assertTrue(settings.IS_TEST)
+        self.assertFalse(connection.in_atomic_block)
+        db = connection.settings_dict
+        source_name = str(db["NAME"])
+        self.assertRegex(source_name, r"^test_[A-Za-z0-9_]+$")
+        self.assertIn(db["HOST"], ("127.0.0.1", "::1", "localhost"))
+        self.assertTrue(db["USER"])
+        for model in (get_user_model(), Organization, Activity, Journey, PersonalAssetVersion, ActivityResource):
+            self.assertFalse(model.objects.exists(), "Expected empty synthetic fixture DB.")
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT current_database(), inet_server_addr()::text, current_user, current_setting('server_version')")
+            current, address, actor, server_version = cursor.fetchone()
+        self.assertEqual(current, source_name)
+        self.assertEqual(actor, db["USER"])
+        self.assertIsNotNone(address)
+        self.assertTrue(ipaddress.ip_address(address.split("/")[0]).is_loopback)
+        host = str(ipaddress.ip_address(address.split("/")[0]))
+        port = str(db["PORT"] or "5432")
+        self.assertRegex(port, r"^[0-9]+$")
+        # A new unpredictable name in the synthetic namespace. Never drop an
+        # existing database if creation fails, and never restore with --clean.
+        target_name = "test_makolo_mc3_restore_" + uuid4().hex
+        self.assertNotEqual(target_name, source_name)
+        tools = {name: shutil.which(name) for name in ("pg_dump", "pg_restore", "createdb", "dropdb")}
+        self.assertTrue(all(tools.values()), "Native PostgreSQL client tools are required for an opted-in run.")
+        pg_env = _os_environment()
+        pg_env.update({
+            "PGHOST": host, "PGPORT": port, "PGUSER": db["USER"],
+            "PGPASSWORD": db["PASSWORD"] or "", "PGCONNECT_TIMEOUT": "5",
+        })
+        # Connection is restricted to an already verified loopback cluster.
+        if db["OPTIONS"].get("sslmode"):
+            pg_env["PGSSLMODE"] = db["OPTIONS"]["sslmode"]
+        if db["OPTIONS"].get("sslrootcert"):
+            pg_env["PGSSLROOTCERT"] = db["OPTIONS"]["sslrootcert"]
+        if not Role.objects.exists():
+            restore_test_authority_catalog()
+
+        with tempfile.TemporaryDirectory(prefix="makolo-mc3-pg-") as directory:
+            root = Path(directory).resolve()
+            source, backup, target = (root / name for name in ("source", "backup", "restored"))
+            for path in (source, backup, target):
+                path.mkdir()
+            manifest_path = backup / "synthetic-owner-manifest.json"
+            archive = backup / "makolo-test.dump"
+            with synthetic_owner_fixture(self, source, manifest_path) as manifest:
+                recovery_point = timezone.now()
+                self._run([
+                    tools["pg_dump"], "--no-password", "--format=custom",
+                    "--no-owner", "--no-privileges", "--file", str(archive),
+                    "--dbname", source_name,
+                ], env=pg_env)
+                self.assertGreater(archive.stat().st_size, 0)
+                self._run([tools["pg_restore"], "--list", str(archive)], env=pg_env)
+                for store in ("private_media", "private_resources"):
+                    shutil.copytree(source / store, backup / store)
+            dump_digest = _sha256(archive)
+            # Manifest is local synthetic provenance, not production metadata.
+            client_version = self._run([tools["pg_dump"], "--version"], env=pg_env).strip()
+            provenance = {
+                "declared_candidate_sha": os.environ.get("MAKOLO_MC3_SHA", ""),
+                "postgresql_server": server_version,
+                "pg_dump": client_version,
+                "recovery_point_utc": recovery_point.isoformat(),
+                "archive_bytes": archive.stat().st_size,
+                "archive_sha256": dump_digest,
+                "owner_manifest_sha256": _sha256(manifest_path),
+                "references": len(manifest),
+            }
+            (backup / "provenance.json").write_text(json.dumps(provenance, indent=2), encoding="utf-8")
+            created = False
+            restore_started = timezone.now()
+            started = time.monotonic()
+            try:
+                self._run([
+                    tools["createdb"], "--no-password", "--template=template0", target_name,
+                ], env=pg_env)
+                created = True
+                self.assertEqual(_sha256(archive), dump_digest)
+                self._run([
+                    tools["pg_restore"], "--no-password", "--exit-on-error",
+                    "--no-owner", "--no-privileges", "--dbname", target_name, str(archive),
+                ], env=pg_env)
+                # Database-only restoration cannot supply the owner files.
+                self.assertTrue(all(
+                    not (target / row["store"] / row["name"]).exists() for row in manifest
+                ))
+                for store in ("private_media", "private_resources"):
+                    shutil.copytree(backup / store, target / store)
+                child_env = _os_environment()
+                child_env.update({
+                    "DJANGO_ENV": "test", "DJANGO_DEBUG": "False",
+                    "DJANGO_ALLOWED_HOSTS": "127.0.0.1,localhost,testserver",
+                    "DJANGO_DATABASE_ENGINE": "postgresql", "DJANGO_DATABASE_NAME": target_name,
+                    "DJANGO_DATABASE_USER": db["USER"], "DJANGO_DATABASE_PASSWORD": db["PASSWORD"] or "",
+                    "DJANGO_DATABASE_HOST": host, "DJANGO_DATABASE_PORT": port,
+                    "DJANGO_DATABASE_CONN_MAX_AGE": "0",
+                    "DJANGO_MEDIA_ROOT": str(target / "media"),
+                    "DJANGO_STATIC_ROOT": str(target / "staticfiles"),
+                    "DJANGO_DEFAULT_STORAGE_BACKEND": "django.core.files.storage.FileSystemStorage",
+                    "MAKOLO_FIREBASE_PUSH_ENABLED": "False", "PAYMENTS_SANDBOX_ENABLED": "True",
+                    "MAKOLO_PUBLIC_BASE_URL": "http://127.0.0.1:9999",
+                    "PYTHONIOENCODING": "utf-8",
+                    "MAKOLO_MC3_PG_LAB": "1",
+                })
+                if db["OPTIONS"].get("sslmode"):
+                    child_env["DJANGO_DATABASE_SSLMODE"] = db["OPTIONS"]["sslmode"]
+                if db["OPTIONS"].get("sslrootcert"):
+                    child_env["DJANGO_DATABASE_SSLROOTCERT"] = db["OPTIONS"]["sslrootcert"]
+                (target / "staticfiles").mkdir()
+                check_code = (
+                    "from django.conf import settings; from django.db import connection; "
+                    f"assert settings.IS_TEST and connection.vendor == 'postgresql' and connection.settings_dict['NAME'] == {target_name!r}; "
+                    "from core.test_mc3_associated_restore import verify_fixture_manifest; "
+                    f"assert verify_fixture_manifest({str(manifest_path)!r}, {str(target)!r}) == 5"
+                )
+                for command in (["migrate", "--check"], ["check"], ["shell", "-c", check_code]):
+                    self._run([sys.executable, "manage.py", *command], env=child_env)
+                elapsed = time.monotonic() - started
+                point_age = (restore_started - recovery_point).total_seconds()
+                self.assertEqual(_sha256(manifest_path), provenance["owner_manifest_sha256"])
+                print(
+                    f"MC3 PostgreSQL synthetic: {client_version}; server {server_version}; "
+                    f"declared candidate {provenance['declared_candidate_sha'] or 'not supplied'}; "
+                    f"dump {provenance['archive_bytes']} bytes sha256 {dump_digest}; "
+                    f"recovery-point age {point_age:.3f}s; restore-to-verification {elapsed:.3f}s; "
+                    "5/5 manifest references; zero omissions at the quiescent fixture checkpoint."
+                )
+            finally:
+                if created:
+                    self._run([tools["dropdb"], "--no-password", target_name], env=pg_env)

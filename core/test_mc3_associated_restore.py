@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import timedelta
 from pathlib import Path
 from unittest import skipUnless
@@ -133,6 +133,78 @@ def verify_fixture_manifest(manifest_path, root):
     return len(manifest)
 
 
+@contextmanager
+def synthetic_owner_fixture(test, source, manifest_path):
+    # One fixture shared by both engines; keep actual private storage active
+    # while source downloads and backup are performed.
+    with override_settings(MEDIA_ROOT=source / "media"):
+        artifact_storage = PrivateArtifactStorage()
+        resource_storage = PrivateResourceStorage()
+        with (
+            patch.object(PersonalAssetVersion._meta.get_field("file"), "storage", artifact_storage),
+            patch.object(ActivityResource._meta.get_field("file"), "storage", resource_storage),
+        ):
+            test.assertEqual(Path(artifact_storage.location), source / "private_media")
+            test.assertEqual(Path(resource_storage.location), source / "private_resources")
+            user = get_user_model()
+            operator = user.objects.create_user(username="mc3-controller")
+            participant = user.objects.create_user(username="mc3-participant")
+            user.objects.create_user(username="mc3-outsider")
+            asset = create_personal_asset(
+                controller=operator, subject_profile=participant,
+                title="Synthetic versioned document",
+            )
+            first = create_personal_asset_version(
+                actor=operator, asset=asset, uploaded_file=_upload("original"),
+            )
+            second = create_personal_asset_version(
+                actor=operator, asset=asset, uploaded_file=_upload("revision"),
+            )
+            archived_asset = create_personal_asset(
+                controller=operator, subject_profile=operator, title="Synthetic archive",
+            )
+            archived = create_personal_asset_version(
+                actor=operator, asset=archived_asset, uploaded_file=_upload("archive"),
+            )
+            archive_personal_asset(actor=operator, asset=archived_asset)
+            archived.refresh_from_db()
+            activity = create_activity(
+                owner_profile=operator, created_by=operator, title="Synthetic activity",
+            )
+            occurrence = Occurrence.objects.create(
+                activity=activity, label="Synthetic date",
+                start_at=timezone.now() + timedelta(days=4),
+            )
+            Journey.objects.create(
+                initiated_by=participant, beneficiary=participant, activity=activity,
+                occurrence=occurrence, workflow=WorkflowKind.RESERVATION,
+                status=JourneyStatus.CONFIRMED,
+            )
+
+            def resource(label):
+                row = create_resource(
+                    activity=activity, actor=operator, key=label, title=label,
+                    kind=ResourceKind.FILE, uploaded_file=_upload(label),
+                    visibility=ResourceVisibility.PARTICIPANT,
+                )
+                return publish_resource(resource=row, actor=operator)
+
+            active_resource = resource("active")
+            retired_resource = retire_resource(
+                resource=resource("retired"), actor=operator,
+            )
+            manifest = [
+                _entry(first, "private_media", "asset", "mc3-controller", ["mc3-participant", "mc3-outsider"]),
+                _entry(second, "private_media", "asset", "mc3-controller", ["mc3-participant", "mc3-outsider"]),
+                _entry(archived, "private_media", "asset", None, ["mc3-controller", "mc3-outsider"]),
+                _entry(active_resource, "private_resources", "resource", "mc3-participant", ["mc3-outsider"]),
+                _entry(retired_resource, "private_resources", "resource", "mc3-controller", ["mc3-participant", "mc3-outsider"]),
+            ]
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            test.assertEqual(verify_fixture_manifest(manifest_path, source), 5)
+            yield manifest
+
+
 @skipUnless(connection.vendor == "sqlite", "SQLite laboratory backup only")
 class AssociatedRestoreTests(TransactionTestCase):
     def test_associated_private_owner_files_restore_with_database(self):
@@ -149,79 +221,14 @@ class AssociatedRestoreTests(TransactionTestCase):
             for path in (source, backup, target):
                 path.mkdir()
             manifest_path = backup / "synthetic-owner-manifest.json"
-            # Isolate both actual owner storage instances before creating files.
-            with override_settings(MEDIA_ROOT=source / "media"):
-                artifact_storage = PrivateArtifactStorage()
-                resource_storage = PrivateResourceStorage()
-                with (
-                    patch.object(PersonalAssetVersion._meta.get_field("file"), "storage", artifact_storage),
-                    patch.object(ActivityResource._meta.get_field("file"), "storage", resource_storage),
-                ):
-                    self.assertEqual(Path(artifact_storage.location), source / "private_media")
-                    self.assertEqual(Path(resource_storage.location), source / "private_resources")
-                    user = get_user_model()
-                    operator = user.objects.create_user(username="mc3-controller")
-                    participant = user.objects.create_user(username="mc3-participant")
-                    user.objects.create_user(username="mc3-outsider")
-                    asset = create_personal_asset(
-                        controller=operator, subject_profile=participant,
-                        title="Synthetic versioned document",
-                    )
-                    first = create_personal_asset_version(
-                        actor=operator, asset=asset, uploaded_file=_upload("original"),
-                    )
-                    second = create_personal_asset_version(
-                        actor=operator, asset=asset, uploaded_file=_upload("revision"),
-                    )
-                    archived_asset = create_personal_asset(
-                        controller=operator, subject_profile=operator, title="Synthetic archive",
-                    )
-                    archived = create_personal_asset_version(
-                        actor=operator, asset=archived_asset, uploaded_file=_upload("archive"),
-                    )
-                    archive_personal_asset(actor=operator, asset=archived_asset)
-                    archived.refresh_from_db()
-                    activity = create_activity(
-                        owner_profile=operator, created_by=operator, title="Synthetic activity",
-                    )
-                    occurrence = Occurrence.objects.create(
-                        activity=activity, label="Synthetic date",
-                        start_at=timezone.now() + timedelta(days=4),
-                    )
-                    Journey.objects.create(
-                        initiated_by=participant, beneficiary=participant, activity=activity,
-                        occurrence=occurrence, workflow=WorkflowKind.RESERVATION,
-                        status=JourneyStatus.CONFIRMED,
-                    )
-
-                    def resource(label):
-                        row = create_resource(
-                            activity=activity, actor=operator, key=label, title=label,
-                            kind=ResourceKind.FILE, uploaded_file=_upload(label),
-                            visibility=ResourceVisibility.PARTICIPANT,
-                        )
-                        return publish_resource(resource=row, actor=operator)
-
-                    active_resource = resource("active")
-                    retired_resource = retire_resource(
-                        resource=resource("retired"), actor=operator,
-                    )
-                    manifest = [
-                        _entry(first, "private_media", "asset", "mc3-controller", ["mc3-participant", "mc3-outsider"]),
-                        _entry(second, "private_media", "asset", "mc3-controller", ["mc3-participant", "mc3-outsider"]),
-                        _entry(archived, "private_media", "asset", None, ["mc3-controller", "mc3-outsider"]),
-                        _entry(active_resource, "private_resources", "resource", "mc3-participant", ["mc3-outsider"]),
-                        _entry(retired_resource, "private_resources", "resource", "mc3-controller", ["mc3-participant", "mc3-outsider"]),
-                    ]
-                    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-                    self.assertEqual(verify_fixture_manifest(manifest_path, source), 5)
-                    # Quiescent source: no mutation after this recovery point.
-                    recovery_point = timezone.now()
-                    output = io.StringIO()
-                    call_command("backup_database", output_dir=backup, stdout=output)
-                    db_backup = Path(output.getvalue().strip().splitlines()[-1])
-                    for store in ("private_media", "private_resources"):
-                        shutil.copytree(source / store, backup / store)
+            with synthetic_owner_fixture(self, source, manifest_path) as manifest:
+                # Quiescent source: no mutation after this recovery point.
+                recovery_point = timezone.now()
+                output = io.StringIO()
+                call_command("backup_database", output_dir=backup, stdout=output)
+                db_backup = Path(output.getvalue().strip().splitlines()[-1])
+                for store in ("private_media", "private_resources"):
+                    shutil.copytree(source / store, backup / store)
 
             restored_db = target / "restored.sqlite3"
             restore_started = timezone.now()
