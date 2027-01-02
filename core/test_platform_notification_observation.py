@@ -39,16 +39,20 @@ class PlatformNotificationObservationTests(TestCase):
             user=self.holder, provider="fcm", platform="android", installation_id="fixture-private-install",
             token_hash="0" * 64, encrypted_token="fixture-encrypted-private-token", token_hint="fixture-hint", active=True,
         )
-        NotificationPreference.objects.update_or_create(user=self.holder, defaults={"push_notifications": True})
+        NotificationPreference.objects.update_or_create(user=self.holder, defaults={
+            "push_notifications": True, "security_notifications": True, "quiet_hours_enabled": False,
+        })
         self.client.force_login(self.operator)
         self.system_url = reverse("platform_web:system")
 
     def queued(self, label):
         notification = create_notification(
-            recipient=self.holder, kind=NotificationKind.SYSTEM, category=NotificationCategory.SYSTEM,
+            recipient=self.holder, kind=NotificationKind.SYSTEM, category=NotificationCategory.SECURITY,
             title="Private fixture title " + label, message="Private fixture message", queue_email=False,
         )
-        return notification.deliveries.get(channel=DeliveryChannel.PUSH)
+        delivery = notification.deliveries.get(channel=DeliveryChannel.PUSH)
+        self.assertEqual(delivery.status, DeliveryStatus.QUEUED)
+        return delivery
 
     def synthetic(self, *, channel, status, old=False, demo=False, delayed=False):
         now = timezone.now()
@@ -133,6 +137,20 @@ class PlatformNotificationObservationTests(TestCase):
         self.assertEqual(incident.category, "notification")
         self.assertContains(self.client.get(reverse("operations:incidents") + "?category=notification"), incident.title)
         self.assertEqual(list(NotificationDelivery.objects.order_by("pk").values_list("pk", "status", "attempts")), before)
+
+    def test_unimportant_system_information_remains_in_app(self):
+        notification = create_notification(
+            recipient=self.holder, kind=NotificationKind.SYSTEM, category=NotificationCategory.SYSTEM,
+            title="Information courante", message="Disponible dans Makolo", queue_email=False,
+        )
+        delivery = notification.deliveries.get(channel=DeliveryChannel.PUSH)
+        self.assertEqual(delivery.status, DeliveryStatus.SKIPPED)
+        self.assertTrue(delivery.skipped_reason)
+        with patch("notifications.services.send_push_notification") as send:
+            self.assertEqual(dispatch_delivery(delivery.pk), "ignored")
+            send.assert_not_called()
+        self.assertTrue(Notification.objects.filter(pk=notification.pk, recipient=self.holder).exists())
+        self.assertEqual(operator_delivery_observation(self.operator)["skipped_24h"], 1)
 
     def test_empty_observation_and_authority(self):
         observation = operator_delivery_observation(self.operator)

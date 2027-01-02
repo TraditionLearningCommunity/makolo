@@ -5,6 +5,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from access.models import Access
+from accounts.models import UserProfile
 from activities.models import Activity
 from authorization.constants import SystemRoleCode
 from authorization.platform_services import grant_platform_role
@@ -26,6 +27,9 @@ class PlatformRecognitionHolderEffectTests(TestCase):
         grant_platform_role(profile=cls.operator, role=SystemRoleCode.PLATFORM_ADMIN)
         cls.holder = User.objects.create_user(username="f16-availability-holder")
         cls.other = User.objects.create_user(username="f16-availability-other")
+        cls.recipient, _ = UserProfile.objects.get_or_create(user=cls.other)
+        cls.recipient.searchable = True
+        cls.recipient.save(update_fields=["searchable"])
         cls.space = Organization.objects.create(name="F16 recette Space", created_by=cls.holder)
         grant_space_role(profile=cls.holder, space=cls.space, role=SystemRoleCode.SPACE_OWNER,
                          granted_by=cls.holder, source="f16-synthetic")
@@ -80,6 +84,28 @@ class PlatformRecognitionHolderEffectTests(TestCase):
         self.assertEqual(api.status_code, 200)
         self.assertNotIn(str(self.reward.pk), [reward["id"] for reward in api.json()["rewards"]])
 
+    def _assert_space_gift_handoff(self):
+        # Access is Profile-only. The managed Space can spend for a named
+        # recipient, but never for an invented collective Access.
+        initial = self.holder_web.get(self.space_dashboard)
+        self.assertEqual(initial.status_code, 200)
+        self.assertIn(self.reward, initial.context["rewards"])
+        self.assertNotContains(initial, self.use)
+        self.assertContains(initial, 'name="q"')
+        selection = self.holder_web.get(self.space_dashboard, {"q": self.other.username})
+        self.assertEqual(selection.status_code, 200)
+        self.assertContains(selection, self.use)
+        self.assertContains(selection, 'name="owner_space_id" value="%s"' % self.space.pk)
+        self.assertContains(selection, 'name="beneficiary_public_profile_id"')
+        self.assertContains(selection, 'value="%s"' % self.recipient.pk)
+        self.assertContains(selection, 'name="gift_profile" value="1"')
+        self.assertNotContains(selection, "Utiliser cette possibilité")
+        reward = next(r for r in self.holder_api.get(self.space_api_dashboard).json()["rewards"]
+                      if r["id"] == str(self.reward.pk))
+        self.assertIn("gift_profile", reward["capabilities"])
+        self.assertNotIn("redeem", reward["capabilities"])
+        self.assertFalse(reward["self_eligible"])
+
     def test_absent_account_is_not_the_global_catalogue_profile(self):
         self.assertFalse(RecognitionAccount.objects.filter(profile=self.holder).exists())
         self.assertIn(self.reward, active_rewards())  # definition catalogue intentionally owner-independent
@@ -100,18 +126,13 @@ class PlatformRecognitionHolderEffectTests(TestCase):
         get_or_create_account(space=self.space)
         self._assert_not_spendable(self.space_dashboard, self.space_api_dashboard)
         self._fund(space=self.space)
-        web = self.holder_web.get(self.space_dashboard)
-        self.assertIn(self.reward, web.context["rewards"])
-        self.assertContains(web, self.use)
-        # Access requires an individual beneficiary. The Space may use the configured
-        # giftable reward for a Profile, not as a newly invented collective Access.
-        self.assertIn(str(self.reward.pk), [r["id"] for r in self.holder_api.get(self.space_api_dashboard).json()["rewards"]])
+        self._assert_space_gift_handoff()
 
     def test_operator_pause_resume_changes_holder_availability_not_history(self):
         account = self._fund(profile=self.holder)
         other_account = self._fund(profile=self.other)
         space_account = self._fund(space=self.space)
-        self.assertContains(self.holder_web.get(self.space_dashboard), self.use)
+        self._assert_space_gift_handoff()
         self.assertContains(self.holder_web.get(self.dashboard), self.use)
         first = self.holder_api.post(self.redeem, {"idempotency_key": "f16-first"}, format="json")
         self.assertEqual(first.status_code, 201, first.data)
@@ -128,6 +149,7 @@ class PlatformRecognitionHolderEffectTests(TestCase):
         self.assertEqual(self._change(active=False, expected_version=review).status_code, 302)
         self._assert_not_spendable(self.dashboard, self.api_dashboard)
         self._assert_not_spendable(self.space_dashboard, self.space_api_dashboard)
+        self.assertNotContains(self.holder_web.get(self.space_dashboard, {"q": self.other.username}), self.use)
         self.assertNotIn(str(self.reward.pk), [r["id"] for r in self.other_api.get(self.api_dashboard).json()["rewards"]])
         self.assertEqual(self.other_api.post(self.redeem, {"idempotency_key": "f16-paused"}, format="json").status_code, 404)
         other_web = Client()
@@ -151,7 +173,7 @@ class PlatformRecognitionHolderEffectTests(TestCase):
         self.assertEqual(before, (redemption.fulfillment_snapshot, redemption.status, access.status, access.valid_until,
                                  RecognitionLedgerEntry.objects.count(), RecognitionRedemption.objects.count(), Access.objects.count()))
         self.assertEqual(self._change(active=True).status_code, 302)
-        self.assertContains(self.holder_web.get(self.space_dashboard), self.use)
+        self._assert_space_gift_handoff()
         self.assertIn(str(self.reward.pk), [r["id"] for r in self.other_api.get(self.api_dashboard).json()["rewards"]])
         second = self.other_api.post(self.redeem, {"idempotency_key": "f16-resumed"}, format="json")
         self.assertEqual(second.status_code, 201, second.data)
