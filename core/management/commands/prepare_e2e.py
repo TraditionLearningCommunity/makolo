@@ -32,9 +32,17 @@ TZ = ZoneInfo("Africa/Lubumbashi")
 class Command(BaseCommand):
     help = "Reset and prepare deterministic browser fixtures for DJANGO_ENV=e2e."
 
+    def add_arguments(self, parser):
+        parser.add_argument("--platform-recipe", action="store_true",
+                            help="Add optional synthetic operator fixtures on a fresh local SQLite database.")
+
     def handle(self, *args, **options):
         if not getattr(settings, "IS_E2E", False):
             raise CommandError("prepare_e2e est réservé à DJANGO_ENV=e2e.")
+        if options.get("platform_recipe"):
+            from core.platform_recipe_seed import platform_catalog_signature, require_fresh_platform_recipe_database
+            require_fresh_platform_recipe_database()
+            migrated_platform_catalog = platform_catalog_signature()
         call_command("flush", interactive=False, verbosity=0)
 
         authority_seed = importlib.import_module("authorization.migrations.0002_seed_roles_and_backfill")
@@ -53,6 +61,22 @@ class Command(BaseCommand):
         commerce_capacity_seed.seed_commerce_capacity_permissions(apps, None)
         scanner_operations_seed = importlib.import_module("authorization.migrations.0010_scanner_operations_permissions")
         scanner_operations_seed.seed_permissions(apps, None)
+        if options.get("platform_recipe"):
+            # flush removes migration-seeded role catalogs. Restore the exact
+            # later canonical catalogs for the optional operator recipe only.
+            for module, function in (
+                ("0011_activity_finance_permissions", "seed_activity_finance"),
+                ("0012_services_opportunity_permissions", "seed_t34b_authorization"),
+                ("0013_subscription_permissions", "seed_subscription_permissions"),
+                ("0014_trust_permissions", "seed_trust_permissions"),
+                ("0015_dossier_scope", "seed_dossier_authority"),
+                ("0016_action_network_permissions", "seed_action_network_permissions"),
+                ("0017_conversation_permissions", "seed_conversation_permissions"),
+                ("0018_recognition_permissions", "seed"),
+            ):
+                getattr(importlib.import_module(f"authorization.migrations.{module}"), function)(apps, None)
+            if platform_catalog_signature() != migrated_platform_catalog:
+                raise CommandError("Le catalogue Platform restauré diffère du catalogue migré.")
 
         users = {
             key: self._user(email, username, **flags)
@@ -243,6 +267,11 @@ class Command(BaseCommand):
         ScannerAssignment.objects.create(event=paid_event, agent=users["scanner"], assigned_by=users["owner"], access_gate=gate, label="Contrôle E2E", is_active=True)
         OperationsIncident.objects.create(title="Incident démo E2E à ignorer", category=IncidentCategory.PAYMENT, severity=IncidentSeverity.CRITICAL, status=IncidentStatus.OPEN, description="Incident marqué démo qui ne doit pas dégrader le health réel.", opened_by=users["staff"], metadata={"seed":"makolo-demo","source":"e2e"})
         OperationsIncident.objects.create(title="Incident réel E2E visible", category=IncidentCategory.ACCESS, severity=IncidentSeverity.CRITICAL, status=IncidentStatus.OPEN, description="Incident opérationnel réel attendu dans le navigateur staff.", opened_by=users["staff"], event=paid_event, organization=main_org, metadata={"source":"makolo-e2e"})
+
+        if options.get("platform_recipe"):
+            from core.platform_recipe_seed import seed_platform_recipe
+            for label, value in seed_platform_recipe(users=users).items():
+                self.stdout.write(f"Platform recipe {label}: {value}")
 
         self.stdout.write(self.style.SUCCESS("Makolo E2E fixtures prepared."))
         self.stdout.write(f"Password: {E2E_PASSWORD}")
