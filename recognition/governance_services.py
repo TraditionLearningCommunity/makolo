@@ -92,6 +92,16 @@ def _safe_window_date(value):
         return None
 
 
+def _policy_simulation_observation(policy):
+    """Exact configuration and latest owner simulation, not a publication right."""
+    fingerprint = policy_configuration_fingerprint(policy)
+    recorded = _latest_simulation_record(policy)
+    metadata = recorded.metadata if recorded and isinstance(recorded.metadata, dict) else {}
+    current = bool(policy.status == PolicyStatus.SIMULATED and recorded
+                   and metadata.get("configuration_v1") == fingerprint)
+    return fingerprint, recorded, current
+
+
 def policy_publication_review(*, actor, policy):
     """Bind publication to the specific latest simulation examined by this actor.
 
@@ -101,13 +111,8 @@ def policy_publication_review(*, actor, policy):
     exposed; no signal/contributor payload or audit access is granted.
     """
     _require(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_PUBLISH)
-    fingerprint = policy_configuration_fingerprint(policy)
-    recorded = _latest_simulation_record(policy)
+    fingerprint, recorded, current = _policy_simulation_observation(policy)
     metadata = recorded.metadata if recorded and isinstance(recorded.metadata, dict) else {}
-    current = bool(
-        policy.status == PolicyStatus.SIMULATED and recorded
-        and metadata.get("configuration_v1") == fingerprint
-    )
     proof_id = str(recorded.pk) if current else None
     confirmation = sha256(json.dumps(
         [str(actor.pk), str(policy.pk), fingerprint, proof_id],

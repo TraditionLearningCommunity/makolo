@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect
 from authorization.constants import PermissionCode
 from authorization.services import can
 from recognition.draft_edit_forms import DraftPolicyForm, DraftRuleForm, DraftRuleCopyForm
-from recognition.draft_edit_services import draft_edit_confirmation, edit_policy_draft, copy_draft_rule, rule_copy_confirmation, remove_draft_rule, rule_removal_confirmation
+from recognition.draft_edit_services import draft_edit_review, edit_policy_draft, copy_draft_rule, rule_copy_confirmation, remove_draft_rule, rule_removal_confirmation
 from recognition.models import PolicyStatus, RecognitionPolicy
 
 from .platform_web_views import PlatformView
@@ -18,6 +18,7 @@ class PlatformRecognitionEditView(PlatformView):
     page = "recognition_edit"
     heading = "Modifier le brouillon Recognition"
     template_name = "platform/recognition_edit.html"
+    editable_statuses = (PolicyStatus.DRAFT, PolicyStatus.SIMULATED)
 
     def dispatch(self, request, *args, **kwargs):
         if not request.user.is_authenticated:
@@ -27,7 +28,7 @@ class PlatformRecognitionEditView(PlatformView):
         return super().dispatch(request, *args, **kwargs)
 
     def _targets(self):
-        policy = get_object_or_404(RecognitionPolicy.objects.filter(status=PolicyStatus.DRAFT),
+        policy = get_object_or_404(RecognitionPolicy.objects.filter(status__in=self.editable_statuses),
                                    pk=self.kwargs["pk"])
         rule = None
         if self.kwargs.get("rule_pk"):
@@ -43,9 +44,10 @@ class PlatformRecognitionEditView(PlatformView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         policy, rule = self._targets()
+        review = draft_edit_review(actor=self.request.user, policy=policy, rule=rule, allow_simulated=True)
         context.update(policy=policy, rule=rule,
             form=kwargs.get("form") or self._form(policy, rule),
-            confirmation=draft_edit_confirmation(actor=self.request.user, policy=policy, rule=rule))
+            confirmation=review["confirmation"], simulation_current=review["simulation_current"])
         if rule is None:
             context["rules"] = Paginator(policy.rules.order_by("priority", "code", "pk"), 40).get_page(
                 self.request.GET.get("rule_page"))
@@ -73,6 +75,7 @@ class PlatformRecognitionEditView(PlatformView):
         return redirect("platform_web:recognition-edit", pk=edited.pk)
 
 class PlatformRecognitionRuleCopyView(PlatformRecognitionEditView):
+    editable_statuses = (PolicyStatus.DRAFT,)
     heading = "Préparer une règle à partir d’une règle du brouillon"
     template_name = "platform/recognition_rule_copy.html"
 
@@ -103,6 +106,7 @@ class PlatformRecognitionRuleCopyView(PlatformRecognitionEditView):
 
 
 class PlatformRecognitionRuleRemovalView(PlatformRecognitionEditView):
+    editable_statuses = (PolicyStatus.DRAFT,)
     heading = "Retirer une règle du brouillon"
     template_name = "platform/recognition_rule_remove.html"
 

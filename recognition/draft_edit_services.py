@@ -9,7 +9,8 @@ from django.db import transaction
 from authorization.constants import PermissionCode
 from operations.services import audit_action
 
-from .governance_services import RULE_CONFIGURATION_FIELDS, _reason, _require, policy_configuration_fingerprint
+from .governance_services import (RULE_CONFIGURATION_FIELDS, _reason, _require,
+    _policy_simulation_observation, policy_configuration_fingerprint)
 from .models import PolicyStatus, RecognitionPolicy, RecognitionRule
 from .policy_dsl import decimal_value
 from .signal_contracts import NUMBER, NUMERIC_TYPES
@@ -25,17 +26,27 @@ def rule_has_numeric_constant(rule):
             and "value" in expression)
 
 
-def draft_edit_confirmation(*, actor, policy, rule=None):
+def draft_edit_review(*, actor, policy, rule=None, allow_simulated=False):
     _require(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE)
-    if policy.status != PolicyStatus.DRAFT:
-        raise ValidationError("Seul un brouillon peut être modifié dans cet atelier.")
+    allowed_statuses = {PolicyStatus.DRAFT, PolicyStatus.SIMULATED} if allow_simulated else {PolicyStatus.DRAFT}
+    if policy.status not in allowed_statuses:
+        raise ValidationError("Cette version ne peut pas être modifiée dans cet atelier.")
     if rule is not None and rule.policy_id != policy.pk:
         raise ValidationError("La règle ne fait pas partie du brouillon.")
-    return sha256(json.dumps(
+    fingerprint, recorded, current = _policy_simulation_observation(policy)
+    proof_id = str(recorded.pk) if recorded else None
+    confirmation = sha256(json.dumps(
         [str(actor.pk), str(policy.pk), str(rule.pk) if rule else None,
-         policy_configuration_fingerprint(policy)],
+         policy.status, fingerprint, proof_id],
         separators=(",", ":"),
     ).encode("utf-8")).hexdigest()
+    return {"confirmation": confirmation, "simulation_current": current, "simulation_id": proof_id,
+            "configuration_fingerprint": fingerprint}
+
+
+def draft_edit_confirmation(*, actor, policy, rule=None):
+    # Copy/removal stay strictly DRAFT; scalar review opts in separately.
+    return draft_edit_review(actor=actor, policy=policy, rule=rule)["confirmation"]
 
 
 @transaction.atomic
@@ -48,7 +59,8 @@ def edit_policy_draft(*, actor, policy_id, rule_id=None, values, confirmation, r
         rule = RecognitionRule.objects.filter(policy=policy, pk=rule_id).first()
         if rule is None:
             raise ValidationError("La règle ne fait pas partie du brouillon.")
-    current = draft_edit_confirmation(actor=actor, policy=policy, rule=rule)
+    reviewed = draft_edit_review(actor=actor, policy=policy, rule=rule, allow_simulated=True)
+    current = reviewed["confirmation"]
     if confirmation != current:
         raise ValidationError("Le brouillon a changé depuis son ouverture. Réexaminez-le.")
     fields = RULE_EDIT_FIELDS if rule else POLICY_EDIT_FIELDS
@@ -72,12 +84,16 @@ def edit_policy_draft(*, actor, policy_id, rule_id=None, values, confirmation, r
     # immutable-policy checks, is applied before saving and again by save().
     obj.full_clean()
     obj.save(update_fields=[*changed, "updated_at"])
+    after_review = draft_edit_review(actor=actor, policy=policy, rule=rule, allow_simulated=True)
     audit_action(
         actor=actor, action="recognition.policy_draft_edited",
         target_type="recognition_policy", target_id=policy.pk,
         summary=f"Brouillon {policy.version_key} modifié",
-        before={"configuration": current},
-        after={"configuration": draft_edit_confirmation(actor=actor, policy=policy, rule=rule),
+        before={"configuration": current, "configuration_v1": reviewed["configuration_fingerprint"], "status": policy.status,
+                "simulation_id": reviewed["simulation_id"], "simulation_current": reviewed["simulation_current"]},
+        after={"configuration": after_review["confirmation"], "configuration_v1": after_review["configuration_fingerprint"],
+               "status": policy.status,
+               "simulation_id": after_review["simulation_id"], "simulation_current": after_review["simulation_current"],
                "changed_fields": changed},
         metadata={"reason": reason, "rule_id": str(rule.pk) if rule else None},
     )
