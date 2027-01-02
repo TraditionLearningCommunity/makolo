@@ -48,7 +48,9 @@ from .operator_outcome import (
     outcome_observation_version, record_observed_outcome,
 )
 from .configuration_services import create_intake_question, update_service_details
-from .models import ServiceDetails, ServiceIntakeQuestion, ServicePlanTemplate
+from .models import (
+    ServiceDetails, ServiceIntakeQuestion, ServicePlanTemplate, ServicePlanTemplateStep,
+)
 from .operator_forms import (
     ServiceAssignmentForm,
     ServiceBlockerForm,
@@ -68,6 +70,7 @@ from .selectors import (
     submissions_for_context,
 )
 from .services import (
+    add_template_dependency,
     add_template_step,
     create_plan_template,
     create_plan_template_version,
@@ -512,6 +515,10 @@ class ServiceConfigurationView(LoginRequiredMixin, TemplateView):
                 ),
                 "template_form": ServicePlanTemplateForm(),
                 "step_form": ServiceTemplateStepForm(),
+                "can_add_plan_dependencies": can(
+                    self.request.user, PermissionCode.ACTIVITY_MANAGE,
+                    activity=service.activity,
+                ),
                 "intake_form": ServiceIntakeQuestionForm(),
                 "templates": service.plan_templates.prefetch_related("steps__dependencies__depends_on").all(),
                 "intake_questions": ServiceIntakeQuestion.objects.filter(service=service).order_by("position", "id"),
@@ -542,6 +549,18 @@ class ServiceConfigurationView(LoginRequiredMixin, TemplateView):
                     raise ValidationError("Étape de template invalide.")
                 add_template_step(template=template, actor=request.user, **form.cleaned_data)
                 messages.success(request, "Étape ajoutée au template.")
+            elif action == "add-dependency":
+                template = get_object_or_404(
+                    ServicePlanTemplate, pk=request.POST.get("template_id"), service=service,
+                )
+                step = get_object_or_404(
+                    ServicePlanTemplateStep, pk=request.POST.get("step_id"), template=template,
+                )
+                prerequisite = get_object_or_404(
+                    ServicePlanTemplateStep, pk=request.POST.get("depends_on_id"), template=template,
+                )
+                add_template_dependency(step=step, depends_on=prerequisite, actor=request.user)
+                messages.success(request, "Prérequis ajouté au parcours.")
             elif action == "publish-template":
                 template = get_object_or_404(ServicePlanTemplate, pk=request.POST.get("template_id"), service=service)
                 publish_plan_template(template=template, actor=request.user)

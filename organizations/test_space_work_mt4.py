@@ -368,6 +368,116 @@ class MT4SpaceEducationServicesTests(TestCase):
         self.assertNotIn(self.learner.email, str(owner.json()))
         self.assertEqual(owner["Cache-Control"], "private, no-store")
 
+    def test_service_plan_prerequisites_from_work_config_are_owner_materialized(self):
+        from journeys.collaboration_models import JourneyStepDependency, JourneyStepKind
+        from services.models import (
+            ServicePlanTemplate, ServicePlanTemplateStatus, ServicePlanTemplateStepDependency,
+        )
+        from services.services import (
+            create_service_journey, start_service_journey, submit_service_journey,
+        )
+
+        activity, existing_journey, _ = self._switch_service()
+        service = activity.service_details
+        depth = self.client.get(self.depth_url("activity", activity.pk))
+        self.assertEqual(depth.status_code, 200)
+        url = reverse("services:operator-service-config", kwargs={"service_pk": service.pk})
+        self.assertContains(depth, url)
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+        def post(action, **data):
+            return self.client.post(url, {"action": action, **data})
+
+        self.assertEqual(post("create-template", key="intake-plan", name="Parcours exact").status_code, 302)
+        template = ServicePlanTemplate.objects.get(service=service, key="intake-plan")
+        for position, title in enumerate(("Préparer", "Vérifier", "Relire")):
+            self.assertEqual(post(
+                "add-step", template_id=str(template.pk), title=title,
+                kind=JourneyStepKind.ACTION, position=position, is_required="on",
+            ).status_code, 302)
+        first, second, third = list(template.steps.order_by("position"))
+        self.assertContains(self.client.get(url), "Ajouter le prérequis")
+
+        def add(template, step, prerequisite):
+            return post("add-dependency", template_id=str(template.pk),
+                        step_id=str(step.pk), depends_on_id=str(prerequisite.pk))
+
+        self.assertEqual(add(template, second, first).status_code, 302)
+        links = ServicePlanTemplateStepDependency.objects.filter(step__template=template)
+        self.assertEqual(list(links.values_list("step_id", "depends_on_id")), [(second.pk, first.pk)])
+        config = self.client.get(url)
+        self.assertContains(config, "<li>Préparer</li>", html=True)
+        for step, prerequisite in ((second, first), (first, second), (first, first)):
+            self.assertEqual(add(template, step, prerequisite).status_code, 302)
+        self.assertEqual(links.count(), 1)
+
+        # A selected step is scoped to the selected plan and service before
+        # the canonical dependency service receives it.
+        self.assertEqual(post("create-template", key="other-plan", name="Autre parcours").status_code, 302)
+        other = ServicePlanTemplate.objects.get(service=service, key="other-plan")
+        self.assertEqual(post(
+            "add-step", template_id=str(other.pk), title="Autre étape",
+            kind=JourneyStepKind.ACTION, position=0,
+        ).status_code, 302)
+        self.assertEqual(add(template, second, other.steps.get()).status_code, 404)
+        self.assertEqual(links.count(), 1)
+
+        scoped = grant_activity_role(
+            profile=self.outsider, activity=activity,
+            role_code=SystemRoleCode.ACTIVITY_SERVICE_MANAGER, granted_by=self.owner,
+        )
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        revoke_mandate(mandate=scoped, actor=self.owner)
+        self.assertEqual(add(template, third, first).status_code, 403)
+        self.assertEqual(links.count(), 1)
+        self.client.force_login(self.owner)
+
+        self.assertEqual(post("publish-template", template_id=str(template.pk)).status_code, 302)
+        template.refresh_from_db()
+        self.assertEqual(template.status, ServicePlanTemplateStatus.PUBLISHED)
+        published = self.client.get(url)
+        self.assertContains(published, "<li>Préparer</li>", html=True)
+        self.assertNotContains(published, "Ajouter le prérequis")
+        self.assertEqual(add(template, third, first).status_code, 302)
+        self.assertEqual(links.count(), 1)
+
+        # The template drives the real Journey owner materialization, not a
+        # presentation-only relationship; existing dossiers are not rewritten.
+        previous_steps = existing_journey.steps.count()
+        journey = create_service_journey(
+            service=service, initiated_by=self.learner, beneficiary=self.learner,
+            template=template,
+        )
+        submit_service_journey(journey=journey, actor=self.learner)
+        start_service_journey(journey=journey, actor=self.owner)
+        one = journey.steps.get(title=first.title)
+        two = journey.steps.get(title=second.title)
+        self.assertEqual(one.status, JourneyStepStatus.READY)
+        self.assertEqual(two.status, JourneyStepStatus.PENDING)
+        self.assertTrue(JourneyStepDependency.objects.filter(step=two, depends_on=one).exists())
+        api = self.case_url(journey)
+        self.assertEqual(self.client.post(api, {
+            "action": "start_step", "id": str(two.pk),
+        }, content_type="application/json").status_code, 400)
+        for action in ("start_step", "complete_step"):
+            response = self.client.post(api, {"action": action, "id": str(one.pk)},
+                                        content_type="application/json")
+            self.assertEqual(response.status_code, 200, response.content)
+        two.refresh_from_db()
+        self.assertEqual(two.status, JourneyStepStatus.READY)
+        self.assertEqual(post("version-template", template_id=str(template.pk)).status_code, 302)
+        successor = ServicePlanTemplate.objects.get(service=service, key=template.key, version=2)
+        self.assertEqual(successor.status, ServicePlanTemplateStatus.DRAFT)
+        self.assertEqual(ServicePlanTemplateStepDependency.objects.filter(step__template=successor).count(), 1)
+        self.assertEqual(add(successor, successor.steps.get(title=third.title),
+                             successor.steps.get(title=first.title)).status_code, 302)
+        self.assertEqual(ServicePlanTemplateStepDependency.objects.filter(step__template=successor).count(), 2)
+        self.assertEqual(links.count(), 1)
+        self.assertEqual(journey.service_context.service_plan_template_id, template.pk)
+        self.assertEqual(JourneyStepDependency.objects.filter(step__journey=journey).count(), 1)
+        self.assertEqual(existing_journey.steps.count(), previous_steps)
+
     def test_native_service_step_mutations_revalidate_owner(self):
         activity, journey, context = self._switch_service()
         step = JourneyStep.objects.create(
