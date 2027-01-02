@@ -1,0 +1,157 @@
+name: Makolo — qualification ciblée temporaire F06/G4/Access/F09
+
+# Only a disposable diagnostic ref; not a PR, main, release or deployment.
+on:
+  push:
+    branches: [dot/makolo-qualification-cible-20270102]
+
+permissions:
+  contents: read
+
+env:
+  BASE_SHA: 80a448d1cdd0316c1e06759bfa7f6f2eb093d94d
+  APPLICATION_SHA: c1e42a6828ca4e0bdda9488bec4abd0a0b1646ac
+  APPLICATION_TREE: 8461d047764999a8b8faa22ed89035289e10a56f
+
+jobs:
+  preflight:
+    name: Exact diagnostic application and permitted delta
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact tree and native Git whitespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_REF" = refs/heads/dot/makolo-qualification-cible-20270102
+          test "$(git show -s --format=%P HEAD)" = "$APPLICATION_SHA"
+          test "$(git rev-parse "$APPLICATION_SHA^{tree}")" = "$APPLICATION_TREE"
+          test "$(git rev-parse "$APPLICATION_SHA^1")" = "$BASE_SHA"
+          test "$(git diff --name-only "$APPLICATION_SHA" HEAD)" = ".github/workflows/makolo-targeted-qualification.yml"
+          test "$(git rev-parse HEAD:operations/test_subscription_reference_lookup.py)" = de70b7128c263a44609c67db77e1d20b8a33d8d7
+          test "$(git rev-parse HEAD:operations/test_subscription_catalog_usage.py)" = 9790293c3a05196550c1b46a074b96570d9c2b08
+          test "$(git rev-parse HEAD:operations/test_subscription_support_history.py)" = 5b64e3c03dc7bedf8a7902e16edf74b2b9fe548a
+          test "$(git rev-parse HEAD:operations/test_subscription_transition_decision.py)" = 6fa0c2df83bdcc02cd927630209c3c5c7d032458
+          test "$(git rev-parse HEAD:organizations/test_space_work_mt6.py)" = 06f635c62b6cfe0c1599ce7f4bd054e848d4898f
+          test "$(git rev-parse HEAD:presentations/test_media_use.py)" = 851945391d6c6611a041793c8ed225cb84be9ee1
+          test "$(git rev-parse HEAD:core/test_platform_curation_merge_continuation.py)" = 32cb77291f65f68679b827081ebcd5e9d25c49f0
+          test "$(git rev-parse HEAD:core/test_platform_web.py)" = 3baedc7792db0382d85c0611f4445c362a6219a7
+          test "$(git rev-parse HEAD:core/test_platform_curation_source_history.py)" = 8e63512a2f23cdb1a1014f73dc53e1d3c0cec03e
+          test "$(git rev-parse HEAD:mobile/test/access_collection_screen_test.dart)" = c5f7a2056d5397ace3883f47a870a23c2acebc71
+          test "$(git rev-parse HEAD:mobile/test/access_collection_local_first_test.dart)" = 8717efdfb3ebaeb73afc19245c82936e78804eb2
+          test "$(git rev-parse HEAD:mobile/test/access_local_first_day_j_test.dart)" = 5c2a2640348fdbacaee5e9c6dd3fc6b61bbfec67
+          git diff --check "$BASE_SHA" "$APPLICATION_SHA"
+          git diff --check "$APPLICATION_SHA" HEAD
+          git log -1 --format='Diagnostic SHA: %H, tree: %T, parent: %P'
+          git log -1 --format='Application SHA: %H, tree: %T, parents: %P' "$APPLICATION_SHA"
+
+  django-owner:
+    name: Targeted SQLite Django owner contracts
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DJANGO_ENV: test
+      DJANGO_DEBUG: "False"
+      DJANGO_SECRET_KEY: ci-targeted-only-not-a-production-secret
+      DJANGO_ALLOWED_HOSTS: 127.0.0.1,localhost,testserver
+      DJANGO_DATABASE_ENGINE: sqlite
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install canonical runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Check isolated settings and schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          unset DJANGO_SETTINGS_MODULE DATABASE_URL DJANGO_DATABASE_NAME DJANGO_DATABASE_HOST DJANGO_DATABASE_USER DJANGO_DATABASE_PASSWORD DJANGO_DATABASE_PORT DJANGO_DB_PATH
+          export DJANGO_DB_PATH="$RUNNER_TEMP/makolo-qualification-synthetic.sqlite3"
+          test ! -e "$DJANGO_DB_PATH"
+          DJANGO_SETTINGS_MODULE=config.settings python - <<'PY'
+          from pathlib import Path
+          import os
+          from django.conf import settings
+          db = settings.DATABASES["default"]
+          assert settings.DJANGO_ENV == "test"
+          assert db["ENGINE"] == "django.db.backends.sqlite3"
+          assert Path(db["NAME"]) == Path(os.environ["DJANGO_DB_PATH"])
+          assert settings.EMAIL_BACKEND == "django.core.mail.backends.locmem.EmailBackend"
+          print("Disposable SQLite test configuration validated.")
+          PY
+          echo "DJANGO_DB_PATH=$DJANGO_DB_PATH" >> "$GITHUB_ENV"
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+      - name: Exercise F06 subscriptions, G4 presentation and F09 curation
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DATABASE_URL DJANGO_DATABASE_NAME DJANGO_DATABASE_HOST DJANGO_DATABASE_USER DJANGO_DATABASE_PASSWORD DJANGO_DATABASE_PORT
+          test "$DJANGO_DB_PATH" = "$RUNNER_TEMP/makolo-qualification-synthetic.sqlite3"
+          python manage.py test --noinput --verbosity=2 \
+            operations.test_subscription_reference_lookup \
+            operations.test_subscription_catalog_usage \
+            operations.test_subscription_support_history \
+            operations.test_subscription_transition_decision \
+            organizations.test_space_work_mt6 \
+            presentations.test_media_use \
+            core.test_platform_curation_merge_continuation \
+            core.test_platform_web \
+            core.test_platform_curation_source_history
+
+  flutter-access:
+    name: Targeted Flutter Access owner contracts
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: "3.47.3"
+          channel: stable
+          cache: true
+      - name: Verify exact toolchain
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          flutter --version
+          test "$(cat .flutter-version)" = "3.47.3"
+      - name: Resolve locked dependencies
+        run: |
+          flutter pub get
+          git diff --exit-code -- pubspec.lock
+      - name: Generate owner and Drift sources
+        run: dart run build_runner build --delete-conflicting-outputs
+      - name: Verify generated code policy
+        run: git diff --exit-code -- lib test
+      - name: Canonical format
+        run: bash tool/dart_format.sh check
+      - name: Analyze
+        if: ${{ !cancelled() }}
+        run: flutter analyze
+      - name: Exercise Access collection and Jour J local-first
+        if: ${{ !cancelled() }}
+        run: >-
+          flutter test --timeout 3m
+          test/access_collection_screen_test.dart
+          test/access_collection_local_first_test.dart
+          test/access_local_first_day_j_test.dart
