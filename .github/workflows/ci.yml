@@ -224,6 +224,12 @@ jobs:
           groups.test_account_continuity
           geography.tests
           activities.tests
+          activities.test_personal_activity_publication
+          activities.test_personal_activity_publication_concurrency
+          activities.test_personal_activity_creation
+          organizations.test_space_work_blocker_cost
+          organizations.test_space_resource_uses_cost
+          core.test_transverse_search_objectives
           core.test_history_window_cost
           discovery.tests
           discovery.test_manual_access_grants
@@ -268,6 +274,7 @@ jobs:
           payments.test_task33_obligations
           payments.test_task33_concurrency
           services.test_task33_external_flows
+          services.test_operator_external_outcome
           services.test_task33_concurrency
       - name: Run Commerce and Capacity PostgreSQL tests
         if: ${{ matrix.shard == 'commerce' }}
