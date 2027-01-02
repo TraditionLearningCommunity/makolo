@@ -24,8 +24,10 @@ from journeys.models import Journey
 from organizations.models import Organization
 from personal_assets.models import PersonalAssetVersion
 from preparation.models import ActivityResource
+from presentations.asset_models import PresentationAsset
 from test_support.authorization_catalog import restore_test_authority_catalog
 from .test_mc3_associated_restore import synthetic_owner_fixture
+from .mc3_presentation_fixture import synthetic_presentation_fixture
 
 
 def _os_environment():
@@ -42,11 +44,7 @@ def _sha256(path):
     return digest.hexdigest()
 
 
-@skipUnless(
-    connection.vendor == "postgresql" and os.environ.get("MAKOLO_MC3_PG_LAB") == "1",
-    "Explicit opt-in on a disposable local PostgreSQL test cluster required",
-)
-class AssociatedPostgreSQLRestoreTests(TransactionTestCase):
+class _NativeRestoreHarness:
     def _run(self, command, *, env, timeout=300):
         result = subprocess.run(
             command, env=env, cwd=settings.BASE_DIR, capture_output=True,
@@ -55,7 +53,7 @@ class AssociatedPostgreSQLRestoreTests(TransactionTestCase):
         self.assertEqual(result.returncode, 0, msg=result.stderr)
         return result.stdout
 
-    def test_native_postgresql_dump_restore_with_associated_owner_files(self):
+    def _restore_fixture(self, fixture, stores, expected_count, verifier_import, label):
         # Never use this harness with an application or real service database.
         self.assertTrue(settings.IS_TEST)
         self.assertFalse(connection.in_atomic_block)
@@ -64,7 +62,7 @@ class AssociatedPostgreSQLRestoreTests(TransactionTestCase):
         self.assertRegex(source_name, r"^test_[A-Za-z0-9_]+$")
         self.assertIn(db["HOST"], ("127.0.0.1", "::1", "localhost"))
         self.assertTrue(db["USER"])
-        for model in (get_user_model(), Organization, Activity, Journey, PersonalAssetVersion, ActivityResource):
+        for model in (get_user_model(), Organization, Activity, Journey, PersonalAssetVersion, ActivityResource, PresentationAsset):
             self.assertFalse(model.objects.exists(), "Expected empty synthetic fixture DB.")
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_database(), inet_server_addr()::text, current_user, current_setting('server_version')")
@@ -102,7 +100,8 @@ class AssociatedPostgreSQLRestoreTests(TransactionTestCase):
                 path.mkdir()
             manifest_path = backup / "synthetic-owner-manifest.json"
             archive = backup / "makolo-test.dump"
-            with synthetic_owner_fixture(self, source, manifest_path) as manifest:
+            with fixture(self, source, manifest_path) as manifest:
+                self.assertEqual(len(manifest), expected_count)
                 recovery_point = timezone.now()
                 self._run([
                     tools["pg_dump"], "--no-password", "--format=custom",
@@ -111,7 +110,7 @@ class AssociatedPostgreSQLRestoreTests(TransactionTestCase):
                 ], env=pg_env)
                 self.assertGreater(archive.stat().st_size, 0)
                 self._run([tools["pg_restore"], "--list", str(archive)], env=pg_env)
-                for store in ("private_media", "private_resources"):
+                for store in stores:
                     shutil.copytree(source / store, backup / store)
             dump_digest = _sha256(archive)
             # Manifest is local synthetic provenance, not production metadata.
@@ -144,7 +143,7 @@ class AssociatedPostgreSQLRestoreTests(TransactionTestCase):
                 self.assertTrue(all(
                     not (target / row["store"] / row["name"]).exists() for row in manifest
                 ))
-                for store in ("private_media", "private_resources"):
+                for store in stores:
                     shutil.copytree(backup / store, target / store)
                 child_env = _os_environment()
                 child_env.update({
@@ -170,8 +169,8 @@ class AssociatedPostgreSQLRestoreTests(TransactionTestCase):
                 check_code = (
                     "from django.conf import settings; from django.db import connection; "
                     f"assert settings.IS_TEST and connection.vendor == 'postgresql' and connection.settings_dict['NAME'] == {target_name!r}; "
-                    "from core.test_mc3_associated_restore import verify_fixture_manifest; "
-                    f"assert verify_fixture_manifest({str(manifest_path)!r}, {str(target)!r}) == 5"
+                    f"{verifier_import}; "
+                    f"assert verify_manifest({str(manifest_path)!r}, {str(target)!r}) == {expected_count}"
                 )
                 for command in (["migrate", "--check"], ["check"], ["shell", "-c", check_code]):
                     self._run([sys.executable, "manage.py", *command], env=child_env)
@@ -183,8 +182,35 @@ class AssociatedPostgreSQLRestoreTests(TransactionTestCase):
                     f"declared candidate {provenance['declared_candidate_sha'] or 'not supplied'}; "
                     f"dump {provenance['archive_bytes']} bytes sha256 {dump_digest}; "
                     f"recovery-point age {point_age:.3f}s; restore-to-verification {elapsed:.3f}s; "
-                    "5/5 manifest references; zero omissions at the quiescent fixture checkpoint."
+                    f"{label}: {expected_count}/{expected_count} manifest references; "
+                    "zero omissions at the quiescent fixture checkpoint."
                 )
             finally:
                 if created:
                     self._run([tools["dropdb"], "--no-password", target_name], env=pg_env)
+
+
+@skipUnless(
+    connection.vendor == "postgresql" and os.environ.get("MAKOLO_MC3_PG_LAB") == "1",
+    "Explicit opt-in on a disposable local PostgreSQL test cluster required",
+)
+class AssociatedPostgreSQLRestoreTests(_NativeRestoreHarness, TransactionTestCase):
+    def test_native_postgresql_dump_restore_with_associated_owner_files(self):
+        self._restore_fixture(
+            synthetic_owner_fixture, ("private_media", "private_resources"), 5,
+            "from core.test_mc3_associated_restore import verify_fixture_manifest as verify_manifest",
+            "Personal Assets and Preparation",
+        )
+
+
+@skipUnless(
+    connection.vendor == "postgresql" and os.environ.get("MAKOLO_MC3_PG_LAB") == "1",
+    "Explicit opt-in on a disposable local PostgreSQL test cluster required",
+)
+class PresentationPostgreSQLRestoreTests(_NativeRestoreHarness, TransactionTestCase):
+    def test_native_postgresql_restore_preserves_presentation_and_legacy_files(self):
+        self._restore_fixture(
+            synthetic_presentation_fixture, ("private_presentation_assets", "media"), 3,
+            "from core.mc3_presentation_fixture import verify_presentation_manifest as verify_manifest",
+            "Presentation protected and legacy",
+        )
