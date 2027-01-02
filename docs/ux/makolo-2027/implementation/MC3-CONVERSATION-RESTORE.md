@@ -21,3 +21,17 @@ MAKOLO_MC3_PG_LAB=1 MAKOLO_MC3_SHA=<SHA_exact_du_candidat> python manage.py test
 ```
 
 Le résultat doit distinguer PASS réel ou blocage, conserver le hash du dump et le temps mesuré. Ni les variantes Exchange/Option, ni tous les codecs, JourneyArtifact, autres propriétaires de fichiers, ni Observer (intelligence hors phase) ne sont qualifiés par ce test. Aucune mise en œuvre de sauvegarde opérationnelle, infrastructure réelle, cohérence DB/store simultanée sous charge, rotation hors site, RPO/RTO contractuels, restauration à un instant arbitraire, ou reprise des sessions/workers n'est démontrée ; les durées du laboratoire ne constituent pas des engagements d'exploitation. Aucune donnée réelle, ref ou production modifiée.
+
+## Réception effective — PostgreSQL natif
+
+Exécution sur le SHA code exact `3f49a28f76e60f591abbf2c5bcb791234ea662ed`, PostgreSQL local 16.16, base de test synthétique fraîche, avec la classe ci-dessus. Le résultat communiqué par le coordinateur après exécution effective est **1/1 PASS**, zéro test ignoré, zéro erreur, code de sortie 0. Durée du corps de test : **22,059 s**. Deux références manifestées et effectivement vérifiées avant et après restauration : **2/2**, aucune omission dans cette fixture. Les deux voies owner (download et inline), les droits légitimes, le refus après départ, la visibilité restreinte de la réponse, les états de participation, les relations exactes, les octets et métadonnées sont couverts par les assertions exécutées. Les réponses HTTP 404 observées sont attendues pour les acteurs refusés ; un avertissement de répertoire statique absent ne compromet pas ce contrôle. Arrêt du serveur local confirmé.
+
+| Élément | Mesure / empreinte |
+|---|---|
+| Archive PostgreSQL custom | 2 083 250 octets |
+| SHA256 archive | `01974ec64c2e6c86e99df545c4bb7c941258465fb0a66439924c1533ecc0f52e` |
+| SHA256 log d'exécution | `86d3b7b2dadeb6ee8d20ad2f6675870fbe57c551a1b7359d7d83f6292a95ba6c` |
+| Âge du point quiescent au début de la restauration | 0,297 s |
+| Restauration → contrôles terminés | 15,990 s |
+
+Les empreintes correspondent aux artefacts synthétiques du coordinateur ; le présent addendum ne reproduit ni les fichiers ni le dump et ne constitue pas une nouvelle exécution. Les deux nouvelles références appartiennent au même store `private_media` que le premier exercice mais à un owner distinct. Bilan cumulé des trois exercices **distincts** : 5 Personal Assets/Preparation + 3 Presentation + 2 Conversation = **10/10 références testées**. Ce ne sont pas dix références d'une seule sauvegarde ni une preuve de couverture exhaustive de l'installation. Les limites du paragraphe précédent restent intégralement applicables ; les obligations de restauration représentative, cohérence sous charge, outbox/leases, hors hôte, rollback et objectifs RPO/RTO ne sont pas levées. Aucune donnée réelle ni ref modifiée.
