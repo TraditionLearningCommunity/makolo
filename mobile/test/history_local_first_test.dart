@@ -55,6 +55,9 @@ class _OwnerApi implements MakoloApiClient {
   bool offline = false;
   int totalPages = 1;
   int calls = 0;
+  final requests = <Uri>[];
+  final emptyQueries = <String>{};
+  String? failQueryOnce;
   @override
   Uri get baseUri => Uri.parse('https://makolo.test/');
 
@@ -68,9 +71,21 @@ class _OwnerApi implements MakoloApiClient {
     calls++;
     if (offline) throw StateError('offline');
     final uri = Uri.parse(path);
+    requests.add(uri);
     final query = uri.queryParameters['q'] ?? '';
     final type = uri.queryParameters['type'] ?? 'all';
     final offset = int.tryParse(uri.queryParameters['offset'] ?? '0') ?? 0;
+    if (query == failQueryOnce) {
+      failQueryOnce = null;
+      throw StateError('search temporarily unavailable');
+    }
+    final page = _page(
+      query: query,
+      type: type,
+      offset: offset,
+      hasMore: offset ~/ 24 < totalPages - 1,
+    );
+    if (emptyQueries.contains(query)) page['items'] = [];
     return ApiResponse(
       200,
       jsonEncode({
@@ -80,12 +95,7 @@ class _OwnerApi implements MakoloApiClient {
           'scope': 'personal',
           'generated_at': DateTime.now().toUtc().toIso8601String(),
         },
-        'data': _page(
-          query: query,
-          type: type,
-          offset: offset,
-          hasMore: offset ~/ 24 < totalPages - 1,
-        ),
+        'data': page,
       }),
       const {'cache-control': 'private, no-store'},
     );
@@ -408,7 +418,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'trajet');
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Rechercher dans Makolo'), findsOneWidget);
+    // The global search shortcut and duplicate isolated magnifier are
+    // intentionally absent: one contextual editor now owns the interaction.
+    expect(find.byTooltip('Rechercher dans Makolo'), findsNothing);
+    expect(find.byTooltip('Rechercher dans l’historique'), findsNothing);
+    expect(find.byKey(const Key('history-search-input')), findsOneWidget);
     expect(find.text('Accès retrouvé du serveur'), findsOneWidget);
     expect(find.text('Événement connu'), findsNothing);
     expect(find.text('Utilisé'), findsOneWidget);
@@ -439,4 +453,141 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
   });
+  testWidgets(
+    'History progressively searches owner and retains criteria on empty or failed result',
+    (tester) async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      final store = ProfileStore(db, 'profile-a');
+      final api = _OwnerApi()..emptyQueries.add('aucun');
+      final repo = HistoryRepository(
+        database: db,
+        store: store,
+        profileId: 'profile-a',
+        sync: SyncEngine(
+          api: api,
+          database: db,
+          store: store,
+          profileId: 'profile-a',
+        ),
+      );
+      await store.putProjection(
+        kind: HistoryRepository.projectionKind,
+        resourceKey: repo.resourceKey(offset: 0, limit: 24),
+        schemaVersion: 1,
+        payload: _page(query: '', type: 'all', title: 'Événement connu'),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HistoryScreen(repository: repo, onOpenResource: (_, _) {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final input = find.byKey(const Key('history-search-input'));
+      expect(find.text('Événement connu'), findsOneWidget);
+      await tester.enterText(input, 'tra');
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.enterText(input, 'trajet');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(
+        api.requests.where((p) => p.queryParameters['q'] == 'tra'),
+        isEmpty,
+      );
+      expect(
+        api.requests.where((p) => p.queryParameters['q'] == 'trajet'),
+        hasLength(1),
+      );
+      expect(find.text('Accès retrouvé du serveur'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Accès'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(api.requests.last.queryParameters['type'], 'accesses');
+      expect(api.requests.last.queryParameters['q'], 'trajet');
+      await tester.enterText(input, 'aucun');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('history-search-input')), findsOneWidget);
+      expect(
+        find.text('Aucun résultat dans les sources consultées.'),
+        findsOneWidget,
+      );
+      expect(find.text('Aucun historique à afficher'), findsNothing);
+      expect(find.text('Vous avez tout vu'), findsNothing);
+      api.failQueryOnce = 'retenter';
+      await tester.enterText(input, 'retenter');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      final retry = find.text('Réessayer');
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(
+        api.requests.where((p) => p.queryParameters['q'] == 'retenter'),
+        hasLength(2),
+      );
+      expect(api.requests.last.queryParameters['offset'], '0');
+      expect(api.requests.last.queryParameters['type'], 'accesses');
+      await tester.tap(find.byTooltip('Effacer la recherche'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('history-search-input')), findsOneWidget);
+      expect(find.text('Événement connu'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+    },
+  );
+  testWidgets(
+    'a cached later History page cannot certify missing intermediate pages',
+    (tester) async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      final store = ProfileStore(db, 'profile-a');
+      final repo = HistoryRepository(
+        database: db,
+        store: store,
+        profileId: 'profile-a',
+      );
+      await store.putProjection(
+        kind: HistoryRepository.projectionKind,
+        resourceKey: repo.resourceKey(offset: 0, limit: 24),
+        schemaVersion: 1,
+        payload: _page(
+          query: '',
+          type: 'all',
+          title: 'Événement connu',
+          hasMore: true,
+        ),
+      );
+      await store.putProjection(
+        kind: HistoryRepository.projectionKind,
+        resourceKey: repo.resourceKey(offset: 48, limit: 24),
+        schemaVersion: 1,
+        payload: _page(
+          query: '',
+          type: 'all',
+          title: 'Événement plus ancien',
+          offset: 48,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HistoryScreen(repository: repo, onOpenResource: (_, _) {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Événement connu'), findsOneWidget);
+      expect(find.text('Événement plus ancien'), findsOneWidget);
+      expect(
+        find.text('D’autres résultats restent à vérifier.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Fin des résultats dans les sources consultées.'),
+        findsNothing,
+      );
+      expect(find.text('Vous avez tout vu'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+    },
+  );
 }

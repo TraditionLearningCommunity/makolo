@@ -51,8 +51,14 @@ class PlatformProofWorkshopTests(TrustFixtureMixin, TestCase):
         self.assertNotContains(result, 'id="mobile-primary-nav"')
         self.assertNotContains(result, 'js/workspace-runtime.js')
         self.assertIn("no-store", result["Cache-Control"])
-        outcome = self.client.post(reverse("trust:staff-proof-revoke", args=[proof.pk]), {
+        action = reverse("trust:staff-proof-revoke", args=[proof.pk])
+        self.assertContains(result, action)
+        review = self.client.get(action, {"status": ProofStatus.ACTIVE, "q": self.activity.title, "page": 1})
+        self.assertContains(review, "Je confirme la révocation")
+        self.assertIn("no-store", review["Cache-Control"])
+        outcome = self.client.post(action, {
             "reason": "Correction fixture", "status": ProofStatus.ACTIVE, "q": self.activity.title, "page": 1,
+            "expected_revision": review.context["revision"], "confirmed": "yes",
         }, follow=True)
         self.assertEqual(outcome.context["proof_filters"], {"status": ProofStatus.ACTIVE, "q": self.activity.title})
         self.assertEqual(outcome.context["page_obj"].paginator.count, 0)

@@ -1,4 +1,5 @@
 import 'passport_public_link.dart';
+import 'passport_selection_section.dart';
 
 import 'dart:async';
 import 'dart:io';
@@ -1499,8 +1500,10 @@ class _MePassportScreenState extends State<MePassportScreen> {
   }
 
   Widget _options(Map<String, dynamic> data) {
-    final source = _variant == 'custom' && _hasLocalComposition
-        ? _composePassport(_full!, variant: 'public')
+    final source = _variant == 'custom'
+        ? (_hasLocalComposition
+              ? _composePassport(_full!, variant: 'public')
+              : data)
         : _full ?? data;
     final topics = _rows(source['topic_options']);
     final theme = Theme.of(context);
@@ -1566,6 +1569,9 @@ class _MePassportScreenState extends State<MePassportScreen> {
         if (_variant == 'custom') ...[
           const SizedBox(height: 14),
           Text('À présenter', style: theme.textTheme.titleMedium),
+          const Text(
+            'La sélection modifie cet aperçu, pas les règles de visibilité.',
+          ),
           Wrap(
             spacing: 6,
             children: [
@@ -1589,18 +1595,21 @@ class _MePassportScreenState extends State<MePassportScreen> {
             ],
           ),
           _selection(
+            'activities',
             'Activités',
             _rows(source['activities']),
             _activities,
             (row) => _text(row['title']),
           ),
           _selection(
+            'proofs',
             'Faits établis',
             _rows(_map(source['established'])['proofs']),
             _proofs,
             (row) => _text(row['proof_type_label']),
           ),
           _selection(
+            'credentials',
             'Attestations',
             _rows(_map(source['issued'])['credentials']),
             _credentials,
@@ -1612,28 +1621,23 @@ class _MePassportScreenState extends State<MePassportScreen> {
   }
 
   Widget _selection(
+    String section,
     String heading,
     List<Map<String, dynamic>> rows,
-    Set<String> selected,
+    Set<String> excluded,
     String? Function(Map<String, dynamic>) label,
   ) {
-    if (rows.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 10),
-        Text(heading, style: Theme.of(context).textTheme.labelLarge),
+    return PassportSelectionSection(
+      key: ValueKey((widget.personal?.store.profileId, widget.api, section)),
+      section: section,
+      heading: heading,
+      options: [
         for (final row in rows)
-          if (row['id'] != null && label(row) != null)
-            CheckboxListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text(label(row)!),
-              value: !selected.contains(row['id'].toString()),
-              onChanged: (enabled) =>
-                  _toggle(selected, row['id'].toString(), enabled != true),
-            ),
+          if (_text(row['id']) case final id?)
+            if (label(row) case final title?) (id: id, title: title),
       ],
+      excluded: excluded,
+      onChanged: (id, included) => _toggle(excluded, id, !included),
     );
   }
 
@@ -1668,7 +1672,10 @@ class _MePassportScreenState extends State<MePassportScreen> {
       key: ValueKey((
         widget.api,
         widget.personal?.store.profileId,
-        _passportStorageKey(),
+        // Locally composed exclusions update the exact cache synchronously.
+        // Keep the editor mounted through those changes. Legacy/remote
+        // variants still use their full request identity.
+        _hasLocalComposition ? _variant : _passportStorageKey(),
       )),
       future: _future,
       builder: (context, snapshot) {
@@ -1678,7 +1685,13 @@ class _MePassportScreenState extends State<MePassportScreen> {
             ? _cachedPassport
             : null;
         final futureData = _ownerRefused ? null : snapshot.data;
-        final exact = futureData != null && futureData['variant'] == _variant
+        // On the locally composed path, only the keyed cache attests the
+        // current exclusion selection; a retained future of the same
+        // variant can represent earlier choices.
+        final exact =
+            !_hasLocalComposition &&
+                futureData != null &&
+                futureData['variant'] == _variant
             ? futureData
             : null;
         if (stored == null && exact == null) {

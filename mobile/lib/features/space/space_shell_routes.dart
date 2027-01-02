@@ -29,6 +29,7 @@ import 'space_us_resources_screen.dart';
 import 'space_us_authority_facts.dart';
 import 'space_us_trust_facts.dart';
 import 'space_ownership_flow.dart';
+import 'space_ownership_candidate_dialog.dart';
 import '../now/now_screen.dart';
 import '../now/now_selector.dart';
 import '../discovery/discovery_repository.dart';
@@ -1199,69 +1200,10 @@ class _SpaceNousDepthScreenState extends State<SpaceNousDepthScreen> {
         );
         return;
       }
-      String? chosenId;
       final selection = await showDialog<SpaceOwnershipCandidate>(
         context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, update) => AlertDialog(
-            title: Text(
-              relinquish
-                  ? 'Transmettre mon rôle de propriétaire'
-                  : 'Ajouter un copropriétaire',
-            ),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    relinquish
-                        ? 'Cette personne restera ou deviendra propriétaire. Vous renoncerez à votre rôle de propriétaire et resterez administrateur. Vos autres responsabilités seront conservées selon leurs propres règles.'
-                        : 'Cette personne deviendra également propriétaire. Vous conservez votre rôle de propriétaire.',
-                  ),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue: chosenId,
-                    hint: const Text('Choisir un collaborateur'),
-                    items: [
-                      for (final candidate in candidates)
-                        DropdownMenuItem(
-                          value: candidate.membershipId,
-                          child: Text(
-                            candidate.currentOwner
-                                ? '${candidate.name} (déjà propriétaire)'
-                                : candidate.name,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (value) => update(() => chosenId = value),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              MakoloActionButton(
-                label: 'Annuler',
-                onPressed: () => Navigator.pop(dialogContext),
-                appearance: MakoloActionAppearance.quiet,
-              ),
-              MakoloActionButton(
-                label: relinquish
-                    ? 'Confirmer la transmission'
-                    : 'Confirmer l’ajout',
-                onPressed: chosenId == null
-                    ? null
-                    : () => Navigator.pop(
-                        dialogContext,
-                        candidates.firstWhere(
-                          (row) => row.membershipId == chosenId,
-                        ),
-                      ),
-                appearance: MakoloActionAppearance.primary,
-              ),
-            ],
-          ),
-        ),
+        builder: (_) =>
+            SpaceOwnershipCandidateDialog(mode: mode, candidates: candidates),
       );
       if (selection == null || !current()) return;
       await flow.confirm(

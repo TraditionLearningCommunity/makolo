@@ -17,6 +17,8 @@ import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/network/api_error.dart';
 import 'package:makolo_mobile/network/makolo_api_client.dart';
 import 'package:makolo_mobile/features/space/space_ownership_flow.dart';
+import 'package:makolo_mobile/features/space/space_ownership_candidate_dialog.dart';
+import 'package:makolo_mobile/design/action_controls.dart';
 
 import 'dio_testing.dart';
 import 'fakes.dart';
@@ -319,9 +321,26 @@ void main() {
         dio: MockClient((request) async {
           if (request.method == 'GET') {
             gets++;
-            return options();
+            return options(
+              rows: [
+                normal,
+                for (var i = 0; i < 60; i++)
+                  {
+                    ...normal,
+                    'membership_id': 'member-filler-$i',
+                    'profile': {'id': 'filler-$i', 'name': 'Agent $i'},
+                  },
+                coowner,
+              ],
+            );
           }
           posts++;
+          expect(jsonDecode(request.body), {
+            'target_membership_id': 'member-b',
+            'expected_target_profile_id': 'target-b',
+            'expected_target_owner': true,
+            'relinquish_current_owner': true,
+          });
           return receipt(
             target: 'target-b',
             membership: 'member-b',
@@ -368,14 +387,24 @@ void main() {
       await waitFor(find.textContaining('Vous conservez votre rôle'));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.textContaining('Vous conservez votre rôle'), findsOneWidget);
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      final search = find.byKey(const ValueKey('ownership-candidate-search'));
+      await tester.enterText(search, 'Copropriétaire');
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('Collaborateur'), findsWidgets);
+      expect(
+        find.text('Aucun collaborateur ne correspond à la recherche.'),
+        findsOneWidget,
+      );
       expect(find.text('Copropriétaire (déjà propriétaire)'), findsNothing);
-      await tester.tap(find.text('Collaborateur').hitTestable().last);
+      expect(posts, 0);
+      final preflightReads = gets;
+      await tester.enterText(search, 'Collaborateur');
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      expect(gets, preflightReads);
+      final member = find.byKey(const ValueKey('ownership-candidate-member-a'));
+      expect(member, findsOneWidget);
+      await tester.tap(member);
+      await tester.pump();
+      expect(find.text('Personne choisie : Collaborateur'), findsOneWidget);
       await tester.tap(find.text('Annuler'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -388,14 +417,14 @@ void main() {
         find.textContaining('Vous renoncerez à votre rôle'),
         findsOneWidget,
       );
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.enterText(search, 'Copropriétaire');
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      await tester.tap(
-        find.text('Copropriétaire (déjà propriétaire)').hitTestable().last,
+      await tester.tap(find.text('Copropriétaire (déjà propriétaire)'));
+      await tester.pump();
+      expect(
+        find.text('Personne choisie : Copropriétaire (déjà propriétaire)'),
+        findsOneWidget,
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text('Confirmer la transmission'));
       await waitFor(find.text('Transmission confirmée.'));
       await tester.pump(const Duration(milliseconds: 300));
@@ -405,4 +434,84 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('long list search and homonyms preserve explicit exact choice', (
+    tester,
+  ) async {
+    final candidates = [
+      for (var i = 0; i < 80; i++)
+        SpaceOwnershipCandidate(
+          membershipId: 'member-$i',
+          profileId: 'profile-$i',
+          name: i >= 78 ? 'Même nom' : 'Collaborateur $i',
+          currentOwner: false,
+          canAddCoowner: true,
+          canTransmit: true,
+        ),
+    ];
+    SpaceOwnershipCandidate? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMakoloTheme(),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await showDialog<SpaceOwnershipCandidate>(
+                  context: context,
+                  builder: (_) => SpaceOwnershipCandidateDialog(
+                    mode: SpaceOwnershipMode.addCoowner,
+                    candidates: candidates,
+                  ),
+                );
+              },
+              child: const Text('Ouvrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final search = find.byKey(const ValueKey('ownership-candidate-search'));
+    MakoloActionButton confirm() => tester.widget<MakoloActionButton>(
+      find.widgetWithText(MakoloActionButton, 'Confirmer l’ajout'),
+    );
+    await tester.tap(find.text('Ouvrir'));
+    await tester.pumpAndSettle();
+    expect(confirm().onPressed, isNull);
+    await tester.enterText(search, 'MÊME NOM');
+    await tester.pumpAndSettle();
+    expect(find.text('Même nom'), findsNWidgets(2));
+    expect(find.text('Référence du profil : profile-78'), findsOneWidget);
+    expect(find.text('Référence du profil : profile-79'), findsOneWidget);
+    expect(confirm().onPressed, isNull);
+    await tester.tap(
+      find.byKey(const ValueKey('ownership-candidate-member-79')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Personne choisie : Même nom'), findsOneWidget);
+    expect(confirm().onPressed, isNotNull);
+    // Narrowing to another profile cannot silently switch the selection.
+    await tester.enterText(search, 'profile-78');
+    await tester.pumpAndSettle();
+    expect(confirm().onPressed, isNull);
+    expect(result, isNull);
+    await tester.tap(
+      find.byKey(const ValueKey('ownership-candidate-member-78')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmer l’ajout'));
+    await tester.pumpAndSettle();
+    expect(result?.membershipId, 'member-78');
+    await tester.tap(find.text('Ouvrir'));
+    await tester.pumpAndSettle();
+    expect(confirm().onPressed, isNull);
+    await tester.enterText(search, 'personne absente');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Aucun collaborateur ne correspond à la recherche.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+  });
 }

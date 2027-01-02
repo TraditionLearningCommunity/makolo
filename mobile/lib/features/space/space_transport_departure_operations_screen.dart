@@ -8,6 +8,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
+import '../../auth/token_store.dart';
+import '../../network/api_error.dart';
 import '../../presentation/contracts/space_presentation.dart';
 
 /// Native MT5 N3. Transport owns every command; no optimistic local mutation.
@@ -45,8 +47,18 @@ class _SpaceTransportDepartureOperationsScreenState
 
   bool get _actorValid => widget.runtime.actorContext?.value == widget.actor;
   String? _ownerProfileId;
+  AuthSession? _ownerSession;
 
-  Future<bool> _profileCurrent(String profileId, int epoch) async {
+  String? get _publicationRevision {
+    final revision = _owner?['publication_revision'];
+    return revision is String && revision.trim().isNotEmpty ? revision : null;
+  }
+
+  Future<bool> _profileCurrent(
+    String profileId,
+    int epoch, {
+    AuthSession? session,
+  }) async {
     if (!mounted ||
         !_actorValid ||
         epoch != _epoch ||
@@ -58,7 +70,10 @@ class _SpaceTransportDepartureOperationsScreenState
         _actorValid &&
         epoch == _epoch &&
         widget.runtime.session?.profileId == profileId &&
-        active?.profileId == profileId;
+        active?.profileId == profileId &&
+        (session == null ||
+            session.sameLineage(widget.runtime.session) &&
+                session.sameLineage(active));
   }
 
   String get _path => Uri(
@@ -110,6 +125,7 @@ class _SpaceTransportDepartureOperationsScreenState
     setState(() {
       _owner = null;
       _ownerProfileId = null;
+      _ownerSession = null;
       _error = null;
       _posting = false;
       _confirming = false;
@@ -132,19 +148,21 @@ class _SpaceTransportDepartureOperationsScreenState
 
   Future<void> _read() async {
     if (!_actorValid || _posting || _confirming) return;
-    final profileId = widget.runtime.session?.profileId;
-    if (profileId == null) return;
+    final session = widget.runtime.session;
+    final profileId = session?.profileId;
+    if (session == null || profileId == null) return;
     final epoch = ++_epoch;
     setState(() {
       _loading = true;
       _owner = null;
       _ownerProfileId = null;
+      _ownerSession = null;
       _error = null;
     });
     try {
       final api = widget.runtime.api;
       if (api == null) throw StateError('Connexion indisponible');
-      final response = await api.get(_path, expectedProfileId: profileId);
+      final response = await api.getForSession(_path, expectedSession: session);
       if (response.statusCode != 200) {
         throw StateError('Départ non accessible');
       }
@@ -154,7 +172,7 @@ class _SpaceTransportDepartureOperationsScreenState
           'Propriétaire ou responsabilité incorrects',
         );
       }
-      if (!await _profileCurrent(profileId, epoch)) return;
+      if (!await _profileCurrent(profileId, epoch, session: session)) return;
       final timing = spaceMap(payload['timing']);
       _start.text = spaceText(timing?['start_at']) ?? '';
       _end.text = spaceText(timing?['end_at']) ?? '';
@@ -162,6 +180,7 @@ class _SpaceTransportDepartureOperationsScreenState
       setState(() {
         _owner = payload;
         _ownerProfileId = profileId;
+        _ownerSession = session;
         _requiresVerification = false;
       });
     } on Object {
@@ -200,8 +219,10 @@ class _SpaceTransportDepartureOperationsScreenState
     }
     final epoch = _epoch;
     final profileId = _ownerProfileId;
+    final session = _ownerSession;
     if (profileId == null ||
-        !await _profileCurrent(profileId, epoch) ||
+        session == null ||
+        !await _profileCurrent(profileId, epoch, session: session) ||
         !mounted) {
       return;
     }
@@ -210,9 +231,16 @@ class _SpaceTransportDepartureOperationsScreenState
       'assign_vehicle' => 'can_assign_vehicle',
       'reschedule' => 'can_reschedule',
       'cancel' => 'can_cancel',
+      'publish' => 'can_publish',
       _ => '',
     };
-    if (flags?[flag] != true || _confirming || _posting) return;
+    final revision = _publicationRevision;
+    if (flags?[flag] != true ||
+        _confirming ||
+        _posting ||
+        (action == 'publish' && revision == null)) {
+      return;
+    }
     final path = _path;
     final body = <String, dynamic>{
       'action': action,
@@ -222,13 +250,19 @@ class _SpaceTransportDepartureOperationsScreenState
         'start_at': _start.text.trim(),
         if (_end.text.trim().isNotEmpty) 'end_at': _end.text.trim(),
       },
-      if (action == 'cancel') 'confirmed': true,
+      if (action == 'cancel' || action == 'publish') 'confirmed': true,
+      if (action == 'publish') 'revision': revision,
     };
     final title = switch (action) {
       'assign_vehicle' => 'Affecter ce véhicule ?',
       'reschedule' => 'Reprogrammer ce départ ?',
+      'publish' => 'Publier ce départ ?',
       _ => 'Annuler ce départ ?',
     };
+    final timing = spaceMap(_owner?['timing']);
+    final start = spaceText(timing?['start_at']);
+    final zone = spaceText(timing?['timezone']);
+    final name = spaceText(_owner?['title']) ?? 'Départ';
     setState(() => _confirming = true);
     final accepted = await showDialog<bool>(
       context: context,
@@ -237,6 +271,12 @@ class _SpaceTransportDepartureOperationsScreenState
         content: Text(switch (action) {
           'assign_vehicle' => 'Le véhicule choisi sera affecté à ce départ.',
           'reschedule' => 'Les horaires de ce départ seront modifiés.',
+          'publish' => [
+            name,
+            if (start != null) 'Départ : $start',
+            if (zone != null) 'Fuseau : $zone',
+            'Transport vérifiera les conditions de publication. Aucun paiement ni réservation ne sera créé par cette action.',
+          ].join('\n'),
           _ => 'Ce départ sera annulé.',
         }),
         actions: [
@@ -254,13 +294,27 @@ class _SpaceTransportDepartureOperationsScreenState
       ),
     );
     if (!mounted || !_actorValid || epoch != _epoch) return;
-    setState(() => _confirming = false);
-    if (accepted != true ||
-        !await _profileCurrent(profileId, epoch) ||
+    if (accepted != true) {
+      setState(() => _confirming = false);
+      return;
+    }
+    // Keep the confirmation guard during session verification to avoid
+    // two overlapping commands against the same reviewed owner state.
+    if (!await _profileCurrent(profileId, epoch, session: session) ||
         !mounted) {
+      if (mounted && _actorValid && epoch == _epoch) {
+        setState(() {
+          _confirming = false;
+          _owner = null;
+          _ownerSession = null;
+          _requiresVerification = true;
+          _error = 'La session a changé. Relisez le départ.';
+        });
+      }
       return;
     }
     setState(() {
+      _confirming = false;
       _posting = true;
       _requiresVerification = true;
       _error = null;
@@ -268,36 +322,69 @@ class _SpaceTransportDepartureOperationsScreenState
     try {
       final api = widget.runtime.api;
       if (api == null) throw StateError('Connexion indisponible');
-      final response = await api.postForProfile(
-        path,
-        expectedProfileId: profileId,
-        body: body,
-      );
+      final response = action == 'publish'
+          ? await api.postForSession(path, expectedSession: session, body: body)
+          : await api.postForProfile(
+              path,
+              expectedProfileId: profileId,
+              body: body,
+            );
       if (response.statusCode != 200) throw StateError('Non confirmé');
       final payload = response.jsonObject();
       if (!_matches(payload) ||
           payload['confirmed_by_owner'] != true ||
+          (action == 'publish' &&
+              (payload['status'] != 'scheduled' ||
+                  spaceMap(payload['actions'])?['can_publish'] != false)) ||
           (action == 'assign_vehicle' &&
               spaceMap(payload['vehicle'])?['id'] != vehicleId)) {
         throw const FormatException('Réponse non confirmée');
       }
-      if (!await _profileCurrent(profileId, epoch)) return;
+      if (!await _profileCurrent(profileId, epoch, session: session)) {
+        if (mounted && _actorValid && epoch == _epoch) _unconfirmedCommand();
+        return;
+      }
       // _read increments the epoch. Release the command guard before it,
       // while keeping actions disabled until the owner confirms the reload.
       setState(() => _posting = false);
       await _read();
-    } on Object {
+    } on MakoloApiError catch (error) {
       if (mounted && _actorValid && epoch == _epoch) {
-        setState(() {
-          _owner = null;
-          _error =
-              'Impossible de confirmer le résultat. Actualisez ce départ avant '
-              'de réessayer pour éviter une opération en double.';
-        });
+        if (action == 'publish' && {400, 409}.contains(error.statusCode)) {
+          // The owner rejected the reviewed revision/conditions. Acquire
+          // their new state once; any new publication requires another
+          // explicit review and confirmation, never an automatic POST.
+          setState(() {
+            _owner = null;
+            _ownerSession = null;
+            _posting = false;
+          });
+          final readEpoch = _epoch + 1;
+          await _read();
+          if (mounted && _actorValid && _epoch == readEpoch && _owner != null) {
+            setState(
+              () => _error = 'Publication non confirmée. Vérifiez l’état actuel avant de confirmer de nouveau.',
+            );
+          }
+        } else {
+          _unconfirmedCommand();
+        }
       }
+    } on Object {
+      if (mounted && _actorValid && epoch == _epoch) _unconfirmedCommand();
     } finally {
       if (mounted && epoch == _epoch) setState(() => _posting = false);
     }
+  }
+
+  void _unconfirmedCommand() {
+    setState(() {
+      _owner = null;
+      _ownerSession = null;
+      _error =
+          'Impossible de confirmer le résultat. Actualisez ce départ avant '
+          'de réessayer pour éviter une opération en double.';
+    });
   }
 
   @override
@@ -367,6 +454,26 @@ class _SpaceTransportDepartureOperationsScreenState
                               : "${capacity['remaining']} ${capacity['remaining'].toString() == '1' ? 'place disponible' : 'places disponibles'} sur ${capacity['total']}",
                         ),
                       ),
+                    if (flags?['can_publish'] == true &&
+                        _publicationRevision != null) ...[
+                      const SizedBox(height: 14),
+                      MakoloActionButton(
+                        label: 'Publier ce départ',
+                        appearance: MakoloActionAppearance.primary,
+                        phase: _posting
+                            ? MakoloActionPhase.processing
+                            : _requiresVerification || _confirming
+                            ? MakoloActionPhase.unavailable
+                            : MakoloActionPhase.available,
+                        onPressed:
+                            _loading ||
+                                _posting ||
+                                _confirming ||
+                                _requiresVerification
+                            ? null
+                            : () => _command('publish'),
+                      ),
+                    ],
                     if (flags?['can_assign_vehicle'] == true) ...[
                       const SizedBox(height: 14),
                       Text(

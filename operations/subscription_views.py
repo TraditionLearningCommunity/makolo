@@ -18,6 +18,7 @@ from django.views.generic import TemplateView
 from authorization.constants import PermissionCode
 from authorization.services import can
 from core.platform_workshop import PlatformSubscriptionWorkshopMixin
+from subscriptions.catalog_comparison import build_catalog_comparison
 from subscriptions.catalog_creation import (
     catalog_version_creation_review, create_catalog_draft, create_catalog_plan,
 )
@@ -270,6 +271,7 @@ class OperationsPlanVersionView(SubscriptionCatalogViewMixin, TemplateView):
                 "billing_terms": billing_terms,
                 "billing_display": billing_terms_display(version),
                 "offer_preview": build_offer_preparation_preview(version),
+                "catalog_comparison": build_catalog_comparison(actor=self.request.user, version=version),
                 "billing_form": PlanBillingTermsForm(terms=billing_terms),
                 "publication_revision": catalog_revision(version) if editable else None,
                 "retirement_revision": catalog_revision(version) if (

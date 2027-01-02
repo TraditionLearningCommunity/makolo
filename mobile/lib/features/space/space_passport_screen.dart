@@ -1,4 +1,5 @@
 import '../me/passport_public_link.dart';
+import '../me/passport_selection_section.dart';
 
 import 'dart:io';
 
@@ -71,10 +72,18 @@ class _SpacePassportScreenState extends State<SpacePassportScreen> {
       ++epoch;
       source = null;
       error = null;
+      _resetSelection();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) reload();
       });
     }
+  }
+
+  void _resetSelection() {
+    variant = 'complete';
+    topic = null;
+    excluded.clear();
+    excludedActivities.clear();
   }
 
   @override
@@ -97,6 +106,7 @@ class _SpacePassportScreenState extends State<SpacePassportScreen> {
       // The currently open dated/history/share sheet must not remain
       // visible when the active owner is no longer this Space.
       setState(() {
+        _resetSelection();
         error =
             'Impossible de consulter le Passeport de cet Espace actuellement.';
         loading = false;
@@ -816,6 +826,9 @@ class _SpacePassportScreenState extends State<SpacePassportScreen> {
                   ),
                 if (variant == 'custom')
                   section('À présenter', [
+                    const Text(
+                      'La sélection modifie cet aperçu, pas les règles de visibilité.',
+                    ),
                     Wrap(
                       spacing: 8,
                       children: [
@@ -839,28 +852,29 @@ class _SpacePassportScreenState extends State<SpacePassportScreen> {
                           ),
                       ],
                     ),
-                    if (selectableActivities.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      const Text('Activités'),
-                      for (final activity in selectableActivities)
-                        if (value(activity['title']) case final title?)
-                          CheckboxListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(title),
-                            value: !excludedActivities.contains(
-                              activity['id']?.toString() ?? '',
-                            ),
-                            onChanged: (selected) => setState(() {
-                              final id = activity['id']?.toString() ?? '';
-                              if (selected == true) {
-                                excludedActivities.remove(id);
-                              } else {
-                                excludedActivities.add(id);
-                              }
-                            }),
-                          ),
-                    ],
+                    PassportSelectionSection(
+                      key: ValueKey((
+                        widget.runtime.session?.profileId,
+                        widget.slug,
+                        'activities',
+                      )),
+                      section: 'activities',
+                      heading: 'Activités',
+                      options: [
+                        for (final activity in selectableActivities)
+                          if (value(activity['id']) case final id?)
+                            if (value(activity['title']) case final title?)
+                              (id: id, title: title),
+                      ],
+                      excluded: excludedActivities,
+                      onChanged: (id, included) => setState(() {
+                        if (included) {
+                          excludedActivities.remove(id);
+                        } else {
+                          excludedActivities.add(id);
+                        }
+                      }),
+                    ),
                   ]),
                 const SizedBox(height: 24),
                 Container(

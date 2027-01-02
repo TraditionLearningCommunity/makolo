@@ -81,7 +81,14 @@ class TrustSecurityHardeningTests(TrustFixtureMixin, TestCase):
         proof.refresh_from_db()
         self.assertEqual(proof.status, "active")
 
-        response = self.client.post(url, {"reason": "source fact corrected"})
+        # A reason-only request no longer performs this strong decision.
+        self.assertEqual(self.client.post(url, {"reason": "source fact corrected"}).status_code, 400)
+        proof.refresh_from_db()
+        self.assertEqual(proof.status, "active")
+        review = self.client.get(url)
+        self.assertEqual(review.status_code, 200)
+        response = self.client.post(url, {"reason": "source fact corrected", "confirmed": "yes",
+                                          "expected_revision": review.context["revision"]})
         self.assertEqual(response.status_code, 302)
         proof.refresh_from_db()
         self.assertEqual(proof.status, "revoked")

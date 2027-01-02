@@ -1,0 +1,30 @@
+{% extends "platform/workshop.html" %}
+{% block workshop_content %}
+<a class="link secondary" href="{{ queue_destination }}">Retour aux attestations</a>
+<section class="section" aria-labelledby="proof-review-heading">
+    <h2 id="proof-review-heading">{{ proof.get_proof_type_display }} · {{ proof.journey.activity.title }}</h2>
+    <p class="muted">Référence : {{ proof.pk }}</p>
+    <p>{{ proof.get_status_display }} · Émise le {{ proof.issued_at|date:'d/m/Y H:i' }}</p>
+    {% if proof.is_public %}<p>Cette attestation est vérifiable publiquement. Après la révocation, sa vérification indiquera qu’elle est révoquée.</p>
+    {% else %}<p>Cette attestation n’est pas publique. Sa révocation ne change pas sa confidentialité.</p>{% endif %}
+    <p>Le dossier et le fait d’origine sont conservés. La révocation n’annule ni la démarche accomplie ni l’accès source.</p>
+    {% if error_message %}<p role="alert">{{ error_message }}</p>{% endif %}
+    {% if revision %}
+    <form method="post" action="{% url 'trust:staff-proof-revoke' proof.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="q" value="{{ proof_filters.q }}">
+        <input type="hidden" name="status" value="{{ proof_filters.status }}">
+        <input type="hidden" name="page" value="{{ proof_page }}">
+        <input type="hidden" name="expected_revision" value="{{ revision }}">
+        <div class="formline">
+            <label for="proof-revoke-reason">Raison de révocation</label>
+            <textarea id="proof-revoke-reason" name="reason" maxlength="240" required rows="3"></textarea>
+        </div>
+        <label for="proof-revoke-confirm"><input id="proof-revoke-confirm" name="confirmed" value="yes" type="checkbox" required> Je confirme la révocation de cette attestation.</label>
+        <button type="submit">Confirmer la révocation</button>
+    </form>
+    {% else %}
+    <p>Révoquée le {{ proof.revoked_at|date:'d/m/Y H:i' }}. Aucune nouvelle révocation n’est possible.</p>
+    {% endif %}
+</section>
+{% endblock %}

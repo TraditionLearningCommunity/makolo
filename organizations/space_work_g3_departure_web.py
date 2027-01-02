@@ -15,7 +15,7 @@ from transport.selectors import departure_capacity_snapshot
 
 from .api.space_work_g3_transport_operations import (
     perform_transport_departure_action, transport_departure_actions,
-    transport_departure_owner,
+    transport_departure_owner, transport_departure_publication_revision,
 )
 from .space_web_views import SpaceWebMixin
 from .space_work_g3_web import g3_depth_url
@@ -47,6 +47,10 @@ class SpaceWorkG3DepartureOperationsView(SpaceWebMixin):
             "mt5_departure": departure,
             "mt5_capacity": departure_capacity_snapshot(departure),
             "mt5_actions": action_flags,
+            "mt5_publication_revision": (
+                transport_departure_publication_revision(departure)
+                if action_flags["can_publish"] else None
+            ),
             "mt5_vehicles": (
                 Vehicle.objects.filter(space=self.space, active=True)
                 .order_by("label", "pk")
@@ -74,6 +78,7 @@ class SpaceWorkG3DepartureOperationsView(SpaceWebMixin):
             "start_at": request.POST.get("start_at"),
             "end_at": request.POST.get("end_at"),
             "confirmed": request.POST.get("confirmed") == "yes",
+            "revision": request.POST.get("revision"),
         }
         try:
             perform_transport_departure_action(

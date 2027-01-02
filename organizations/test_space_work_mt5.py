@@ -588,6 +588,146 @@ class MT5CommerceTransportTests(TestCase):
         self.assertEqual(occurrence.activity.status, ActivityStatus.PUBLISHED)
         self.assertEqual(departure_response["Cache-Control"], "private, no-store")
 
+    def test_transport_draft_can_be_reviewed_then_published_without_new_booking(self):
+        from access.models import Access
+        from capacity.models import CapacityReservation
+        from payments.models import PaymentObligation
+
+        self.space.archetype = SpaceArchetype.TRANSPORT_OPERATOR
+        self.space.save(update_fields=["archetype", "updated_at"])
+        origin, destination = self._places()
+        create = reverse(
+            "organizations_api:workspace-work-g3-transport-create",
+            kwargs={"slug": self.space.slug},
+        )
+        response = self.client.post(create, {
+            "kind": "route", "origin": str(origin.pk),
+            "destination": str(destination.pk),
+        }, content_type="application/json")
+        self.assertEqual(response.status_code, 201)
+        route_id = response.json()["created"]["id"]
+        start = timezone.now() + timedelta(days=3)
+        payload = {
+            "kind": "departure", "route": route_id,
+            "start_at": start.isoformat(), "timezone": "Africa/Lubumbashi",
+            "capacity": 12, "unit_price": "11.50", "currency": "USD",
+            "payment_mode": "upfront", "fare_name": "Standard", "publish": False,
+        }
+        created = self.client.post(create, payload, content_type="application/json")
+        self.assertEqual(created.status_code, 201, created.content)
+        occurrence = Occurrence.objects.get(pk=created.json()["created"]["id"])
+        departure = occurrence.transport_departure
+        activity = occurrence.activity
+        grant_activity_role(
+            profile=self.owner, activity=activity,
+            role_code=SystemRoleCode.ACTIVITY_OPERATIONS_MANAGER, granted_by=self.owner,
+        )
+        self.assertEqual(occurrence.status, OccurrenceStatus.DRAFT)
+        self.assertEqual(activity.status, ActivityStatus.DRAFT)
+        fare = occurrence.offers.get()
+        self.assertEqual(fare.status, OfferStatus.ACTIVE)
+        api = reverse(
+            "organizations_api:workspace-work-g3-departure-operations",
+            kwargs={"slug": self.space.slug, "departure_id": departure.pk},
+        )
+        web = reverse(
+            "organizations:space-work-g3-departure-operations",
+            kwargs={"slug": self.space.slug, "departure_id": departure.pk},
+        )
+        depth = self.client.get(self.depth("occurrence", occurrence.pk))
+        self.assertEqual(depth.status_code, 200)
+        self.assertContains(depth, web)
+        screen = self.client.get(web)
+        self.assertEqual(screen.status_code, 200)
+        self.assertContains(screen, "Publier ce départ")
+        current = self.client.get(api)
+        self.assertEqual(current.status_code, 200, current.content)
+        self.assertTrue(current.json()["actions"]["can_publish"])
+        revision = current.json()["publication_revision"]
+        self.assertEqual(screen.context["mt5_publication_revision"], revision)
+
+        # An Operations mandate alone permits the ordinary operation screen
+        # but does not transfer the Space authority to publish a departure.
+        scoped = grant_activity_role(
+            profile=self.outsider, activity=activity,
+            role_code=SystemRoleCode.ACTIVITY_OPERATIONS_MANAGER, granted_by=self.owner,
+        )
+        scoped_url = api + f"?responsibility=mandate:{scoped.pk}"
+        self.client.force_login(self.outsider)
+        limited = self.client.get(scoped_url)
+        self.assertEqual(limited.status_code, 200, limited.content)
+        self.assertFalse(limited.json()["actions"]["can_publish"])
+        self.assertIsNone(limited.json()["publication_revision"])
+        self.assertEqual(self.client.post(scoped_url, {
+            "action": "publish", "revision": revision, "confirmed": True,
+        }, content_type="application/json").status_code, 400)
+        revoke_mandate(mandate=scoped, actor=self.owner)
+        self.assertEqual(self.client.post(scoped_url, {
+            "action": "publish", "revision": revision, "confirmed": True,
+        }, content_type="application/json").status_code, 404)
+        self.client.force_login(self.owner)
+
+        self.assertEqual(self.client.post(api, {
+            "action": "publish", "revision": revision, "confirmed": False,
+        }, content_type="application/json").status_code, 400)
+        changed = self.client.post(api, {
+            "action": "reschedule", "timezone": "Africa/Lubumbashi",
+            "start_at": (start + timedelta(days=1)).isoformat(),
+        }, content_type="application/json")
+        self.assertEqual(changed.status_code, 200, changed.content)
+        self.assertNotEqual(changed.json()["publication_revision"], revision)
+        self.assertEqual(self.client.post(api, {
+            "action": "publish", "revision": revision, "confirmed": True,
+        }, content_type="application/json").status_code, 400)
+
+        # A tariff removed after review invalidates the confirmation, and the
+        # canonical publish service still refuses a fresh review with no tariff.
+        revision = changed.json()["publication_revision"]
+        fare.status = OfferStatus.DRAFT
+        fare.save(update_fields=["status", "updated_at"])
+        self.assertEqual(self.client.post(api, {
+            "action": "publish", "revision": revision, "confirmed": True,
+        }, content_type="application/json").status_code, 400)
+        review = self.client.get(api).json()["publication_revision"]
+        self.assertEqual(self.client.post(api, {
+            "action": "publish", "revision": review, "confirmed": True,
+        }, content_type="application/json").status_code, 400)
+        occurrence.refresh_from_db()
+        activity.refresh_from_db()
+        self.assertEqual(occurrence.status, OccurrenceStatus.DRAFT)
+        self.assertEqual(activity.status, ActivityStatus.DRAFT)
+        fare.status = OfferStatus.ACTIVE
+        fare.save(update_fields=["status", "updated_at"])
+        pool = departure.passenger_capacity_pool
+        before = (
+            Journey.objects.count(), Access.objects.count(), PaymentObligation.objects.count(),
+            CapacityReservation.objects.count(), Offer.objects.count(),
+        )
+        screen = self.client.get(web)
+        revision = screen.context["mt5_publication_revision"]
+        published = self.client.post(web, {
+            "action": "publish", "revision": revision, "confirmed": "yes",
+        }, follow=True)
+        self.assertEqual(published.status_code, 200)
+        self.assertNotContains(published, "Je confirme la publication de ce départ.")
+        occurrence.refresh_from_db()
+        activity.refresh_from_db()
+        pool.refresh_from_db()
+        self.assertEqual(occurrence.status, OccurrenceStatus.SCHEDULED)
+        self.assertEqual(activity.status, ActivityStatus.PUBLISHED)
+        self.assertEqual(pool.total_quantity, 12)
+        self.assertEqual(occurrence.offers.get().pk, fare.pk)
+        final_revision = occurrence.updated_at
+        self.assertEqual(self.client.post(api, {
+            "action": "publish", "revision": revision, "confirmed": True,
+        }, content_type="application/json").status_code, 400)
+        occurrence.refresh_from_db()
+        self.assertEqual(occurrence.updated_at, final_revision)
+        self.assertEqual(before, (
+            Journey.objects.count(), Access.objects.count(), PaymentObligation.objects.count(),
+            CapacityReservation.objects.count(), Offer.objects.count(),
+        ))
+
     def test_transport_invalid_departure_is_atomic_and_cross_space_denied(self):
         self.space.archetype = SpaceArchetype.TRANSPORT_OPERATOR
         self.space.save(update_fields=["archetype", "updated_at"])

@@ -24,15 +24,7 @@
             {% if proof.status == 'revoked' %}<p>Révoquée le {{ proof.revoked_at|date:'d/m/Y H:i' }}.</p>{% endif %}
         </div>
         {% if proof.status != 'revoked' %}
-        <form method="post" action="{% url 'trust:staff-proof-revoke' proof.pk %}">
-            {% csrf_token %}
-            <input type="hidden" name="q" value="{{ proof_filters.q }}">
-            <input type="hidden" name="status" value="{{ proof_filters.status }}">
-            <input type="hidden" name="page" value="{{ page_obj.number }}">
-            <label for="reason-{{ proof.pk }}">Raison de révocation</label>
-            <input id="reason-{{ proof.pk }}" name="reason" required maxlength="240">
-            <button type="submit">Révoquer</button>
-        </form>
+        <a class="link secondary" href="{% url 'trust:staff-proof-revoke' proof.pk %}{% querystring page=page_obj.number %}">Examiner la révocation</a>
         {% endif %}
     </article>
     {% empty %}<p>Aucune attestation ne correspond à cette sélection.</p>{% endfor %}
