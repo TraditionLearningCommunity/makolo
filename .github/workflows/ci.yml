@@ -405,6 +405,8 @@ jobs:
           core.test_platform_curation_primary_source
           operations.test_platform_incident_failure_handoff
           core.test_platform_trust_decision_history
+          core.test_platform_community_publications
+          presentations.test_suspended_retirement
           interoperability.test_platform_connection_configuration
           analytics_app.test_canonical_metrics
       - name: Run operational readiness PostgreSQL tests
