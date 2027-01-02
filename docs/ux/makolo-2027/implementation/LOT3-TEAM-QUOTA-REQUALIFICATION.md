@@ -17,3 +17,14 @@ python manage.py test subscriptions.test_domain_enforcement_lot3 subscriptions.t
 ```
 
 Reproduire au préalable le test historique seul sur parent exact, et comparer au GREEN. Les partitions PostgreSQL déjà réussies attestent leurs propres scénarios seulement, pas une exécution de la nouvelle fixture. Aucun déploiement, ref ni donnée réelle.
+
+## Réception effective RED/GREEN
+
+Le coordinateur a exécuté les deux essais sur des bases SQLite de test **neuves et distinctes**, avec migrations historiques, Python 3.12.16 et Django 5.2.20 (réinstallation propre, pip check conforme). Aucun accès aux données réelles.
+
+| Essai | Référence code | Résultat | Temps corps | Code sortie | SHA256 log |
+|---|---|---|---|---|---|
+| RED ciblé, test historique seul | `6d24eb12335c730f530ace02095582cd0076c46b` | 1 échec, `ValidationError not raised` | 0,107 s | 1 | `eb33a5df54d37d2b4d9d9de4cca42968b00d46f40fe49a1898166e900020155a` |
+| GREEN, deux modules indiqués ci-dessus | `7ef88aaec5f0ace1b1a3c62b4f6d053c28aa54a3` | **15/15 PASS**, zéro skip/erreur | 2,002 s | 0 | `2745889540cd7376cab98537c4f372047f643d3b84cda0beee2bfc2a323b4b82` |
+
+La reproduction isolée du RED identique à la CI exclut la nécessité d'un ordre de suite longue pour expliquer ce défaut de fixture. Le GREEN sur quota réel et tests owner adjacents établit les invariants testés (notamment refus sur saturation sans création de Mandate/TeamMembership, réattribution à capacité constante, comportement BASE sans quota). Les empreintes correspondent aux logs d'exécution conservés par le coordinateur. Cet addendum n'a relancé aucun test et ne prétend pas à une nouvelle validation de l'intégralité de la CI ou des partitions PostgreSQL sur le nouveau candidat. Aucun code runtime, droit métier, environnement réel, ref ou déploiement modifié.
