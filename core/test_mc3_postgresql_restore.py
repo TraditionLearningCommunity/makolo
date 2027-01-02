@@ -19,6 +19,7 @@ from django.test import TransactionTestCase
 from django.utils import timezone
 
 from activities.models import Activity
+from conversations.media_models import ConversationPointAttachment
 from authorization.models import Role
 from journeys.models import Journey
 from organizations.models import Organization
@@ -28,6 +29,7 @@ from presentations.asset_models import PresentationAsset
 from test_support.authorization_catalog import restore_test_authority_catalog
 from .test_mc3_associated_restore import synthetic_owner_fixture
 from .mc3_presentation_fixture import synthetic_presentation_fixture
+from .mc3_conversation_fixture import synthetic_conversation_fixture
 
 
 def _os_environment():
@@ -62,7 +64,7 @@ class _NativeRestoreHarness:
         self.assertRegex(source_name, r"^test_[A-Za-z0-9_]+$")
         self.assertIn(db["HOST"], ("127.0.0.1", "::1", "localhost"))
         self.assertTrue(db["USER"])
-        for model in (get_user_model(), Organization, Activity, Journey, PersonalAssetVersion, ActivityResource, PresentationAsset):
+        for model in (get_user_model(), Organization, Activity, Journey, PersonalAssetVersion, ActivityResource, PresentationAsset, ConversationPointAttachment):
             self.assertFalse(model.objects.exists(), "Expected empty synthetic fixture DB.")
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_database(), inet_server_addr()::text, current_user, current_setting('server_version')")
@@ -213,4 +215,17 @@ class PresentationPostgreSQLRestoreTests(_NativeRestoreHarness, TransactionTestC
             synthetic_presentation_fixture, ("private_presentation_assets", "media"), 3,
             "from core.mc3_presentation_fixture import verify_presentation_manifest as verify_manifest",
             "Presentation protected and legacy",
+        )
+
+
+@skipUnless(
+    connection.vendor == "postgresql" and os.environ.get("MAKOLO_MC3_PG_LAB") == "1",
+    "Explicit opt-in on a disposable local PostgreSQL test cluster required",
+)
+class ConversationPostgreSQLRestoreTests(_NativeRestoreHarness, TransactionTestCase):
+    def test_native_postgresql_restore_preserves_conversation_attachments(self):
+        self._restore_fixture(
+            synthetic_conversation_fixture, ("private_media",), 2,
+            "from core.mc3_conversation_fixture import verify_conversation_manifest as verify_manifest",
+            "Conversation owner attachments",
         )
