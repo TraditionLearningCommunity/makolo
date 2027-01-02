@@ -1,0 +1,19 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<a class="link secondary" href="{% url 'platform_web:official-templates' %}">Retour aux modèles officiels</a>
+<section class="section">
+<h2>{{ version.template.name }} · Version {{ version.version_number }}</h2>
+<p>{{ version.get_status_display }}</p>{% if version.template.description %}<p>{{ version.template.description }}</p>{% endif %}
+{% if version.status == 'published' or version.status == 'retired' %}<p>Le modèle est prévisualisé avec des données de démonstration.</p><a class="link secondary" href="{% url 'platform_web:official-template-preview' version.pk %}">Ouvrir l'aperçu</a>{% endif %}
+{% if error_message %}<p class="notice" role="alert">{{ error_message }}</p>{% endif %}
+</section>
+{% if version.status == 'published' or version.status == 'retired' %}
+<section class="section"><h2>Décider de la disponibilité</h2>
+<form method="post">{% csrf_token %}<input type="hidden" name="expected_status" value="{{ version.status }}">
+{% if version.status == 'published' %}<p><label><input type="radio" name="action" value="retire" required> Retirer du catalogue : les présentations qui utilisent déjà cette version restent inchangées.</label></p>{% endif %}
+<p><label><input type="radio" name="action" value="suspend" required> Suspendre : les présentations existantes basculent vers une version sûre disponible ou Makolo Essential, sans modifier les droits sous-jacents.</label></p>
+<p><label>Motif <textarea name="reason" rows="3" required maxlength="500"></textarea></label></p>
+<p><label><input type="checkbox" name="confirmed" value="yes" required> Je confirme cette décision sur la version affichée.</label></p><button type="submit">Enregistrer la décision</button>
+</form></section>
+{% else %}<p class="notice">La version suspendue n'est plus sélectionnable. La continuité du rendu utilise les mécanismes de repli de Makolo.</p>{% endif %}
+{% endblock %}

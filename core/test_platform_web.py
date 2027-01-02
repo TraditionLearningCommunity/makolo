@@ -207,7 +207,8 @@ class PlatformWebContractTests(TestCase):
         self.client.force_login(self.operator)
         response = self.client.get("/platform/investigate/?q=not-present")
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Recherche owner-fédérée partielle")
+        self.assertContains(response, "Où la recherche s’applique")
+        self.assertContains(response, "Les personnes, paiements et documents confidentiels ne figurent pas dans cette recherche.")
         self.assertNotContains(response, "Credentials complets")
 
     def test_recognition_simulation_is_readonly_and_requires_permission(self):
@@ -237,7 +238,9 @@ class PlatformWebContractTests(TestCase):
         )
         path = reverse("platform_web:space-decision", kwargs={"pk": space.pk})
         self.client.force_login(self.operator)
-        self.assertEqual(self.client.get(path).status_code, 200)
+        opened = self.client.get(path)
+        self.assertEqual(opened.status_code, 200)
+        version = opened.context["expected_version"]
         before = OperationsAuditLog.objects.count()
         missing = self.client.post(path, {
             "expected_state": "active", "status": "suspended", "reason": "Safety review",
@@ -246,9 +249,11 @@ class PlatformWebContractTests(TestCase):
         space.refresh_from_db()
         self.assertEqual(space.lifecycle, "active")
         decision = {
-            "expected_state": "active", "status": "suspended",
+            "expected_state": "active", "expected_version": version, "status": "suspended",
             "reason": "Human review of incident", "confirm": "1",
         }
+        self.assertEqual(self.client.post(path, {k: v for k, v in decision.items() if k != "expected_version"}).status_code, 409)
+        self.assertEqual(OperationsAuditLog.objects.count(), before)
         self.assertEqual(self.client.post(path, decision).status_code, 302)
         space.refresh_from_db()
         self.assertEqual(space.lifecycle, "suspended")
@@ -258,6 +263,8 @@ class PlatformWebContractTests(TestCase):
         self.assertEqual(logs.count(), 1)
         self.assertEqual(logs.first().actor, self.operator)
         self.assertEqual(logs.first().metadata["reason"], decision["reason"])
+        self.assertEqual(logs.first().before["lifecycle"], "active")
+        self.assertEqual(logs.first().after["lifecycle"], "suspended")
         self.assertEqual(self.client.post(path, decision).status_code, 409)
         self.assertEqual(logs.count(), 1)
         self.assertGreater(OperationsAuditLog.objects.count(), before)
@@ -271,9 +278,25 @@ class PlatformWebContractTests(TestCase):
         )
         self.client.force_login(self.operator)
         path = reverse("platform_web:event-decision", kwargs={"pk": event.pk})
+        opened = self.client.get(path)
+        self.assertEqual(opened.status_code, 200)
+        version = opened.context["expected_version"]
+        from activities.services import update_activity_common
+        update_activity_common(activity=event.activity, title="Owner revised Event")
+        stale = self.client.post(path, {
+            "action": "unlist", "reason": "Required investigation",
+            "expected_state": "published:public", "expected_version": version, "confirm": "1",
+        })
+        self.assertEqual(stale.status_code, 409)
+        event.refresh_from_db()
+        self.assertEqual(event.visibility, EventVisibility.PUBLIC)
+        self.assertFalse(OperationsAuditLog.objects.filter(
+            action="event.moderation.unlist", target_id=str(event.pk),
+        ).exists())
+        version = self.client.get(path).context["expected_version"]
         response = self.client.post(path, {
             "action": "unlist", "reason": "Required investigation",
-            "expected_state": "published:public", "confirm": "1",
+            "expected_state": "published:public", "expected_version": version, "confirm": "1",
         })
         self.assertEqual(response.status_code, 302)
         event.refresh_from_db()
@@ -283,7 +306,7 @@ class PlatformWebContractTests(TestCase):
         ).count(), 1)
         self.assertEqual(self.client.post(path, {
             "action": "unlist", "reason": "Required investigation",
-            "expected_state": "published:public", "confirm": "1",
+            "expected_state": "published:public", "expected_version": version, "confirm": "1",
         }).status_code, 409)
 
     def test_permission_revocation_hides_platform_and_denies_post(self):
@@ -292,43 +315,99 @@ class PlatformWebContractTests(TestCase):
         )
         path = reverse("platform_web:space-decision", kwargs={"pk": space.pk})
         self.client.force_login(self.operator)
-        self.assertEqual(self.client.get(path).status_code, 200)
+        opened = self.client.get(path)
+        self.assertEqual(opened.status_code, 200)
+        version = opened.context["expected_version"]
         mandate = self.operator.authority_mandates.filter(
             role__code=SystemRoleCode.PLATFORM_ADMIN
         ).first()
         revoke_mandate(mandate=mandate)
         self.assertEqual(self.client.post(path, {
             "status": "suspended", "reason": "Should not be allowed",
-            "expected_state": "active", "confirm": "1",
+            "expected_state": "active", "expected_version": version, "confirm": "1",
         }).status_code, 403)
         space.refresh_from_db()
         self.assertEqual(space.lifecycle, "active")
 
+    def test_space_decision_rejects_reused_confirmation_after_owner_round_trip(self):
+        space = Organization.objects.create(
+            name="Platform revision", slug="platform-revision", created_by=self.operator,
+        )
+        other = Organization.objects.create(
+            name="Other revision", slug="other-revision", created_by=self.operator,
+        )
+        self.client.force_login(self.operator)
+        path = reverse("platform_web:space-decision", kwargs={"pk": space.pk})
+        other_path = reverse("platform_web:space-decision", kwargs={"pk": other.pk})
+        version = self.client.get(path).context["expected_version"]
+        decision = {"expected_state": "active", "expected_version": version,
+                    "status": "suspended", "reason": "Review", "confirm": "1"}
+        before = OperationsAuditLog.objects.count()
+
+        # A confirmation belongs to this exact actor and target.
+        self.assertEqual(self.client.post(other_path, decision).status_code, 409)
+        grant_platform_role(profile=self.staff, role=SystemRoleCode.PLATFORM_ADMIN)
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.post(path, decision).status_code, 409)
+        self.assertEqual(OperationsAuditLog.objects.count(), before)
+
+        self.client.force_login(self.operator)
+        self.assertEqual(self.client.post(path, decision).status_code, 302)
+        restore = {"expected_state": "suspended",
+                   "expected_version": self.client.get(path).context["expected_version"],
+                   "status": "active", "reason": "Restore", "confirm": "1"}
+        self.assertEqual(self.client.post(path, restore).status_code, 302)
+        space.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual(space.lifecycle, "active")
+        self.assertEqual(other.lifecycle, "active")
+        after = OperationsAuditLog.objects.count()
+        self.assertEqual(self.client.post(path, decision).status_code, 409)
+        space.refresh_from_db()
+        self.assertEqual(space.lifecycle, "active")
+        self.assertEqual(OperationsAuditLog.objects.count(), after)
+
     def test_recognition_publication_requires_confirmation_and_rejects_replay(self):
         policy = RecognitionPolicy.objects.create(
             code="platform-policy-to-publish", version=1, name="Publish preview",
-            status="simulated",
         )
         path = reverse("platform_web:recognition-action", kwargs={
             "pk": policy.pk, "action": "publish",
         })
         self.client.force_login(self.operator)
+        simulate_path = reverse("platform_web:recognition-action", kwargs={
+            "pk": policy.pk, "action": "simulate",
+        })
+        simulation_version = self.client.get(simulate_path).context["expected_configuration"]
+        self.assertEqual(self.client.post(simulate_path, {
+            "expected_status": "draft", "expected_configuration": simulation_version,
+            "reason": "Simulation avant publication", "confirm": "1",
+        }).status_code, 302)
+        version = self.client.get(path).context["expected_configuration"]
         self.assertEqual(self.client.post(path, {
-            "expected_status": "simulated", "reason": "Reviewed policy change",
+            "expected_status": "simulated", "expected_configuration": version,
+            "reason": "Reviewed policy change",
         }).status_code, 400)
         self.assertEqual(self.client.post(path, {
-            "expected_status": "simulated", "reason": "Reviewed policy change",
+            "expected_status": "simulated", "expected_configuration": version,
+            "reason": "Reviewed policy change",
             "confirm": "1",
         }).status_code, 302)
         policy.refresh_from_db()
         self.assertIn(policy.status, ("active", "scheduled"))
         self.assertEqual(self.client.post(path, {
-            "expected_status": "simulated", "reason": "Reviewed policy change",
+            "expected_status": "simulated", "expected_configuration": version,
+            "reason": "Reviewed policy change",
             "confirm": "1",
         }).status_code, 409)
-        audit = OperationsAuditLog.objects.filter(target_id=str(policy.pk), action__startswith="recognition.policy_")
+        audit = OperationsAuditLog.objects.filter(target_id=str(policy.pk), action__in={
+            "recognition.policy_published", "recognition.policy_scheduled",
+        })
         self.assertEqual(audit.count(), 1)
         self.assertEqual(audit.first().actor, self.operator)
+        self.assertEqual(OperationsAuditLog.objects.filter(
+            target_id=str(policy.pk), action="recognition.policy_simulated",
+        ).count(), 1)
 
     def test_recognition_simulation_records_owner_audit_without_publishing(self):
         policy = RecognitionPolicy.objects.create(
@@ -338,11 +417,13 @@ class PlatformWebContractTests(TestCase):
             "pk": policy.pk, "action": "simulate",
         })
         self.client.force_login(self.operator)
+        version = self.client.get(path).context["expected_configuration"]
         with patch("recognition.governance_services.simulate_policy", return_value={
             "signals": 0, "matches": 0, "projected_credits": 0, "objects": 0
         }):
             self.assertEqual(self.client.post(path, {
-                "expected_status": "draft", "reason": "Reviewed last month",
+                "expected_status": "draft", "expected_configuration": version,
+                "reason": "Reviewed last month",
                 "confirm": "1",
             }).status_code, 302)
         policy.refresh_from_db()

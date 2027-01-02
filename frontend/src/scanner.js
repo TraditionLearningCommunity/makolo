@@ -346,6 +346,8 @@
       imageInput.value = '';
     }
   });
+  // File selection must not precede its handler or the local QR decoder.
+  imageInput.disabled = typeof window.QrScanner?.scanImage !== 'function';
   manualForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (successLocked) return;

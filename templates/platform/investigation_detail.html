@@ -1,39 +1,56 @@
 {% extends "platform/page.html" %}
 {% block platform_content %}
 <a class="link secondary" href="{% url 'platform_web:investigate' %}">Retour à la recherche</a>
-<section class="section"><p class="kicker">{{ target_kind }} · {{ target.pk }}</p>
-<h2>{{ target }}</h2>
-<p>État actuel canonique : <strong>{{ target_state }}</strong></p>
-<p class="muted">Investigation limitée à vos Permissions Platform. Aucun accès implicite aux paiements, pièces Evidence ou secrets.</p>
-{% if target_kind == 'space' %}<a class="link" href="{% url 'platform_web:space-decision' target.pk %}">Examiner une décision sur le Space</a>
-{% else %}<a class="link" href="{% url 'platform_web:event-decision' target.pk %}">Examiner une modération Event</a>{% endif %}
+<section class="section">
+<h2>{% if target_kind == 'space' %}{{ target.name }}{% else %}{{ target.title }}{% endif %}</h2>
+<p>Situation actuelle : <strong>{% if target_kind == 'space' %}{{ target.get_lifecycle_display }}{% else %}{% include "platform/_event_status.html" with event=target only %}{% endif %}</strong></p>
+{% if target_kind == 'space' %}<a class="link" href="{% url 'platform_web:space-decision' target.pk %}">Examiner une décision sur l’organisation (cycle de vie)</a>{% if trust_review_allowed %} <a class="link secondary" href="{% url 'platform_web:trust' %}?kind=verification&amp;subject_space={{ target.pk }}">Demandes d’identité de cet espace</a>{% endif %}
+{% else %}<a class="link" href="{% url 'platform_web:event-decision' target.pk %}">Examiner une mesure de modération</a>{% endif %}
+<details><summary>Référence</summary><p>{{ target.pk }}</p></details>
 </section>
-{% if activity_rows %}
-<section class="section"><h2>Activités du Space</h2>
-{% for item in activity_rows %}<div class="module"><strong>{{ item.title }}</strong><span>{{ item.status }}</span></div>{% endfor %}</section>{% endif %}
-{% if event_rows %}
-<section class="section"><h2>Events associés</h2>{% for item in event_rows %}<div class="module"><div><strong>{{ item.title }}</strong><p class="muted">{{ item.status }} · {{ item.visibility }}</p></div><a class="link secondary" href="{% url 'platform_web:investigation-event' item.pk %}">Investiguer</a></div>{% endfor %}</section>{% endif %}
-{% if occurrence_rows %}
-<section class="section"><h2>Occurrences canoniques</h2>
-{% for item in occurrence_rows %}<div class="module"><div><strong>{{ item.label|default:'Occurrence' }}</strong><p class="muted">{{ item.status }} · {% if item.start_at %}{{ item.start_at|date:'d/m/Y H:i' }}{% elif item.start_date %}{{ item.start_date|date:'d/m/Y' }} — heure non fixée{% else %}Temps inconnu{% endif %}</p></div></div>{% endfor %}
+<p class="muted">Informations liées à cette situation, selon les accès disponibles. Activités, événements et dates sont consultables par pages. Les autres rubriques présentent jusqu’à 30 éléments (20 pour les vérifications et signalements).</p>
+{% if activity_page %}
+<section class="section"><h2>Activités de l’organisation</h2>
+{% for item in activity_rows %}<div class="module"><div><strong>{{ item.title }}</strong><p class="muted">{{ item.get_status_display }}</p></div>
+{% if incident_history_allowed %}<a class="link secondary" href="{% url 'operations:incidents' %}?target_type=activity&amp;target_id={{ item.pk }}">Incidents de l’activité</a>{% endif %}</div>{% empty %}<p>Aucune activité liée.</p>{% endfor %}
+{% if activity_page.paginator.num_pages > 1 %}<nav aria-label="Pages des activités">
+{% if activity_page.has_previous %}<a class="link secondary" href="{% querystring activity_page=activity_page.previous_page_number %}">Précédente</a>{% endif %}
+<span>Page {{ activity_page.number }} sur {{ activity_page.paginator.num_pages }}</span>
+{% if activity_page.has_next %}<a class="link secondary" href="{% querystring activity_page=activity_page.next_page_number %}">Suivante</a>{% endif %}</nav>{% endif %}
 </section>{% endif %}
-<section class="section"><h2>Incidents Operations</h2>
-{% for incident in incident_rows %}<div class="module"><div><strong>{{ incident.title }}</strong><p class="muted">{{ incident.get_status_display }} · {{ incident.get_severity_display }} · détecté {{ incident.detected_at|date:'d/m/Y H:i' }}</p></div><a class="link secondary" href="{% url 'operations:incident-detail' incident.pk %}">Ouvrir le diagnostic owner</a></div>{% empty %}<p>Aucun incident dans la couverture Operations de cette cible.</p>{% endfor %}
+{% if event_page %}
+<section class="section"><h2>Événements associés</h2>{% for item in event_rows %}<div class="module"><div><strong>{{ item.title }}</strong><p class="muted">{% include "platform/_event_status.html" with event=item only %}</p></div><a class="link secondary" href="{% url 'platform_web:investigation-event' item.pk %}">Examiner l’événement</a></div>{% empty %}<p>Aucun événement associé.</p>{% endfor %}
+{% if event_page.paginator.num_pages > 1 %}<nav aria-label="Pages des événements">
+{% if event_page.has_previous %}<a class="link secondary" href="{% querystring event_page=event_page.previous_page_number %}">Précédente</a>{% endif %}
+<span>Page {{ event_page.number }} sur {{ event_page.paginator.num_pages }}</span>
+{% if event_page.has_next %}<a class="link secondary" href="{% querystring event_page=event_page.next_page_number %}">Suivante</a>{% endif %}</nav>{% endif %}
+</section>{% endif %}
+{% if occurrence_page %}
+<section class="section"><h2>Dates et séances</h2>
+{% for item in occurrence_rows %}<div class="module"><div><strong>{{ item.label|default:'Date prévue' }}</strong><p class="muted">{{ item.get_status_display }} · {% if item.start_at %}{{ item.start_at|date:'d/m/Y H:i' }}{% elif item.start_date %}{{ item.start_date|date:'d/m/Y' }} · heure non fixée{% else %}Date non renseignée{% endif %}</p></div>
+{% if incident_history_allowed %}<a class="link secondary" href="{% url 'operations:incidents' %}?target_type=occurrence&amp;target_id={{ item.pk }}">Incidents de la séance</a>{% endif %}</div>{% empty %}<p>Aucune date liée.</p>{% endfor %}
+{% if occurrence_page.paginator.num_pages > 1 %}<nav aria-label="Pages des dates">
+{% if occurrence_page.has_previous %}<a class="link secondary" href="{% querystring occurrence_page=occurrence_page.previous_page_number %}">Précédente</a>{% endif %}
+<span>Page {{ occurrence_page.number }} sur {{ occurrence_page.paginator.num_pages }}</span>
+{% if occurrence_page.has_next %}<a class="link secondary" href="{% querystring occurrence_page=occurrence_page.next_page_number %}">Suivante</a>{% endif %}</nav>{% endif %}
+</section>{% endif %}
+<section class="section"><div class="section-heading"><h2>Incidents</h2>
+<a class="link secondary" href="{% url 'operations:incidents' %}?target_type={% if target_kind == 'space' %}organization{% else %}event{% endif %}&amp;target_id={{ target.pk }}">Tous les incidents liés</a></div>
+{% for incident in incident_rows %}<div class="module"><div><strong>{{ incident.title }}</strong><p class="muted">{{ incident.get_status_display }} · {{ incident.get_severity_display }} · détecté {{ incident.detected_at|date:'d/m/Y H:i' }}</p></div><a class="link secondary" href="{% url 'operations:incident-detail' incident.pk %}">Examiner l’incident</a></div>{% empty %}<p>Aucun incident lié à cette situation dans les informations accessibles.</p>{% endfor %}
 </section>
 <section class="section"><h2>Historique de modération</h2>
 {% for row in moderation_rows %}<div class="module"><div><strong>{{ row.get_status_display }}</strong><p class="muted">{{ row.outcome }} · {{ row.created_at|date:'d/m/Y H:i' }}</p></div></div>{% empty %}<p>Aucun dossier de modération lié à cette cible.</p>{% endfor %}
 </section>
 {% if trust_claims or trust_reports %}
-<section class="section"><h2>Confiance (permission Trust Review)</h2>
+<section class="section"><h2>Vérifications et signalements</h2>
 {% for claim in trust_claims %}<div class="module"><span>{{ claim.get_claim_type_display }} · {{ claim.get_status_display }}</span><a class="link secondary" href="{% url 'platform_web:trust-case' 'verification' claim.pk %}">Revoir</a></div>{% endfor %}
 {% for report in trust_reports %}<div class="module"><span>{{ report.get_category_display }} · {{ report.get_status_display }}</span><a class="link secondary" href="{% url 'platform_web:trust-case' 'report' report.pk %}">Revoir</a></div>{% endfor %}
 </section>{% endif %}
 {% if space_subscription %}
-<section class="section"><h2>Subscription du Space</h2><p>{{ space_subscription.get_status_display }} — une Subscription ne prouve pas qu'un Payment soit réussi.</p><a class="link secondary" href="{% url 'operations:subscription-detail' space_subscription.pk %}">Ouvrir Subscription owner</a></section>
+<section class="section"><h2>Abonnement de l’organisation</h2><p>{{ space_subscription.get_status_display }} · cet état ne confirme pas un paiement.</p><a class="link secondary" href="{% url 'operations:subscription-detail' space_subscription.pk %}">Consulter l’abonnement</a></section>
 {% endif %}
-<section class="section"><h2>Journal opérateur Operations</h2>
-<div class="tablebox"><table><thead><tr><th scope="col">Quand</th><th scope="col">Qui</th><th scope="col">Action</th><th scope="col">Cible</th></tr></thead><tbody>
-{% for log in audit_rows %}<tr><td>{{ log.created_at|date:'d/m/Y H:i:s' }}</td><td>{{ log.actor.get_full_name|default:log.actor.username|default:'Non disponible' }}</td><td>{{ log.action }}</td><td>{{ log.target_type }}</td></tr>{% empty %}<tr><td colspan="4">Aucune intervention Operations auditée pour cette cible.</td></tr>{% endfor %}
-</tbody></table></div><p class="muted">Cet historique ne prétend pas fédérer tous les Domain Events, le paiement ou le CRM.</p>
+<section class="section"><h2>Interventions enregistrées</h2>
+{% include "platform/_audit_rows.html" with journal_label="Interventions liées à cette situation" %}
+<a class="link secondary" href="{% url 'platform_web:audit' %}?target_type={% if target_kind == 'space' %}organization{% else %}event{% endif %}&amp;target_id={{ target.pk }}">Consulter l’historique des interventions de contrôle</a>
 </section>
 {% endblock %}

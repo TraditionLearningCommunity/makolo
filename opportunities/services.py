@@ -5,7 +5,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone
 
-from authorization.services import has_platform_authority
+from authorization.constants import PermissionCode
+from authorization.services import can, has_platform_authority
 from domain_events.contracts import DomainEventType
 from domain_events.services import emit_domain_event
 
@@ -75,9 +76,20 @@ def create_opportunity(*, actor, kind):
 
 
 @transaction.atomic
-def create_opportunity_revision(*, opportunity, actor, title, issuer_name, summary="", opens_at=None, deadline_at=None, timezone_name="Africa/Lubumbashi", application_instructions="", remote_allowed=None, change_summary=""):
-    _ensure_curator(actor)
+def create_opportunity_revision(*, opportunity, actor, title, issuer_name, summary="", opens_at=None, deadline_at=None, timezone_name="Africa/Lubumbashi", application_instructions="", remote_allowed=None, change_summary="", expected_opportunity_version=None):
+    # Reviewed Platform preparation uses the exact management capability;
+    # existing callers without a review retain the historical owner contract.
+    def require_authority():
+        if expected_opportunity_version is None:
+            _ensure_curator(actor)
+        elif not can(actor, PermissionCode.OPPORTUNITIES_MANAGE):
+            raise PermissionDenied("Une autorité de gestion Opportunity est requise.")
+
+    require_authority()
     opportunity = Opportunity.objects.select_for_update(of=("self",)).order_by().get(pk=opportunity.pk)
+    require_authority()
+    if expected_opportunity_version is not None and opportunity.updated_at.isoformat() != expected_opportunity_version:
+        raise ValidationError("Le dossier a changé depuis votre lecture. Relisez ses révisions.")
     if opportunity.publication_status == OpportunityPublicationStatus.MERGED:
         raise ValidationError("Créez les nouvelles révisions sur l’Opportunity canonique.")
     latest = opportunity.revisions.aggregate(value=Max("version"))["value"] or 0
@@ -99,35 +111,154 @@ def create_opportunity_revision(*, opportunity, actor, title, issuer_name, summa
         revision.save()
     except IntegrityError as exc:
         raise ValidationError("Conflit concurrent lors de la création de la révision Opportunity.") from exc
+    # New editorial material changes the dossier reviewed for publication.
+    # This also applies to preparation through the historical editor.
+    opportunity.save(update_fields=["updated_at"])
     return revision
 
 
 @transaction.atomic
-def add_opportunity_zone(*, revision, zone, role, actor):
-    _ensure_curator(actor)
-    revision = OpportunityRevision.objects.select_for_update(of=("self",)).order_by().get(pk=revision.pk)
-    if revision.published_at is not None:
-        raise ValidationError("Une révision publiée est immuable.")
+def add_opportunity_zone(*, revision, zone, role, actor, expected_opportunity_version=None):
+    # One lock order with publication; a composition change invalidates the
+    # operator's previous review of the parent dossier.
+    opportunity, revision = _editable_requirement_revision(
+        revision=revision, actor=actor, expected_opportunity_version=expected_opportunity_version,
+    )
+    if expected_opportunity_version is not None:
+        from geography.selectors import active_administrative_zones
+
+        # The Platform catalogue has only established administrative zones.
+        # Radius zones may refer to private Places and require a separate contract.
+        zone = active_administrative_zones().select_for_update().filter(pk=zone.pk).first()
+        if zone is None:
+            raise ValidationError("Cette zone n’est plus disponible dans le référentiel administratif.")
     relation = OpportunityZone(revision=revision, zone=zone, role=role)
-    relation.save()
+    try:
+        with transaction.atomic():
+            relation.save()
+    except IntegrityError as exc:
+        raise ValidationError("Ce rattachement existe déjà.") from exc
+    opportunity.save(update_fields=["updated_at"])
     return relation
 
 
 @transaction.atomic
-def add_requirement(*, revision, actor, kind, title, description="", is_mandatory=True, position=0):
-    _ensure_curator(actor)
-    revision = OpportunityRevision.objects.select_for_update(of=("self",)).order_by().get(pk=revision.pk)
+def remove_opportunity_zone(*, revision, relation, actor, expected_opportunity_version):
+    if not expected_opportunity_version:
+        raise ValidationError("Relisez le dossier avant de retirer ce rattachement.")
+    opportunity, revision = _editable_requirement_revision(
+        revision=revision, actor=actor, expected_opportunity_version=expected_opportunity_version,
+    )
+    from geography.models import ZoneType
+
+    relation = OpportunityZone.objects.select_for_update(of=("self",)).filter(
+        pk=relation.pk, revision=revision, zone__zone_type=ZoneType.ADMINISTRATIVE,
+    ).first()
+    if relation is None:
+        raise ValidationError("Ce rattachement ne correspond plus à cette révision.")
+    # The owner model permits deletion only from an unpublished revision.
+    # This removes the relation, not the Geography object.
+    relation.delete()
+    opportunity.save(update_fields=["updated_at"])
+
+
+def _editable_requirement_revision(*, revision, actor, expected_opportunity_version=None):
+    # The parent is locked first, just as during publication and lifecycle changes.
+    if not can(actor, PermissionCode.OPPORTUNITIES_MANAGE):
+        raise PermissionDenied("Une autorité de gestion Opportunity est requise.")
+    opportunity = Opportunity.objects.select_for_update(of=("self",)).order_by().get(pk=revision.opportunity_id)
+    revision = OpportunityRevision.objects.select_for_update(of=("self",)).order_by().get(
+        pk=revision.pk, opportunity=opportunity,
+    )
+    if not can(actor, PermissionCode.OPPORTUNITIES_MANAGE):
+        raise PermissionDenied("L’autorité de gestion Opportunity a changé.")
+    if opportunity.publication_status == OpportunityPublicationStatus.MERGED:
+        raise ValidationError("Les conditions d’une Opportunity fusionnée ne peuvent pas être modifiées.")
     if revision.published_at is not None:
         raise ValidationError("Une révision publiée est immuable.")
-    requirement = OpportunityRequirement(revision=revision, kind=kind, title=(title or "").strip(), description=description or "", is_mandatory=is_mandatory, position=position)
+    if expected_opportunity_version is not None and opportunity.updated_at.isoformat() != expected_opportunity_version:
+        raise ValidationError("Le dossier a changé depuis votre lecture. Relisez ses conditions.")
+    return opportunity, revision
+
+
+@transaction.atomic
+def add_requirement(*, revision, actor, kind, title, description="", is_mandatory=True, position=0,
+                    expected_opportunity_version=None):
+    opportunity, revision = _editable_requirement_revision(
+        revision=revision, actor=actor, expected_opportunity_version=expected_opportunity_version,
+    )
+    requirement = OpportunityRequirement(
+        revision=revision, kind=kind, title=(title or "").strip(), description=description or "",
+        is_mandatory=is_mandatory, position=position,
+    )
     requirement.save()
+    # The existing reviewed publication token is invalidated by a composition edit.
+    opportunity.save(update_fields=["updated_at"])
+    return requirement
+
+
+def _reviewed_requirement(*, revision, requirement, actor, expected_opportunity_version,
+                          expected_requirement_version):
+    if not expected_opportunity_version or not expected_requirement_version:
+        raise ValidationError("Relisez le dossier et la condition avant modification.")
+    opportunity, revision = _editable_requirement_revision(
+        revision=revision, actor=actor, expected_opportunity_version=expected_opportunity_version,
+    )
+    requirement = OpportunityRequirement.objects.select_for_update(of=("self",)).order_by().filter(
+        pk=requirement.pk, revision=revision,
+    ).first()
+    if requirement is None or requirement.updated_at.isoformat() != expected_requirement_version:
+        raise ValidationError("Cette condition a changé ou n'appartient plus à cette révision.")
+    return opportunity, requirement
+
+
+@transaction.atomic
+def update_requirement(*, revision, requirement, actor, kind, title, description="", is_mandatory=True,
+                       position=0, expected_opportunity_version, expected_requirement_version):
+    opportunity, requirement = _reviewed_requirement(
+        revision=revision, requirement=requirement, actor=actor,
+        expected_opportunity_version=expected_opportunity_version,
+        expected_requirement_version=expected_requirement_version,
+    )
+    requirement.kind = kind
+    requirement.title = (title or "").strip()
+    requirement.description = description or ""
+    requirement.is_mandatory = is_mandatory
+    requirement.position = position
+    requirement.save()
+    opportunity.save(update_fields=["updated_at"])
     return requirement
 
 
 @transaction.atomic
-def create_opportunity_source(*, opportunity, actor, source_type, source_name, url, external_reference="", is_primary=False, verified=False):
-    _ensure_curator(actor)
+def remove_requirement(*, revision, requirement, actor, expected_opportunity_version, expected_requirement_version):
+    opportunity, requirement = _reviewed_requirement(
+        revision=revision, requirement=requirement, actor=actor,
+        expected_opportunity_version=expected_opportunity_version,
+        expected_requirement_version=expected_requirement_version,
+    )
+    requirement.delete()
+    opportunity.save(update_fields=["updated_at"])
+
+
+@transaction.atomic
+def create_opportunity_source(*, opportunity, actor, source_type, source_name, url, external_reference="", is_primary=False, verified=False,
+                              expected_opportunity_version=None):
+    # Preserve the historical service contract when no reviewed dossier is
+    # supplied. The Platform reviewed operation requires its specific right.
+    def require_authority():
+        if expected_opportunity_version is None:
+            _ensure_curator(actor)
+        elif not can(actor, PermissionCode.OPPORTUNITIES_MANAGE):
+            raise PermissionDenied("Une autorité de gestion Opportunity est requise.")
+
+    require_authority()
     opportunity = Opportunity.objects.select_for_update(of=("self",)).order_by().get(pk=opportunity.pk)
+    require_authority()
+    if expected_opportunity_version is not None and opportunity.updated_at.isoformat() != expected_opportunity_version:
+        raise ValidationError("Le dossier a changé depuis votre lecture. Relisez ses sources.")
+    if expected_opportunity_version is not None and verified:
+        raise ValidationError("L’ajout revu d’une source n’est pas une vérification.")
     if opportunity.publication_status == OpportunityPublicationStatus.MERGED:
         raise ValidationError("Ajoutez les sources à l’Opportunity canonique.")
     source = OpportunitySource(
@@ -144,6 +275,44 @@ def create_opportunity_source(*, opportunity, actor, source_type, source_name, u
         source.save()
     except IntegrityError as exc:
         raise ValidationError("Une seule source primaire active est autorisée.") from exc
+    # A new source changes the dossier examined before publication, including
+    # when it was created through the historical editor route.
+    opportunity.save(update_fields=["updated_at"])
+    return source
+
+
+@transaction.atomic
+def promote_opportunity_source(*, opportunity, source, actor, expected_opportunity_version,
+                               expected_source_version):
+    """Select an existing active reference when no active primary remains."""
+    if not can(actor, PermissionCode.OPPORTUNITIES_MANAGE):
+        raise PermissionDenied("Une autorité de gestion Opportunity est requise.")
+    opportunity = Opportunity.objects.select_for_update(of=("self",)).order_by().get(pk=opportunity.pk)
+    source = OpportunitySource.objects.select_for_update(of=("self",)).order_by().filter(
+        pk=source.pk, opportunity=opportunity,
+    ).first()
+    if not can(actor, PermissionCode.OPPORTUNITIES_MANAGE):
+        raise PermissionDenied("L’autorité de gestion Opportunity a changé.")
+    if (source is None or not expected_opportunity_version or not expected_source_version
+            or opportunity.updated_at.isoformat() != expected_opportunity_version
+            or source.updated_at.isoformat() != expected_source_version):
+        raise ValidationError("Le dossier ou la source a changé. Relisez-les.")
+    if opportunity.publication_status == OpportunityPublicationStatus.MERGED:
+        raise ValidationError("Utilisez l’Opportunity canonique.")
+    if source.status != OpportunitySourceStatus.ACTIVE or source.is_primary:
+        raise ValidationError("Choisissez une source secondaire active.")
+    if OpportunitySource.objects.filter(opportunity=opportunity, is_primary=True,
+                                        status=OpportunitySourceStatus.ACTIVE).exists():
+        raise ValidationError("Une source principale active existe déjà. Aucun remplacement implicite.")
+    # Preserve reference, verification, historical checks and the flags of
+    # previous unavailable primary references. This is designation, not a check.
+    source.is_primary = True
+    try:
+        with transaction.atomic():
+            source.save(update_fields=["is_primary", "updated_at"])
+    except IntegrityError as exc:
+        raise ValidationError("Une source principale active existe déjà. Relisez le dossier.") from exc
+    opportunity.save(update_fields=["updated_at"])
     return source
 
 
@@ -184,7 +353,18 @@ def publish_opportunity_revision(*, opportunity, revision, actor):
 def record_source_check(*, source, result, checked_by=None, fingerprint="", note=""):
     if checked_by is not None:
         _ensure_curator(checked_by)
-    source = OpportunitySource.objects.select_for_update(of=("self",)).select_related("opportunity").order_by().get(pk=source.pk)
+    # The editorial review concerns the whole dossier, including source checks.
+    # Keep the same parent-before-child lock order as its publication workflow.
+    opportunity_id = OpportunitySource.objects.values_list("opportunity_id", flat=True).get(pk=source.pk)
+    opportunity = Opportunity.objects.select_for_update(of=("self",)).order_by().get(pk=opportunity_id)
+    source = OpportunitySource.objects.select_for_update(of=("self",)).order_by().get(
+        pk=source.pk, opportunity=opportunity,
+    )
+    if (result == OpportunitySourceCheckResult.UNCHANGED and source.is_primary
+            and source.status != OpportunitySourceStatus.ACTIVE
+            and OpportunitySource.objects.filter(opportunity=opportunity, is_primary=True,
+                status=OpportunitySourceStatus.ACTIVE).exclude(pk=source.pk).exists()):
+        raise ValidationError("Une autre source principale active est désormais désignée. La réactivation exige un arbitrage ; aucune modification enregistrée.")
     checked_at = timezone.now()
     check = OpportunitySourceCheck.objects.create(source=source, result=result, checked_at=checked_at, checked_by=checked_by, fingerprint=(fingerprint or "").strip(), note=note or "")
     status_map = {
@@ -197,6 +377,7 @@ def record_source_check(*, source, result, checked_by=None, fingerprint="", note
     source.last_checked_at = checked_at
     source._allow_status_transition = True
     source.save(update_fields=["status", "last_checked_at", "updated_at"])
+    opportunity.save(update_fields=["updated_at"])
     if result == OpportunitySourceCheckResult.CHANGED:
         _emit(DomainEventType.OPPORTUNITY_SOURCE_CHANGED, source_type="opportunity_source_check", source_id=check.pk, suffix="changed", payload={"opportunity_id": str(source.opportunity_id), "source_id": str(source.pk), "check_id": str(check.pk)})
     return check

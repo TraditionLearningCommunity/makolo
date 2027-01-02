@@ -23,7 +23,8 @@ test('Platform is private, permission-first, and not Django Admin', async ({ pag
   expect(response.status()).toBe(200);
   expect(response.headers()['cache-control']).toContain('no-store');
   await expect(page.getByRole('link', { name: /Makolo Platform/ }).first()).toBeVisible();
-  await expect(page.getByText('Contexte : Platform')).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Espace de travail' }).getByRole('link', { name: 'Mon compte' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Se déconnecter' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Navigation Platform' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Investiguer' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Système' })).toBeVisible();
@@ -44,6 +45,7 @@ for (const viewport of viewports) {
 
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Aller au contenu principal' })).toBeFocused();
+    if (viewport.width <= 800) await page.locator('.platform-navigation-disclosure > summary').click();
     await page.getByRole('link', { name: 'Investiguer' }).click();
     await expect(page.getByRole('heading', { name: 'Investiguer' })).toBeVisible();
     await expect(page.getByRole('searchbox', { name: /Titre ou référence/ })).toBeVisible();
@@ -56,7 +58,8 @@ test('Platform shows empty search honestly and blocks anonymous deep links', asy
   await page.getByRole('searchbox', { name: /Titre ou référence/ }).fill('platform-absent-reference-9999');
   await page.getByRole('button', { name: 'Rechercher' }).click();
   await expect(page.getByText(/Aucune correspondance/).first()).toBeVisible();
-  await expect(page.getByText(/owner-fédérée partielle/)).toBeVisible();
+  await page.getByText('Où la recherche s’applique', { exact: true }).click();
+  await expect(page.getByText('Les personnes, paiements et documents confidentiels ne figurent pas dans cette recherche.')).toBeVisible();
 
   await page.context().clearCookies();
   // Playwright navigation follows redirects automatically; inspect the raw

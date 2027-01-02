@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from django.db.models import Exists, OuterRef, Prefetch
+
 from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
 from authorization.services import can
 from interoperability.connections import ConnectionRef, ConnectionScope, authorize_connection
 
-from .models import ProviderConnection, ProviderHealth, ProviderScope
+from .models import IntelligenceRoute, ProviderConnection, ProviderCredential, ProviderHealth, ProviderScope
+from .provider_factory import configured_provider_capabilities, configured_provider_requires_model
 
 
 def connection_ref(connection: ProviderConnection) -> ConnectionRef:
@@ -79,7 +82,12 @@ def provider_connections_for_space(space):
 def platform_provider_connections():
     return (
         ProviderConnection.objects.filter(scope=ProviderScope.PLATFORM)
-        .prefetch_related("routes")
+        .annotate(credential_present=Exists(ProviderCredential.objects.filter(connection_id=OuterRef("pk"))))
+        .only("id", "name", "protocol", "scope", "enabled", "health_status",
+              "last_checked_at", "default_model", "priority")
+        .prefetch_related(Prefetch("routes", queryset=IntelligenceRoute.objects.only(
+            "id", "connection_id", "capability", "enabled", "model", "priority",
+        )))
         .order_by("priority", "name", "id")
     )
 
@@ -128,3 +136,41 @@ def project_provider_connection(connection: ProviderConnection, *, manageable: b
             "manage": bool(manageable),
         },
     }
+
+
+def project_platform_provider_connection(connection: ProviderConnection, *, manageable: bool) -> dict:
+    """Bounded administrative evidence, not a remote health test or user offer."""
+    row = project_provider_connection(connection, manageable=manageable)
+    supported = configured_provider_capabilities(connection.protocol)
+    requires_model = configured_provider_requires_model(connection.protocol)
+    compatible = set()
+    unsupported_count = incomplete_count = 0
+    for route in connection.routes.all():
+        if not route.enabled:
+            continue
+        if route.capability not in supported:
+            unsupported_count += 1
+        elif requires_model and not (route.model.strip() or connection.default_model.strip()):
+            incomplete_count += 1
+        else:
+            compatible.add(route.capability)
+    # SQL EXISTS only: no secret, key hint, decryptor or provider instance.
+    # A locally complete configuration can still fail at runtime; do not
+    # interpret a credential record as verified credentials.
+    present = bool(connection.credential_present)
+    configured = present and bool(compatible)
+    state = ("incomplete" if not configured else
+             "partial" if unsupported_count or incomplete_count else "candidate")
+    row["configuration_observation"] = {
+        "state": state,
+        "credential_present": present,
+        "compatible_capabilities": sorted(compatible),
+        "unsupported_route_count": unsupported_count,
+        "incomplete_route_count": incomplete_count,
+        "last_checked_at": connection.last_checked_at.isoformat() if connection.last_checked_at else None,
+    }
+    # Narrow the old administrative usability indication for local impossibilities.
+    # This is neither a new permission nor proof of runtime or remote availability.
+    row["usable"] = bool(row["usable"] and configured)
+    row["permissions"]["use"] = row["usable"]
+    return row

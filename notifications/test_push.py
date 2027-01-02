@@ -4,10 +4,12 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from accounts.models import NotificationPreference
 from core.secret_box import decrypt_runtime_secret
 from notifications.models import (
     DeliveryChannel,
     DeliveryStatus,
+    Notification,
     NotificationCategory,
     NotificationKind,
     PushEndpoint,
@@ -415,3 +417,78 @@ class PushDeliveryTests(TestCase):
         self.assertEqual(dispatch_delivery(delivery.pk), "skipped")
         delivery.refresh_from_db()
         self.assertEqual(delivery.status, DeliveryStatus.SKIPPED)
+
+    def _queued_push(self, category=NotificationCategory.SECURITY):
+        notification = create_notification(
+            recipient=self.user, kind=NotificationKind.SYSTEM, category=category,
+            title="Information de recette", message="Ouvrez Makolo.", queue_email=False,
+        )
+        delivery = notification.deliveries.get(channel=DeliveryChannel.PUSH)
+        self.assertEqual(delivery.status, DeliveryStatus.QUEUED)
+        return notification, delivery
+
+    def _holder_api(self):
+        client = APIClient()
+        client.force_authenticate(self.user)
+        return client
+
+    @mock.patch("notifications.services.send_push_notification")
+    def test_deferred_push_uses_current_channel_preference_and_keeps_in_app(self, send):
+        NotificationPreference.objects.update_or_create(user=self.user, defaults={"push_notifications": True})
+        notification, delivery = self._queued_push()
+        result = self._holder_api().patch("/api/v1/accounts/notification-preferences/",
+                                         {"push_notifications": False}, format="json")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(dispatch_delivery(delivery.pk), "skipped")
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.status, DeliveryStatus.SKIPPED)
+        self.assertTrue(delivery.skipped_reason)
+        self.assertIsNone(delivery.sent_at)
+        self.assertEqual(dispatch_delivery(delivery.pk), "ignored")
+        send.assert_not_called()
+        self.assertTrue(Notification.objects.filter(pk=notification.pk, recipient=self.user).exists())
+
+    @mock.patch("notifications.services.send_push_notification", return_value="synthetic-receipt")
+    def test_current_category_and_channel_are_independent(self, send):
+        NotificationPreference.objects.update_or_create(user=self.user, defaults={
+            "marketing_notifications": True, "email_notifications": True, "push_notifications": True,
+        })
+        _, marketing = self._queued_push(NotificationCategory.MARKETING)
+        _, system = self._queued_push(NotificationCategory.SECURITY)
+        result = self._holder_api().patch("/api/v1/accounts/notification-preferences/",
+            {"marketing_notifications": False, "email_notifications": False}, format="json")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(dispatch_delivery(marketing.pk), "skipped")
+        self.assertEqual(dispatch_delivery(system.pk), "sent")
+        marketing.refresh_from_db()
+        system.refresh_from_db()
+        self.assertEqual(marketing.status, DeliveryStatus.SKIPPED)
+        self.assertEqual(system.status, DeliveryStatus.SENT)
+        self.assertEqual(send.call_count, 1)
+
+    @mock.patch("notifications.services.send_push_notification")
+    def test_deferred_push_observes_owner_endpoint_revocation(self, send):
+        _, delivery = self._queued_push()
+        result = self._holder_api().delete("/api/v1/notifications/push/endpoints/",
+            {"provider":"fcm", "installation_id":"installation-push"}, format="json")
+        self.assertEqual(result.status_code, 200)
+        self.assertTrue(result.data["revoked"])
+        self.assertEqual(dispatch_delivery(delivery.pk), "skipped")
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.status, DeliveryStatus.SKIPPED)
+        self.assertIsNone(delivery.sent_at)
+        send.assert_not_called()
+
+    @mock.patch("notifications.services.send_push_notification")
+    def test_delivery_context_no_longer_has_its_owner_endpoint(self, send):
+        _, delivery = self._queued_push()
+        # Synthetic change of device ownership between enqueue and dispatch.
+        other = get_user_model().objects.create_user(username="push-delivery-other")
+        endpoint = PushEndpoint.objects.get(user=self.user)
+        endpoint.user = other
+        endpoint.save(update_fields=["user", "updated_at"])
+        self.assertEqual(dispatch_delivery(delivery.pk), "skipped")
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.status, DeliveryStatus.SKIPPED)
+        self.assertIsNone(delivery.sent_at)
+        send.assert_not_called()

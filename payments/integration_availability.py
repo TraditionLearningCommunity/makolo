@@ -3,14 +3,13 @@
 Payment providers do not represent user Connections. Only the sandbox and the
 manual processing route exist in the current owner; never imply an external PSP.
 """
-from django.conf import settings
-
 from authorization.constants import PermissionCode
 from authorization.services import (
     activity_ids_with_permission, has_platform_authority,
     space_ids_with_permission,
 )
 from payments.models import PaymentMethod, PaymentProvider
+from payments.providers import sandbox_payment_enabled
 
 
 def can_manage_manual_payment(actor) -> bool:
@@ -25,7 +24,7 @@ def can_manage_manual_payment(actor) -> bool:
 
 def payment_configuration_for(actor) -> dict:
     providers = []
-    sandbox = bool(getattr(settings, "PAYMENTS_SANDBOX_ENABLED", False))
+    sandbox = sandbox_payment_enabled()
     if sandbox:
         providers.append(PaymentProvider.SANDBOX)
     if can_manage_manual_payment(actor):

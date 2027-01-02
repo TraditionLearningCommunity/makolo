@@ -1,10 +1,15 @@
 import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.db import close_old_connections, connection, connections, transaction
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -258,3 +263,91 @@ class ProofTests(TrustFixtureMixin, TestCase):
         self.client.force_login(self.outsider)
         response = self.client.get(reverse("trust:my-proofs"))
         self.assertNotContains(response, self.activity.title)
+
+
+
+@unittest.skipUnless(connection.vendor == "postgresql", "Trust reviewed-version locks require PostgreSQL")
+class TrustEvidenceDecisionConcurrencyTests(TransactionTestCase):
+    # Preserve seeded fixture isolation for subsequent serialized TransactionTestCase suites.
+    serialized_rollback = True
+
+    def test_linked_report_attachment_invalidates_waiting_dispute_review(self):
+        from journeys.storage import PrivateArtifactStorage
+        from operations.models import OperationsAuditLog
+        from .models import DisputeStatus, Report, TrustEvidence
+
+        reviewer = User.objects.create_user(username="trust-pg-reviewer", is_staff=True, is_superuser=True)
+        claimant = User.objects.create_user(username="trust-pg-claimant")
+        space = Organization.objects.create(name="Fixture Trust concurrent", created_by=claimant)
+        grant_space_role(profile=claimant, space=space, role=SystemRoleCode.SPACE_OWNER)
+        report = create_report(actor=claimant, space=space, category=ReportCategory.OTHER, description="Fixture report")
+        dispute = open_dispute(report=report, actor=reviewer)
+        url = reverse("platform_web:trust-case", kwargs={"case_type": "dispute", "pk": dispute.pk})
+        client = Client()
+        client.force_login(reviewer)
+        token = client.get(url).context["version_token"]
+        attached = threading.Event()
+        review_query_started = threading.Event()
+        results, errors = {}, []
+
+        def upload_worker():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    attach_trust_evidence(
+                        actor=User.objects.get(pk=claimant.pk),
+                        uploaded_file=SimpleUploadedFile("fixture.pdf", b"%PDF-1.4\nfixture", content_type="application/pdf"),
+                        report=Report.objects.get(pk=report.pk),
+                    )
+                    attached.set()
+                    if not review_query_started.wait(timeout=20):
+                        raise AssertionError("Reviewer did not request the linked Report lock")
+            except Exception as exc:
+                errors.append(exc)
+                attached.set()
+            finally:
+                connections.close_all()
+
+        def review_worker():
+            close_old_connections()
+            try:
+                if not attached.wait(timeout=20):
+                    raise AssertionError("Evidence upload did not start")
+                reviewing_client = Client()
+                reviewing_client.force_login(User.objects.get(pk=reviewer.pk))
+
+                def observe(execute, sql, params, many, context):
+                    if "for update" in sql.lower() and "trust_report" in sql.lower():
+                        review_query_started.set()
+                    return execute(sql, params, many, context)
+
+                with connection.execute_wrapper(observe):
+                    response = reviewing_client.post(url, {
+                        "action": "decide", "reason": "Fixture concurrent review", "confirm": "1",
+                        "version_token": token, "decision_code": "fixture_decision",
+                        "decision_summary": "Fixture decision", "remedy_code": "no_action",
+                    })
+                results["status"] = response.status_code
+            except Exception as exc:
+                errors.append(exc)
+                review_query_started.set()
+            finally:
+                connections.close_all()
+
+        with tempfile.TemporaryDirectory() as temp:
+            with override_settings(MEDIA_ROOT=str(Path(temp) / "public")):
+                storage = PrivateArtifactStorage()
+            with patch.object(TrustEvidence._meta.get_field("file"), "storage", storage):
+                workers = [threading.Thread(target=upload_worker), threading.Thread(target=review_worker)]
+                for worker in workers:
+                    worker.start()
+                for worker in workers:
+                    worker.join(timeout=40)
+                self.assertFalse(any(worker.is_alive() for worker in workers))
+        self.assertEqual(errors, [])
+        self.assertTrue(review_query_started.is_set())
+        self.assertEqual(results["status"], 409)
+        self.assertEqual(report.evidence.count(), 1)
+        dispute.refresh_from_db()
+        self.assertEqual(dispute.status, DisputeStatus.OPEN)
+        self.assertFalse(OperationsAuditLog.objects.filter(action="platform.trust.dispute.decide", target_id=str(dispute.pk)).exists())

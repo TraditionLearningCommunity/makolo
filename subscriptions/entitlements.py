@@ -46,6 +46,8 @@ class EffectiveEntitlementResult:
     allowed: bool = False
     over_limit: bool = False
     reason_code: str = "not_entitled"
+    condition_label: str | None = None
+    condition_detail: str | None = None
 
 
 def _subject_type(subject):
@@ -130,8 +132,8 @@ def _decorate_usage(feature, subject, effective_value, sources):
     )
 
 
-def _apply_requirement_gate(result, requirement_reason):
-    if result.effective_value is None or requirement_reason is None:
+def _apply_requirement_gate(result, block):
+    if result.effective_value is None or block is None:
         return result
     return EffectiveEntitlementResult(
         feature_code=result.feature_code,
@@ -142,6 +144,8 @@ def _apply_requirement_gate(result, requirement_reason):
         allowed=False,
         over_limit=result.over_limit,
         reason_code="requirement_unsatisfied",
+        condition_label=block.public_label,
+        condition_detail=block.public_detail,
     )
 
 
@@ -254,9 +258,9 @@ def _resolve(subject, *, feature_code=None, at=None):
     for code, entries in funded.items():
         contributions[code].extend(entries)
 
-    from .eligibility import entitlement_requirement_blocks
+    from .eligibility import entitlement_requirement_block_details
 
-    requirement_blocks = entitlement_requirement_blocks(
+    requirement_blocks = entitlement_requirement_block_details(
         subject,
         features.keys(),
         at=at,

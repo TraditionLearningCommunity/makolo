@@ -263,6 +263,11 @@ jobs:
           services.test_task34a_concurrency
           opportunities.tests
           opportunities.test_public_source_knowledge
+          core.test_platform_curation_source_preparation
+          core.test_platform_curation_source_history
+          core.test_platform_curation_source_focus
+          core.test_platform_curation_initial_preparation
+          core.test_platform_curation_queue
           services.test_task32_opportunities
           services.test_task32_concurrency
           services.test_owner_relations
@@ -272,6 +277,7 @@ jobs:
         run: >-
           python manage.py test
           payments.test_task33_obligations
+          payments.test_provider_configuration
           payments.test_task33_concurrency
           services.test_task33_external_flows
           services.test_operator_external_outcome
@@ -420,6 +426,19 @@ jobs:
           python manage.py test
           scanner.test_canonical_scope
           operations.test_canonical_scope
+          operations.test_product_observation
+          operations.test_platform_review_registers
+          core.test_platform_space_verification_handoff
+          core.test_platform_investigation_continuation
+          core.test_platform_system_failure_register
+          core.test_platform_worker_observation
+          core.test_platform_curation_zones
+          core.test_platform_curation_primary_source
+          operations.test_platform_incident_failure_handoff
+          core.test_platform_trust_decision_history
+          core.test_platform_community_publications
+          presentations.test_suspended_retirement
+          interoperability.test_platform_connection_configuration
           analytics_app.test_canonical_metrics
           scanner.tests
           tickets.tests

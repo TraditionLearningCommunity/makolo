@@ -63,6 +63,7 @@ test('Transport upfront: search, auth continuation, payment, ticket QR and early
   await login(page, SCANNER);
   await page.goto('/spaces/mulykap-transport-e2e/control/');
   await page.getByRole('link', { name: /Lubumbashi → Kolwezi E2E/ }).click();
+  await expect(page.locator('#qr-image')).toBeEnabled();
   await page.locator('#qr-image').setInputFiles(qrPath);
   // The deterministic departure is in 2031: the real scanner must recognize
   // the authentic ticket while clearly explaining that control is not open yet.

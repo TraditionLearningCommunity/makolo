@@ -105,6 +105,7 @@ test('visitor resumes paid Event after auth, then Discovery exposes canonical Ac
   await eventCard.getByRole('link', { name: 'Scanner' }).click();
   await expect(page.getByRole('heading', { name: 'Festival Makolo E2E' })).toBeVisible();
   await expect(page.getByLabel('Code du billet')).toBeVisible();
+  await expect(page.locator('#qr-image')).toBeEnabled();
   await page.locator('#qr-image').setInputFiles(qrPath);
   await expect(page.getByRole('heading', { name: 'Accès autorisé' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Scanner le suivant' })).toBeVisible();
@@ -112,6 +113,7 @@ test('visitor resumes paid Event after auth, then Discovery exposes canonical Ac
   await expect(page.getByRole('heading', { name: 'Accès autorisé' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Scanner le suivant' }).click();
+  await expect(page.locator('#qr-image')).toBeEnabled();
   await page.locator('#qr-image').setInputFiles(qrPath);
   await expect(page.getByRole('heading', { name: 'Billet déjà utilisé' })).toBeVisible();
   await page.locator('#scanner-console').getByRole('link', { name: 'Historique', exact: true }).click();

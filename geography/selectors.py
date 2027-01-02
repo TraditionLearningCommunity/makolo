@@ -3,7 +3,7 @@ from math import cos, radians
 from django.db.models import Q
 
 from .distance import haversine_distance_meters
-from .models import Place, SpacePlace
+from .models import Place, SpacePlace, Zone, ZoneType
 from .value_objects import GeoPoint
 
 
@@ -88,3 +88,8 @@ def distance_between_places(origin, destination):
     if origin.point is None or destination.point is None:
         return None
     return haversine_distance_meters(origin.point, destination.point)
+
+
+def active_administrative_zones():
+    """Administrative reference only; does not disclose Places of any Space."""
+    return Zone.objects.filter(zone_type=ZoneType.ADMINISTRATIVE, is_active=True)

@@ -1,0 +1,25 @@
+{% extends "operations/subscription_base.html" %}
+{% block subscription_content %}
+<section class="mk-panel p-5 sm:p-6 space-y-4">
+<a class="text-sm font-bold" href="{% url 'operations:subscription-version' version.pk %}">Retour au brouillon</a>
+<h2 class="text-2xl font-extrabold">Retirer {{ review.label }}</h2>
+<p>{{ version.name }} · v{{ version.version }} (brouillon)</p>
+{% if kind == 'entitlement' %}
+<p>La fonctionnalité et ses {{ review.condition_labels|length }} condition{{ review.condition_labels|length|pluralize }} de disponibilité seront retirées de cette composition.</p>
+{% if review.condition_labels %}<ul>{% for label in review.condition_labels %}<li>{{ label }}</li>{% endfor %}</ul>{% endif %}
+{% elif kind == 'benefit' %}
+<p>Seul cet avantage de présentation sera retiré ; les droits et conditions restent inchangés.</p>
+{% else %}
+<p>Seule cette condition sera retirée du brouillon. La validation métier restera distincte lors d’une éventuelle publication.</p>
+{% endif %}
+<p>Les versions publiées, les engagements et les droits déjà acquis ne sont pas modifiés. Aucune publication n’est déclenchée.</p>
+{% if error_message %}<p role="alert">{{ error_message }}</p>{% endif %}
+<form method="post" class="space-y-4">
+{% csrf_token %}<input type="hidden" name="expected_revision" value="{{ expected_revision }}">
+<label class="block">Motif du retrait<textarea class="mk-input block w-full" name="reason" maxlength="500" rows="2" required>{{ request.POST.reason }}</textarea></label>
+<label class="flex gap-2 text-sm"><input type="checkbox" name="confirmed" value="yes" required>Je confirme le retrait du contenu décrit dans ce brouillon.</label>
+<a class="mk-btn mk-btn-secondary" href="{% url 'operations:subscription-version' version.pk %}">Annuler</a>
+<button class="mk-btn mk-btn-secondary" type="submit">Confirmer le retrait</button>
+</form>
+</section>
+{% endblock %}

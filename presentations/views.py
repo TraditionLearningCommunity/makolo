@@ -26,7 +26,7 @@ from .product_usage import ACTIVITY_OUTPUT_PURPOSES, access_presentation_purpose
 from .rendering import render_presentation
 from .resolver import ResolvedPresentation, resolve_presentation
 from .selectors import available_template_versions, available_theme_versions
-from .services import clear_activity_presentation, configure_activity_presentation, publish_activity_presentation
+from .services import clear_activity_presentation, configure_activity_presentation, ensure_activity_presentation_selection, publish_activity_presentation
 
 PREVIEW_MODES = {"phone": "web", "desktop": "web", "print": "print"}
 SAFE_PINNED_VERSION_STATUSES = {VersionStatus.PUBLISHED, VersionStatus.RETIRED}
@@ -129,7 +129,7 @@ class ActivityPresentationStudioView(ActivityPresentationAuthorityMixin, Templat
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         ensure_builtin_catalog(actor=self.request.user)
-        purpose = self.request.GET.get("purpose") or PresentationPurpose.PUBLIC_PAGE
+        purpose = self.request.GET.get("purpose") or self.request.POST.get("purpose") or PresentationPurpose.PUBLIC_PAGE
         if purpose not in PresentationPurpose.values:
             purpose = PresentationPurpose.PUBLIC_PAGE
 
@@ -253,6 +253,15 @@ class ActivityPresentationStudioView(ActivityPresentationAuthorityMixin, Templat
             if theme_slug not in themes:
                 raise ValidationError("Thème de Présentation invalide.")
             theme_version = themes[theme_slug]
+
+        # A loaded Studio form may refer to a version since withdrawn or
+        # suspended. Check owner availability before treating any upload.
+        try:
+            ensure_activity_presentation_selection(actor=request.user, activity=self.activity, purpose=purpose,
+                template_version=template_version, theme_version=theme_version)
+        except ValidationError:
+            messages.error(request, "Sélection indisponible. Choisissez un modèle et un thème encore disponibles.")
+            return self.render_to_response(self.get_context_data(), status=409)
 
         presentation = configure_activity_presentation(
             actor=request.user,

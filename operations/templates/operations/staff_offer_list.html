@@ -1,0 +1,17 @@
+{% extends 'operations/subscription_base.html' %}
+{% block subscription_content %}
+<section class="space-y-5">
+  <a class="mk-btn mk-btn-secondary" href="{% url 'operations:subscription-detail' subscription.pk %}">Retour au dossier</a>
+  <h2 class="text-xl font-bold">Offres réservées au staff</h2>
+  <p>Cette demande exceptionnelle concerne {{ subscription.subject }}. L’éligibilité et les conséquences sont examinées avant confirmation. Le parcours ordinaire reste au titulaire.</p>
+  <form method="get" class="formline"><label for="staff-offer-search">Rechercher une offre</label><input id="staff-offer-search" name="q" value="{{ query }}" maxlength="120"><button class="mk-btn mk-btn-secondary" type="submit">Rechercher</button></form>
+  {% for offer in offer_page %}
+  <article class="mk-panel p-4"><h3 class="font-bold">{{ offer.name }} · v{{ offer.version }}</h3><p>{{ offer.short_description }}</p>
+  <a class="mk-btn mk-btn-secondary mt-3" href="{% url 'operations:subscription-staff-offer-review' subscription.pk offer.pk %}">Examiner cette offre</a></article>
+  {% empty %}<p>Aucune offre réservée disponible dans ce catalogue pour ce type de titulaire.</p>{% endfor %}
+  {% if offer_page.has_other_pages %}<nav class="formline" aria-label="Pages des offres réservées">
+  {% if offer_page.has_previous %}<a href="{% querystring page=offer_page.previous_page_number %}">Précédente</a>{% endif %}
+  <span>Page {{ offer_page.number }} sur {{ offer_page.paginator.num_pages }}</span>{% if offer_page.has_next %}<a href="{% querystring page=offer_page.next_page_number %}">Suivante</a>{% endif %}
+  </nav>{% endif %}
+</section>
+{% endblock %}

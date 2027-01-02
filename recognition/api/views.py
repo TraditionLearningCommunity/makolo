@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.shortcuts import get_object_or_404
@@ -481,6 +483,13 @@ class SpaceRecognitionRewardRedeemAPIView(APIView):
         target_space_id = request.data.get("beneficiary_space_id")
         if profile_id and target_space_id:
             raise ValidationError({"beneficiary": "Choisissez un seul bénéficiaire."})
+        try:
+            if profile_id:
+                profile_id = UUID(str(profile_id))
+            if target_space_id:
+                target_space_id = UUID(str(target_space_id))
+        except (ValueError, TypeError, AttributeError):
+            raise ValidationError({"beneficiary": "Ce bénéficiaire n’est pas disponible."})
         try:
             if gift_ref:
                 profile = resolve_gift_profile(gift_ref)

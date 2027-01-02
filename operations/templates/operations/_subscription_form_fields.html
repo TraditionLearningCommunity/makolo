@@ -1,7 +1,7 @@
 {% if form.non_field_errors %}<div class="mb-4 rounded-2xl border border-red-300 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-<div class="grid gap-4 md:grid-cols-2">
+<div class="subscription-owner-fields grid gap-4 md:grid-cols-2">
 {% for field in form %}
-    <div class="{% if field.name == 'description' or field.name == 'change_summary' or field.name == 'reason' or field.name == 'note' %}md:col-span-2{% endif %}">
+    <div class="{% if field.name == 'description' or field.name == 'change_summary' or field.name == 'reason' or field.name == 'note' %}subscription-owner-field-wide md:col-span-2{% endif %}">
         {% if field.field.widget.input_type == 'checkbox' %}
         <label class="flex min-h-11 items-center gap-3 rounded-2xl border p-3" style="border-color:var(--mk-border)">{{ field }}<span class="text-sm font-bold">{{ field.label }}</span></label>
         {% else %}

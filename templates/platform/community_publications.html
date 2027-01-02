@@ -1,0 +1,15 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<a class="link secondary" href="{% url 'platform_web:community-queue' %}">Contributions à examiner</a>
+<section class="section">
+<form method="get" class="formline" role="search" aria-label="Rechercher une contribution diffusée">
+<label for="community-publication-q">Nom du modèle</label><input id="community-publication-q" name="q" type="search" value="{{ query }}" maxlength="180">
+<button type="submit">Rechercher</button>
+</form>
+{% if invalid_filter %}<p role="alert" class="notice">La recherche est trop longue.</p>{% endif %}
+{% for item in publications %}
+<div class="module"><div><strong>{{ item.version.template.name }}</strong><p class="muted">Version {{ item.version.version_number }} · {{ item.version.get_status_display }} · Publiée le {{ item.version.published_at|date:'d/m/Y H:i' }}</p></div><a class="link secondary" href="{% url 'platform_web:community-publication' item.pk %}">Examiner la version</a></div>
+{% empty %}<p>Aucune contribution diffusée dans ce périmètre.</p>{% endfor %}
+{% if publications.has_other_pages %}<nav aria-label="Pages des contributions diffusées">{% if publications.has_previous %}<a class="link secondary" href="{% querystring page=publications.previous_page_number %}">Précédente</a>{% endif %}<span>Page {{ publications.number }} sur {{ publications.paginator.num_pages }}</span>{% if publications.has_next %}<a class="link secondary" href="{% querystring page=publications.next_page_number %}">Suivante</a>{% endif %}</nav>{% endif %}
+</section>
+{% endblock %}

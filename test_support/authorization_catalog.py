@@ -24,6 +24,7 @@ AUTHORITY_SEEDS = (
     ("0017_conversation_permissions", "seed_conversation_permissions"),
     ("0018_project_scope", "seed_project_authority"),
     ("0018_recognition_permissions", "seed"),
+    ("0020_account_relation_review_capability", "define_relation_review"),
 )
 
 

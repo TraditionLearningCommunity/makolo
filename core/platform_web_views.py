@@ -1,15 +1,18 @@
 """Web-first operator presentation; all facts and authority belong to owners."""
 from datetime import timedelta
+from uuid import UUID
 
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import redirect
 from operations.forms import EventModerationForm, OrganizationReviewForm
 from operations.services import change_organization_lifecycle, moderate_event, audit_action
 from operations.selectors import get_operations_events
+from operations.permissions import user_can_access_operations
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.generic import TemplateView
@@ -20,14 +23,30 @@ from core.platform_presentation import platform_modules_for
 from interoperability.presentation import present_connection
 from intelligence.connection_web import connection_form_context, handle_connection_form
 from intelligence.models import ProviderScope
-
-from interoperability.projections import build_interoperability_payload
-from interoperability.domain_integrations import platform_domain_integrations
-from operations.product_overview import build_product_operations_overview
+from interoperability.platform_projection import build_platform_interoperability_payload
+from operations.product_overview import build_product_operations_overview, operator_worker_observation
 from operations.selectors import (
     get_operations_audit_logs, get_operations_incidents,
     get_operations_organizations, get_worker_heartbeats,
 )
+
+
+def _exact_reference(value):
+    """Canonical UUID copied from an owner record, not a partial identifier."""
+    try:
+        reference = UUID(value)
+    except (TypeError, ValueError, AttributeError):
+        return None
+    return reference if str(reference) == value.lower() else None
+
+
+def _recognition_policy_allowed(actor):
+    """The investigation and owner catalogue share the same policy scope."""
+    return any(can(actor, code) for code in (
+        PermissionCode.PLATFORM_RECOGNITION_VIEW,
+        PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE,
+        PermissionCode.PLATFORM_RECOGNITION_POLICY_PUBLISH,
+    ))
 
 
 class PlatformView(LoginRequiredMixin, TemplateView):
@@ -78,6 +97,7 @@ class PlatformOperationsView(PlatformView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["overview"] = build_product_operations_overview(self.request.user)
+        context["trust_review_allowed"] = can(self.request.user, PermissionCode.PLATFORM_TRUST_REVIEW)
         return context
 
 
@@ -89,8 +109,32 @@ class PlatformSystemView(PlatformView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["overview"] = build_product_operations_overview(self.request.user)
+        context.update(operator_worker_observation(
+            self.request.user, at=context["overview"]["generated_at"],
+            status=self.request.GET.get("presence", ""), page=self.request.GET.get("worker_page"),
+        ))
         from core.platform_system_projection import operator_event_status
         context["domain_events"] = operator_event_status(self.request.user)
+        return context
+
+
+class PlatformSystemFailureRegisterView(PlatformView):
+    module = "operations"
+    page = "system"
+    heading = "Échecs de traitement"
+    template_name = "platform/system_failure_register.html"
+    http_method_names = ["get", "head", "options"]
+
+    def get_context_data(self, **kwargs):
+        from core.platform_system_projection import operator_failed_event_page
+
+        context = super().get_context_data(**kwargs)
+        context.update(operator_failed_event_page(
+            self.request.user,
+            event_reference=self.request.GET.get("event", ""),
+            consumer=self.request.GET.get("consumer", ""),
+            page=self.request.GET.get("page"),
+        ))
         return context
 
 
@@ -99,9 +143,25 @@ class PlatformAuditView(PlatformView):
     page = "audit"
     heading = "Journal opérateur"
 
+    def get(self, request, *args, **kwargs):
+        from core.platform_audit_projection import InvalidAuditCriteria
+        from django.http import HttpResponseBadRequest
+
+        try:
+            return super().get(request, *args, **kwargs)
+        except InvalidAuditCriteria:
+            return HttpResponseBadRequest("Cette suite du journal n’est plus disponible.")
+
     def get_context_data(self, **kwargs):
+        from core.platform_audit_projection import build_platform_audit_page
+
         context = super().get_context_data(**kwargs)
-        context["audit_rows"] = get_operations_audit_logs(self.request.user).order_by("-created_at")[:60]
+        context.update(build_platform_audit_page(
+            self.request.user,
+            target_type=self.request.GET.get("target_type") or "",
+            target_id=self.request.GET.get("target_id") or "",
+            before=self.request.GET.get("before") or "",
+        ))
         return context
 
 
@@ -110,42 +170,106 @@ class PlatformInvestigateView(PlatformView):
     module = None
     page = "investigate"
     heading = "Investiguer"
+    page_size = 20
+    max_page = 100
 
     def get_context_data(self, **kwargs):
+        from django.db.models import Q
+
         context = super().get_context_data(**kwargs)
         q = (self.request.GET.get("q") or "").strip()[:100]
+        try:
+            page_number = max(1, min(self.max_page, int(self.request.GET.get("page") or "1")))
+        except ValueError:
+            page_number = 1
+        reference = _exact_reference(q)
         context["query"] = q
+        context["investigation_exact_reference"] = reference is not None
+        if reference is not None:
+            page_number = 1
+        context["investigation_page"] = page_number
         allowed = {item["key"] for item in self.platform_modules}
         context["operations_search_allowed"] = "operations" in allowed
+        context["opportunity_search_allowed"] = "opportunity_curation" in allowed
+        context["recognition_search_allowed"] = _recognition_policy_allowed(self.request.user)
         context["can_opportunity_merge"] = can(self.request.user, PermissionCode.OPPORTUNITIES_MERGE)
+        more = False
+        offset = (page_number - 1) * self.page_size
+
+        def matches(queryset, text_query):
+            # The canonical identifier is exact, never a fallback text search.
+            return queryset.filter(pk=reference) if reference is not None else queryset.filter(text_query)
+
+        def page_rows(key, queryset):
+            nonlocal more
+            rows = list(queryset[offset:offset + self.page_size + 1])
+            more |= len(rows) > self.page_size
+            context[key] = rows[:self.page_size]
+
         if q:
-            if "operations" in allowed:
-                context["investigation_spaces"] = get_operations_organizations(self.request.user).filter(
-                    slug__icontains=q
-                )[:20]
-                context["investigation_incidents"] = get_operations_incidents(self.request.user).filter(
-                    title__icontains=q
-                ).order_by("-created_at")[:20]
-                context["investigation_events"] = get_operations_events(self.request.user).filter(
-                    title__icontains=q
-                )[:20]
-            if "opportunity_curation" in allowed:
+            if context["operations_search_allowed"]:
+                page_rows(
+                    "investigation_spaces",
+                    matches(
+                        get_operations_organizations(self.request.user).only("id", "name", "lifecycle"),
+                        Q(name__icontains=q) | Q(slug__icontains=q),
+                    ).order_by("name", "pk"),
+                )
+                page_rows(
+                    "investigation_incidents",
+                    matches(
+                        get_operations_incidents(self.request.user).select_related(None).only(
+                            "id", "title", "severity", "status",
+                        ),
+                        Q(title__icontains=q),
+                    ).order_by("-created_at", "pk"),
+                )
+                page_rows(
+                    "investigation_events",
+                    matches(
+                        get_operations_events(self.request.user).select_related(None).prefetch_related(None)
+                        .select_related("activity").only(
+                            "id", "activity__id", "activity__title", "activity__status", "activity__visibility",
+                        ),
+                        Q(title__icontains=q),
+                    ).order_by("-created_at", "pk"),
+                )
+            if context["opportunity_search_allowed"]:
                 from opportunities.models import Opportunity
-                context["investigation_opportunities"] = Opportunity.objects.filter(
-                    current_revision__title__icontains=q
-                ).select_related("current_revision")[:20]
-            if "recognition_governance" in allowed:
+                page_rows(
+                    "investigation_opportunities",
+                    matches(
+                        Opportunity.objects.select_related("current_revision").only(
+                            "id", "publication_status", "current_revision__id", "current_revision__title",
+                        ),
+                        Q(current_revision__title__icontains=q),
+                    ).order_by("current_revision__title", "pk"),
+                )
+            if context["recognition_search_allowed"]:
                 from recognition.models import RecognitionPolicy
-                context["investigation_policies"] = RecognitionPolicy.objects.filter(
-                    name__icontains=q
-                )[:20]
+                page_rows(
+                    "investigation_policies",
+                    matches(
+                        RecognitionPolicy.objects.only("id", "name", "code", "version", "status"),
+                        Q(name__icontains=q),
+                    ).order_by("name", "pk"),
+                )
+            if page_number > 1:
+                context["investigation_previous"] = page_number - 1
+            if more and page_number < self.max_page:
+                context["investigation_next"] = page_number + 1
+            elif more:
+                context["investigation_limit_reached"] = True
+        context["investigation_has_sources"] = bool(
+            context["operations_search_allowed"] or context["opportunity_search_allowed"]
+            or context["recognition_search_allowed"]
+        )
         context["coverage"] = (
-            "Recherche owner-fédérée partielle : Operations (Space slug, Event ou incident), "
-            "Opportunity et Recognition selon permission. Aucun Profile, Payment, Evidence, "
+            "Recherche owner-fédérée partielle : titres, noms et références UUID exactes des éléments autorisés. "
+            "Aucun Profile, Payment, Evidence, "
             "Credential ou contenu privé n'est indexé."
         )
         return context
-
 
 
 class PlatformSpaceInvestigationView(PlatformView):
@@ -159,12 +283,22 @@ class PlatformSpaceInvestigationView(PlatformView):
         from activities.models import Activity
         context = super().get_context_data(**kwargs)
         space = get_object_or_404(get_operations_organizations(self.request.user), pk=self.kwargs["pk"])
+        activities = Paginator(Activity.objects.filter(space=space)
+            .only("id", "title", "status").order_by("title", "pk"), 30).get_page(
+                self.request.GET.get("activity_page"))
+        # Retain the existing owner selector and Space boundary. No venue,
+        # creator, or occurrence prefetch is needed for the linked event list.
+        events = Paginator(get_operations_events(self.request.user).filter(organization=space)
+            .select_related(None).prefetch_related(None).select_related("activity").only(
+                "id", "activity__id", "activity__title", "activity__status", "activity__visibility",
+            ).order_by("-created_at", "-pk"), 30).get_page(self.request.GET.get("event_page"))
         context.update(
             target_kind="space",
             target=space,
             target_state=space.get_lifecycle_display(),
-            activity_rows=Activity.objects.filter(space=space).only("id", "title", "status")[:30],
-            event_rows=get_operations_events(self.request.user).filter(organization=space)[:30],
+            incident_history_allowed=user_can_access_operations(self.request.user),
+            activity_page=activities, activity_rows=activities.object_list,
+            event_page=events, event_rows=events.object_list,
             incident_rows=get_operations_incidents(self.request.user).filter(organization=space)[:30],
             moderation_rows=get_moderation_cases(self.request.user).filter(organization=space)[:30],
             audit_rows=get_operations_audit_logs(self.request.user).filter(
@@ -173,8 +307,9 @@ class PlatformSpaceInvestigationView(PlatformView):
         )
         if can(self.request.user, PermissionCode.PLATFORM_TRUST_REVIEW):
             from trust.models import VerificationClaim, Report
-            context["trust_claims"] = VerificationClaim.objects.filter(subject_space=space)[:20]
-            context["trust_reports"] = Report.objects.filter(space=space)[:20]
+            context["trust_review_allowed"] = True
+            context["trust_claims"] = VerificationClaim.objects.filter(subject_space=space).only("id", "claim_type", "status")[:20]
+            context["trust_reports"] = Report.objects.filter(space=space).only("id", "category", "status")[:20]
         if can(self.request.user, PermissionCode.PLATFORM_SUBSCRIPTIONS_VIEW):
             from subscriptions.runtime_models import Subscription
             context["space_subscription"] = Subscription.objects.filter(space=space).first()
@@ -192,14 +327,21 @@ class PlatformEventInvestigationView(PlatformView):
         from operations.selectors import get_moderation_cases
         from activities.models import Occurrence
         context = super().get_context_data(**kwargs)
-        event = get_object_or_404(get_operations_events(self.request.user), pk=self.kwargs["pk"])
+        # The event page needs only the owner title and state; avoid loading
+        # every occurrence once and again in the bounded presentation.
+        event = get_object_or_404(get_operations_events(self.request.user)
+            .select_related(None).prefetch_related(None).select_related("activity").only(
+                "id", "activity__id", "activity__title", "activity__status", "activity__visibility",
+            ), pk=self.kwargs["pk"])
+        occurrences = Paginator(Occurrence.objects.filter(activity_id=event.activity_id).only(
+            "id", "label", "status", "start_at", "start_date",
+        ).order_by("-start_date", "-start_time", "-pk"), 30).get_page(self.request.GET.get("occurrence_page"))
         context.update(
             target_kind="event",
             target=event,
             target_state=f"{event.status} · {event.visibility}",
-            occurrence_rows=Occurrence.objects.filter(
-                activity_id=event.activity_id
-            ).order_by("-start_date", "-start_time")[:30],
+            incident_history_allowed=user_can_access_operations(self.request.user),
+            occurrence_page=occurrences, occurrence_rows=occurrences.object_list,
             incident_rows=get_operations_incidents(self.request.user).filter(
                 event=event
             )[:30],
@@ -214,32 +356,17 @@ class PlatformEventInvestigationView(PlatformView):
 class PlatformInteroperabilityView(PlatformView):
     module = "interoperability"
     page = "interoperability"
-    heading = "Interopérabilité"
+    heading = "Connexions"
 
     def get_context_data(self, **kwargs):
         if not can(self.request.user, PermissionCode.PLATFORM_MANAGE):
             raise PermissionDenied("Autorité Platform requise.")
         context = super().get_context_data(**kwargs)
-        from intelligence.interoperability import (
-            platform_provider_connections,
-            project_provider_connection,
-        )
-
-        connections = [
-            project_provider_connection(item, manageable=True)
-            for item in platform_provider_connections()
-        ]
-        context["interoperability"] = build_interoperability_payload(
-            context="platform",
-            connections=connections,
-            self_link="/api/v1/platform/interoperability/",
-            actor=self.request.user,
-            authority_context="platform",
-            domain_integrations=platform_domain_integrations(self.request.user),
-        )
-        context["domain_integrations"] = context["interoperability"]["domain_integrations"]
+        payload = build_platform_interoperability_payload(self.request.user, request=self.request)
+        context["interoperability"] = payload
+        context["connections"] = [present_connection(row) for row in payload["connections"]]
+        context["domain_integrations"] = payload["domain_integrations"]
         context.update(connection_form_context())
-        context["connections"] = [present_connection(row) for row in connections]
         return context
     def post(self, request, *args, **kwargs):
         if not can(request.user, PermissionCode.PLATFORM_MANAGE):
@@ -259,16 +386,8 @@ class PlatformTrustView(PlatformView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        from trust.models import VerificationClaim, Report, Dispute
-        context["claims"] = VerificationClaim.objects.filter(
-            status__in=["requested", "under_review"]
-        ).select_related("subject_space")[:40]
-        context["reports"] = Report.objects.filter(
-            status__in=["open", "triaged", "investigating"]
-        ).select_related("space")[:40]
-        context["disputes"] = Dispute.objects.exclude(
-            status="closed"
-        ).select_related("respondent_space")[:40]
+        from core.platform_trust_queue import build_trust_queue
+        context.update(build_trust_queue(self.request.user, self.request.GET))
         return context
 
 
@@ -279,12 +398,15 @@ class PlatformCurationView(PlatformView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        from services.attention_selectors import opportunity_curator_attention
-        attention = opportunity_curator_attention(self.request.user)
-        context["can_opportunity_merge"] = can(self.request.user, PermissionCode.OPPORTUNITIES_MERGE)
-        context["submissions"] = attention["submissions"][:30]
-        context["sources"] = attention["sources"][:30]
-        context["withdrawn"] = attention["withdrawn_with_active_journeys"][:30]
+        from core.platform_curation_queue import build_curation_queue
+        # The inherited merge detail has its own working context. Do not
+        # query every editorial lane while confirming an individual merge.
+        if self.page == "curation":
+            context.update(build_curation_queue(self.request.user, self.request.GET))
+        else:
+            context["can_opportunity_merge"] = can(
+                self.request.user, PermissionCode.OPPORTUNITIES_MERGE
+            )
         return context
 
 
@@ -424,14 +546,11 @@ class PlatformSubscriptionsView(PlatformView):
                 .order_by("-created_at")[:40]
             )
         if context["review_allowed"]:
-            from subscriptions.transition_models import SubscriptionRequirementAssessment
-            from requirements.contracts import RequirementAssessmentState, RequirementMode
+            from subscriptions.review_services import pending_platform_reviews
             context["subscription_reviews"] = (
-                SubscriptionRequirementAssessment.objects.filter(
-                    plan_requirement__mode=RequirementMode.REVIEW,
-                    state__in=[RequirementAssessmentState.UNASSESSED, RequirementAssessmentState.PENDING],
-                ).select_related("transition", "plan_requirement")
-                .order_by("created_at")[:30]
+                pending_platform_reviews(actor=self.request.user)
+                .select_related("transition", "plan_requirement")
+                .order_by("created_at", "pk")[:30]
             )
         return context
 
@@ -449,10 +568,7 @@ class PlatformRecognitionView(PlatformView):
         actor = self.request.user
         context["can_simulate"] = can(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE)
         context["can_publish"] = can(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_PUBLISH)
-        context["policy_allowed"] = (
-            can(actor, PermissionCode.PLATFORM_RECOGNITION_VIEW)
-            or context["can_simulate"] or context["can_publish"]
-        )
+        context["policy_allowed"] = _recognition_policy_allowed(actor)
         context["rewards_allowed"] = can(actor, PermissionCode.PLATFORM_RECOGNITION_ECONOMY_MANAGE)
         if context["rewards_allowed"]:
             from recognition.models import RecognitionCreditValuation
@@ -463,22 +579,116 @@ class PlatformRecognitionView(PlatformView):
         context["achievements_allowed"] = can(actor, PermissionCode.PLATFORM_RECOGNITION_ACHIEVEMENTS_MANAGE)
         context["audit_allowed"] = can(actor, PermissionCode.PLATFORM_RECOGNITION_AUDIT_VIEW)
         if context["policy_allowed"]:
-            context["policies"] = RecognitionPolicy.objects.all()[:80]
+            from django.core.paginator import Paginator
+            from django.db.models import Q
+            from recognition.models import PolicyStatus
+
+            policy_query = self.request.GET.get("policy_q", "").strip()[:180]
+            policy_status = self.request.GET.get("policy_status", "")
+            if policy_status not in PolicyStatus.values:
+                policy_status = ""
+            policies = RecognitionPolicy.objects.order_by("code", "-version", "pk")
+            if policy_query:
+                reference = _exact_reference(policy_query)
+                if reference is not None:
+                    policies = policies.filter(pk=reference)
+                else:
+                    matches = Q(name__icontains=policy_query) | Q(code__icontains=policy_query)
+                    code, separator, version = policy_query.rpartition(":v")
+                    if separator and code and version.isascii() and version.isdigit() and len(version) <= 9:
+                        matches |= Q(code=code, version=int(version))
+                    policies = policies.filter(matches)
+            if policy_status:
+                policies = policies.filter(status=policy_status)
+            context.update(
+                policies=Paginator(policies, 40).get_page(self.request.GET.get("policy_page")),
+                policy_query=policy_query,
+                policy_status=policy_status,
+                policy_status_choices=PolicyStatus.choices,
+            )
         if context["rewards_allowed"]:
-            context["rewards"] = RewardDefinition.objects.all()[:60]
+            context["reward_catalogue"] = self._availability_catalogue(
+                RewardDefinition.objects.order_by("name", "code", "-version", "pk"),
+                prefix="reward", label="Récompenses", versioned=True,
+            )
+            context["rewards"] = context["reward_catalogue"]["page"]
         if context["achievements_allowed"]:
-            context["achievements"] = AchievementDefinition.objects.all()[:60]
+            context["achievement_catalogue"] = self._availability_catalogue(
+                AchievementDefinition.objects.order_by("name", "code", "pk"),
+                prefix="achievement", label="Distinctions",
+            )
+            context["achievements"] = context["achievement_catalogue"]["page"]
         if context["audit_allowed"]:
-            context["recognition_ledger"] = (
-                RecognitionLedgerEntry.objects.select_related("actor_profile")
-                .order_by("-created_at")[:50]
-            )
+            from django.core.paginator import Paginator
             from operations.models import OperationsAuditLog
-            context["recognition_actions"] = (
-                OperationsAuditLog.objects.filter(action__startswith="recognition.")
-                .select_related("actor").order_by("-created_at")[:50]
+
+            # Only the fields already displayed in each authorized history.
+            # No account, personal ledger actor, target or audit payload is projected.
+            ledger = RecognitionLedgerEntry.objects.only(
+                "id", "kind", "points", "policy_version", "created_at",
+            ).order_by("-created_at", "-pk")
+            actions = OperationsAuditLog.objects.filter(action__startswith="recognition.").select_related(
+                "actor",
+            ).only(
+                "id", "action", "created_at", "actor__id", "actor__username",
+                "actor__first_name", "actor__last_name",
+            ).order_by("-created_at", "-pk")
+            context["recognition_actions"] = Paginator(actions, 50).get_page(
+                self.request.GET.get("recognition_actions_page"))
+            context["recognition_ledger"] = Paginator(ledger, 50).get_page(
+                self.request.GET.get("recognition_ledger_page"))
+
+        # Preserve separate, already-authorized families when another filter is submitted.
+        filters = {}
+        if context["audit_allowed"]:
+            filters.update(
+                recognition_actions_page=context["recognition_actions"].number,
+                recognition_ledger_page=context["recognition_ledger"].number,
             )
+        if context["policy_allowed"]:
+            filters.update(policy_q=context["policy_query"], policy_status=context["policy_status"],
+                           policy_page=context["policies"].number)
+        for kind in ("reward", "achievement"):
+            catalogue = context.get(f"{kind}_catalogue")
+            if catalogue:
+                filters.update({f"{kind}_q": catalogue["query"],
+                                f"{kind}_status": catalogue["status"],
+                                f"{kind}_page": catalogue["page"].number})
+        for kind in ("reward", "achievement"):
+            catalogue = context.get(f"{kind}_catalogue")
+            if catalogue:
+                catalogue["other_filters"] = [(key, value) for key, value in filters.items()
+                                               if not key.startswith(f"{kind}_") and value]
+        context["policy_other_filters"] = [(key, value) for key, value in filters.items()
+                                           if not key.startswith("policy_") and value]
         return context
+
+    def _availability_catalogue(self, definitions, *, prefix, label, versioned=False):
+        from django.core.paginator import Paginator
+        from django.db.models import Q
+
+        query = self.request.GET.get(f"{prefix}_q", "").strip()[:180]
+        status = self.request.GET.get(f"{prefix}_status", "")
+        if status not in ("active", "inactive"):
+            status = ""
+        if query:
+            reference = _exact_reference(query) if versioned else None
+            if reference is not None:
+                definitions = definitions.filter(pk=reference)
+            else:
+                matches = Q(name__icontains=query) | Q(code__icontains=query)
+                if versioned:
+                    code, separator, version = query.rpartition(":v")
+                    if separator and code and version.isascii() and version.isdigit() and len(version) <= 9:
+                        matches |= Q(code=code, version=int(version))
+                definitions = definitions.filter(matches)
+        if status:
+            definitions = definitions.filter(is_active=status == "active")
+        return {
+            "prefix": prefix, "label": label, "versioned": versioned,
+            "query": query, "status": status,
+            "page": Paginator(definitions, 40).get_page(self.request.GET.get(f"{prefix}_page")),
+        }
 
 
 class PlatformRecognitionCreditValuationView(PlatformRecognitionView):
@@ -509,7 +719,8 @@ class PlatformRecognitionCreditValuationView(PlatformRecognitionView):
         return redirect("platform_web:recognition")
 
 
-class PlatformRecognitionSimulationView(PlatformRecognitionView):
+class PlatformRecognitionSimulationView(PlatformView):
+    module = "recognition_governance"
     page = "recognition_simulation"
     heading = "Simulation Recognition"
 
@@ -547,11 +758,24 @@ class PlatformDecisionView(PlatformView):
     def get_subject(self, request):
         raise NotImplementedError
 
+    def version_values(self, subject):
+        return [subject.updated_at.isoformat()]
+
+    def current_version(self, subject):
+        """Sign the observed owner revision, actor and target for a stale-form guard."""
+        from django.core.signing import Signer
+
+        return Signer(salt="makolo-platform-decision-v1").sign_object([
+            str(self.request.user.pk), self.__class__.__name__, str(subject.pk),
+            self.current_state(subject), *self.version_values(subject),
+        ])
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["subject"] = self.get_subject(self.request)
         context["form"] = self.form_class()
         context["expected_state"] = self.current_state(context["subject"])
+        context["expected_version"] = self.current_version(context["subject"])
         context["impact"] = self.impact
         context["back_url"] = "/platform/operations/"
         return context
@@ -570,7 +794,8 @@ class PlatformDecisionView(PlatformView):
             if not can(request.user, PermissionCode.PLATFORM_MANAGE):
                 raise PermissionDenied("Permission Operations révoquée.")
             before = self.current_state(subject)
-            if before != request.POST.get("expected_state"):
+            if (before != request.POST.get("expected_state")
+                    or self.current_version(subject) != request.POST.get("expected_version")):
                 return self.render_to_response(
                     {**self.get_context_data(), "form": form,
                      "error_message": "La réalité a changé depuis son ouverture. Actualisez avant de décider."},
@@ -645,6 +870,12 @@ class PlatformEventDecisionView(PlatformDecisionView):
         event.activity = Activity.objects.select_for_update().get(pk=event.activity_id)
         return event
 
+    def version_values(self, subject):
+        # Event status and visibility come from the Activity owner. Include
+        # both owner revisions, not the Event timestamp alone.
+        return [subject.updated_at.isoformat(), str(subject.activity_id),
+                subject.activity.updated_at.isoformat()]
+
     def current_state(self, subject):
         return f"{subject.status}:{subject.visibility}"
 
@@ -661,7 +892,8 @@ class PlatformEventDecisionView(PlatformDecisionView):
         )
 
 
-class PlatformRecognitionActionView(PlatformRecognitionView):
+class PlatformRecognitionActionView(PlatformView):
+    module = "recognition_governance"
     template_name = "platform/recognition_action.html"
     page = "recognition_action"
     heading = "Décision Recognition"
@@ -682,26 +914,31 @@ class PlatformRecognitionActionView(PlatformRecognitionView):
         context = super().get_context_data(**kwargs)
         from recognition.models import RecognitionPolicy
         policy = get_object_or_404(RecognitionPolicy, pk=self.kwargs["pk"])
-        from recognition.models import PolicyStatus, RecognitionCursor
-        from recognition.governance_services import _boundary
-        current = RecognitionPolicy.objects.filter(status=PolicyStatus.ACTIVE).exclude(
-            pk=policy.pk
-        ).order_by("-effective_from").first()
-        cursor = RecognitionCursor.objects.filter(pk="recognition-v1").first()
-        now = timezone.now()
-        proposed = max(now, policy.effective_from or now)
-        context["active_policy"] = current
-        context["publication_boundary"] = (
-            _boundary(cursor=cursor, target=proposed) if cursor else proposed
+        from recognition.governance_services import (
+            _boundary, policy_configuration_fingerprint, policy_publication_review,
         )
-        context["publication_requires_schedule"] = bool(cursor or policy.effective_from and policy.effective_from > now)
+        review = None
+        if self.action == "publish":
+            from recognition.models import RecognitionCursor
+            from recognition.runtime import active_policy
+            cursor = RecognitionCursor.objects.filter(pk="recognition-v1").first()
+            now = timezone.now()
+            proposed = max(now, policy.effective_from or now)
+            context["active_policy"] = active_policy(at=now)
+            context["publication_boundary"] = (
+                _boundary(cursor=cursor, target=proposed) if cursor else proposed
+            )
+            context["publication_requires_schedule"] = bool(cursor or policy.effective_from and policy.effective_from > now)
+            review = policy_publication_review(actor=self.request.user, policy=policy)
         context.update(
             policy=policy,
+            expected_configuration=review["confirmation"] if review else policy_configuration_fingerprint(policy),
+            publication_review=review,
             recognition_action=self.action,
             impact=(
-                "La simulation enregistre un état simulé sans publication ni attribution de crédits."
+                "La simulation examine les faits disponibles sans publier ni attribuer de crédits."
                 if self.action == "simulate" else
-                "La publication active ou planifie la Policy à sa frontière temporelle. Elle peut remplacer la Policy active."
+                "La publication active ou planifie la politique. Elle peut remplacer la politique en vigueur."
             ),
         )
         return context
@@ -718,16 +955,23 @@ class PlatformRecognitionActionView(PlatformRecognitionView):
                 result = record_policy_simulation(
                     actor=request.user, policy_id=self.kwargs["pk"],
                     expected_status=request.POST.get("expected_status", ""),
+                    expected_configuration=request.POST.get("expected_configuration", ""),
                     reason=request.POST.get("reason", ""),
                 )
-                messages.success(request, "Simulation enregistrée : %s Signals. Publication inchangée." % result["signals"])
+                messages.success(request, "Simulation enregistrée : %s signaux examinés. Aucune publication." % result["signals"])
             else:
                 result = publish_policy_for_actor(
                     actor=request.user, policy_id=self.kwargs["pk"],
                     expected_status=request.POST.get("expected_status", ""),
+                    expected_configuration=request.POST.get("expected_configuration", ""),
                     reason=request.POST.get("reason", ""),
                 )
-                messages.success(request, "Policy %s ; frontière : %s." % (result["status"], result["effective_from"].isoformat()))
+                from recognition.models import PolicyStatus
+                from django.utils.formats import date_format
+                state = "Politique activée" if result["status"] == PolicyStatus.ACTIVE else "Politique planifiée"
+                messages.success(request, "%s ; prise d’effet : %s." % (
+                    state, date_format(timezone.localtime(result["effective_from"]), "d/m/Y à H:i"),
+                ))
         except ValidationError as exc:
             return self.render_to_response(
                 {**self.get_context_data(), "error_message": "; ".join(exc.messages)},
@@ -770,13 +1014,20 @@ class PlatformRecognitionAvailabilityView(PlatformView):
             expected_version=obj.updated_at.isoformat(),
             error_message=kwargs.get("error_message", ""),
         )
+        if self.kwargs["kind"] == "reward":
+            from recognition.governance_services import reward_family_availability_review
+            context["reward_family_review"] = reward_family_availability_review(
+                actor=self.request.user, reward=obj, activate=not obj.is_active,
+            )
         return context
 
     def post(self, request, *args, **kwargs):
         reason = (request.POST.get("reason") or "").strip()
-        if request.POST.get("confirm") != "1" or request.POST.get("activate") not in {"0", "1"}:
+        family_confirmation = request.POST.get("family_confirmation", "") if self.kwargs["kind"] == "reward" else None
+        if (request.POST.get("confirm") != "1" or request.POST.get("activate") not in {"0", "1"}
+                or (self.kwargs["kind"] == "reward" and not family_confirmation)):
             return self.render_to_response(self.get_context_data(
-                error_message="Confirmation explicite et disponibilité cible requises."
+                error_message="Confirmation explicite et disponibilité cible requises après revue."
             ), status=400)
         from recognition.governance_services import change_recognition_definition_availability
         try:
@@ -785,7 +1036,7 @@ class PlatformRecognitionAvailabilityView(PlatformView):
                 definition_id=self.kwargs["pk"],
                 expected_version=request.POST.get("expected_version", ""),
                 activate=request.POST["activate"] == "1",
-                reason=reason,
+                reason=reason, expected_family_review=family_confirmation,
             )
         except ValidationError as exc:
             return self.render_to_response(self.get_context_data(

@@ -1,0 +1,34 @@
+{% if overview %}
+<section aria-labelledby="attention-heading" class="platform-attention">
+  <div class="section-heading"><div><h2 id="attention-heading">Attention opérationnelle</h2><p class="muted">Observation du {{ overview.generated_at|date:'d/m/Y à H:i' }} · Périmètre opérationnel couvert</p></div><a href="{% url 'platform_web:operations' %}" class="link secondary">Ouvrir Opérations</a></div>
+  <p>{% include "platform/_operations_health.html" %}</p>
+  <ul class="attention-list">
+    {% for signal in overview.signals %}
+    <li class="attention-row">
+      <div>{% include "platform/_signal_severity.html" %}{% include "platform/_signal_description.html" %}</div>
+      <div class="attention-count"><strong>{{ signal.count }}</strong></div>
+      <div>{% include "platform/_signal_link.html" %}</div>
+    </li>
+    {% empty %}<li class="attention-empty">Aucun signal prioritaire dans les informations actuellement couvertes.</li>{% endfor %}
+  </ul>
+</section>
+{% else %}
+<p class="muted">La vue d’ensemble s’adapte à vos responsabilités. Retrouvez vos parcours de travail ci-dessous.</p>
+{% endif %}
+<section class="section responsibilities" aria-labelledby="responsibilities-heading">
+  <h2 id="responsibilities-heading">Mes capacités</h2>
+  <div class="responsibility-grid">
+  {% for module in platform_modules %}
+    <div class="responsibility-item">
+      <h3>{% include "platform/_module_name.html" with module=module only %}</h3>
+      {% if module.key == 'operations' %}<p>Suivre les incidents, organisations et situations opérationnelles.</p><a class="link secondary" href="{% url 'platform_web:operations' %}">Ouvrir Opérations</a>
+      {% elif module.key == 'trust_review' %}<p>Examiner les vérifications, signalements et litiges.</p><a class="link secondary" href="{% url 'platform_web:trust' %}">Ouvrir Confiance</a>
+      {% elif module.key == 'opportunity_curation' %}<p>Consulter les propositions, sources et retraits.</p><a class="link secondary" href="{% url 'platform_web:curation' %}">Ouvrir Curation</a>
+      {% elif module.key == 'subscriptions' %}<p>Accéder aux parcours d’abonnement disponibles.</p><a class="link secondary" href="{% url 'platform_web:subscriptions' %}">Ouvrir Abonnements</a>
+      {% elif module.key == 'recognition_governance' %}<p>Accéder aux politiques et mécanismes de reconnaissance disponibles.</p><a class="link secondary" href="{% url 'platform_web:recognition' %}">Ouvrir Reconnaissance</a>
+      {% elif module.key == 'interoperability' %}<p>Connaître l’état des connexions Platform.</p><a class="link secondary" href="{% url 'platform_web:interoperability' %}">Ouvrir Connexions</a>
+      {% endif %}
+    </div>
+  {% empty %}<p>Aucune capacité accessible.</p>{% endfor %}
+  </div>
+</section>

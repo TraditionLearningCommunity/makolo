@@ -1,0 +1,51 @@
+/* Owner workshops use the existing Makolo components inside the Platform field. */
+.platform-workshop {
+  --mk-bg: var(--platform-bg);
+  --mk-surface-solid: var(--platform-surface);
+  --mk-surface-muted: #1f2937;
+  --mk-text: #faf7f5;
+  --mk-muted: var(--platform-muted);
+  --mk-subtle: var(--platform-accent);
+  --mk-border: #475569;
+  --mk-border-strong: #7e799e;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--mk-text);
+}
+.platform-workshop-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.platform-workshop .mk-btn { white-space: normal; max-width: 100%; }
+.platform-workshop-tabs a[aria-current="page"] { border-color: var(--platform-accent); background: #2b176e; color: #fff; }
+.platform-workshop :is(input, select, textarea) { max-width: 100%; }
+.platform-workshop aside.mk-panel { background: var(--mk-surface-solid); border: 1px solid var(--mk-border); }
+
+/* A workshop occupies the field remaining after the Platform rail, not the
+   whole viewport. Let its grid tracks and children fit that available width. */
+.platform-workshop .subscription-catalog-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.platform-workshop .subscription-catalog-layout > *,
+.platform-workshop .subscription-catalog-layout form > *,
+.platform-workshop .subscription-owner-fields > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.platform-workshop .subscription-owner-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.platform-workshop .subscription-owner-field-wide {
+  grid-column: 1 / -1;
+}
+.platform-workshop .subscription-owner-fields input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: auto;
+  padding: 0;
+}
+@media (min-width: 1024px) {
+  .platform-workshop .subscription-catalog-layout {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, .65fr);
+  }
+}

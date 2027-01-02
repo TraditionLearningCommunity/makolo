@@ -1,8 +1,12 @@
 from datetime import timedelta
+import threading
+import unittest
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.test import TestCase
+from django.db import close_old_connections, connection, connections
+from django.test import Client, TestCase, TransactionTestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from domain_events.models import DomainEventOutbox
@@ -184,3 +188,299 @@ class OpportunityDomainTests(TestCase):
         opportunity.refresh_from_db()
         self.assertEqual(opportunity.publication_status, OpportunityPublicationStatus.ARCHIVED)
         self.assertTrue(opportunity.revisions.filter(pk=revision.pk).exists())
+
+
+
+@unittest.skipUnless(connection.vendor == "postgresql", "Opportunity publication locks require PostgreSQL")
+class OpportunityRequirementPublicationConcurrencyTests(TransactionTestCase):
+    # Preserve seeded fixture isolation for subsequent serialized TransactionTestCase suites.
+    serialized_rollback = True
+
+    def test_requirement_edit_and_reviewed_publication_cannot_both_win(self):
+        from .models import Opportunity, OpportunityRevision
+
+        actor = User.objects.create_user(username="opp-requirement-concurrency", is_staff=True, is_superuser=True)
+        op = create_opportunity(actor=actor, kind=OpportunityKind.JOB)
+        revision = create_opportunity_revision(opportunity=op, actor=actor, title="Fixture concurrent", issuer_name="Fixture issuer")
+        create_opportunity_source(opportunity=op, actor=actor, source_type=OpportunitySourceType.OFFICIAL,
+            source_name="Fixture source", url="https://example.test/concurrency", is_primary=True)
+        op.refresh_from_db()
+        reviewed_version = op.updated_at.isoformat()
+        barrier = threading.Barrier(2)
+        results, errors = {}, []
+
+        def edit():
+            close_old_connections()
+            try:
+                user = User.objects.get(pk=actor.pk)
+                target = OpportunityRevision.objects.get(pk=revision.pk)
+                barrier.wait(timeout=10)
+                try:
+                    add_requirement(revision=target, actor=user, kind=OpportunityRequirementKind.DOCUMENT,
+                        title="Fixture condition", expected_opportunity_version=reviewed_version)
+                except ValidationError:
+                    results["edit"] = False
+                else:
+                    results["edit"] = True
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                connections.close_all()
+
+        def publish():
+            close_old_connections()
+            try:
+                client = Client()
+                client.force_login(User.objects.get(pk=actor.pk))
+                barrier.wait(timeout=10)
+                response = client.post(reverse("platform_web:curation-decision", args=[op.pk]), {
+                    "action": "publish_revision", "expected_state": "draft", "expected_version": reviewed_version,
+                    "target_id": revision.pk, "target_version": revision.created_at.isoformat(),
+                    "reason": "Fixture publication concurrently reviewed", "confirm": "1",
+                })
+                if response.status_code not in (302, 409):
+                    raise AssertionError(f"Unexpected status {response.status_code}")
+                results["publish"] = response.status_code == 302
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                connections.close_all()
+
+        workers = [threading.Thread(target=edit), threading.Thread(target=publish)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=30)
+        self.assertFalse(any(worker.is_alive() for worker in workers))
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(results.values()), [False, True])
+        op = Opportunity.objects.get(pk=op.pk)
+        revision = OpportunityRevision.objects.get(pk=revision.pk)
+        if results["edit"]:
+            self.assertEqual(op.publication_status, OpportunityPublicationStatus.DRAFT)
+            self.assertIsNone(revision.published_at)
+            self.assertEqual(revision.requirements.count(), 1)
+        else:
+            self.assertEqual(op.publication_status, OpportunityPublicationStatus.PUBLISHED)
+            self.assertEqual(op.current_revision_id, revision.pk)
+            self.assertEqual(revision.requirements.count(), 0)
+
+    def test_source_preparation_and_reviewed_publication_cannot_both_win(self):
+        from .models import Opportunity, OpportunityRevision
+
+        actor = User.objects.create_user(username="opp-source-concurrency", is_staff=True, is_superuser=True)
+        op = create_opportunity(actor=actor, kind=OpportunityKind.JOB)
+        revision = create_opportunity_revision(opportunity=op, actor=actor, title="Fixture source concurrence", issuer_name="Fixture issuer")
+        primary = create_opportunity_source(opportunity=op, actor=actor, source_type=OpportunitySourceType.OFFICIAL,
+            source_name="Fixture source initiale", url="https://example.test/f09-primary", is_primary=True)
+        op.refresh_from_db()
+        reviewed_version = op.updated_at.isoformat()
+        barrier = threading.Barrier(2)
+        results, errors = {}, []
+
+        def decide(action, fields):
+            close_old_connections()
+            try:
+                client = Client()
+                client.force_login(User.objects.get(pk=actor.pk))
+                barrier.wait(timeout=10)
+                response = client.post(reverse("platform_web:curation-decision", args=[op.pk]), {
+                    "action": action, "expected_state": "draft", "expected_version": reviewed_version,
+                    "reason": "Fixture source concurrently reviewed", "confirm": "1", **fields,
+                })
+                if response.status_code not in (302, 409):
+                    raise AssertionError(f"Unexpected status {response.status_code}")
+                results[action] = response.status_code == 302
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                connections.close_all()
+
+        workers = [threading.Thread(target=decide, args=("create_source", {
+            "source_type": "official", "source_name": "Fixture secondaire", "url": "https://example.test/f09-secondary",
+        })), threading.Thread(target=decide, args=("publish_revision", {
+            "target_id": revision.pk, "target_version": revision.created_at.isoformat(),
+        }))]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=30)
+        self.assertFalse(any(worker.is_alive() for worker in workers))
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(results.values()), [False, True])
+        op = Opportunity.objects.get(pk=op.pk)
+        revision = OpportunityRevision.objects.get(pk=revision.pk)
+        if results["create_source"]:
+            self.assertEqual(op.publication_status, OpportunityPublicationStatus.DRAFT)
+            self.assertIsNone(revision.published_at)
+            self.assertEqual(op.sources.count(), 2)
+        else:
+            self.assertEqual(op.publication_status, OpportunityPublicationStatus.PUBLISHED)
+            self.assertEqual(op.current_revision_id, revision.pk)
+            self.assertEqual(op.sources.count(), 1)
+        self.assertTrue(op.sources.filter(pk=primary.pk, is_primary=True, status="active").exists())
+
+
+    def test_revision_preparation_and_reviewed_publication_cannot_both_win(self):
+        from .models import Opportunity, OpportunityRevision
+
+        actor = User.objects.create_user(username="opp-revision-concurrency", is_staff=True, is_superuser=True)
+        op = create_opportunity(actor=actor, kind=OpportunityKind.JOB)
+        revision = create_opportunity_revision(opportunity=op, actor=actor, title="Fixture initiale", issuer_name="Fixture")
+        create_opportunity_source(opportunity=op, actor=actor, source_type=OpportunitySourceType.OFFICIAL,
+            source_name="Fixture source", url="https://example.test/f09-revision-concurrency", is_primary=True)
+        op.refresh_from_db()
+        reviewed_version = op.updated_at.isoformat()
+        barrier = threading.Barrier(2)
+        results, errors = {}, []
+
+        def decide(action, fields):
+            close_old_connections()
+            try:
+                client = Client()
+                client.force_login(User.objects.get(pk=actor.pk))
+                barrier.wait(timeout=10)
+                response = client.post(reverse("platform_web:curation-decision", args=[op.pk]), {
+                    "action": action, "expected_state": "draft", "expected_version": reviewed_version,
+                    "reason": "Fixture revision concurrently reviewed", "confirm": "1", **fields,
+                })
+                if response.status_code not in (302, 409):
+                    raise AssertionError(f"Unexpected status {response.status_code}")
+                results[action] = response.status_code == 302
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                connections.close_all()
+
+        workers = [threading.Thread(target=decide, args=("create_revision", {
+            "title": "Nouvelle fixture", "issuer_name": "Fixture", "timezone_name": "Africa/Lubumbashi",
+            "remote_allowed": "unknown",
+        })), threading.Thread(target=decide, args=("publish_revision", {
+            "target_id": revision.pk, "target_version": revision.created_at.isoformat(),
+        }))]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=30)
+        self.assertFalse(any(worker.is_alive() for worker in workers))
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(results.values()), [False, True])
+        op = Opportunity.objects.get(pk=op.pk)
+        revision = OpportunityRevision.objects.get(pk=revision.pk)
+        if results["create_revision"]:
+            self.assertEqual(op.publication_status, OpportunityPublicationStatus.DRAFT)
+            self.assertIsNone(revision.published_at)
+            self.assertEqual(op.revisions.count(), 2)
+            self.assertIsNone(op.revisions.get(version=2).published_at)
+        else:
+            self.assertEqual(op.publication_status, OpportunityPublicationStatus.PUBLISHED)
+            self.assertEqual(op.current_revision_id, revision.pk)
+            self.assertEqual(op.revisions.count(), 1)
+
+    def test_zone_association_and_reviewed_publication_cannot_both_win(self):
+        from .models import Opportunity, OpportunityRevision
+
+        actor = User.objects.create_user(username="opp-zone-concurrency", is_staff=True, is_superuser=True)
+        op = create_opportunity(actor=actor, kind=OpportunityKind.JOB)
+        revision = create_opportunity_revision(opportunity=op, actor=actor, title="Zone concurrente", issuer_name="Fixture")
+        zone = Zone.objects.create(name="Zone de concurrence", country_code="CD")
+        create_opportunity_source(opportunity=op, actor=actor, source_type="official",
+                                  source_name="Fixture", url="https://example.test/zone-concurrency", is_primary=True)
+        op.refresh_from_db()
+        reviewed = op.updated_at.isoformat()
+        barrier = threading.Barrier(2)
+        results, errors = {}, []
+
+        def decide(action):
+            close_old_connections()
+            try:
+                client = Client()
+                client.force_login(User.objects.get(pk=actor.pk))
+                barrier.wait(timeout=10)
+                if action == "attach":
+                    response = client.post(reverse("opportunities:staff-revision-zones", args=[op.pk, revision.pk]), {
+                        "action": "attach", "zone_id": zone.pk, "role": "location",
+                        "expected_opportunity_version": reviewed, "reason": "Fixture concurrence", "confirm": "1",
+                    })
+                else:
+                    response = client.post(reverse("platform_web:curation-decision", args=[op.pk]), {
+                        "action": "publish_revision", "expected_state": "draft", "expected_version": reviewed,
+                        "target_id": revision.pk, "target_version": revision.created_at.isoformat(),
+                        "reason": "Fixture concurrence", "confirm": "1",
+                    })
+                if response.status_code not in (302, 409):
+                    raise AssertionError(f"Unexpected status {response.status_code}")
+                results[action] = response.status_code == 302
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                connections.close_all()
+
+        workers = [threading.Thread(target=decide, args=(action,)) for action in ("attach", "publish")]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=30)
+        self.assertFalse(any(worker.is_alive() for worker in workers))
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(results.values()), [False, True])
+        op = Opportunity.objects.get(pk=op.pk)
+        revision = OpportunityRevision.objects.get(pk=revision.pk)
+        if results["attach"]:
+            self.assertEqual(op.publication_status, OpportunityPublicationStatus.DRAFT)
+            self.assertIsNone(revision.published_at)
+            self.assertEqual(revision.zones.count(), 1)
+        else:
+            self.assertEqual(op.publication_status, OpportunityPublicationStatus.PUBLISHED)
+            self.assertEqual(revision.zones.count(), 0)
+
+    def test_two_reviewed_primary_designations_cannot_both_win(self):
+        from .models import Opportunity
+
+        actor = User.objects.create_user(username="opp-primary-concurrency", is_staff=True, is_superuser=True)
+        op = create_opportunity(actor=actor, kind=OpportunityKind.JOB)
+        old = create_opportunity_source(opportunity=op, actor=actor, source_type="official",
+            source_name="Old", url="https://example.test/old", is_primary=True)
+        record_source_check(source=old, result="removed", checked_by=actor)
+        candidates = [create_opportunity_source(opportunity=op, actor=actor, source_type="official",
+            source_name=f"Secondary {index}", url=f"https://example.test/{index}") for index in range(2)]
+        op.refresh_from_db()
+        review = op.updated_at.isoformat()
+        barrier = threading.Barrier(2)
+        results, errors = {}, []
+
+        def designate(source):
+            close_old_connections()
+            try:
+                client = Client()
+                client.force_login(User.objects.get(pk=actor.pk))
+                barrier.wait(timeout=10)
+                response = client.post(reverse("platform_web:curation-decision", args=[op.pk]), {
+                    "action": "promote_source", "expected_state": "draft", "expected_version": review,
+                    "target_id": source.pk, "target_version": source.updated_at.isoformat(),
+                    "reason": "Fixture concurrence", "confirm": "1",
+                })
+                if response.status_code not in (302, 409):
+                    raise AssertionError(f"Unexpected status {response.status_code}")
+                results[source.pk] = response.status_code == 302
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                connections.close_all()
+
+        workers = [threading.Thread(target=designate, args=(source,)) for source in candidates]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=30)
+        self.assertFalse(any(worker.is_alive() for worker in workers))
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(results.values()), [False, True])
+        op = Opportunity.objects.get(pk=op.pk)
+        self.assertEqual(op.sources.get(is_primary=True, status="active").pk,
+                         next(key for key, value in results.items() if value))
+        self.assertEqual(op.sources.count(), 3)
+        self.assertEqual(op.publication_status, OpportunityPublicationStatus.DRAFT)
+        old.refresh_from_db()
+        self.assertTrue(old.is_primary)
+        self.assertEqual(old.status, "removed")

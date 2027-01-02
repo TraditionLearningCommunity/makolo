@@ -165,6 +165,11 @@ def create_entitlement_grant(
     *, feature, value, reason, profile=None, space=None, granted_by=None, valid_from=None, valid_until=None
 ):
     _subject_type(profile=profile, space=space)
+    # Serialize attribution onto the existing canonical subscription when it
+    # exists, including grants originating in another owner (e.g. Recognition).
+    # No subscription is created by this technical grant API.
+    subject = {"profile": profile} if profile is not None else {"space": space}
+    Subscription.objects.select_for_update().filter(**subject).first()
     grant = EntitlementGrant(
         profile=profile,
         space=space,

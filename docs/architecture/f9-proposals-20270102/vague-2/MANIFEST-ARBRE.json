@@ -1,0 +1,2041 @@
+{
+  "tree": "3161d298d5880bb0dbcfc99742ca10a05e70f9ed",
+  "base_tree": "e7725a2688de8454b40b3ad195d385d52f5cb943",
+  "entries": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6a004844810d88186325803c0436760c3cbd8ae4"
+    },
+    {
+      "path": ".github/workflows/recognition.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a62b06a740a636be64340d91e920201e02f7ef13"
+    },
+    {
+      "path": ".github/workflows/subscriptions.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4c491a2c70f651c6b8149173c038ad123f4af5fe"
+    },
+    {
+      "path": "accounts/api/views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dbcfc0cbafeecd52509dd6d53844de8c3a1fef1e"
+    },
+    {
+      "path": "accounts/social_providers.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b411a89da734855be03d74b2f30ac27c7f6ed0d7"
+    },
+    {
+      "path": "accounts/templatetags/social_auth_tags.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ca60cd6b16cd212becb1583543c96c5c31279289"
+    },
+    {
+      "path": "analytics_app/subscription_metrics.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "33b9607f0e28715174df4df5df5454690d27bc88"
+    },
+    {
+      "path": "authorization/platform_authority.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b8cd74f992ea89a47fd96d23b2e203ef6024395a"
+    },
+    {
+      "path": "authorization/test_platform_mandate_lifecycle.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "93e07d49891201ceaf37981d017bf405ac5ab85a"
+    },
+    {
+      "path": "core/demo_markers.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6d3dde421bde414d6c45fac31d0a7701d574a7c6"
+    },
+    {
+      "path": "core/management/commands/prepare_e2e.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "248959190c8bceef6b38752e6e5aa0d9e93abd95"
+    },
+    {
+      "path": "core/platform_audit_projection.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5166a7ae5a73dfa52d23880dd3806ad81b77b20b"
+    },
+    {
+      "path": "core/platform_authority_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "84a6955d35857edea50db534745659c8f940d284"
+    },
+    {
+      "path": "core/platform_community_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "847da88cf6ac7a26ba284ad3534067bdd4370037"
+    },
+    {
+      "path": "core/platform_curation_queue.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ef9e2cc9b15a71a8d0039416300ec09669773ebf"
+    },
+    {
+      "path": "core/platform_curation_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bc048abef0465d9fdf36946051668e07c2fb9c4d"
+    },
+    {
+      "path": "core/platform_official_templates.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a349b0f1bda52acdb140af3e0cb3169f90a69ebc"
+    },
+    {
+      "path": "core/platform_recipe_seed.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fc73ccccf369c5370f80533e827feaf466c08b56"
+    },
+    {
+      "path": "core/platform_recognition_edit_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0ae43b3555bab688e942b0cf05f5a3dea2232b96"
+    },
+    {
+      "path": "core/platform_recognition_prepare_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a3e7f18663f6219bd872fe9437e0638313d6154b"
+    },
+    {
+      "path": "core/platform_recognition_reward_prepare.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "364371c601d774bd340983d05f86bba0a97d8850"
+    },
+    {
+      "path": "core/platform_system_projection.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ee78fd24b841586f93e08fec02078f5488a1f91b"
+    },
+    {
+      "path": "core/platform_trust_queue.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "48af958e33ec7687774842da63d36e0a56898bb2"
+    },
+    {
+      "path": "core/platform_trust_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "140bdf7be7e62297a56665a1c740ffef428f895c"
+    },
+    {
+      "path": "core/platform_web_urls.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e39bf5403bd0f7c96b86bfe6166196ce08445e63"
+    },
+    {
+      "path": "core/platform_web_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4886b859e8f5b68e8d972b6362f6c323fb34af79"
+    },
+    {
+      "path": "core/platform_workshop.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "74f321257889cb4cf464830ce4b6f5c65b2bc2ac"
+    },
+    {
+      "path": "core/test_admin_boundary.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8b3aa36bcce090b62f17c67ae76a671cc1bf6dbe"
+    },
+    {
+      "path": "core/test_platform_accessibility.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bd9c3629c01e477fc0379f04f33e8a2ca9250443"
+    },
+    {
+      "path": "core/test_platform_audit_target_history.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f9c429a594b533ba6eadcbaa98076e84842b3e82"
+    },
+    {
+      "path": "core/test_platform_authority.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a0c3727cd34f54f789fae43cc7bac2dc9be4e4eb"
+    },
+    {
+      "path": "core/test_platform_community_publications.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1536e0913a4156be8a0d8f529b80fb39ece857ef"
+    },
+    {
+      "path": "core/test_platform_community_review.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "261cd3c729dcdc77f7ea022198e331d3ab229d52"
+    },
+    {
+      "path": "core/test_platform_curation_initial_preparation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "778d6756a04cb72ed4369706476fe25a0db30669"
+    },
+    {
+      "path": "core/test_platform_curation_primary_source.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "28bc46c98260ba4dcd773737156ab5d604c163ba"
+    },
+    {
+      "path": "core/test_platform_curation_queue.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d5d21e345bf7447d411da126d30ec4dd447c8097"
+    },
+    {
+      "path": "core/test_platform_curation_revision_preparation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "06637a53f4c715170732deb990a56a43d5482008"
+    },
+    {
+      "path": "core/test_platform_curation_source_focus.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "075b6a8296b115d028bb91cdc0d02af7f79c634c"
+    },
+    {
+      "path": "core/test_platform_curation_source_history.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8e63512a2f23cdb1a1014f73dc53e1d3c0cec03e"
+    },
+    {
+      "path": "core/test_platform_curation_source_preparation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7fba8dba61cb91fb9ff63c37eda50c8010036a80"
+    },
+    {
+      "path": "core/test_platform_curation_zones.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0bd7d4a92c48580422635ef3ddf134e9f225d842"
+    },
+    {
+      "path": "core/test_platform_investigation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "da7328e602e292f92c56f48ba1310a00512ad957"
+    },
+    {
+      "path": "core/test_platform_investigation_continuation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "331e040965a24a010d018c1da441e286eb30c8fd"
+    },
+    {
+      "path": "core/test_platform_journal_presentation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cc5e632474337e685b58777f95a82c70441ce2ca"
+    },
+    {
+      "path": "core/test_platform_notification_observation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "47e03da4d4066cd3a0e08f2efbcea8a3d406fcd9"
+    },
+    {
+      "path": "core/test_platform_official_templates.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "94c8375ed6547d0cb967e1ccbe78cd85b13d2592"
+    },
+    {
+      "path": "core/test_platform_recipe_seed.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6b85a57b0418d8e254d194d9b93b63f93f141ff4"
+    },
+    {
+      "path": "core/test_platform_recognition_audit_pages.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5dabd8d6b68567af6e7eaf6eae0f5e45a05e1f16"
+    },
+    {
+      "path": "core/test_platform_recognition_availability_catalogues.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fc5eb804d6649534cef446baa51cb4c6182b6cf8"
+    },
+    {
+      "path": "core/test_platform_recognition_catalogue.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9faf8ca971c80850da16b396c129a2a3c60c2f22"
+    },
+    {
+      "path": "core/test_platform_recognition_holder_effect.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a9e37defd1ba2decc70100ffc87ec373272d61ae"
+    },
+    {
+      "path": "core/test_platform_recognition_reward_family_review.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ca7c1a539e0e47793c099eb8a30996a8cd2b7ff1"
+    },
+    {
+      "path": "core/test_platform_space_verification_handoff.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c1cfd632a49ede8d45e7fc9d0c4e0926cfe83362"
+    },
+    {
+      "path": "core/test_platform_subscription_observation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "326635e7e83c226da8fa188cade6219d2981abe1"
+    },
+    {
+      "path": "core/test_platform_subscription_review_handoff.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f0f7882a65e729d23b5da695144c70d3d058b82c"
+    },
+    {
+      "path": "core/test_platform_system_failure_register.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0168bc6608a006d1367c77a4a2da7ac2d8464298"
+    },
+    {
+      "path": "core/test_platform_system_observation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d29777e65de0e005dcfd120d5db1a5ddf4122b32"
+    },
+    {
+      "path": "core/test_platform_trust_decision_history.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "be1594866d3731b23a5e4a8ef181c041a2dde7d7"
+    },
+    {
+      "path": "core/test_platform_trust_evidence_review.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "918368d02af9bfb4bf1104c1f6769a4c043648f3"
+    },
+    {
+      "path": "core/test_platform_trust_noop.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e5c8e5acecad807033afddace717f6a8b3ac0b2e"
+    },
+    {
+      "path": "core/test_platform_trust_queue.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "efea8997e942022b3c163f091e4716735c576819"
+    },
+    {
+      "path": "core/test_platform_web.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3baedc7792db0382d85c0611f4445c362a6219a7"
+    },
+    {
+      "path": "core/test_platform_worker_observation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8dacc42d9a29c533a2da49e507c93626ef4b66f3"
+    },
+    {
+      "path": "core/test_platform_workspace.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4f109b85208d7c89f4253d7c0ba19909c758b74b"
+    },
+    {
+      "path": "discovery/management/commands/prepare_discovery_e2e.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "65bd6fb115b07d1b2a0b968f165e567aa6e1bac2"
+    },
+    {
+      "path": "discovery/test_e2e_midnight_fixture.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9f0fac47cda2441b97b02f1471f2dbe9a90812b7"
+    },
+    {
+      "path": "docs/architecture/platform-curation-t32-qualification-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "32a3b1179bf23636c87f13d3ece9d48d52dda87e"
+    },
+    {
+      "path": "docs/architecture/platform-e2e-discovery-midnight-20261231.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c16df8b62c783283c6355c69f5ff69ec83375e09"
+    },
+    {
+      "path": "docs/architecture/platform-e2e-scanner-readiness-20261231.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1d55f073473b441f1e4db574e76cbaeb112bb690"
+    },
+    {
+      "path": "docs/architecture/platform-f1-autorites-operateur.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5e22065dcda232eb293fb71da57afbdcca505afb"
+    },
+    {
+      "path": "docs/architecture/platform-f3-owner-connections-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "476e8c3ed6d4c0061013ffe9709a94effb34f7af"
+    },
+    {
+      "path": "docs/architecture/platform-f5-recognition-gouvernance.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b6ec79c6e1e34c6be56076de59100c2cd49673c3"
+    },
+    {
+      "path": "docs/architecture/platform-f6-incidents-operations-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "afdb8c2a0e8a3fd92be0a46bb75efa0e69a3d69a"
+    },
+    {
+      "path": "docs/architecture/platform-f7-pilotage-journal-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b0372c7f3848ce20670412c38e1157e723b9437d"
+    },
+    {
+      "path": "docs/architecture/platform-operator-checkpoints.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7937d080eec90c4ad06d421ef03e062e4fc6b584"
+    },
+    {
+      "path": "docs/architecture/platform-operator-f04-feature-catalogue-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f4b4f251f37b53cdfa8649b330659ddb27aacd79"
+    },
+    {
+      "path": "docs/architecture/platform-operator-f05-version-retirement-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "72e24b197b06763785618f14d45860689c9d787e"
+    },
+    {
+      "path": "docs/architecture/platform-operator-f06-support-history-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "da2d09abc4e4c4b1cd0aa3d04592f922d5b9a53a"
+    },
+    {
+      "path": "docs/architecture/platform-operator-f17-proof-workshop-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "395957e2328956be11734dfc3bb849f3718e2529"
+    },
+    {
+      "path": "docs/architecture/platform-operator-f19-community-review-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7c41207c50f2af484a6553b52e7909487e4ecda8"
+    },
+    {
+      "path": "docs/architecture/platform-operator-f2-offer-preparation-preview-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "79c529c3f6c74e92b464a186f89bdf8eb103b446"
+    },
+    {
+      "path": "docs/architecture/platform-operator-f4-curation-referentiels-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "badf7387f92eaef9a20087ef35aa76ae15ae93e2"
+    },
+    {
+      "path": "docs/architecture/platform-operator-f8-compact-workshop-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "91d0a14d1695b8b1ef8237e2d1e706fc5ec801ac"
+    },
+    {
+      "path": "docs/architecture/platform-operator-f8-workshop-shell-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bdf1d2b177be1a5660e04c00a803d8c716105732"
+    },
+    {
+      "path": "docs/architecture/platform-operator-r4-r8-revision.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "834930fb6f4e870c118192f4055e73e25c6d9862"
+    },
+    {
+      "path": "docs/architecture/platform-operator-revision-2026-12-31.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f8daa6bde4aa3c5b6677cac260a27b076297e7fd"
+    },
+    {
+      "path": "docs/architecture/platform-operator-revision-2026-12-31/F2-offres-abonnements.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7818d527fe16465fff52108c103ef11f5468e355"
+    },
+    {
+      "path": "docs/architecture/platform-operator-revision-2026-12-31/captures/admin-1280.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a0b4b67c2bf9eaae26fbd492ffc2aadf65e11030"
+    },
+    {
+      "path": "docs/architecture/platform-operator-revision-2026-12-31/captures/admin-390.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "085cb39203a112121847a1ba32384a7f8f51f502"
+    },
+    {
+      "path": "docs/architecture/platform-operator-revision-2026-12-31/captures/grants-limite.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7007b59d5639fae052c1dd3d633256bb8f78e650"
+    },
+    {
+      "path": "docs/architecture/platform-operator-revision-2026-12-31/captures/operations.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5e393a25006a8e0c2a5c0464a491daef1b40ea49"
+    },
+    {
+      "path": "docs/architecture/platform-operator-revision-2026-12-31/captures/results.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "54b64d7ff6d8df9a16151fc72eb394fac5f1c2cf"
+    },
+    {
+      "path": "docs/architecture/platform-operator-revision-2026-12-31/captures/trust-limite.png",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6252d09aaf4b7d0980df5bc7177ebdf39829369c"
+    },
+    {
+      "path": "docs/architecture/platform-operator-revision-2026-12-31/platform_visual.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4331dc4e5fe4e59ccca414383305c208c0241408"
+    },
+    {
+      "path": "docs/architecture/platform-recipe-65ad897.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bfd139c7c715ede07316391ef2e7adc7df6b91c0"
+    },
+    {
+      "path": "docs/ux/Makolo_Platform_Architecture_Experience_Consolidee_2026-10-08.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "94f48b87afe921b4f6d8e2fb58471588ff3f530e"
+    },
+    {
+      "path": "e2e/specs/participant-scanner.spec.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c62c91e0a692f570ae8055fc0151a2329d986aae"
+    },
+    {
+      "path": "e2e/specs/platform-audit-target-history.spec.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "38d6e33967212b09238475e117d09291bc684dee"
+    },
+    {
+      "path": "e2e/specs/platform-authority.spec.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d50341c4f663b00ea38e214b4ee48dc1fee98b1e"
+    },
+    {
+      "path": "e2e/specs/platform-mature.spec.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "706d0dfebcff59b8e38250d6339b4ee2272e41b7"
+    },
+    {
+      "path": "e2e/specs/platform-operator.spec.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1ed86a0ddc0974b8aa3c043668d9bb2d1560a391"
+    },
+    {
+      "path": "e2e/specs/platform-subscription-workshop.spec.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f76143fc565c67bfec55134ed0cc0ad9f683f685"
+    },
+    {
+      "path": "e2e/specs/subscriptions-v1.spec.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f2ecb796be728f50ad981fc0d120c99276235e33"
+    },
+    {
+      "path": "e2e/specs/transport.spec.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7815a82b044de6d3ebee49f2af38554f3c5db968"
+    },
+    {
+      "path": "frontend/src/scanner.js",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "83286b72ee59005548d332c40369fb68fdd2206f"
+    },
+    {
+      "path": "frontend/test/scanner-readiness.test.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e3b40126839305e0d0fbee9d4cb4aee184a37050"
+    },
+    {
+      "path": "geography/selectors.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3cc18814737e6e2968b1177545daf24d0bc3a73c"
+    },
+    {
+      "path": "intelligence/interoperability.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "da74103a11fa8142567daf0ef5b4f2281fbac3c0"
+    },
+    {
+      "path": "intelligence/provider_factory.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0bea7697f43c59c66b59ceee4bbddca049dbcb01"
+    },
+    {
+      "path": "interoperability/api_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2154917b92018e40ac4371c1531cf403b6e06c1f"
+    },
+    {
+      "path": "interoperability/platform_projection.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e1f0d2579cbca724d9064c73e1c8aea84e4b3aec"
+    },
+    {
+      "path": "interoperability/presentation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a677de3617ffd4148b6b06755da797bbe30e1ba9"
+    },
+    {
+      "path": "interoperability/test_platform_connection_configuration.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "445a86f0bfe94cd3526c9b98ceb7b9396cc868a8"
+    },
+    {
+      "path": "interoperability/test_platform_owner_services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2c96a4af4f463c4177a6dbb1979c0b23cf7a978f"
+    },
+    {
+      "path": "notifications/selectors.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1551b8c7a839e5d4fa205457f400540c9fe77696"
+    },
+    {
+      "path": "notifications/services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6c837eb31830e62241343cccf7af955f5ec9ca4d"
+    },
+    {
+      "path": "notifications/test_push.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aef21a97f8c103ebae83821673b7d04d390cbe2b"
+    },
+    {
+      "path": "operations/forms.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7b03b1a9c6d32c701d8745d2dea1b9aef47258ab"
+    },
+    {
+      "path": "operations/incident_services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "117d568bced995237b24e90f15ee2ce77701c837"
+    },
+    {
+      "path": "operations/product_overview.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ef7b777bde2d4eb86e5676459c9edfd652a82dcf"
+    },
+    {
+      "path": "operations/selectors.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aa36e4082ab7e0069df8c3b78bc310e9c0c9f45e"
+    },
+    {
+      "path": "operations/services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "22feea8e2b2b75bee2ff17f7527b334ca599ee1a"
+    },
+    {
+      "path": "operations/staff_subscription_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "69148122615ae0575c2b1f179698e13aea76e8a4"
+    },
+    {
+      "path": "operations/subscription_feature_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e8f24058ab92e8bde81fa8e278eff05483d36348"
+    },
+    {
+      "path": "operations/subscription_forms.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b08ab9fd2c08e17811ed5ef113ad6430ccfed8b5"
+    },
+    {
+      "path": "operations/subscription_grant_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b10543472343ed6ab838d563785cf4a3110e7776"
+    },
+    {
+      "path": "operations/subscription_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5603b2f2bdfa9cfbddda75c3a929413bf950495c"
+    },
+    {
+      "path": "operations/templates/operations/_entitlement_requirement_form.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "775df6716a2dff9fca64f00872cbabcabc3bc882"
+    },
+    {
+      "path": "operations/templates/operations/_incident_occurrence_label.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8fe8eee46f4cc23ab6eda732141f5a4c5c6bd4a0"
+    },
+    {
+      "path": "operations/templates/operations/_review_register_filters.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "056439ee2bc0578e34a65e921e0d65b5fffa0152"
+    },
+    {
+      "path": "operations/templates/operations/_review_register_pagination.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fd06c2cf387e6d223c37127e8e7378ee9ddd44d5"
+    },
+    {
+      "path": "operations/templates/operations/_subscription_form_fields.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e39030530011354a984c8547ddca006e809dac33"
+    },
+    {
+      "path": "operations/templates/operations/_subscription_transition_decision.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9dfc055a64fdcc64a46512c53d55656533df8771"
+    },
+    {
+      "path": "operations/templates/operations/dashboard.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "961ef2f568441b35259364873bebbf31f7054875"
+    },
+    {
+      "path": "operations/templates/operations/events.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a1459f13f58f56179857652d7ddab0da7ecb64dc"
+    },
+    {
+      "path": "operations/templates/operations/incident_detail.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "46a9c1c669cf4135a044f12e3a574d4e1f23de36"
+    },
+    {
+      "path": "operations/templates/operations/incident_form.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b4cc2df2dbb2164c24e62f042ce4a3190dcdd27d"
+    },
+    {
+      "path": "operations/templates/operations/incidents.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b0b0210fe7bfd91fbb61ba626a2c573628469d31"
+    },
+    {
+      "path": "operations/templates/operations/moderation.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4e2603f160a9e20d6225bcaef799d8400e329bb0"
+    },
+    {
+      "path": "operations/templates/operations/organizations.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "28c8cc9b71dcf4cc85aeca609c4ee455f60e8f4a"
+    },
+    {
+      "path": "operations/templates/operations/staff_offer_list.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "38a4192b394a222c597b4b7823190cbbb64ad018"
+    },
+    {
+      "path": "operations/templates/operations/staff_offer_review.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c26c1b51e7f888590884801009b2743b214c78f1"
+    },
+    {
+      "path": "operations/templates/operations/subscription_base.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f1386b2cc32b3358e1d454fd2b394e7bb0c40c18"
+    },
+    {
+      "path": "operations/templates/operations/subscription_benefit_edit.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3dd2c6f698f404b030af739f808da15941910f06"
+    },
+    {
+      "path": "operations/templates/operations/subscription_catalog.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "937e99ef21be2cf4f857ecbd204383af5a00c00b"
+    },
+    {
+      "path": "operations/templates/operations/subscription_content_remove.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "504cff30039d1219bf919646301b4aaf6f9d047c"
+    },
+    {
+      "path": "operations/templates/operations/subscription_detail.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1a1bac4be2e6c932f7a1107f5ce08e5a8f328b90"
+    },
+    {
+      "path": "operations/templates/operations/subscription_feature_detail.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "49d0898821a790b9c04faf95b29dcf8eaaa5f3cf"
+    },
+    {
+      "path": "operations/templates/operations/subscription_features.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e0a4ac346296bb26d324836795e110da82eabe2d"
+    },
+    {
+      "path": "operations/templates/operations/subscription_grant_detail.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "484d9309ec91a386d6593c6059fb82525f98a053"
+    },
+    {
+      "path": "operations/templates/operations/subscription_grants.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b3aa5ad44316f09b7e616cc830b63825dadea6c9"
+    },
+    {
+      "path": "operations/templates/operations/subscription_hub.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "67b704a18bb7f5fe123ada75875dc2930f28137f"
+    },
+    {
+      "path": "operations/templates/operations/subscription_plan.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e73996ab3c8acaac343a7393603717620a3d3a5f"
+    },
+    {
+      "path": "operations/templates/operations/subscription_requirement_edit.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "84f3e35245c4b8ac0a71d2d8b741325ab7557595"
+    },
+    {
+      "path": "operations/templates/operations/subscription_reviews.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1cf71fb8bc1cd303d52321cfbb45efc57d2dca7c"
+    },
+    {
+      "path": "operations/templates/operations/subscription_support.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b778d667c17d899de219bcb68aa46bbe3407de31"
+    },
+    {
+      "path": "operations/templates/operations/subscription_version.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4620abecca600b9391e07d39aae59886da661656"
+    },
+    {
+      "path": "operations/templates/operations/subscription_version_prepare.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "52cfa3d859d9d16afca9a1d5eddad595264f160e"
+    },
+    {
+      "path": "operations/test_canonical_scope.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0a98988fb40c87c63429f3df23f962e1b04a6ea2"
+    },
+    {
+      "path": "operations/test_moderation_queue.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "95d9ebb9d9cbf0a32a42e63abba710883420ffe2"
+    },
+    {
+      "path": "operations/test_platform_incident_failure_handoff.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c6256d2177ea4425004178fc5e5518f2b30a7c52"
+    },
+    {
+      "path": "operations/test_platform_incident_handoffs.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "35ee4c305d659abdcb85b27870b93510e8b8bb59"
+    },
+    {
+      "path": "operations/test_platform_incident_review.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2ab88e72588e569b48fd9c059898c972f77f36ac"
+    },
+    {
+      "path": "operations/test_platform_incident_scope_history.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e6ed7e8c9905643a073dd10cd6cbdec703a65b1f"
+    },
+    {
+      "path": "operations/test_platform_review_registers.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "880e5a29bbf97d2918ca8d9a28d92f851e07b369"
+    },
+    {
+      "path": "operations/test_product_observation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9834e41ed738253a32c68397a81c3937424c3113"
+    },
+    {
+      "path": "operations/test_subscription_benefit_edit.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ddb6208f1c15ea040baa8160df6f7a44bc4a00ee"
+    },
+    {
+      "path": "operations/test_subscription_billing_terms_removal.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b8c27547c2f9453fbbe875d2938e739bc34c1a29"
+    },
+    {
+      "path": "operations/test_subscription_capability_conditions.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f5751166ec647a4f3e138e1cc0c220c29f93092b"
+    },
+    {
+      "path": "operations/test_subscription_catalog_creation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "26a7d8b1fce6551d643f4feca5bfa1397e09344b"
+    },
+    {
+      "path": "operations/test_subscription_catalog_usage.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9790293c3a05196550c1b46a074b96570d9c2b08"
+    },
+    {
+      "path": "operations/test_subscription_catalog_workshop.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "537cb6b4c98ef06b1fe4bcaff39a9dca9b06a8fe"
+    },
+    {
+      "path": "operations/test_subscription_draft_content_addition.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a72beebd078c9fab3b22d7e8f0428ba246ac2ac1"
+    },
+    {
+      "path": "operations/test_subscription_draft_content_removal.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "51f144e1d7768d026c19103a577b545a56776aa8"
+    },
+    {
+      "path": "operations/test_subscription_draft_edit.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0e1a89bb779ef88ecb67d0394ac45ec9ebb83bca"
+    },
+    {
+      "path": "operations/test_subscription_entitlement_edit.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "340f6e307cae539c10916ea640ff1845fd59401d"
+    },
+    {
+      "path": "operations/test_subscription_features_workshop.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e860649dbe2664f9566be2465e9824547d0ebe8e"
+    },
+    {
+      "path": "operations/test_subscription_grant_continuation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d68ee4954b55535412c298e1d6922744029c4925"
+    },
+    {
+      "path": "operations/test_subscription_grant_queue.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f23b4eaf144d9d21aed868ce80891ea3322cec63"
+    },
+    {
+      "path": "operations/test_subscription_offer_preparation_preview.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dc18b663ac77ab5bd35aa0f7855f89cd25eaa8b7"
+    },
+    {
+      "path": "operations/test_subscription_ongoing_observation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b805d60ac6f8d7ac82851e528d1248495c41918b"
+    },
+    {
+      "path": "operations/test_subscription_requirement_edit.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "465f3667c389930acf7123eda0b0b67ca2b22887"
+    },
+    {
+      "path": "operations/test_subscription_review_continuity.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e88c6fa40e9ee4f90c1c0d078c414c480c86d8c6"
+    },
+    {
+      "path": "operations/test_subscription_review_deadline.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e2b5d6e1db66dbb0690f159f1b432daf826fab2a"
+    },
+    {
+      "path": "operations/test_subscription_review_history.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "48d978bc2d972f1b1ed90ae4769f1dcfff97bd5c"
+    },
+    {
+      "path": "operations/test_subscription_staff_offer_request.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b80063681fd679eedc9de466d5595e8e9692e30c"
+    },
+    {
+      "path": "operations/test_subscription_support_history.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5b64e3c03dc7bedf8a7902e16edf74b2b9fe548a"
+    },
+    {
+      "path": "operations/test_subscription_transition_decision.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6fa0c2df83bdcc02cd927630209c3c5c7d032458"
+    },
+    {
+      "path": "operations/test_subscription_version_prepare.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5b2820d060b7242f0456623704b874cc92d819e1"
+    },
+    {
+      "path": "operations/test_subscription_version_retirement.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cc8c0ab5095a3c076aca31defb4fc965716bc8c4"
+    },
+    {
+      "path": "operations/urls.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a795c9104f03b70e46685c576e66321d1d0c579b"
+    },
+    {
+      "path": "operations/views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4a8871431de4c95a4e51e830132b5ef56b21bad0"
+    },
+    {
+      "path": "opportunities/runtime_authorization.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fdf1c403a024b6f6535be7f3ed1c46d24f45cff4"
+    },
+    {
+      "path": "opportunities/services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "989ed78396d0637d8b774895723e9ee48315d78b"
+    },
+    {
+      "path": "opportunities/staff_forms.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "50b444bab9e3aae7519ff79d93989440c4b6b292"
+    },
+    {
+      "path": "opportunities/staff_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "46c05340822460d18677cecd5b77ba53a2a6e8fc"
+    },
+    {
+      "path": "opportunities/test_platform_revision_requirements.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d49f6b7425352b118f299d07ac613c0c1f613d9b"
+    },
+    {
+      "path": "opportunities/tests.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "861e28996556348efd2a69798623a8a17f980a4a"
+    },
+    {
+      "path": "opportunities/urls.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "77c5039432652fa4c5fb8722dbfd5b3122199d8d"
+    },
+    {
+      "path": "opportunities/zone_workshop.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7447dafa963e31a7fdebba594b99b07b0f56e9c7"
+    },
+    {
+      "path": "payments/forms.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d2f71ad1838b806743573420ab304c166bf58d21"
+    },
+    {
+      "path": "payments/integration_availability.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3c5ec33aa9aae4f1f9eae62fac759176fd19016d"
+    },
+    {
+      "path": "payments/obligation_forms.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ba84dd06073e87b5749f45f730a665c771833a17"
+    },
+    {
+      "path": "payments/providers.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e39feeeec7fe7d41cfe92e49cfde49814b600fcf"
+    },
+    {
+      "path": "payments/services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6b9edbab8f3d7f7fe276eb9a215b6e0d32c097f1"
+    },
+    {
+      "path": "payments/test_provider_configuration.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3e5c8fd2926baed31069fdd3260b5ec9b565b0ab"
+    },
+    {
+      "path": "payments/views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4f81db26792bc9f6f7ecdb851cc9e73af1e91cb0"
+    },
+    {
+      "path": "presentations/library_services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "89e324d3491e1850404961008ffd73320c3ffc31"
+    },
+    {
+      "path": "presentations/library_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2cbdd4d210cc3a68880784e95cdfbd7d8b0cfb5d"
+    },
+    {
+      "path": "presentations/selectors.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2498ccc878be419ea5f352a8a8e5a28cf1a259be"
+    },
+    {
+      "path": "presentations/services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "acbbc03310c81c817eeeb37ff3222260b7036fb1"
+    },
+    {
+      "path": "presentations/test_suspended_retirement.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9e5e24742be72e75ef18739362cb07802218f414"
+    },
+    {
+      "path": "presentations/views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1732a88ba22eb2607e74b08470e6de224b4d9952"
+    },
+    {
+      "path": "recognition/admin.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "96fb342a5b28a17625a4295de9cf5a7d3e1876cc"
+    },
+    {
+      "path": "recognition/api/views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "26505e327ea76a9ca06ad0d9db37cd81c6afebe0"
+    },
+    {
+      "path": "recognition/draft_edit_forms.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a02b23d31b9b21c23ac9a572a080ddbe2b72a3f9"
+    },
+    {
+      "path": "recognition/draft_edit_services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5ea7ac0f22be08ea68e9a9c5de65834aa3f26f7d"
+    },
+    {
+      "path": "recognition/economy.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b20653df1b025168e1902e93dcdc68f388eaad79"
+    },
+    {
+      "path": "recognition/governance_services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "05be2c1ab50c2346ca360d472971384f645a8245"
+    },
+    {
+      "path": "recognition/models.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7ca08eba215ff3649ff18a15cd1c7d35c07140d2"
+    },
+    {
+      "path": "recognition/reward_preparation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "809994bbc276e678c66330b03234451d437c7aa6"
+    },
+    {
+      "path": "recognition/selectors.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c74a5a1ef372ec10b74ba437d9d518b2a3bd59ac"
+    },
+    {
+      "path": "recognition/test_concurrency.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8f628025238afe80fbe0902147a109239df81115"
+    },
+    {
+      "path": "recognition/test_governance_freshness.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "eac275f58351c6b3cbcbbcf4e8038490e3991a92"
+    },
+    {
+      "path": "recognition/test_policy_draft_edit.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d971114f699fc1176b9fa3d5ebcd892b4eacce9a"
+    },
+    {
+      "path": "recognition/test_policy_draft_preparation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "94e0609d5922264e36bd3c1391a36ea32d209f7e"
+    },
+    {
+      "path": "recognition/test_policy_requested_start.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e0b63156d1be18a724911605d3ab1e19fa3fa45f"
+    },
+    {
+      "path": "recognition/test_policy_rule_copy.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "96eec14b23dc480853f80a00d03d75fc6efbc621"
+    },
+    {
+      "path": "recognition/test_policy_rule_removal.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e1e7574437f725a3e564247ae8a9daf239f05eba"
+    },
+    {
+      "path": "recognition/test_policy_simulated_edit.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "57569b946ed67f74584062e6a4b33902babefa91"
+    },
+    {
+      "path": "recognition/test_redemption_replay_identity.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9fba1c67b9192498f4e572549997d047a144fd08"
+    },
+    {
+      "path": "recognition/test_reward_version_preparation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b4dab8e7c9cc9827a40e0d73a15cd1bb776f638c"
+    },
+    {
+      "path": "scripts/verify-platform-recipe.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5cd081e13645d77a8c11a55ffec787c6555f3ea1"
+    },
+    {
+      "path": "services/attention_selectors.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3031b1fe203c7c9d93f78ae2b14a13acd16a4d41"
+    },
+    {
+      "path": "services/test_task32_opportunities.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2904b4fe54eaa18e39d0900ad090c12cc24a8517"
+    },
+    {
+      "path": "static/css/platform-workshop.css",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "18a803c845c19a231b7f0e4a8018f453f1bab596"
+    },
+    {
+      "path": "static/css/platform.css",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "271c44312fa163cdfd7b395e4bc9b9b2bcd8c211"
+    },
+    {
+      "path": "static/dist/makolo.css",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "86e3397162d50d2b8b02665ac5994ac3040f4157"
+    },
+    {
+      "path": "static/dist/scanner.js",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d9339b90c6b06f2afe2ca50df509dd3e309a92ef"
+    },
+    {
+      "path": "static/js/platform-shell.js",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2dcc1f298cff113dc75711a285fb9905a9255970"
+    },
+    {
+      "path": "subscriptions/authorization.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "46ebb1e81d3c7185675603ad608825f1fb1b29d4"
+    },
+    {
+      "path": "subscriptions/billing_services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "68892f03162167457a058ef4ed953474052f243f"
+    },
+    {
+      "path": "subscriptions/catalog_addition.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fa88b24be109a49fc0e0cb0e751808dd52af7167"
+    },
+    {
+      "path": "subscriptions/catalog_creation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a48bc1a139a00f19599aac1d91e91ec35048cc21"
+    },
+    {
+      "path": "subscriptions/catalog_draft_edit.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "16875fa0023c0d48cc33b16eb7179b16bd49d12a"
+    },
+    {
+      "path": "subscriptions/catalog_removal.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f4e23ae4799b66db3545a47e95cff3d749229f42"
+    },
+    {
+      "path": "subscriptions/catalog_usage.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "038505d102953d3edf81b383a59942f4b8b28c5f"
+    },
+    {
+      "path": "subscriptions/eligibility.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f5bdaeaaf9d20a723f15f00d676efac62a790ca4"
+    },
+    {
+      "path": "subscriptions/entitlements.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d1d12d3c408feaabb45506941b5ac80d76016c1e"
+    },
+    {
+      "path": "subscriptions/grant_review.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3a0b6a680343b45bfd5c27f2d6efd263ad89e1ad"
+    },
+    {
+      "path": "subscriptions/ongoing_selectors.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3623f49c4a72b6992ab9f1de429ca5885aee50a0"
+    },
+    {
+      "path": "subscriptions/ongoing_services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3858900175b2f74796ff0e5429bcaf819c087139"
+    },
+    {
+      "path": "subscriptions/product_preview.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8cb8ecfe33a63de3381c08c05ce9a33e28bdd074"
+    },
+    {
+      "path": "subscriptions/product_read.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7bf4c3b0398aab9b564f8f161f51ffdd566cea32"
+    },
+    {
+      "path": "subscriptions/review_services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9f2d783a4a7d0e44dfe2c8bb82cf0c446d5911a7"
+    },
+    {
+      "path": "subscriptions/runtime_services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ac48c86a7344bcc3f63febdf9e06c51f8ab69090"
+    },
+    {
+      "path": "subscriptions/services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d20f2ec42f7762bfb82425f0839359aa85de75d8"
+    },
+    {
+      "path": "subscriptions/staff_transition.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9a0d9a1c431893fe5c2ecc7fca497761fb3e41e4"
+    },
+    {
+      "path": "subscriptions/test_f2_billing.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d866b67f42e4c70faf1890a66058acce88c55157"
+    },
+    {
+      "path": "subscriptions/test_s2_concurrency.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "27723dee190e21adeb4b4b0bfe4c9aa3cb70a76b"
+    },
+    {
+      "path": "subscriptions/test_s4_concurrency.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9a7485d60a5356a831a511d2b0b15c7a3dc95e9a"
+    },
+    {
+      "path": "subscriptions/transition_models.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "478a2594a0450d71af55cdf5600ea840a28b1657"
+    },
+    {
+      "path": "subscriptions/transition_services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2f74ee1ac1e039aac77260d6d13666114997bf6f"
+    },
+    {
+      "path": "templates/admin/recognition/recognitionpolicy/confirm_action.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bd1b1dfa1ce36b8b4c0781d692f750112040a2d8"
+    },
+    {
+      "path": "templates/occurrence/scanner_content.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "203a2aea6f5a7a0fd0e04096fc2f0078fc14580a"
+    },
+    {
+      "path": "templates/opportunities/staff_detail.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "711adace1f6fb8295dafe77d8616ee400803892f"
+    },
+    {
+      "path": "templates/opportunities/staff_revision_requirements.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aebcb6fba296f8b02c974e0582df3b7a17ec8a4a"
+    },
+    {
+      "path": "templates/opportunities/staff_revision_zones.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "26a2d04489bb8ceb61c1d4168ed857ffa92afcdf"
+    },
+    {
+      "path": "templates/organizations/console/scanner.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4c034a8183607b61a5e301bf08f4937941b4b2ac"
+    },
+    {
+      "path": "templates/payments/payment_detail.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "85098fd3b2cd399e49be11a3108ee043eb34b5ff"
+    },
+    {
+      "path": "templates/platform/_audit.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "34088e724a0fab59030ae0a762b12b03bef42e38"
+    },
+    {
+      "path": "templates/platform/_audit_action_label.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e2089a162c9f576d4327de6d55af6cefee60edc6"
+    },
+    {
+      "path": "templates/platform/_audit_rows.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a1c30cc3f98766b546a3eb5ef746e416b60b9c23"
+    },
+    {
+      "path": "templates/platform/_connections.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "da06764ebafc5b87cf62463be76f0e242d9f79f3"
+    },
+    {
+      "path": "templates/platform/_curation.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9f80b125ac9de9c4c573ad198a63ecbb5a048542"
+    },
+    {
+      "path": "templates/platform/_event_status.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "435de351ed3781f9065a75ff6e04b62544b6df62"
+    },
+    {
+      "path": "templates/platform/_investigate.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a8dbe37f3b488e1076fcc09a1cb3f4745c0b83f2"
+    },
+    {
+      "path": "templates/platform/_module_name.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fa53557f9c0c2e02fb32909dd72b5464c69fc5de"
+    },
+    {
+      "path": "templates/platform/_navigation.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "39016adf6f043a39fc2101698a78665af59955e9"
+    },
+    {
+      "path": "templates/platform/_operations.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "27d1bdd0f8730b19fb02a677e3beb1d92a4454da"
+    },
+    {
+      "path": "templates/platform/_operations_health.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ef59bbcbfe36afa73e1bfca69be4793306a8bf0c"
+    },
+    {
+      "path": "templates/platform/_overview.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d7231a1f348c1663d9d4e47fdf9b731a08a7ea71"
+    },
+    {
+      "path": "templates/platform/_recognition_availability_filter.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c2716fe49b07c562cbf268c889ffa73b8e3197d8"
+    },
+    {
+      "path": "templates/platform/_recognition_publication_proof.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e763484ab1dab76c41648a96e76f592d50374fd4"
+    },
+    {
+      "path": "templates/platform/_sidebar.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "abf94953e55049254acb2291296bfce7706d6c6b"
+    },
+    {
+      "path": "templates/platform/_signal_description.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c50e59b9898fa612ec2683d6c119a109447f8973"
+    },
+    {
+      "path": "templates/platform/_signal_link.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0941af46353c36f3a12bb33ea3de50a241efbc76"
+    },
+    {
+      "path": "templates/platform/_signal_severity.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f74af409cb5eed7d6d6b6b4995e171b9e1615903"
+    },
+    {
+      "path": "templates/platform/_system.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "88fca91095ed596cb2976be32317c5815361c92b"
+    },
+    {
+      "path": "templates/platform/_topbar.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "be730c2264b49afcbd7ebc1560f3636a09721495"
+    },
+    {
+      "path": "templates/platform/_transaction_observations.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "061d3917e87ed6285324cbd2fce5101db3c52b55"
+    },
+    {
+      "path": "templates/platform/authority.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7831181dfc59aae48b0593e1383dd107cf89f929"
+    },
+    {
+      "path": "templates/platform/community_publication.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0ae9da2083b517f1a3285503894927e279e28869"
+    },
+    {
+      "path": "templates/platform/community_publications.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0f36e5b66a6cb3cf7d48dd77ee8e4cbebf06085b"
+    },
+    {
+      "path": "templates/platform/community_queue.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3430b57c98e54d0c72193d324fcedd869e8df1db"
+    },
+    {
+      "path": "templates/platform/community_review.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8737030908d0c525d902548d9e29c5148c45a027"
+    },
+    {
+      "path": "templates/platform/curation_detail.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "20448ab580c8f7ebb205935eb33f1cfb720ce2d2"
+    },
+    {
+      "path": "templates/platform/curation_source_history.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4832e82b7ac840ff7f00025790cd9d90d1dcf5a3"
+    },
+    {
+      "path": "templates/platform/decision.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b46235c2cfe8a379da2c59d7625a11035aec2d90"
+    },
+    {
+      "path": "templates/platform/investigation_detail.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d52659213aee5b6ef3c51ad2a261c59694a7e0e7"
+    },
+    {
+      "path": "templates/platform/official_template_detail.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9be8e6285568d6313a2b3ae1f0ca4ccf99749675"
+    },
+    {
+      "path": "templates/platform/official_templates.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7b12e596e2514dd9d920fbbe28f75c35c29301a9"
+    },
+    {
+      "path": "templates/platform/page.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ad6b49d6ef4e8e9018212851510e8860984fb4d9"
+    },
+    {
+      "path": "templates/platform/recognition_action.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a5de1dab5bfd4b74d153eddebc71714c902cd631"
+    },
+    {
+      "path": "templates/platform/recognition_availability.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7f17c76ab3cf677700f78b997c4bc962238eada3"
+    },
+    {
+      "path": "templates/platform/recognition_edit.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "19b3665b90741f484e31cd3695565c48814a329e"
+    },
+    {
+      "path": "templates/platform/recognition_prepare.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "33db577cfa8fe66c063ce36bb140d862200b37d1"
+    },
+    {
+      "path": "templates/platform/recognition_reward_prepare.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "54ef74d7d1cf524c0df4a13e34cebca558f22e91"
+    },
+    {
+      "path": "templates/platform/recognition_rule_copy.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "52409c1349c9b739b953a7ecc2cf048f5fbc12ce"
+    },
+    {
+      "path": "templates/platform/recognition_rule_remove.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d0d44ccdc29eaad03095a389f8fa55a03b481aae"
+    },
+    {
+      "path": "templates/platform/system_failure_register.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5d410310ddaa1a4aa36e52335d5acf67817777c1"
+    },
+    {
+      "path": "templates/platform/trust_case.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "06d8b27448887fc284885127cf45818c394ab4d0"
+    },
+    {
+      "path": "templates/platform/trust_queue.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3b09171da66488a0d824a88adc1c88889870d64f"
+    },
+    {
+      "path": "templates/platform/workshop.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e9adb9a10af71e3698cd048e04d71a82bf3b685d"
+    },
+    {
+      "path": "templates/presentations/library.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "624bac09708b791bf14f6c4ba147c51df76bea56"
+    },
+    {
+      "path": "templates/presentations/space_library.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a35e99679b23db3d59011daaa349869e5cf817b4"
+    },
+    {
+      "path": "templates/scanner/console.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aa9c74e04bf67497e58c4ebce6f9b0f1e769993d"
+    },
+    {
+      "path": "templates/subscriptions/_capability_condition.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cdcb8a0c569791f95d9596ae508f10ecdc5167fa"
+    },
+    {
+      "path": "templates/subscriptions/_offer_card_details.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e1d85f39bd9cd4d0fcb151305208adb08314971e"
+    },
+    {
+      "path": "templates/subscriptions/_offer_card_header.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ba01a87fc3de9760398f1c230a092f7a69c8f3b5"
+    },
+    {
+      "path": "templates/subscriptions/_preview_content.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d7b7531d81b3d5456ca127f04d8e293e6d49794c"
+    },
+    {
+      "path": "templates/subscriptions/_product_content.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dbefd0cb2e8d1a491db1ffaa5350ac8bc8f7c19b"
+    },
+    {
+      "path": "templates/trust/staff_proof_queue.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3483d9f8d857e434709e0cdffc7d57d22751c6c7"
+    },
+    {
+      "path": "test_support/authorization_catalog.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b40335bf516d2c4cc9a0d63f2937ea8d8550bf88"
+    },
+    {
+      "path": "test_support/platform_authority.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "841190b46cf8b2cc5bcd86362dbdee75d74bf409"
+    },
+    {
+      "path": "test_support/test_platform_authority.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4b6bfc99aa14d51ebf6586234d71a522eac412ba"
+    },
+    {
+      "path": "transport/views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "477112fc2bb9838c47926090dc2bbabbeac1c8b5"
+    },
+    {
+      "path": "trust/services.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a086c50eaba27c4c8e10ba9d0834505e1534c6af"
+    },
+    {
+      "path": "trust/staff_proof_views.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7cb97e1c109330be509b5c1721eed620f252b9d3"
+    },
+    {
+      "path": "trust/test_platform_proof_workshop.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "abb0ddcbdaa417c4567dbbf968023c8b1f24f921"
+    },
+    {
+      "path": "trust/tests.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "62e680ced1ed123fb1246fd40b8551a3ff812744"
+    }
+  ],
+  "new_blobs": {
+    "6a004844810d88186325803c0436760c3cbd8ae4": ".github/workflows/ci.yml",
+    "4c491a2c70f651c6b8149173c038ad123f4af5fe": ".github/workflows/subscriptions.yml",
+    "dbcfc0cbafeecd52509dd6d53844de8c3a1fef1e": "accounts/api/views.py",
+    "248959190c8bceef6b38752e6e5aa0d9e93abd95": "core/management/commands/prepare_e2e.py",
+    "e39bf5403bd0f7c96b86bfe6166196ce08445e63": "core/platform_web_urls.py",
+    "4886b859e8f5b68e8d972b6362f6c323fb34af79": "core/platform_web_views.py",
+    "c62c91e0a692f570ae8055fc0151a2329d986aae": "e2e/specs/participant-scanner.spec.mjs",
+    "f2ecb796be728f50ad981fc0d120c99276235e33": "e2e/specs/subscriptions-v1.spec.mjs",
+    "83286b72ee59005548d332c40369fb68fdd2206f": "frontend/src/scanner.js",
+    "da74103a11fa8142567daf0ef5b4f2281fbac3c0": "intelligence/interoperability.py",
+    "2154917b92018e40ac4371c1531cf403b6e06c1f": "interoperability/api_views.py",
+    "e1f0d2579cbca724d9064c73e1c8aea84e4b3aec": "interoperability/platform_projection.py",
+    "a677de3617ffd4148b6b06755da797bbe30e1ba9": "interoperability/presentation.py",
+    "1551b8c7a839e5d4fa205457f400540c9fe77696": "notifications/selectors.py",
+    "6c837eb31830e62241343cccf7af955f5ec9ca4d": "notifications/services.py",
+    "aef21a97f8c103ebae83821673b7d04d390cbe2b": "notifications/test_push.py",
+    "b08ab9fd2c08e17811ed5ef113ad6430ccfed8b5": "operations/subscription_forms.py",
+    "5603b2f2bdfa9cfbddda75c3a929413bf950495c": "operations/subscription_views.py",
+    "4620abecca600b9391e07d39aae59886da661656": "operations/templates/operations/subscription_version.html",
+    "537cb6b4c98ef06b1fe4bcaff39a9dca9b06a8fe": "operations/test_subscription_catalog_workshop.py",
+    "0e1a89bb779ef88ecb67d0394ac45ec9ebb83bca": "operations/test_subscription_draft_edit.py",
+    "5b64e3c03dc7bedf8a7902e16edf74b2b9fe548a": "operations/test_subscription_support_history.py",
+    "a795c9104f03b70e46685c576e66321d1d0c579b": "operations/urls.py",
+    "3c5ec33aa9aae4f1f9eae62fac759176fd19016d": "payments/integration_availability.py",
+    "6b9edbab8f3d7f7fe276eb9a215b6e0d32c097f1": "payments/services.py",
+    "4f81db26792bc9f6f7ecdb851cc9e73af1e91cb0": "payments/views.py",
+    "1732a88ba22eb2607e74b08470e6de224b4d9952": "presentations/views.py",
+    "26505e327ea76a9ca06ad0d9db37cd81c6afebe0": "recognition/api/views.py",
+    "b20653df1b025168e1902e93dcdc68f388eaad79": "recognition/economy.py",
+    "05be2c1ab50c2346ca360d472971384f645a8245": "recognition/governance_services.py",
+    "7ca08eba215ff3649ff18a15cd1c7d35c07140d2": "recognition/models.py",
+    "86e3397162d50d2b8b02665ac5994ac3040f4157": "static/dist/makolo.css",
+    "d9339b90c6b06f2afe2ca50df509dd3e309a92ef": "static/dist/scanner.js",
+    "46ebb1e81d3c7185675603ad608825f1fb1b29d4": "subscriptions/authorization.py",
+    "68892f03162167457a058ef4ed953474052f243f": "subscriptions/billing_services.py",
+    "d1d12d3c408feaabb45506941b5ac80d76016c1e": "subscriptions/entitlements.py",
+    "7bf4c3b0398aab9b564f8f161f51ffdd566cea32": "subscriptions/product_read.py",
+    "d20f2ec42f7762bfb82425f0839359aa85de75d8": "subscriptions/services.py",
+    "d866b67f42e4c70faf1890a66058acce88c55157": "subscriptions/test_f2_billing.py",
+    "2f74ee1ac1e039aac77260d6d13666114997bf6f": "subscriptions/transition_services.py",
+    "203a2aea6f5a7a0fd0e04096fc2f0078fc14580a": "templates/occurrence/scanner_content.html",
+    "4c034a8183607b61a5e301bf08f4937941b4b2ac": "templates/organizations/console/scanner.html",
+    "ad6b49d6ef4e8e9018212851510e8860984fb4d9": "templates/platform/page.html",
+    "aa9c74e04bf67497e58c4ebce6f9b0f1e769993d": "templates/scanner/console.html",
+    "d7b7531d81b3d5456ca127f04d8e293e6d49794c": "templates/subscriptions/_preview_content.html",
+    "dbefd0cb2e8d1a491db1ffaa5350ac8bc8f7c19b": "templates/subscriptions/_product_content.html",
+    "b40335bf516d2c4cc9a0d63f2937ea8d8550bf88": "test_support/authorization_catalog.py"
+  }
+}

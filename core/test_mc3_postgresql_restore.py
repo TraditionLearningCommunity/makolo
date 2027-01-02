@@ -32,6 +32,7 @@ from .test_mc3_associated_restore import synthetic_owner_fixture
 from .mc3_presentation_fixture import synthetic_presentation_fixture
 from .mc3_conversation_fixture import synthetic_conversation_fixture
 from .mc3_journey_artifact_fixture import synthetic_journey_artifact_fixture
+from .mc3_event_checkpoint_fixture import synthetic_event_checkpoint
 
 
 def _os_environment():
@@ -57,7 +58,9 @@ class _NativeRestoreHarness:
         self.assertEqual(result.returncode, 0, msg=result.stderr)
         return result.stdout
 
-    def _restore_fixture(self, fixture, stores, expected_count, verifier_import, label):
+    def _restore_fixture(self, fixture, stores, expected_count, verifier_import, label, *, file_references=True):
+        self.assertTrue(file_references or not stores)
+        record_label = 'manifest references' if file_references else 'database checkpoint records'
         # Never use this harness with an application or real service database.
         self.assertTrue(settings.IS_TEST)
         self.assertFalse(connection.in_atomic_block)
@@ -127,7 +130,8 @@ class _NativeRestoreHarness:
                 "archive_bytes": archive.stat().st_size,
                 "archive_sha256": dump_digest,
                 "owner_manifest_sha256": _sha256(manifest_path),
-                "references": len(manifest),
+                "references": len(manifest) if file_references else 0,
+                "database_checkpoint_records": 0 if file_references else len(manifest),
             }
             (backup / "provenance.json").write_text(json.dumps(provenance, indent=2), encoding="utf-8")
             created = False
@@ -144,9 +148,10 @@ class _NativeRestoreHarness:
                     "--no-owner", "--no-privileges", "--dbname", target_name, str(archive),
                 ], env=pg_env)
                 # Database-only restoration cannot supply the owner files.
-                self.assertTrue(all(
-                    not (target / row["store"] / row["name"]).exists() for row in manifest
-                ))
+                if file_references:
+                    self.assertTrue(all(
+                        not (target / row["store"] / row["name"]).exists() for row in manifest
+                    ))
                 for store in stores:
                     shutil.copytree(backup / store, target / store)
                 child_env = _os_environment()
@@ -186,7 +191,7 @@ class _NativeRestoreHarness:
                     f"declared candidate {provenance['declared_candidate_sha'] or 'not supplied'}; "
                     f"dump {provenance['archive_bytes']} bytes sha256 {dump_digest}; "
                     f"recovery-point age {point_age:.3f}s; restore-to-verification {elapsed:.3f}s; "
-                    f"{label}: {expected_count}/{expected_count} manifest references; "
+                    f"{label}: {expected_count}/{expected_count} {record_label}; "
                     "zero omissions at the quiescent fixture checkpoint."
                 )
             finally:
@@ -255,3 +260,29 @@ class JourneyArtifactRestoreFixtureTests(TestCase):
             root = Path(directory)
             with synthetic_journey_artifact_fixture(self, root, root / "manifest.json") as manifest:
                 self.assertEqual(len(manifest), 3)
+
+
+@skipUnless(
+    connection.vendor == "postgresql" and os.environ.get("MAKOLO_MC3_PG_LAB") == "1",
+    "Explicit opt-in on a disposable local PostgreSQL test cluster required",
+)
+class DomainEventCheckpointPostgreSQLRestoreTests(_NativeRestoreHarness, TransactionTestCase):
+    def test_native_postgresql_restore_resumes_partial_domain_event_consumption(self):
+        self._restore_fixture(
+            synthetic_event_checkpoint, (), 4,
+            "from core.mc3_event_checkpoint_fixture import verify_event_checkpoint as verify_manifest",
+            "Domain Events recovery", file_references=False,
+        )
+
+
+@skipUnless(connection.vendor == "sqlite", "SQLite fixture check only")
+class DomainEventCheckpointFixtureTests(TestCase):
+    def test_domain_event_checkpoint_reconciliation(self):
+        from .mc3_event_checkpoint_fixture import verify_event_checkpoint
+        self.assertTrue(settings.IS_TEST)
+        self.assertTrue(str(connection.settings_dict["NAME"]).startswith("file:memorydb_"))
+        with tempfile.TemporaryDirectory(prefix="makolo-mc3-event-checkpoint-") as directory:
+            root = Path(directory)
+            manifest = root / "manifest.json"
+            with synthetic_event_checkpoint(self, root, manifest):
+                self.assertEqual(verify_event_checkpoint(manifest, root), 4)

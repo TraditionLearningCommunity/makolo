@@ -18,6 +18,7 @@ from tickets.selectors import get_orders_visible_to
 from .forms import CommercePaymentStartForm, ManualPaymentCompleteForm, PaymentStartForm, RefundForm
 from .models import PaymentProvider, PaymentStatus
 from .permissions import user_can_manage_payment
+from .providers import sandbox_payment_enabled
 from .selectors import get_payments_visible_to
 from .services import (
     cancel_payment,
@@ -53,7 +54,7 @@ class PaymentDetailView(LoginRequiredMixin, DetailView):
             self.request.user,
             self.object,
         )
-        context["sandbox_enabled"] = self.object.provider == PaymentProvider.SANDBOX
+        context["sandbox_enabled"] = self.object.provider == PaymentProvider.SANDBOX and sandbox_payment_enabled()
         context["refund_form"] = RefundForm()
         context["manual_form"] = ManualPaymentCompleteForm()
         context["exact_access"] = None

@@ -1,6 +1,6 @@
 from django.db.models import Q
 
-from .enums import VersionStatus, Visibility
+from .enums import Provenance, VersionStatus, Visibility
 from .models import PresentationTemplateVersion, PresentationThemeVersion
 
 
@@ -32,4 +32,30 @@ def available_theme_versions(*, actor, activity):
         .select_related("theme")
         .order_by("theme__name", "-version_number")
         .distinct()
+    )
+
+
+OFFICIAL_GOVERNED_STATUSES = (VersionStatus.PUBLISHED, VersionStatus.RETIRED, VersionStatus.SUSPENDED)
+
+
+def official_template_versions():
+    """Public Makolo-owned version history, not private or Community content."""
+    return PresentationTemplateVersion.objects.filter(
+        template__provenance=Provenance.MAKOLO, template__visibility=Visibility.PUBLIC,
+        template__owner_profile__isnull=True, template__owner_space__isnull=True,
+        status__in=OFFICIAL_GOVERNED_STATUSES,
+    )
+
+
+def community_publications():
+    """Public contributions with a completed review and actual publication."""
+    from .library_models import PresentationTemplateModeration
+
+    return PresentationTemplateModeration.objects.filter(
+        version__template__provenance__in=(Provenance.USER, Provenance.SPACE),
+        version__template__visibility=Visibility.PUBLIC,
+        version__status__in=OFFICIAL_GOVERNED_STATUSES,
+        version__published_at__isnull=False,
+        reviewed_at__isnull=False,
+        reviewed_by__isnull=False,
     )

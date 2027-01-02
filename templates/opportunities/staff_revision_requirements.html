@@ -1,0 +1,58 @@
+{% extends "platform/workshop.html" %}
+{% block workshop_content %}
+<div class="mx-auto max-w-5xl space-y-5">
+    <a class="mk-btn mk-btn-secondary" href="{% url 'platform_web:curation-detail' opportunity.pk %}">Retour au dossier de curation</a>
+    <section class="mk-panel p-5">
+        <h2 class="text-xl font-bold">{{ revision.title }} · v{{ revision.version }}</h2>
+        <p class="mt-1 text-sm">{{ revision.issuer_name }} · {% if revision.published_at %}Publiée le {{ revision.published_at|date:"d/m/Y H:i" }}{% elif opportunity.publication_status == 'merged' %}Dossier fusionné{% else %}Brouillon{% endif %}</p>
+        {% if editable %}
+        <p class="mt-2 text-sm">Décrivez les conditions fixées par la source. La publication les rendra consultables ; elle reste une décision distincte.</p>
+        {% else %}<p class="mt-2 text-sm">Ces conditions ne peuvent plus être modifiées dans cette version.</p>{% endif %}
+    </section>
+    {% if error_message %}<p role="alert" class="notice">{{ error_message }}</p>{% endif %}
+    <section class="mk-panel p-5" aria-labelledby="conditions-list">
+        <h2 id="conditions-list" class="font-bold">Conditions de cette version</h2>
+        <div class="mt-3 space-y-3">
+        {% for requirement in page_obj %}
+        <article class="rounded-2xl border p-3">
+            <h3 class="font-bold">{{ requirement.title }}</h3>
+            <p class="text-sm">{{ requirement.get_kind_display }} · {% if requirement.is_mandatory %}Obligatoire{% else %}Facultative{% endif %}</p>
+            {% if requirement.description %}<p class="mt-2 whitespace-pre-line break-words text-sm">{{ requirement.description }}</p>{% endif %}
+            {% if editable %}<a class="mk-btn mk-btn-secondary mt-3" href="{% url 'opportunities:staff-revision-requirement-edit' opportunity.pk revision.pk requirement.pk %}">Modifier</a>{% endif %}
+        </article>
+        {% empty %}<p class="text-sm">Aucune condition définie pour cette version.</p>{% endfor %}
+        </div>
+        {% if page_obj.has_other_pages %}
+        <nav class="mt-4 flex flex-wrap gap-4" aria-label="Pagination des conditions">
+            {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">Précédente</a>{% endif %}
+            <span>Page {{ page_obj.number }} sur {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Suivante</a>{% endif %}
+        </nav>
+        {% endif %}
+    </section>
+    {% if editable %}
+    <section id="condition-editor" class="mk-panel p-5" aria-labelledby="condition-title">
+        <h2 id="condition-title" class="font-bold">{% if selected %}Modifier la condition{% else %}Ajouter une condition{% endif %}</h2>
+        {% if selected %}<a class="text-sm" href="{% url 'opportunities:staff-revision-requirements' opportunity.pk revision.pk %}#condition-editor">Ajouter une autre condition</a>{% endif %}
+        <form method="post" class="mt-4 space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save">
+            <input type="hidden" name="expected_opportunity_version" value="{{ opportunity.updated_at.isoformat }}">
+            {% if selected %}<input type="hidden" name="expected_requirement_version" value="{{ selected.updated_at.isoformat }}">{% endif %}
+            {{ requirement_form.as_p }}
+            <button class="mk-btn mk-btn-primary" type="submit">Enregistrer la condition</button>
+        </form>
+        {% if selected %}
+        <form method="post" class="mt-5 space-y-3">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="remove">
+            <input type="hidden" name="expected_opportunity_version" value="{{ opportunity.updated_at.isoformat }}">
+            <input type="hidden" name="expected_requirement_version" value="{{ selected.updated_at.isoformat }}">
+            <label class="block"><input type="checkbox" name="confirmed" value="yes" required> Retirer cette condition du brouillon.</label>
+            <button class="mk-btn mk-btn-secondary" type="submit">Retirer la condition</button>
+        </form>
+        {% endif %}
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

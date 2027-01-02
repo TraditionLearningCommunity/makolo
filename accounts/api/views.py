@@ -105,7 +105,7 @@ class SocialProviderStatusAPIView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
-        return Response({"providers": social_provider_statuses()})
+        return Response({"providers": social_provider_statuses(request._request)})
 
 
 class RegisterAPIView(APIView):
