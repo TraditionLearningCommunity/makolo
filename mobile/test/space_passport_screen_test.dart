@@ -30,7 +30,7 @@ class _Store implements ActorContextStore {
   }
 }
 
-Map<String, dynamic> _source() => {
+Map<String, dynamic> _source({bool many = false}) => {
   'subject_kind': 'space',
   'subject_id': 'space-1',
   'slug': 'atelier',
@@ -52,6 +52,12 @@ Map<String, dynamic> _source() => {
     },
   },
   'activities': [
+    if (many) ...[
+      for (var i = 0; i < 8; i++)
+        {'id': 'activity-$i', 'title': 'Date collective $i'},
+      {'id': 'same-1', 'title': 'Homonyme'},
+      {'id': 'same-2', 'title': 'Homonyme'},
+    ],
     {
       'id': 'activity-public',
       'title': 'Atelier public',
@@ -85,7 +91,14 @@ Map<String, dynamic> _source() => {
       ],
     },
     'public_ids': {
-      'activities': ['activity-public'],
+      'activities': [
+        'activity-public',
+        if (many) ...[
+          for (var i = 0; i < 8; i++) 'activity-$i',
+          'same-1',
+          'same-2',
+        ],
+      ],
     },
     'public_trust': const [],
     'public_credentials': const [],
@@ -217,4 +230,158 @@ void main() {
       findsOneWidget,
     );
   });
+  testWidgets(
+    'Space custom selection keeps exact exclusions and resets on actor departure',
+    (tester) async {
+      final store = _Store();
+      final actor = await ActorContextController.restore(
+        profileId: 'profile-1',
+        store: store,
+      );
+      addTearDown(actor.dispose);
+      await actor.selectSpace(
+        SpaceActorIdentity(id: 'space-1', slug: 'atelier'),
+      );
+      final tokens = MemoryTokenStore(
+        session: const AuthSession(
+          profileId: 'profile-1',
+          accessToken: 'access',
+          refreshToken: 'refresh',
+        ),
+      );
+      var fetches = 0;
+      final api = MakoloApiClient(
+        baseUri: Uri.parse('https://makolo.invalid/'),
+        tokenStore: tokens,
+        dio: MockClient((request) async {
+          expect(request.method, 'GET');
+          expect(
+            request.url.path,
+            '/api/v1/organizations/workspaces/atelier/passport/',
+          );
+          fetches++;
+          return MockResponse(
+            jsonEncode({
+              'meta': {
+                'projection': 'space.passport',
+                'schema_version': 1,
+                'scope': 'space',
+                'generated_at': '2026-11-03T08:00:00Z',
+              },
+              'data': _source(many: true),
+            }),
+            200,
+          );
+        }).dio,
+      );
+      addTearDown(api.close);
+      final runtime = AppRuntime(
+        tokens: tokens,
+        session: tokens.session,
+        recovery: SessionRecoveryController(),
+        actorContext: actor,
+        api: api,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SpacePassportScreen(runtime: runtime, slug: 'atelier'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Personnalisé'));
+      await tester.pumpAndSettle();
+      final group = find.byKey(const ValueKey('passport-selection-activities'));
+      final heading = find.descendant(
+        of: group,
+        matching: find.text('Activités'),
+      );
+      await tester.ensureVisible(heading);
+      expect(
+        find.descendant(
+          of: group,
+          matching: find.text('11 sur 11 proposés inclus'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(heading);
+      await tester.pumpAndSettle();
+      final query = find.byKey(
+        const ValueKey('passport-selection-query-activities'),
+      );
+      await tester.ensureVisible(query);
+      await tester.enterText(query, 'interne');
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(
+          const ValueKey('passport-choice-activities-activity-private'),
+        ),
+        findsNothing,
+      );
+      await tester.enterText(query, 'Homonyme');
+      await tester.pumpAndSettle();
+      final first = find.byKey(
+        const ValueKey('passport-choice-activities-same-1'),
+      );
+      final second = find.byKey(
+        const ValueKey('passport-choice-activities-same-2'),
+      );
+      await tester.ensureVisible(first);
+      await tester.tap(first);
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(first).value, isFalse);
+      expect(tester.widget<CheckboxListTile>(second).value, isTrue);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(heading);
+      await tester.pumpAndSettle();
+      expect(heading.hitTestable(), findsOneWidget);
+      await tester.tap(heading);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: group,
+          matching: find.text('10 sur 11 proposés inclus'),
+        ),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(heading);
+      await tester.pumpAndSettle();
+      expect(heading.hitTestable(), findsOneWidget);
+      await tester.tap(heading);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(first);
+      expect(tester.widget<CheckboxListTile>(first).value, isFalse);
+      expect(fetches, 1);
+      await actor.selectPersonal();
+      await tester.pumpAndSettle();
+      expect(group, findsNothing);
+      await actor.selectSpace(
+        SpaceActorIdentity(id: 'space-1', slug: 'atelier'),
+      );
+      await tester.pumpAndSettle();
+      expect(group, findsNothing);
+      // Departure retires the old route. Re-entering a Space requires a
+      // normal new Passport opening, not reviving the previous editor.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SpacePassportScreen(runtime: runtime, slug: 'atelier'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(fetches, 2);
+      await tester.tap(find.text('Personnalisé'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(heading);
+      expect(
+        find.descendant(
+          of: group,
+          matching: find.text('11 sur 11 proposés inclus'),
+        ),
+        findsOneWidget,
+      );
+      expect(fetches, 2);
+    },
+  );
 }
