@@ -1,5 +1,11 @@
 """MT6: real Creative/Media N2 and N3 owner boundaries."""
 from datetime import timedelta
+from io import BytesIO
+from unittest.mock import patch
+
+from django.core.files.storage import InMemoryStorage
+from django.core.files.uploadedfile import SimpleUploadedFile
+from PIL import Image
 
 from django.test import TestCase
 from django.urls import reverse
@@ -88,6 +94,7 @@ class MT6CreativeMediaDepthTests(TestCase):
         child = self.client.get(item["url"])
         self.assertEqual(child.status_code, 200)
         self.assertEqual(child.context["work_g4"]["kind"], "occurrence")
+        self.assertContains(child, "Images de cette présentation")
         self.assertIn("/work/g4/activity/", child.context["work_g4"]["back_url"])
 
     def test_media_production_is_not_an_edition_and_has_no_fake_feed(self):
@@ -195,3 +202,112 @@ class MT6CreativeMediaDepthTests(TestCase):
         ).status_code, 400)
         self.api.force_authenticate(self.outsider)
         self.assertEqual(self.api.post(create, data, format="json").status_code, 404)
+
+    def test_media_edition_images_have_an_exact_owner_and_normal_return(self):
+        from presentations.asset_models import PresentationAsset
+        from presentations.media_models import PresentationMediaState, PresentationMediaUse
+
+        self.space.archetype = SpaceArchetype.MEDIA
+        self.space.save(update_fields=["archetype", "updated_at"])
+        production = self.activity("Journal du soir")
+        other = self.activity("Autre production")
+        when = timezone.now() + timedelta(days=2)
+        edition = Occurrence.objects.create(
+            activity=production, label="Édition de mardi", start_at=when,
+            status=OccurrenceStatus.SCHEDULED,
+        )
+        sibling = Occurrence.objects.create(
+            activity=production, label="Édition suivante", start_at=when + timedelta(days=1),
+            status=OccurrenceStatus.SCHEDULED,
+        )
+        foreign = Occurrence.objects.create(
+            activity=other, label="Autre édition", start_at=when,
+            status=OccurrenceStatus.SCHEDULED,
+        )
+        studio = reverse("presentations:studio", kwargs={"activity_id": production.pk})
+        upload = reverse("presentations:media-upload", kwargs={"activity_id": production.pk})
+        scoped_studio = f"{studio}?occurrence_id={edition.pk}"
+        detail_url = self.depth("occurrence", edition.pk)
+
+        detail = self.client.get(detail_url)
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "Images de cette édition")
+        self.assertContains(detail, scoped_studio)
+        form = self.client.get(scoped_studio)
+        self.assertEqual(form.status_code, 200)
+        self.assertEqual(form.context["media_occurrence"], edition)
+        self.assertContains(form, f'name="occurrence_id" value="{edition.pk}"')
+        self.assertContains(form, detail_url)
+        self.assertNotContains(form, "Modèles disponibles")
+        self.assertEqual(form["Cache-Control"], "private, no-store")
+
+        def image():
+            buffer = BytesIO()
+            Image.new("RGB", (4, 4), (130, 70, 35)).save(buffer, format="PNG")
+            return SimpleUploadedFile("edition.png", buffer.getvalue(), content_type="image/png")
+
+        def payload(occurrence, text):
+            return {"image": image(), "occurrence_id": str(occurrence.pk),
+                    "alt_text": text, "publish": "1"}
+
+        field = PresentationAsset._meta.get_field("private_file")
+        with patch.object(field, "storage", InMemoryStorage()):
+            self.assertEqual(self.client.get(f"{studio}?occurrence_id={foreign.pk}").status_code, 404)
+            self.assertEqual(self.client.get(f"{studio}?occurrence_id=invalid").status_code, 404)
+            self.assertEqual(self.client.post(upload, payload(foreign, "Étrangère")).status_code, 404)
+            self.assertEqual(PresentationMediaUse.objects.count(), 0)
+            self.assertEqual(PresentationAsset.objects.count(), 0)
+
+            created = self.client.post(upload, payload(edition, "Image de mardi"))
+            self.assertRedirects(created, scoped_studio, fetch_redirect_response=False)
+            media = PresentationMediaUse.objects.get(activity=production, occurrence=edition)
+            self.assertEqual(media.state, PresentationMediaState.PUBLISHED)
+            self.assertEqual(media.asset.owner_space_id, self.space.pk)
+            self.assertTrue(media.asset.private_file)
+            self.assertFalse(media.asset.file)
+            self.assertContains(self.client.get(scoped_studio), "Image de mardi")
+            self.assertNotContains(self.client.get(f"{studio}?occurrence_id={sibling.pk}"),
+                                   "Image de mardi")
+            self.assertContains(self.client.get(studio), "Image de mardi")
+            self.assertEqual(PresentationMediaUse.objects.filter(occurrence__isnull=True).count(), 0)
+            delivery = reverse("presentations:published-media-file", kwargs={"use_id": media.pk})
+            self.assertContains(self.client.get(detail_url), delivery)
+            delivered = self.client.get(delivery)
+            self.assertEqual(delivered.status_code, 200)
+            self.assertEqual(delivered["Content-Type"], "image/png")
+            try:
+                self.assertEqual(b"".join(delivered.streaming_content), image().read())
+            finally:
+                delivered.close()
+            self.assertNotContains(self.client.get(self.depth("occurrence", sibling.pk)), delivery)
+            self.assertNotContains(self.client.get(self.depth("activity", production.pk)), delivery)
+
+            retire = reverse("presentations:media-retire", kwargs={
+                "activity_id": production.pk, "use_id": media.pk,
+            })
+            self.assertEqual(self.client.post(retire, {"occurrence_id": sibling.pk}).status_code, 404)
+            media.refresh_from_db()
+            self.assertEqual(media.state, PresentationMediaState.PUBLISHED)
+
+            mandate = grant_activity_role(profile=self.operator, activity=production,
+                role_code=SystemRoleCode.ACTIVITY_MANAGER, granted_by=self.owner)
+            self.client.force_login(self.operator)
+            self.assertEqual(self.client.get(scoped_studio).status_code, 200)
+            revoke_mandate(mandate=mandate, actor=self.owner)
+            self.assertEqual(self.client.get(scoped_studio).status_code, 403)
+            self.assertEqual(self.client.post(upload, payload(edition, "Révoquée")).status_code, 403)
+            self.assertEqual(self.client.post(retire, {"occurrence_id": edition.pk}).status_code, 403)
+            self.assertEqual(PresentationMediaUse.objects.count(), 1)
+
+            self.client.force_login(self.owner)
+            retired = self.client.post(retire, {"occurrence_id": edition.pk})
+            self.assertRedirects(retired, scoped_studio, fetch_redirect_response=False)
+            media.refresh_from_db()
+            self.assertEqual(media.state, PresentationMediaState.RETIRED)
+            self.assertNotContains(self.client.get(detail_url), delivery)
+            self.assertEqual(self.client.get(delivery).status_code, 404)
+
+        production.refresh_from_db()
+        edition.refresh_from_db()
+        self.assertEqual(production.status, ActivityStatus.PUBLISHED)
+        self.assertEqual(edition.status, OccurrenceStatus.SCHEDULED)

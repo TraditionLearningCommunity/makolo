@@ -1,0 +1,22 @@
+<section class="rounded-3xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950" aria-label="{% if media_occurrence %}Images de cette réalisation{% else %}Images de la possibilité{% endif %}">
+    <h2 class="text-xl font-black">{% if media_occurrence %}Images de cette réalisation{% else %}Images de cette possibilité{% endif %}</h2>
+    <p class="mt-2 text-sm text-zinc-500">Sans modèle obligatoire. Une image reste privée tant que sa publication n’est pas demandée.</p>
+    <form method="post" action="{% url 'presentations:media-upload' activity.pk %}" enctype="multipart/form-data" class="mt-4 flex flex-wrap items-end gap-3">
+      {% csrf_token %}
+      {% if media_occurrence %}<input type="hidden" name="occurrence_id" value="{{ media_occurrence.pk }}">{% endif %}
+      <label class="text-sm font-semibold">Image PNG/JPEG<input class="mt-1 block" type="file" name="image" accept="image/png,image/jpeg" required></label>
+      <label class="text-sm font-semibold">Description accessible<input class="mt-1 block rounded-xl border p-2" name="alt_text" maxlength="280" required></label>
+      <button type="submit" name="publish" value="1" class="rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white">Publier l’image</button>
+    </form>
+    <div class="mt-4 space-y-2">{% for item in media_uses %}
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+        <span>{{ item.alt_text }} · {{ item.get_state_display }}{% if item.occurrence and not media_occurrence %} · {{ item.occurrence.label|default:"Réalisation liée" }}{% endif %}</span>
+        {% if item.state == 'published' %}
+          <form method="post" action="{% url 'presentations:media-retire' activity.pk item.pk %}">{% csrf_token %}
+            {% if media_occurrence %}<input type="hidden" name="occurrence_id" value="{{ media_occurrence.pk }}">{% endif %}
+            <button type="submit" class="rounded-lg border px-3 py-2 text-sm font-bold">Retirer</button>
+          </form>
+        {% endif %}
+      </div>
+    {% empty %}<p class="text-sm text-zinc-500">Aucune image de présentation associée.</p>{% endfor %}</div>
+  </section>

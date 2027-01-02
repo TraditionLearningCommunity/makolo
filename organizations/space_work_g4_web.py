@@ -138,17 +138,26 @@ class SpaceWorkG4DepthView(SpaceWebMixin):
                         ),
                     },
                 ])
-        elif (
-            "open_day_of" in selected.get("capabilities", ())
-            and (selected.get("links") or {}).get("day_of")
-        ):
-            actions.append({
-                "label": "Ouvrir Jour J",
-                "url": reverse(
-                    "organizations:space-occurrence-day-of",
-                    kwargs={"slug": self.space.slug, "occurrence_id": owner_id},
-                ) + "?" + urlencode({"responsibility": responsibility}),
-            })
+        else:
+            if (
+                "open_day_of" in selected.get("capabilities", ())
+                and (selected.get("links") or {}).get("day_of")
+            ):
+                actions.append({
+                    "label": "Ouvrir Jour J",
+                    "url": reverse(
+                        "organizations:space-occurrence-day-of",
+                        kwargs={"slug": self.space.slug, "occurrence_id": owner_id},
+                    ) + "?" + urlencode({"responsibility": responsibility}),
+                })
+            if "manage" in selected.get("capabilities", ()) and can(
+                self.request.user, PermissionCode.ACTIVITY_MANAGE, activity=activity,
+            ):
+                actions.append({
+                    "label": "Images de cette présentation" if creative else "Images de cette édition",
+                    "url": reverse("presentations:studio", kwargs={"activity_id": activity.pk})
+                    + "?" + urlencode({"occurrence_id": owner_id}),
+                })
 
         dates = selected.get("related_occurrences") or {}
         related = []

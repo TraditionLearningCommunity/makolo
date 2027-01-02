@@ -22,6 +22,7 @@ from .contexts import build_access_context, build_activity_context, build_journe
 from .editorial import PURPOSE_FIELDS
 from .enums import PresentationPurpose, Provenance, VersionStatus
 from .models import PresentationTemplateVersion, PresentationThemeVersion
+from .media_management import studio_occurrence, media_studio_url
 from .product_usage import ACTIVITY_OUTPUT_PURPOSES, access_presentation_purpose
 from .rendering import render_presentation
 from .resolver import ResolvedPresentation, resolve_presentation
@@ -126,8 +127,36 @@ def _studio_usage(activity, purpose):
 class ActivityPresentationStudioView(ActivityPresentationAuthorityMixin, TemplateView):
     template_name = "presentations/studio.html"
 
+    def get_template_names(self):
+        if self.request.GET.get("occurrence_id"):
+            return ["presentations/studio_occurrence_media.html"]
+        return super().get_template_names()
+
+    def render_to_response(self, context, **response_kwargs):
+        response = super().render_to_response(context, **response_kwargs)
+        if context.get("media_occurrence"):
+            response["Cache-Control"] = "private, no-store"
+        return response
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        occurrence = studio_occurrence(self.activity, self.request.GET.get("occurrence_id"))
+        if occurrence is not None:
+            back_url = media_studio_url(self.activity)
+            if self.activity.space_id and self.activity.space.archetype in {"creative", "media"}:
+                back_url = reverse("organizations:space-work-depth-g4", kwargs={
+                    "slug": self.activity.space.slug,
+                    "kind": "occurrence", "owner_id": occurrence.pk,
+                })
+            context.update(
+                activity=self.activity,
+                media_occurrence=occurrence,
+                media_uses=list(self.activity.presentation_media_uses.filter(
+                    occurrence=occurrence,
+                ).select_related("asset", "occurrence").order_by("position", "created_at")),
+                back_url=back_url,
+            )
+            return context
         ensure_builtin_catalog(actor=self.request.user)
         purpose = self.request.GET.get("purpose") or self.request.POST.get("purpose") or PresentationPurpose.PUBLIC_PAGE
         if purpose not in PresentationPurpose.values:
@@ -215,6 +244,9 @@ class ActivityPresentationStudioView(ActivityPresentationAuthorityMixin, Templat
         return context
 
     def post(self, request, *args, **kwargs):
+        if request.GET.get("occurrence_id"):
+            # The occurrence media editor does not edit Activity-wide templates.
+            raise Http404
         templates, themes = ensure_builtin_catalog(actor=request.user)
         purpose = request.POST.get("purpose") or PresentationPurpose.PUBLIC_PAGE
         if purpose not in PresentationPurpose.values:

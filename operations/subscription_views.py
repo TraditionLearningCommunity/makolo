@@ -732,6 +732,22 @@ class OperationsSubscriptionSupportListView(SubscriptionSupportViewMixin, Templa
         else:
             queryset = subscriptions_visible_to_actor(self.request.user)
         queryset = queryset.select_related("profile", "space")
+        # Keep the exact owner reference an independent, intersecting filter.
+        # An invalid reference must never broaden an otherwise constrained search.
+        raw_reference = (self.request.GET.get("reference") or "").strip()
+        invalid_reference = False
+        if raw_reference:
+            try:
+                if len(raw_reference) not in (32, 36):
+                    raise ValueError("Invalid subscription reference length")
+                reference = UUID(raw_reference)
+                if raw_reference.lower() not in {str(reference), reference.hex}:
+                    raise ValueError("Noncanonical subscription reference")
+            except (ValueError, TypeError, AttributeError):
+                invalid_reference = True
+                queryset = queryset.none()
+            else:
+                queryset = queryset.filter(pk=reference)
         query = (self.request.GET.get("q") or "").strip()[:120]
         status = (self.request.GET.get("status") or "").strip()
         if query:
@@ -747,6 +763,7 @@ class OperationsSubscriptionSupportListView(SubscriptionSupportViewMixin, Templa
         context.update({
             "page_obj": paginator.get_page(self.request.GET.get("page")),
             "query": query, "status_filter": status, "version_usage": version,
+            "reference_filter": raw_reference[:120], "invalid_reference": invalid_reference,
             "invalid_version_filter": invalid_version_filter,
             "plan_version_filter": version_reference[:120], "item_status_filter": item_status[:120],
             "item_status_choices": SubscriptionItemStatus.choices,
