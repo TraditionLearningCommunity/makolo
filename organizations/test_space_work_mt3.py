@@ -323,21 +323,35 @@ class SpaceWorkG1DepthTests(TestCase):
                     workflow=workflow, status=JourneyStatus.CONFIRMED,
                 ))["journey_milestone"])
                 self.assertNotIn("beneficiary", preview)
-        journey = Journey.objects.create(
+        reservation = Journey.objects.create(
             initiated_by=beneficiary, beneficiary=beneficiary, activity=activity,
             workflow=WorkflowKind.RESERVATION, status=JourneyStatus.CONFIRMED,
         )
         work_url = reverse(
             "organizations_api:workspace-work", kwargs={"slug": self.space.slug},
         )
+        # Work currently admits registration and service Journey through
+        # their respective owner capabilities, not every possible workflow.
+        # The preview helper's new vocabulary does not authorize Reservation.
+        self.assertEqual(self.client.get(work_url, {
+            "kind": "journey", "id": str(reservation.pk),
+        }).status_code, 404)
+        self.assertEqual(self.client.get(
+            self.depth_url("journey", reservation.pk),
+        ).status_code, 404)
+
+        journey = Journey.objects.create(
+            initiated_by=beneficiary, beneficiary=beneficiary, activity=activity,
+            workflow=WorkflowKind.REGISTRATION, status=JourneyStatus.CONFIRMED,
+        )
         response = self.client.get(work_url, {"kind": "journey", "id": str(journey.pk)})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["selection"]["context"]["owner_state_label"],
-                         "Réservation : démarche confirmée")
+                         "Inscription : confirmée")
         depth = self.client.get(self.depth_url("journey", journey.pk))
-        self.assertContains(depth, "Réservation : démarche confirmée")
+        self.assertContains(depth, "Inscription : confirmée")
         self.assertEqual(depth.context["work_depth"]["context"]["work_label"],
-                         "Réservation")
+                         "Inscription")
         self.assertNotContains(depth, beneficiary.email)
         self.client.force_login(self.outsider)
         self.assertEqual(self.client.get(work_url, {
