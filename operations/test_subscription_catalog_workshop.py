@@ -11,7 +11,7 @@ from authorization.platform_services import grant_platform_role
 from authorization.services import grant_space_role, revoke_mandate
 from operations.models import OperationsAuditLog
 from organizations.models import Organization
-from payments.models import PaymentObligation
+from payments.models import PaymentObligation, PaymentObligationStatus
 from payments.obligation_services import satisfy_payment_obligation
 from subscriptions.billing_models import PlanVersionBillingTerms, SubscriptionBillingObligation
 from subscriptions.contracts import PlanVersionStatus, SubscriptionTransitionStatus
@@ -113,16 +113,45 @@ class F2CatalogWorkshopTests(TestCase):
         obligation = SubscriptionBillingObligation.objects.get(transition=transition).obligation
         self.assertEqual(PaymentObligation.objects.count(), before + 1)
         self.assertEqual(obligation.amount, Decimal("17.00"))
+        self.assertEqual(obligation.status, PaymentObligationStatus.PENDING)
+        self.assertEqual(transition.status, SubscriptionTransitionStatus.IN_PROGRESS)
+        self.assertFalse(subscription.items.filter(plan_version=version).exists())
+        complete = reverse("subscriptions:transition-complete", args=[transition.pk])
+        # Neither a repeated request nor the legacy explicit completion can
+        # activate a choice whose actual billing obligation is still pending.
+        self.assertEqual(self.holder.post(complete).status_code, 302)
+        transition.refresh_from_db()
+        obligation.refresh_from_db()
+        self.assertEqual(obligation.status, PaymentObligationStatus.PENDING)
         self.assertEqual(transition.status, SubscriptionTransitionStatus.IN_PROGRESS)
         self.assertFalse(subscription.items.filter(plan_version=version).exists())
         # Synthetic settlement is the canonical test service, not a live payment.
+        # A self-service choice is applied by the owner after all conditions are
+        # satisfied; READY is a transient owner state, not a second approval.
         satisfy_payment_obligation(obligation=obligation, source="f2-workshop-test")
+        obligation.refresh_from_db()
         transition.refresh_from_db()
-        self.assertEqual(transition.status, SubscriptionTransitionStatus.READY)
-        self.holder.post(reverse("subscriptions:transition-complete", args=[transition.pk]))
+        self.assertEqual(obligation.status, PaymentObligationStatus.SATISFIED)
+        self.assertEqual(transition.status, SubscriptionTransitionStatus.COMPLETED)
+        self.assertIsNotNone(transition.ready_at)
+        self.assertIsNotNone(transition.completed_at)
+        self.assertLessEqual(transition.ready_at, transition.completed_at)
+        item = subscription.items.get(plan_version=version, created_via_transition=transition, status="active")
+        completed_at = transition.completed_at
+        ready_at = transition.ready_at
+        # A repeated settlement and an older explicit completion remain neutral.
+        satisfy_payment_obligation(obligation=obligation, source="f2-workshop-test")
+        self.assertEqual(self.holder.post(complete).status_code, 302)
         transition.refresh_from_db()
         self.assertEqual(transition.status, SubscriptionTransitionStatus.COMPLETED)
-        self.assertTrue(subscription.items.filter(plan_version=version, status="active").exists())
+        self.assertEqual(transition.completed_at, completed_at)
+        self.assertEqual(transition.ready_at, ready_at)
+        self.assertEqual(subscription.items.filter(plan_version=version).count(), 1)
+        self.assertEqual(
+            subscription.items.get(plan_version=version, status="active").pk, item.pk,
+        )
+        self.assertEqual(PaymentObligation.objects.count(), before + 1)
+        self.assertEqual(SubscriptionBillingObligation.objects.filter(transition=transition).count(), 1)
         self.assertTrue(resolve_effective_entitlements(self.user)["activities.create"].allowed)
         support = self.staff.get(reverse("operations:subscription-detail", args=[subscription.pk]))
         self.assertContains(support, version.name)
