@@ -1,0 +1,1 @@
+{{ occurrence.label|default:"Séance" }}{% if occurrence.start_date %} · {{ occurrence.start_date|date:"d/m/Y" }}{% if occurrence.start_time %} à {{ occurrence.start_time|time:"H:i" }}{% endif %}{% endif %}

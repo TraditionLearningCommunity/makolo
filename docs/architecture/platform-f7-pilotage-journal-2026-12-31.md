@@ -1,0 +1,46 @@
+# Makolo Platform F7 — historique ciblé de contrôle et périmètre du pilotage
+
+Base : `3b042e56c5cea4bb038f3de3955c431743e7ce76`, PR #539, branche `docs/platform-contract-web-20261230`. Main distant de référence : `c08012ae7684350d9a1e5dec42bd58ffba17f9fc`. Chantier F7/F21/F10/F23 ; Web Django uniquement. Aucun changement de code Flutter, de données réelles, de modèle, de permission, de migration, de workflow, de déploiement ni de main.
+
+Références : [contrat Platform canonique, §118–121, 148, 182–183, 201 et 213](../ux/Makolo_Platform_Architecture_Experience_Consolidee_2026-10-08.md), [révision R8](platform-operator-revision-2026-12-31.md), [checkpoints L7](platform-operator-checkpoints.md), [R4–R8](platform-operator-r4-r8-revision.md), [blueprint](makolo-domain-blueprint.md), [runbook](../operations-runbook.md). Les qualifications R8 et CI de la base sont des acquis historiques, non des résultats de ce lot.
+
+## Fiche de décision
+
+| Élément | Constat et orientation |
+|---|---|
+| Besoin | Un opérateur examine un Espace ou un événement, comprend les interventions de contrôle précédentes et leurs changements, au-delà des 30 traces de sa fiche ou des 60 traces récentes de tout le journal. |
+| Autorité | Permission existante `platform.manage`, contrôlée à chaque GET par le module Platform et le selector Operations ; pas d'autorité impliquée par le seul slug/UUID ni par un autre mandat Platform. |
+| Owner | `operations.selectors.get_operations_audit_logs`, `OperationsAuditLog` et services producteurs `operations.services`, `organizations.services`, `PlatformSpaceDecisionView`. Les faits de modération ne sont pas des faits d'utilisation individuelle. |
+| Cause vérifiée | `PlatformAuditView` lisait seulement `order_by("-created_at")[:60]`; `PlatformSpaceInvestigationView` / `PlatformEventInvestigationView` lisent seulement 30 traces par cible. Aucune continuation, ni période affichée de la page, ni lien vers une histoire ciblée. |
+| Travail | Réutiliser le journal de contrôle et ses routes, ajouter un complément par cible du domaine déjà visible, sans étendre la fédération générale ou réinventer l'audit. |
+| Données admises | Changement de situation d'organisation, vérification, décision de lifecycle Platform, quatre mesures de modération événement. Ces actions peuvent inclure une transition de situation légitime initiée par le propriétaire ; il ne s'agit pas d'un décompte des décisions du personnel Makolo. |
+| Données exclues de l'élargissement | Autres types de cibles, transfert de propriété, réouverture Event par le porteur, logs d'autres domaines, données brutes JSON, IDs de personnes dans les états, secrets. Les traces précédemment présentes dans la vue récente restent préservées ; aucune suppression de journal. |
+| Résultat souhaité | Cible actuelle nommée, trace historique non réinventée, changements humains avant/après uniquement à partir de valeurs d'enum enregistrées, motif lorsqu'établi, acteur et instant, page bornée, absence et fin explicites, lien retour vers la fiche autorisée. |
+
+## Réalisation
+
+- `core/platform_audit_projection.py` : projection lecture seule, garde Operations, cible exacte via les selectors déjà autorisés d'Organization/Event ; nom courant récupéré en sélection de valeur minimale, non présenté comme historique. Les états de changement utilisent `SpaceLifecycle`, `OrganizationVerificationStatus`, `EventStatus` et `EventVisibility`. Un champ manquant ou inconnu n'est pas transformé en résultat. Aucun contenu complet des JSON `before/after/metadata` ne passe dans le nouveau DTO ciblé.
+- `PlatformAuditView` : réemploi du GET `/platform/audit/`, journal général récent inchangé dans son périmètre et sa limite, tri déterministe, témoin d'autres traces. La fiche d'investigation reste l'entrée de travail ; aucun nouveau moteur ni menu global. Les requêtes ciblées revalident le droit et l'existence actuelle de la cible ; les pages antérieures comportent 60 traces maximum et un témoin. Un curseur signé, valable une heure, est rattaché à l'opérateur et à la cible. Il reprend les traces antérieures aux critères de position, sans prétendre figer la base ; les nouvelles traces sont retrouvées en revenant aux plus récentes. Ordre strict date/identité, sans offset, count exhaustif ni corrélation inventée.
+- `templates/platform/_audit.html`, `_audit_rows.html`, `investigation_detail.html` : réutilisation du tableau et du shell existants ; liens explicites, contexte actuel, période réelle de la page, nombre de **traces** visibles et non de décisions uniques, couverture limitée, aucune assimilation de fin de pagination à l'exhaustivité du monde. État vide spécifique au périmètre de contrôle. Détail des références reste distinct des libellés métier.
+- Les deux écritures d'une même suite ne sont jamais réunies sur le seul horodatage ou intitulé. Les traces historiques sans nom ne sont pas complétées rétroactivement par le nom courant de la cible. Aucune mutation, notification ou décision n'est introduite par la lecture du journal.
+
+## Pilotage qualité et réseau : état et arbitrages
+
+L7 a déjà une mesure Subscription sous droit support, avec instantané des droits en vigueur et transitions distinctes. Elle reste dans F2/owner Subscription. L'observation `operations.product_overview` utilise les signaux établis et leurs fenêtres ; F6 conserve leur évolution. Il ne faut pas dupliquer ces deux mécanismes pour remplir F7.
+
+Les capacités `analytics_app.canonical.journey_funnel/access_summary/commerce_summary/payment_summary/capacity_summary` et les délais de `analytics_app.service_analytics` existent à échelle Activity/Occurrence ou autorité Space autorisée. Les permissions `ANALYTICS_VIEW`, droits financiers, `ANALYTICS_GROWTH_VIEW` et `SPACE_PLACES_MANAGE` ne constituent pas un droit de mesure globale ou territoriale Platform. Geography, Growth, Discovery et leurs lieux/opportunités n'établissent pas une population exhaustive de besoins. Aucune métrique « qualité Makolo », taux de couverture RDC, indice de satisfaction ou classement de territoire n'a été ajoutée.
+
+| Question produit utile | Données existantes | décision restant nécessaire |
+|---|---|---|
+| Actions réellement accomplies et délais | Journey funnel, service analytics, Access et Commerce à l'échelle owner ; pas de mesure exhaustive de la reprise après interruption | Définir population admissible, période, dénominateur et traitement des données manquantes ; autorité de l'agrégation et conservation. |
+| Obstacles et continuité | Signaux Operations et incidents propriétaires | Conserver seuils owner et distinguer incident, travail abandonné et besoin non couvert ; aucun taux global déduit des compteurs. |
+| Couverture géographique des opportunités | Lieux, zones, activités/opportunités et sources dont disponibilité n'est pas une garantie de couverture humaine | Définir zone et population de référence, granularité minimisée, opportunité admissible/fraîcheur, données ignorées, droit territorial Platform. Aucun nombre de lieux traité comme couverture. |
+| Contrôle et audit transverse | Journal Operations et historiques spécifiques Recognition, Trust, Subscription et autres domaines | Autorité de fédération fine, règles de rétention et d'audit de lecture sensible, recours et corrélation stable à déterminer par les propriétaires. Ne pas exploiter les logs comme surveillance individuelle. |
+
+Ces arbitrages ne bloquent pas la tranche d'historique ciblé. Ils interdisent de déclarer F7 exhaustivement livré. L'absence d'une autorité globale ne se résout pas par une requête unifiée sans contrôle ni par une nouvelle permission décidée localement.
+
+## Qualification
+
+Nouveaux tests `core.test_platform_audit_target_history` : chemin réel de la fiche au journal, 63 traces ex æquo pour 60+3 strictes, distinction des deux actions historiques, cible et acteur actuels, exclusion d'une trace de propriétaire hors contrôle, minimisation JSON, absence de mutation, curseur distinct par cible/opérateur, refus staff et curateur, révocation entre deux pages, Event et journal général 60. Rejeu des suites existantes journal, Platform Web et accessibilité. Deux campagnes SQLite isolées avec migrations historiques exécutées, dont rejeu sur les fichiers applicatifs finaux : **23/23** (2,041 s hors migration), aucun échec, erreur ou ignoré. Django check sans anomalie, makemigrations --check --dry-run : aucun changement. Aucune qualification PostgreSQL locale (binaire indisponible), à effectuer sur le candidat réconcilié.
+
+Un scénario `e2e/specs/platform-audit-target-history.spec.mjs` est ajouté : recherche réelle de l'organisation E2E, consultation depuis sa fiche, région nommée/focus, Axe et débordement à 390 px, retour et accès participant refusé. Sa syntaxe est vérifiée (node --check). npm run build réussi sur le lockfile identique à la base et les dépendances déjà installées ; tous les artefacts versionnés sont identiques à la base, aucune modification de bundle ni dépendance. Le navigateur n'est pas exécuté dans cette copie tant que le binaire n'est pas disponible ; le CI doit l'exécuter. Aucun test de production ou recette humaine revendiqué. La recette F9 et la qualification CI/E2E/PostgreSQL du SHA de convergence restent requises ; les arbitrages de F21/F10/F23 explicitement ouverts ne sont pas déclarés résolus.

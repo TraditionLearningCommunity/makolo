@@ -83,6 +83,55 @@ class ServiceOpportunityRequirementTests(TestCase):
         assign_journey(journey=journey, profile=self.manager, responsibility=JourneyAssignmentResponsibility.LEAD, is_primary=True, assigned_by=self.manager)
         return journey
 
+    def test_curator_attention_withdrawn_requires_a_real_nonterminal_journey(self):
+        from django.urls import reverse
+        from authorization.platform_services import grant_platform_role
+        from journeys.services import cancel_journey
+        from opportunities.services import withdraw_opportunity
+        from services.attention_selectors import opportunity_curator_attention
+
+        grant_platform_role(profile=self.outsider, role=SystemRoleCode.OPPORTUNITY_CURATOR)
+        self.client.force_login(self.outsider)
+        first = self._case()
+        second = self._case(beneficiary=self.other_beneficiary)
+        withdraw_opportunity(opportunity=self.opportunity, actor=self.curator)
+        route = reverse("platform_web:curation")
+        detail_url = reverse("platform_web:curation-detail", args=[self.opportunity.pk])
+
+        def assert_withdrawn_attention(expected):
+            # Platform F4 replaced the fixed preview with an owner-backed,
+            # paginated lane. Verify both entry points, not the catalogue
+            # (which legitimately keeps withdrawn opportunities).
+            for params in ({}, {"lane": "withdrawn"}):
+                response = self.client.get(route, params)
+                self.assertEqual(response.status_code, 200)
+                lanes = [lane for lane in response.context["curation_lanes"] if lane["kind"] == "withdrawn"]
+                self.assertEqual(len(lanes), 1)
+                self.assertEqual(self.opportunity in lanes[0]["page"], expected)
+                self.assertEqual(lanes[0]["page"].paginator.count, int(expected))
+                self.assertContains(response, "Inspecter les conséquences", count=int(expected))
+                if not params:
+                    self.assertContains(response, '<option value="withdrawn">Retraits et démarches actives</option>', html=True)
+                if params:
+                    self.assertEqual(len(response.context["curation_lanes"]), 1)
+                    if expected:
+                        self.assertContains(response, detail_url)
+                        self.assertContains(response, "Inspecter les conséquences")
+                    else:
+                        self.assertNotContains(response, detail_url)
+                        self.assertContains(response, "Aucun dossier correspondant dans cette file.")
+
+        assert_withdrawn_attention(True)
+        cancel_journey(journey=first, actor=self.beneficiary)
+        assert_withdrawn_attention(True)
+        cancel_journey(journey=second, actor=self.other_beneficiary)
+        self.assertFalse(opportunity_curator_attention(self.outsider)["withdrawn_with_active_journeys"].exists())
+        assert_withdrawn_attention(False)
+        owner_dashboard = self.client.get(reverse("opportunities:staff-dashboard"))
+        self.assertNotIn(self.opportunity, owner_dashboard.context["withdrawn_with_active_journeys"])
+        self.assertEqual(first.service_context.opportunity_id, self.opportunity.pk)
+        self.assertEqual(second.service_context.opportunity_id, self.opportunity.pk)
+
     def test_required_policy_blocks_start_until_opportunity_is_attached(self):
         journey = create_service_journey(service=self.service, initiated_by=self.beneficiary, beneficiary=self.beneficiary, template=self.template)
         assign_journey(journey=journey, profile=self.manager, responsibility=JourneyAssignmentResponsibility.LEAD, is_primary=True, assigned_by=self.manager)

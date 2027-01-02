@@ -75,29 +75,57 @@ test('Platform Mandate can create a private Staff Plan draft and publish through
   await login(page, 'staff@e2e.makolo.test');
   await page.goto('/operations/subscriptions/catalog/');
 
-  await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Offres' })).toBeVisible();
   const code = `e2e.staff.${Date.now()}`;
-  const createPlan = page.getByRole('heading', { name: 'Créer un Plan' }).locator('..');
+  const createPlan = page.getByRole('heading', { name: 'Créer une offre' }).locator('..');
   await createPlan.locator('input[name="code"]').fill(code);
   await createPlan.locator('select[name="plan_type"]').selectOption('base');
   await createPlan.locator('select[name="subject_type"]').selectOption('profile');
   await createPlan.locator('input[name="is_active"]').check();
-  await createPlan.getByRole('button', { name: 'Créer le Plan' }).click();
+  const planReason = createPlan.getByLabel('Motif de préparation', { exact: true });
+  await expect(planReason).toHaveJSProperty('required', true);
+  await planReason.fill('Préparation synthétique de l’offre E2E');
+  await createPlan.getByRole('button', { name: 'Créer l’offre' }).click();
 
   await expect(page.getByRole('heading', { name: code })).toBeVisible();
-  const draftForm = page.getByRole('heading', { name: 'Nouvelle version draft' }).locator('..');
+  const draftForm = page.getByRole('heading', { name: 'Nouvelle version v1', exact: true }).locator('..');
   await draftForm.locator('input[name="name"]').fill('Plan interne E2E Staff');
   await draftForm.locator('input[name="short_description"]').fill('Plan navigateur réservé à la release gate.');
   await draftForm.locator('select[name="catalog_visibility"]').selectOption('internal');
   await draftForm.locator('select[name="acquisition_mode"]').selectOption('staff_only');
   await draftForm.locator('input[name="display_order"]').fill('90');
-  await draftForm.getByRole('button', { name: 'Créer le draft' }).click();
+  const draftReason = draftForm.getByLabel('Motif de préparation', { exact: true });
+  await expect(draftReason).toHaveJSProperty('required', true);
+  await draftReason.fill('Préparation synthétique de la version E2E');
+  await expect(draftForm.locator('input[name="expected_revision"]')).toHaveValue(/^[0-9a-f]{64}$/);
+  await draftForm.getByRole('button', { name: 'Créer le brouillon', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Plan interne E2E Staff' })).toBeVisible();
+  // The workshop title identifies the managed version; the nested catalogue
+  // preview intentionally repeats its title, as the actual holder card will.
+  await expect(page.getByRole('heading', {
+    name: 'Plan interne E2E Staff', level: 2, exact: true,
+  })).toBeVisible();
+  const preview = page.getByRole('region', { name: 'Aperçu de la fiche catalogue' });
+  await expect(preview.getByRole('article', { name: 'Présentation de la version' })
+    .getByRole('heading', {
+      name: 'Plan interne E2E Staff', level: 3, exact: true,
+    })).toBeVisible();
+  await expect(preview.getByText('Cette version n’est pas proposée au catalogue public actuellement.', {
+    exact: true,
+  })).toBeVisible();
+  const privateVisibility = preview.getByText(
+    'Les réglages actuels ne permettent pas une présence dans le catalogue public en libre-service.',
+    { exact: true },
+  );
+  await expect(privateVisibility).toBeVisible();
   await expect(page.getByText('draft').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Publier via le service' }).click();
+  await page.getByText('Préparer la publication', { exact: true }).click();
+  await page.getByLabel('Raison de la publication').fill('Publication synthétique E2E');
+  await page.getByLabel('Je confirme la publication de cette version.').check();
+  await page.getByRole('button', { name: 'Publier cette offre' }).click();
   await expect(page.getByText('published').first()).toBeVisible();
   await expect(page.getByText('Cette version est historique et consultable')).toBeVisible();
+  await expect(privateVisibility).toBeVisible();
 });
 
 

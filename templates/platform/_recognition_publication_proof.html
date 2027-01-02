@@ -1,0 +1,15 @@
+{% if review.current %}
+<section aria-labelledby="recognition-simulation-proof-heading">
+  <h3 id="recognition-simulation-proof-heading">Simulation examinée</h3>
+  <p>Enregistrée le <strong>{{ review.recorded_at|date:"d/m/Y à H:i:s" }}</strong>.</p>
+  {% if review.starts_at and review.ends_at %}<p>Période observée : {{ review.starts_at|date:"d/m/Y à H:i" }} au {{ review.ends_at|date:"d/m/Y à H:i" }}.</p>{% else %}<p>Les dates précises de début et de fin ne sont pas consignées dans cette simulation historique.</p>{% endif %}
+  <dl>
+    <dt>Signaux examinés</dt><dd>{{ review.summary.signals|default_if_none:"Non consigné" }}</dd>
+    <dt>Correspondances de règles</dt><dd>{{ review.summary.matches|default_if_none:"Non consigné" }}</dd>
+    <dt>Crédits projetés</dt><dd>{{ review.summary.projected_credits|default_if_none:"Non consigné" }}</dd>
+  </dl>
+  <p>Ces crédits sont une estimation, pas une attribution.</p>
+</section>
+{% else %}
+<p>Une simulation de la configuration actuelle doit être enregistrée avant la publication.</p>
+{% endif %}

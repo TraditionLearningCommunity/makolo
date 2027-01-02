@@ -1,0 +1,67 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<p class="muted">État vérifié le {{ authority.observed_at|date:"d/m/Y à H:i:s" }}.</p>
+{% if authority.technical_access %}
+<p class="notice">Ce compte dispose aussi d’un accès technique exceptionnel. Cet accès n’est pas un mandat de responsabilité métier.</p>
+{% endif %}
+<section class="section" aria-labelledby="own-authority-heading">
+  <h2 id="own-authority-heading">Mandats en vigueur</h2>
+  {% if authority.current_mandates %}
+    <div class="tablebox" role="region" aria-label="Tableau des mandats en vigueur" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">Mandat et portée</th><th scope="col">Prise d’effet</th><th scope="col">Échéance</th><th scope="col">Attribution et origine</th></tr></thead>
+        <tbody>
+          {% for row in authority.current_mandates %}
+          <tr>
+            <th scope="row">{{ row.role }}<br><span class="muted">{{ row.scope }}</span></th>
+            <td>{% if row.valid_from %}{{ row.valid_from|date:"d/m/Y à H:i" }}{% else %}Sans date de début spécifiée{% endif %}</td>
+            <td>{% if row.valid_until %}{{ row.valid_until|date:"d/m/Y à H:i" }}{% else %}Sans date de fin enregistrée{% endif %}</td>
+            <td>
+              {% if row.grantor %}{{ row.grantor.name }}<br><span class="muted">@{{ row.grantor.identifier }}</span><br>{% else %}Auteur non renseigné<br>{% endif %}
+              {{ row.granted_at|date:"d/m/Y à H:i" }}<br><span class="muted">{{ row.origin }}</span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>Aucun mandat Platform en vigueur pour ce compte.</p>
+  {% endif %}
+</section>
+<section class="section" aria-labelledby="own-rights-heading">
+  <h2 id="own-rights-heading">Droits effectifs sur Makolo Platform</h2>
+  <p class="muted">Ces droits concernent le travail sur la plateforme, pas une mission dans un Espace.</p>
+  {% if authority.effective_permissions %}
+    <ul>{% for label in authority.effective_permissions %}<li>{{ label }}</li>{% endfor %}</ul>
+  {% else %}<p>Aucun droit Platform effectif.</p>{% endif %}
+</section>
+<section class="section" id="historique-mandats" aria-labelledby="own-authority-history-heading">
+  <h2 id="own-authority-history-heading">Autres mandats de ce compte</h2>
+  <p class="muted">Les noms de rôle ci-dessous sont les noms enregistrés actuellement. Ils ne constituent pas une copie historique de vos permissions.</p>
+  {% if authority.history.object_list %}
+    <div class="tablebox" role="region" aria-label="Tableau des autres mandats" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">Mandat</th><th scope="col">État</th><th scope="col">Période de validité</th><th scope="col">Attribution et origine</th></tr></thead>
+        <tbody>
+          {% for row in authority.history %}
+          <tr>
+            <th scope="row">{{ row.role }}<br><span class="muted">{{ row.scope }}</span></th>
+            <td>{{ row.state }}{% if row.revoked_at %}<br>{{ row.revoked_at|date:"d/m/Y à H:i" }}{% endif %}</td>
+            <td>{% if row.valid_from %}Du {{ row.valid_from|date:"d/m/Y à H:i" }}{% else %}Début non précisé{% endif %}<br>{% if row.valid_until %}Fin : {{ row.valid_until|date:"d/m/Y à H:i" }}{% else %}Fin non précisée{% endif %}</td>
+            <td>{% if row.grantor %}{{ row.grantor.name }}<br><span class="muted">@{{ row.grantor.identifier }}</span><br>{% else %}Auteur non renseigné<br>{% endif %}{{ row.granted_at|date:"d/m/Y à H:i" }}<br><span class="muted">{{ row.origin }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if authority.history.paginator.num_pages > 1 %}
+    <nav aria-label="Pages des autres mandats">
+      {% if authority.history.has_previous %}<a class="link secondary" href="?historique={{ authority.history.previous_page_number }}#historique-mandats">Page précédente</a>{% endif %}
+      <span class="muted">Page {{ authority.history.number }} sur {{ authority.history.paginator.num_pages }}</span>
+      {% if authority.history.has_next %}<a class="link secondary" href="?historique={{ authority.history.next_page_number }}#historique-mandats">Page suivante</a>{% endif %}
+    </nav>
+    {% endif %}
+  {% else %}<p>Aucun autre mandat Platform enregistré pour ce compte.</p>{% endif %}
+</section>
+{% endblock %}

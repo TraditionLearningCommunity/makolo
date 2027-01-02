@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 
@@ -11,6 +10,7 @@ from rest_framework.views import APIView
 from authorization.constants import PermissionCode
 from authorization.services import activity_ids_with_permission, has_platform_authority, space_ids_with_permission
 from payments.models import PaymentMethod, PaymentProvider
+from payments.providers import sandbox_payment_enabled
 from payments.selectors import get_payment_events_visible_to, get_payments_visible_to
 from payments.services import (
     cancel_payment,
@@ -60,7 +60,8 @@ class PaymentConfigurationAPIView(APIView):
 
     def get(self, request):
         providers = []
-        if getattr(settings, "PAYMENTS_SANDBOX_ENABLED", False):
+        sandbox_enabled = sandbox_payment_enabled()
+        if sandbox_enabled:
             providers.append(PaymentProvider.SANDBOX)
         if _can_see_manual_provider(request.user):
             providers.append(PaymentProvider.MANUAL)
@@ -75,7 +76,7 @@ class PaymentConfigurationAPIView(APIView):
                     {"value": value, "label": label}
                     for value, label in PaymentMethod.choices
                 ],
-                "sandbox_enabled": bool(getattr(settings, "PAYMENTS_SANDBOX_ENABLED", False)),
+                "sandbox_enabled": sandbox_enabled,
             }
         )
 

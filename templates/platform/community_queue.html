@@ -1,0 +1,25 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<p>Examiner les modèles que leurs propriétaires ont soumis à la publication dans Communauté. Ce parcours ne concerne pas les modèles officiels de Makolo ni les bibliothèques privées.</p>
+<a class="link secondary" href="{% url 'platform_web:operations' %}">Retour à Opérations</a>
+<a class="link secondary" href="{% url 'platform_web:community-publications' %}">Contributions diffusées</a>
+<section class="section" aria-labelledby="community-heading">
+    <h2 id="community-heading">Contributions à examiner</h2>
+    {% for item in submissions %}
+    <article class="module">
+        <div>
+            <h3>{{ item.version.template.name }}</h3>
+            <p class="muted">Version {{ item.version.version_number }} · Soumise le {{ item.submitted_at|date:'d/m/Y H:i' }}</p>
+        </div>
+        <a class="link secondary" href="{% url 'platform_web:community-review' item.pk %}">Examiner la contribution</a>
+    </article>
+    {% empty %}<p>Aucune contribution soumise en attente de revue.</p>{% endfor %}
+    {% if submissions.paginator.num_pages > 1 %}
+    <nav aria-label="Pages des contributions">
+        {% if submissions.has_previous %}<a class="link secondary" href="{% querystring page=submissions.previous_page_number %}">Précédente</a>{% endif %}
+        <span>Page {{ submissions.number }} sur {{ submissions.paginator.num_pages }}</span>
+        {% if submissions.has_next %}<a class="link secondary" href="{% querystring page=submissions.next_page_number %}">Suivante</a>{% endif %}
+    </nav>
+    {% endif %}
+</section>
+{% endblock %}

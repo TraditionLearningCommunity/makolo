@@ -29,6 +29,7 @@ from .transition_models import (
     SubscriptionRequirementAssessmentEvent,
     SubscriptionTransition,
     SubscriptionTransitionPaymentObligation,
+    transition_deadline_reached,
 )
 
 
@@ -541,7 +542,7 @@ def evaluate_transition_readiness(*, transition):
     if transition.status in TERMINAL_TRANSITION_STATUSES:
         return transition
     now = timezone.now()
-    if transition.expires_at and transition.expires_at <= now:
+    if transition_deadline_reached(transition, at=now):
         return _set_transition_status(
             transition,
             SubscriptionTransitionStatus.EXPIRED,
@@ -744,7 +745,7 @@ def expire_subscription_transition(*, transition, at=None):
             "Cette Transition ne peut plus expirer."
         )
     at = at or timezone.now()
-    if transition.expires_at is None or transition.expires_at > at:
+    if not transition_deadline_reached(transition, at=at):
         raise SubscriptionTransitionError(
             "La date d’expiration de cette Transition n’est pas atteinte."
         )

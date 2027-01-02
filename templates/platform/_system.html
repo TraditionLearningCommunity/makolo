@@ -1,0 +1,75 @@
+<section class="platform-attention" aria-labelledby="services-heading">
+  <div class="section-heading"><div><h2 id="services-heading">Services observés</h2><p class="muted">Dernière observation : {{ overview.generated_at|date:'d/m/Y à H:i' }}</p></div><a class="link secondary" href="{% url 'platform_web:interoperability' %}">Connexions</a></div>
+  <p>{% if overview.health == 'healthy' %}Aucun signal critique ou élevé observé dans le périmètre opérationnel.{% elif overview.health == 'critical' %}<span class="status critical">Signal critique observé</span>{% elif overview.health == 'degraded' %}<span class="status degraded">Signal élevé observé</span>{% else %}État général non établi.{% endif %}</p>
+  <p class="muted">Cette observation ne confirme pas le fonctionnement de chaque service.</p>
+  <form method="get" action="{% url 'platform_web:system' %}#services-heading" class="wrap">
+    <label for="worker-presence">Présences à examiner</label>
+    <select name="presence" id="worker-presence"><option value="all"{% if worker_filter == 'all' %} selected{% endif %}>Toutes</option><option value="stale"{% if worker_filter == 'stale' %} selected{% endif %}>En retard</option></select>
+    <button type="submit">Afficher</button>
+  </form>
+  {% if worker_filter_invalid %}<p>Filtre non reconnu. Choisissez une observation.</p>{% else %}<p>{{ worker_page.paginator.count }} présence{{ worker_page.paginator.count|pluralize }} correspondant à cette observation, hors démonstration.</p>{% endif %}
+  <div class="tablebox" role="region" aria-label="Tableau des états de service" tabindex="0">
+    <table><thead><tr><th scope="col">Service</th><th scope="col">État observé</th><th scope="col">Dernier signal de présence</th></tr></thead><tbody>
+    {% for worker in worker_page %}
+    <tr><th scope="row"><details><summary>{% if worker.worker_name == 'autopilot' %}Automatisations{% elif worker.worker_name == 'observer' %}Observation{% else %}Service observé {{ forloop.counter }}{% endif %}</summary><dl><dt>Nom technique</dt><dd>{{ worker.worker_name }}</dd><dt>Instance</dt><dd>{{ worker.instance_id }}</dd></dl></details></th>
+      <td>{% if worker.stale %}<span class="status degraded">Signal en retard</span>{% elif worker.state == 'healthy' %}Opérationnel{% elif worker.state == 'degraded' %}Dégradé{% elif worker.state == 'stopped' %}Arrêté{% else %}État non établi{% endif %}</td>
+      <td>{{ worker.last_seen_at|date:'d/m/Y H:i:s' }}</td></tr>
+    {% empty %}<tr><td colspan="3">{% if worker_filter_invalid %}Aucun résultat pour ce filtre.{% elif worker_filter == "stale" %}Aucun retard observé dans ce périmètre ; cela ne confirme pas la santé des services.{% else %}Aucun signal de présence observé ; état des services inconnu.{% endif %}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  {% if worker_page.has_other_pages %}<nav aria-label="Pages des présences" class="wrap">
+    {% if worker_page.has_previous %}<a class="link secondary" href="?presence={{ worker_filter }}&amp;worker_page={{ worker_page.previous_page_number }}#services-heading">Précédente</a>{% endif %}
+    <span>Page {{ worker_page.number }} sur {{ worker_page.paginator.num_pages }}</span>
+    {% if worker_page.has_next %}<a class="link secondary" href="?presence={{ worker_filter }}&amp;worker_page={{ worker_page.next_page_number }}#services-heading">Suivante</a>{% endif %}
+  </nav>{% endif %}
+  <div class="wrap"><a class="link secondary" href="{% url 'operations:incidents' %}">Examiner les incidents</a><a class="link" href="{% url 'operations:incident-new' %}">Ouvrir un incident si nécessaire</a></div>
+</section>
+<section class="section" aria-labelledby="notification-deliveries-heading">
+  <h2 id="notification-deliveries-heading">Envois de notifications</h2>
+  {% with observation=overview.notification_delivery_observation %}
+  <p class="muted">Observation du {{ observation.observed_at|date:'d/m/Y à H:i' }} · enregistrements de livraison hors démonstration, mis à jour dans les 24 dernières heures, et files en retard de plus de 15 minutes.</p>
+  {% if not observation.observed %}<p>Aucun enregistrement observé dans ce périmètre ; cela ne confirme pas le fonctionnement des canaux.</p>{% endif %}
+  <div class="tablebox" role="region" aria-label="État des envois par canal" tabindex="0">
+    <table><thead><tr><th scope="col">Canal observé</th><th scope="col">Envois enregistrés (24 h)</th><th scope="col">Échecs (24 h)</th><th scope="col">Ignorés (24 h)</th><th scope="col">Retard actuel</th></tr></thead>
+    <tbody>{% for row in observation.rows %}<tr><th scope="row">{{ row.label }}</th><td>{{ row.sent_24h }}</td><td>{{ row.failed_24h }}</td><td>{{ row.skipped_24h }}</td><td>{{ row.overdue }}</td></tr>
+    {% empty %}<tr><td colspan="5">Aucun canal observé dans ces fenêtres.</td></tr>{% endfor %}</tbody></table>
+  </div>
+  <p class="muted">Un envoi enregistré ne prouve pas sa réception ou sa lecture. Une livraison ignorée n'est pas un échec. Le retard concerne les envois en attente ou en cours dont l'échéance est dépassée ; une relance n'est pas disponible ici.</p>
+  {% endwith %}
+  <div class="wrap">
+    <a class="link secondary" href="{% url 'operations:incidents' %}?category=notification">Incidents de notification</a>
+    <a class="link" href="{% url 'operations:incident-new' %}?category=notification">Ouvrir un incident de notification</a>
+  </div>
+</section>
+<section class="section" aria-labelledby="messages-heading">
+  <h2 id="messages-heading">Échanges entre les services</h2>
+  <p class="muted">Observation du {{ domain_events.observed_at|date:'d/m/Y à H:i' }} · messages et traitements enregistrés uniquement.</p>
+  {% if not domain_events.events_observed %}<p>Aucun message enregistré dans cette observation.</p>{% endif %}
+  {% if not domain_events.consumptions_observed %}<p>Aucun traitement enregistré ; activité des services destinataires non établie.</p>{% endif %}
+  <div class="tablebox" role="region" aria-label="États des enregistrements observés" tabindex="0"><table>
+    <caption>États des enregistrements observés</caption>
+    <thead><tr><th scope="col">Source</th><th scope="col">En attente</th><th scope="col">En cours</th><th scope="col">Traité</th><th scope="col">Ignoré</th><th scope="col">Échoué</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Messages</th><td>{{ domain_events.event_counts.pending|default:0 }}</td><td>{{ domain_events.event_counts.processing|default:0 }}</td><td>{{ domain_events.event_counts.processed|default:0 }}</td><td>Non applicable</td><td>{{ domain_events.event_counts.failed|default:0 }}</td></tr>
+      <tr><th scope="row">Traitements</th><td>{{ domain_events.consumption_counts.pending|default:0 }}</td><td>{{ domain_events.consumption_counts.processing|default:0 }}</td><td>{{ domain_events.consumption_counts.processed|default:0 }}</td><td>{{ domain_events.consumption_counts.skipped|default:0 }}</td><td>{{ domain_events.consumption_counts.failed|default:0 }}</td></tr>
+    </tbody></table>
+  </div>
+  <h2>Échecs de traitement récents</h2>
+  {% if domain_events.failures_truncated %}<p>Seuls les {{ domain_events.failure_limit }} échecs les plus récemment modifiés sont affichés. D’autres échecs existent.</p>{% endif %}
+  <p><a class="link secondary" href="{% url 'platform_web:system-failure-register' %}">Consulter les échecs enregistrés</a></p>
+  <div class="tablebox" role="region" aria-label="Échecs observés" tabindex="0">
+    <table><thead><tr><th scope="col">Situation</th><th scope="col">Essais</th><th scope="col">Dernière modification</th></tr></thead><tbody>
+    {% for failure in domain_events.failures %}
+      <tr><th scope="row"><strong>Traitement en échec</strong><details><summary>Détails techniques</summary><dl><dt>Type de message</dt><dd>{{ failure.event_type }}</dd><dt>Service destinataire</dt><dd>{{ failure.consumer }}</dd></dl></details></th><td>{{ failure.attempts }} / {{ failure.max_attempts }}</td><td>{{ failure.last_changed|date:'d/m/Y H:i' }}</td></tr>
+    {% empty %}<tr><td colspan="3">Aucun échec de traitement relevé. Les autres mécanismes peuvent nécessiter leur propre vérification.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  <p class="muted">Une relance nécessite une vérification technique et n’est pas disponible depuis cet écran.</p>
+  <div class="section-heading">
+    <div><h2>Suivi opérationnel</h2><p>Un échec observé n'est pas nécessairement un incident enregistré. Retrouver les incidents documentés ou en ouvrir un si la situation le justifie.</p></div>
+  </div>
+  <div class="wrap">
+    <a class="link secondary" href="{% url 'operations:incidents' %}?category=automation">Incidents d'automatisation</a>
+    <a class="link" href="{% url 'operations:incident-new' %}">Ouvrir un incident</a>
+  </div>
+</section>

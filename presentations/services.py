@@ -36,17 +36,24 @@ def ensure_activity_presentation_authority(actor, activity):
         raise PermissionDenied("Vous n’avez pas l’autorité requise pour gérer la Présentation de cette Activity.")
 
 
+def ensure_activity_presentation_selection(*, actor, activity, purpose, template_version, theme_version):
+    """Validate the owner selection before an editorial asset or binding is written."""
+    ensure_activity_presentation_authority(actor, activity)
+    if not _template_accessible(actor, template_version, activity) or not _theme_accessible(actor, theme_version, activity):
+        raise PermissionDenied("Ce modèle ou ce thème n’est pas disponible dans ce contexte.")
+    if template_version.status != VersionStatus.PUBLISHED or theme_version.status != VersionStatus.PUBLISHED:
+        raise ValidationError("Seules des versions publiées peuvent être sélectionnées.")
+    if purpose not in template_version.manifest.get("purposes", []):
+        raise ValidationError("Ce modèle n’est pas compatible avec cet usage.")
+
+
 @transaction.atomic
 def configure_activity_presentation(*, actor, activity, purpose, template_version, theme_version, occurrence=None, editorial_data=None, visual_overrides=None):
     ensure_activity_presentation_authority(actor, activity)
     if occurrence is not None and occurrence.activity_id != activity.pk:
         raise ValidationError({"occurrence": "L’Occurrence doit appartenir à l’Activity."})
-    if template_version.status != VersionStatus.PUBLISHED or theme_version.status != VersionStatus.PUBLISHED:
-        raise ValidationError("Seules des versions publiées peuvent être sélectionnées.")
-    if not _template_accessible(actor, template_version, activity) or not _theme_accessible(actor, theme_version, activity):
-        raise PermissionDenied("Ce modèle ou ce thème n’est pas disponible dans ce contexte.")
-    if purpose not in template_version.manifest.get("purposes", []):
-        raise ValidationError("Ce modèle n’est pas compatible avec cet usage.")
+    ensure_activity_presentation_selection(actor=actor, activity=activity, purpose=purpose,
+        template_version=template_version, theme_version=theme_version)
     lookup = {"activity": activity, "occurrence": occurrence, "purpose": purpose}
     binding = ActivityPresentation.objects.select_for_update().filter(**lookup).first()
     if binding is None:

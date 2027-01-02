@@ -1,0 +1,60 @@
+{
+  "scenarios": [
+    {
+      "scenario": "admin-390",
+      "width": 390,
+      "status": 200
+    },
+    {
+      "scenario": "admin-820",
+      "width": 820,
+      "status": 200
+    },
+    {
+      "scenario": "admin-1280",
+      "width": 1280,
+      "status": 200
+    },
+    {
+      "scenario": "admin-1680",
+      "width": 1680,
+      "status": 200
+    },
+    {
+      "scenario": "curateur",
+      "width": 390,
+      "status": 200
+    },
+    {
+      "scenario": "ordinary",
+      "width": 390,
+      "status": 403
+    },
+    {
+      "scenario": "staff-without-authority",
+      "width": 390,
+      "status": 403
+    },
+    {
+      "scenario": "revoked",
+      "width": 390,
+      "status": 403
+    },
+    {
+      "scenario": "operations-limite",
+      "width": 390,
+      "status": 200
+    },
+    {
+      "scenario": "trust-limite",
+      "width": 390,
+      "status": 200
+    },
+    {
+      "scenario": "grants-limite",
+      "width": 390,
+      "status": 200
+    }
+  ],
+  "page_errors": []
+}

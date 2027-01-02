@@ -3,6 +3,7 @@ from __future__ import annotations
 from .contracts import RequirementDisclosure
 from .eligibility_models import PlanRequirement
 from .models import FeatureDefinition, PlanVersion
+from .product_read import billing_terms_display
 from .transition_preview import preview_subscription_change
 
 
@@ -56,7 +57,7 @@ def build_subscription_change_preview(
         source_item=source_item,
         request_origin=request_origin,
     )
-    target = PlanVersion.objects.select_related("plan").get(pk=preview.target_plan_version_id)
+    target = PlanVersion.objects.select_related("plan", "billing_terms").get(pk=preview.target_plan_version_id)
     current = (
         PlanVersion.objects.select_related("plan").filter(pk=preview.current_plan_version_id).first()
         if preview.current_plan_version_id
@@ -98,6 +99,7 @@ def build_subscription_change_preview(
         "current_name": current.name if current else None,
         "target_name": target.name,
         "target_plan_version_id": str(target.pk),
+        "billing": billing_terms_display(target) if preview.kind != "addon_remove" else None,
         "features_gained": tuple(feature_label(code) for code in preview.features_gained),
         "features_lost": tuple(feature_label(code) for code in preview.features_lost),
         "quota_changes": tuple(quota_rows),

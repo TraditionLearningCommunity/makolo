@@ -1,0 +1,22 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<a class="link secondary" href="{% url 'platform_web:recognition' %}">Retour aux récompenses</a>
+<section class="section" aria-labelledby="reward-prepare-heading">
+<h2 id="reward-prepare-heading">{{ source.name }}</h2>
+<p>Version de référence : {{ source.code }}:v{{ source.version }} · {{ source.get_kind_display }}.</p>
+<p>Coût actuel : {{ source.points_cost }} crédits. Stock : {% if source.stock is None %}sans plafond{% else %}{{ source.stock }}{% endif %}.</p>
+<p>Prochaine version : {{ source.code }}:v{{ review.next_version }} (inactive).</p>
+<p>Les conditions d’éligibilité, le bénéfice prévu, et les règles de consentement sont repris à l’identique. Les nouvelles dates et le stock doivent être examinés.</p>
+<p class="notice">Les quotas et le stock sont évalués par version. Cette préparation ne transfère ni renouvellement de quotas, ni utilisation passée, ni stock restant, ni droit. La nouvelle version ne sera pas proposée aux titulaires ; une décision distincte sur la disponibilité est nécessaire.</p>
+{% if error_message %}<p role="alert" class="notice">{{ error_message }}</p>{% endif %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="confirmation" value="{{ review.confirmation }}">
+{{ form.as_p }}
+<p>Pour une date bornée, indiquez par exemple 2027-01-01T08:00:00+02:00 ; aucune heure ou zone n’est supposée.</p>
+<p><label for="reason">Motif de préparation</label></p>
+<textarea id="reason" name="reason" minlength="5" maxlength="2000" required rows="4" style="width:100%;max-width:44rem">{{ request.POST.reason }}</textarea>
+<p><label><input type="checkbox" name="confirm" value="1" required style="width:auto;min-width:auto"> Je confirme le coût, le stock, les dates et la préparation inactive de cette version.</label></p>
+<button type="submit">Préparer la version inactive</button>
+</form>
+</section>
+{% endblock %}

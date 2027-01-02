@@ -1,0 +1,43 @@
+{% extends 'operations/subscription_base.html' %}
+{% block subscription_content %}
+<h2>Fonctionnalités et limites définies</h2>
+<p>Ces définitions alimentent les offres. Leur présence ne certifie ni la disponibilité réelle d’une fonction ni son contrôle par le domaine propriétaire.</p>
+<form method="get" class="section" role="search">
+    <div class="formline">
+        <label for="feature-query">Nom ou référence</label>
+        <input id="feature-query" name="q" type="search" maxlength="120" value="{{ feature_query }}">
+        <label for="feature-subject">Destinataire</label>
+        <select id="feature-subject" name="subject">
+            <option value="">Tous</option>
+            <option value="profile"{% if feature_subject == 'profile' %} selected{% endif %}>Profil</option>
+            <option value="space"{% if feature_subject == 'space' %} selected{% endif %}>Espace</option>
+        </select>
+        <label for="feature-status">État de définition</label>
+        <select id="feature-status" name="status">
+            <option value="">Tous</option>
+            <option value="active"{% if feature_status == 'active' %} selected{% endif %}>Active</option>
+            <option value="inactive"{% if feature_status == 'inactive' %} selected{% endif %}>Inactive</option>
+        </select>
+        <button type="submit">Rechercher</button>
+    </div>
+</form>
+<section class="section" aria-labelledby="feature-list-heading">
+    <h2 id="feature-list-heading">Définitions</h2>
+    {% for feature in feature_page %}
+    <article class="module">
+        <div>
+            <h3>{{ feature.name }}</h3>
+            <p class="muted">{% if feature.supports_profile %}Profil{% endif %}{% if feature.supports_profile and feature.supports_space %} et {% endif %}{% if feature.supports_space %}Espace{% endif %} · {{ feature.get_value_type_display }} · {% if feature.is_active %}Active{% else %}Inactive{% endif %}</p>
+        </div>
+        <a class="link secondary" href="{% url 'operations:subscription-feature' feature.pk %}">Voir la définition et ses offres</a>
+    </article>
+    {% empty %}<p>Aucune définition ne correspond à cette sélection.</p>{% endfor %}
+    {% if feature_page.paginator.num_pages > 1 %}
+    <nav aria-label="Pages des fonctionnalités">
+        {% if feature_page.has_previous %}<a class="link secondary" href="{% querystring page=feature_page.previous_page_number %}">Précédente</a>{% endif %}
+        <span>Page {{ feature_page.number }} sur {{ feature_page.paginator.num_pages }}</span>
+        {% if feature_page.has_next %}<a class="link secondary" href="{% querystring page=feature_page.next_page_number %}">Suivante</a>{% endif %}
+    </nav>
+    {% endif %}
+</section>
+{% endblock %}

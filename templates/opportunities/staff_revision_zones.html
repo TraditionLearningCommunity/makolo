@@ -1,0 +1,49 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<a class="link secondary" href="{% url 'platform_web:curation-detail' opportunity.pk %}#revisions">Retour aux versions</a>
+<section class="section">
+  <h2>{{ revision.title }} · v{{ revision.version }}</h2>
+  <p>{% if editable %}Brouillon{% elif revision.published_at %}Version publiée : rattachements historiques non modifiables{% else %}Dossier fusionné : lecture seule{% endif %}</p>
+  <p>La localisation indique où l’opportunité se situe. L’éligibilité indique une condition géographique publiée ; elle ne décide pas de l’admission d’une personne.</p>
+  {% if error_message %}<p role="alert" class="notice">{{ error_message }}</p>{% endif %}
+  <h3>Zones rattachées</h3>
+  {% for relation in relation_page %}
+  <article class="module"><div><strong>{% if relation.zone.zone_type == 'administrative' %}{{ relation.zone.name }}{% else %}Zone non administrative (référence conservée){% endif %}</strong>
+  <p>{{ relation.get_role_display }}{% if relation.zone.zone_type == 'administrative' %} · {{ relation.zone.country_code }} {{ relation.zone.administrative_area }} {{ relation.zone.locality }}{% endif %}</p></div>
+  {% if editable and relation.zone.zone_type == 'administrative' %}
+  <form method="post">
+    {% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="relation_id" value="{{ relation.pk }}"><input type="hidden" name="expected_opportunity_version" value="{{ version_token }}">
+    <p><label>Motif <input name="reason" required minlength="5" maxlength="320"></label></p>
+    <p><label><input type="checkbox" name="confirm" value="1" required style="width:auto;min-width:auto"> Confirmer le retrait de ce rattachement du brouillon.</label></p>
+    <button type="submit">Retirer le rattachement</button>
+  </form>{% endif %}</article>
+  {% empty %}<p>Aucune zone rattachée à cette révision.</p>{% endfor %}
+  {% if relation_page.has_other_pages %}<nav aria-label="Pages des zones rattachées" class="wrap">
+  {% if relation_page.has_previous %}<a class="link secondary" href="{% querystring relations_page=relation_page.previous_page_number %}">Précédente</a>{% endif %}
+  <span>Page {{ relation_page.number }} sur {{ relation_page.paginator.num_pages }}</span>
+  {% if relation_page.has_next %}<a class="link secondary" href="{% querystring relations_page=relation_page.next_page_number %}">Suivante</a>{% endif %}
+  </nav>{% endif %}
+</section>
+{% if editable %}
+<section class="section" aria-labelledby="zone-catalogue">
+  <h2 id="zone-catalogue">Associer une zone administrative</h2>
+  <p>Les zones du référentiel sont utilisées sans modification. Leur association au brouillon ne publie rien.</p>
+  <form method="get" class="wrap"><label for="zone-search">Nom, pays ou localité</label><input id="zone-search" name="q" value="{{ query }}" maxlength="100"><button type="submit">Rechercher</button></form>
+  {% for zone in catalogue_page %}
+  <article class="module"><div><strong>{{ zone.name }}</strong><p>{{ zone.country_code }} {{ zone.administrative_area }} {{ zone.locality }}</p></div>
+  <form method="post">
+    {% csrf_token %}<input type="hidden" name="action" value="attach"><input type="hidden" name="zone_id" value="{{ zone.id }}"><input type="hidden" name="expected_opportunity_version" value="{{ version_token }}">
+    <p><label>Rôle <select name="role" required><option value="">Choisir</option>{% for value,label in zone_roles %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label></p>
+    <p><label>Motif <input name="reason" required minlength="5" maxlength="320"></label></p>
+    <p><label><input type="checkbox" name="confirm" value="1" required style="width:auto;min-width:auto"> Confirmer l’association au brouillon.</label></p>
+    <button type="submit">Associer cette zone</button>
+  </form></article>
+  {% empty %}<p>Aucune zone administrative active ne correspond à la recherche.</p>{% endfor %}
+  {% if catalogue_page.has_other_pages %}<nav aria-label="Pages du référentiel" class="wrap">
+  {% if catalogue_page.has_previous %}<a class="link secondary" href="{% querystring catalogue_page=catalogue_page.previous_page_number %}#zone-catalogue">Précédente</a>{% endif %}
+  <span>Page {{ catalogue_page.number }} sur {{ catalogue_page.paginator.num_pages }}</span>
+  {% if catalogue_page.has_next %}<a class="link secondary" href="{% querystring catalogue_page=catalogue_page.next_page_number %}#zone-catalogue">Suivante</a>{% endif %}
+  </nav>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

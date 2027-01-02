@@ -417,6 +417,10 @@ def attach_trust_evidence(*, actor, uploaded_file, verification_claim=None, repo
     if bool(verification_claim) == bool(report):
         raise ValidationError("Une evidence Trust doit viser exactement un dossier.")
     if verification_claim is not None:
+        # The same parent lock is used by a reviewed Platform decision; evidence
+        # arriving after the review must invalidate its existing version token.
+        verification_claim = VerificationClaim.objects.select_for_update(of=("self",)).get(pk=verification_claim.pk)
+        parent = verification_claim
         allowed = verification_claim.requested_by_id == actor.pk
         if verification_claim.subject_profile_id:
             allowed = allowed or verification_claim.subject_profile_id == actor.pk
@@ -424,6 +428,8 @@ def attach_trust_evidence(*, actor, uploaded_file, verification_claim=None, repo
             allowed = allowed or can_manage_space_trust(actor, verification_claim.subject_space)
         allowed = allowed or can(actor, PermissionCode.PLATFORM_TRUST_REVIEW)
     else:
+        report = Report.objects.select_for_update(of=("self",)).get(pk=report.pk)
+        parent = report
         allowed = report.reporter_id == actor.pk or can(actor, PermissionCode.PLATFORM_TRUST_REVIEW)
     if not allowed:
         raise PermissionDenied("Accès à l’evidence refusé.")
@@ -435,6 +441,7 @@ def attach_trust_evidence(*, actor, uploaded_file, verification_claim=None, repo
     )
     evidence.full_clean()
     evidence.save()
+    parent.save(update_fields=["updated_at"])
     return evidence
 
 

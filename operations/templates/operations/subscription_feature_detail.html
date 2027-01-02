@@ -1,0 +1,40 @@
+{% extends 'operations/subscription_base.html' %}
+{% block subscription_content %}
+<a class="link secondary" href="{% url 'operations:subscription-features' %}">Retour aux fonctionnalités</a>
+<section class="section" aria-labelledby="feature-heading">
+    <h2 id="feature-heading">{{ feature.name }}</h2>
+    {% if feature.description %}<p>{{ feature.description }}</p>{% endif %}
+    <p>{% if feature.is_active %}Définition active dans le catalogue{% else %}Définition inactive dans le catalogue{% endif %}. Elle ne certifie pas l’application effective de cette capacité.</p>
+    <dl>
+        <dt>Destinataires</dt><dd>{% if feature.supports_profile %}Profil{% endif %}{% if feature.supports_profile and feature.supports_space %} et {% endif %}{% if feature.supports_space %}Espace{% endif %}</dd>
+        <dt>Type de valeur</dt><dd>{{ feature.get_value_type_display }}{% if feature.unit %} ({{ feature.unit }}){% endif %}</dd>
+        <dt>Combinaison prévue</dt><dd>{{ feature.get_aggregation_strategy_display }}</dd>
+        <dt>Politique de limite prévue</dt><dd>{{ feature.get_enforcement_policy_display }}</dd>
+        {% if feature.minimum_value != None %}<dt>Minimum défini</dt><dd>{{ feature.minimum_value }}</dd>{% endif %}
+        {% if feature.maximum_value != None %}<dt>Maximum défini</dt><dd>{{ feature.maximum_value }}</dd>{% endif %}
+        {% if feature.enum_values %}<dt>Valeurs possibles</dt><dd>{{ feature.enum_values|join:', ' }}</dd>{% endif %}
+    </dl>
+    <details><summary>Références techniques</summary><p>{{ feature.code }} · {{ feature.domain }}</p>{% if feature.usage_provider %}<p>Mesure prévue : {{ feature.usage_provider }}</p>{% endif %}</details>
+</section>
+<section class="section" aria-labelledby="feature-use-heading">
+    <h2 id="feature-use-heading">Versions d’offres qui incluent cette définition</h2>
+    <p>Les valeurs ci-dessous appartiennent aux offres. Elles ne constituent pas des droits effectifs individuels.</p>
+    {% for use in feature_uses %}
+    <article class="module">
+        <div>
+            <h3>{{ use.plan_version.name }} · v{{ use.plan_version.version }}</h3>
+            <p class="muted">{{ use.plan_version.plan.get_subject_type_display }} · {{ use.plan_version.get_status_display }}{% if use.plan_version.plan.current_version_id == use.plan_version_id %} · Version courante{% endif %}</p>
+            <p>Valeur dans l’offre : {% if feature.value_type == 'boolean' %}{{ use.value|yesno:'Oui,Non' }}{% else %}{{ use.value }}{% endif %}</p>
+        </div>
+        <a class="link secondary" href="{% url 'operations:subscription-version' use.plan_version_id %}">Ouvrir cette version</a>
+    </article>
+    {% empty %}<p>Aucune version d’offre ne porte cette définition.</p>{% endfor %}
+    {% if feature_uses.paginator.num_pages > 1 %}
+    <nav aria-label="Pages des offres associées">
+        {% if feature_uses.has_previous %}<a class="link secondary" href="{% querystring page=feature_uses.previous_page_number %}">Précédente</a>{% endif %}
+        <span>Page {{ feature_uses.number }} sur {{ feature_uses.paginator.num_pages }}</span>
+        {% if feature_uses.has_next %}<a class="link secondary" href="{% querystring page=feature_uses.next_page_number %}">Suivante</a>{% endif %}
+    </nav>
+    {% endif %}
+</section>
+{% endblock %}

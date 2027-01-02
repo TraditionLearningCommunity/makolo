@@ -172,3 +172,59 @@ class S4TransitionConcurrencyTests(TransactionTestCase):
             ).count(),
             1,
         )
+
+    def test_expiry_and_human_review_share_transition_boundary(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        from django.core.exceptions import ValidationError
+        from django.utils import timezone
+        from authorization.constants import PermissionCode, SystemRoleCode
+        from authorization.models import AuthorityScope, Permission, Role, RolePermission
+        from authorization.platform_services import grant_platform_role
+        from .eligibility_models import PlanRequirement
+        from .review_services import review_subscription_requirement
+        from .transition_models import SubscriptionRequirementAssessmentEvent
+        from .transition_services import evaluate_transition_readiness
+
+        role, _ = Role.objects.get_or_create(code=SystemRoleCode.PLATFORM_ADMIN, is_system=True,
+            defaults={"name": "Plateforme", "scope_type": AuthorityScope.PLATFORM})
+        permission, _ = Permission.objects.get_or_create(code=PermissionCode.PLATFORM_SUBSCRIPTIONS_REVIEWS_MANAGE,
+            defaults={"name": "Examiner Subscription", "domain": "subscriptions",
+                      "scope_type": AuthorityScope.PLATFORM})
+        RolePermission.objects.get_or_create(role=role, permission=permission)
+        actor = User.objects.create_user(username="deadline-review-parallel")
+        grant_platform_role(profile=actor, role=role)
+        plan = SubscriptionPlan.objects.create(code="s4.concurrent.review.deadline", subject_type="profile", plan_type="addon")
+        target = PlanVersion.objects.create(plan=plan, version=1, name="Offre de recette")
+        PlanRequirement.objects.create(plan_version=target, key="review.fixture", title="Review de recette",
+                                       mode="review", phase="acquisition", failure_policy="block")
+        publish_plan_version(target)
+        deadline = timezone.now()+timedelta(minutes=5)
+        transition = request_subscription_transition(subscription=self.subscription, kind="addon_add",
+            target_plan_version=target, requested_by=self.profile, idempotency_key="concurrent-review-deadline",
+            expires_at=deadline)
+        assessment = transition.assessments.get()
+        history = SubscriptionRequirementAssessmentEvent.objects.filter(assessment=assessment).count()
+        decisions = iter(("reevaluate", "review"))
+        choice_lock = threading.Lock()
+
+        def worker():
+            with choice_lock:
+                choice = next(decisions)
+            if choice == "reevaluate":
+                return evaluate_transition_readiness(transition=transition).status
+            try:
+                review_subscription_requirement(actor=User.objects.get(pk=actor.pk), assessment_id=assessment.pk,
+                    state="satisfied", reason_code="subscription.review.fixture")
+            except ValidationError:
+                return "refused"
+            raise AssertionError("A review must not be recorded at the deadline")
+
+        with patch("django.utils.timezone.now", return_value=deadline):
+            results = self.run_two(worker)
+        self.assertCountEqual(results, [("ok", "expired"), ("ok", "refused")])
+        transition.refresh_from_db()
+        assessment.refresh_from_db()
+        self.assertEqual(transition.status, "expired")
+        self.assertEqual(assessment.state, "pending")
+        self.assertEqual(SubscriptionRequirementAssessmentEvent.objects.filter(assessment=assessment).count(), history)

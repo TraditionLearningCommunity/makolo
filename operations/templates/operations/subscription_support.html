@@ -2,10 +2,34 @@
 {% block subscription_content %}
 <section class="space-y-5">
     <div><h2 class="text-2xl font-extrabold tracking-[-.03em]">Support Subscriptions</h2><p class="mt-1 text-sm" style="color:var(--mk-muted)">Recherche scoppée par la Permission plateforme Subscription.</p></div>
-    <form method="get" class="mk-panel grid gap-3 p-4 sm:grid-cols-[1fr_180px_auto]" role="search"><label><span class="sr-only">Rechercher un Profile ou un Espace</span><input class="w-full rounded-xl border px-3 py-2 text-sm" type="search" name="q" value="{{ query }}" placeholder="Profil, e-mail, Espace…"></label><label><span class="sr-only">Filtrer par état</span><select class="w-full rounded-xl border px-3 py-2 text-sm" name="status"><option value="">Tous les états</option><option value="active" {% if status_filter == 'active' %}selected{% endif %}>Actif</option><option value="grace" {% if status_filter == 'grace' %}selected{% endif %}>Grace</option><option value="suspended" {% if status_filter == 'suspended' %}selected{% endif %}>Suspendu</option><option value="closed" {% if status_filter == 'closed' %}selected{% endif %}>Fermé</option></select></label><button class="mk-btn mk-btn-primary" type="submit">Filtrer</button></form>
+    {% if version_usage %}
+    <section class="mk-panel p-4" aria-labelledby="usage-heading">
+        <h3 id="usage-heading" class="font-extrabold">Rattachements à {{ version_usage.name }} · v{{ version_usage.version }}</h3>
+        <p class="text-sm">Rattachement à la version exacte, même retirée. L’état du rattachement n’établit ni un droit effectif, ni une acquisition en cours, ni un paiement.</p>
+        <a class="link secondary" href="{% url 'operations:subscription-version' version_usage.pk %}">Revenir à l’offre</a> · <a class="link secondary" href="{% url 'operations:subscription-support' %}">Retirer le filtre d’offre</a>
+    </section>
+    {% elif invalid_version_filter %}
+    <section class="mk-panel p-4"><p role="alert">Ce filtre d’offre n’est pas disponible. Aucun autre dossier n’est affiché.</p>
+        <a class="link secondary" href="{% url 'operations:subscription-support' %}">Retirer le filtre d’offre</a>
+    </section>
+    {% endif %}
+    <form method="get" class="mk-panel grid gap-3 p-4 sm:grid-cols-[1fr_180px_auto]" role="search">
+        {% if version_usage %}<input type="hidden" name="plan_version" value="{{ version_usage.pk }}">
+            <label>État du rattachement<select class="w-full rounded-xl border px-3 py-2 text-sm" name="item_status">
+                <option value="">Tous les rattachements</option>{% for value,label in item_status_choices %}<option value="{{ value }}"{% if item_status_filter == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select></label>
+        {% elif invalid_version_filter %}
+            <input type="hidden" name="plan_version" value="{{ plan_version_filter }}"><input type="hidden" name="item_status" value="{{ item_status_filter }}">
+        {% endif %}
+        <label><span class="sr-only">Rechercher un Profile ou un Espace</span><input class="w-full rounded-xl border px-3 py-2 text-sm" type="search" name="q" value="{{ query }}" placeholder="Profil, e-mail, Espace…"></label><label><span class="sr-only">Filtrer par état de l’abonnement</span><select class="w-full rounded-xl border px-3 py-2 text-sm" name="status"><option value="">Tous les états</option><option value="active" {% if status_filter == 'active' %}selected{% endif %}>Actif</option><option value="grace" {% if status_filter == 'grace' %}selected{% endif %}>Grace</option><option value="suspended" {% if status_filter == 'suspended' %}selected{% endif %}>Suspendu</option><option value="closed" {% if status_filter == 'closed' %}selected{% endif %}>Fermé</option></select></label><button class="mk-btn mk-btn-primary" type="submit">Filtrer</button>
+    </form>
     <div class="grid gap-3">
-        {% for subscription in page_obj %}<a href="{% url 'operations:subscription-detail' subscription.pk %}" class="mk-panel block p-4"><div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><p class="text-xs font-bold uppercase tracking-[.08em]" style="color:var(--mk-subtle)">{% if subscription.profile_id %}Profile{% else %}Espace{% endif %}</p><p class="mt-1 font-extrabold">{% if subscription.profile_id %}{{ subscription.profile.full_name|default:subscription.profile.username }}{% else %}{{ subscription.space.name }}{% endif %}</p></div><span class="mk-badge">{{ subscription.status }}</span></div></a>{% empty %}<div class="mk-panel p-5 text-sm" style="color:var(--mk-muted)">Aucune Subscription correspondante.</div>{% endfor %}
+        {% for subscription in page_obj %}<a href="{% url 'operations:subscription-detail' subscription.pk %}" class="mk-panel block p-4">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><p class="text-xs font-bold uppercase tracking-[.08em]" style="color:var(--mk-subtle)">{% if subscription.profile_id %}Profile{% else %}Espace{% endif %}</p><p class="mt-1 font-extrabold">{% if subscription.profile_id %}{{ subscription.profile.full_name|default:subscription.profile.username }}{% else %}{{ subscription.space.name }}{% endif %}</p></div><span class="mk-badge">Abonnement : {{ subscription.get_status_display }}</span></div>
+            {% if version_usage %}<ul class="mt-3 text-sm">{% for item in subscription.version_matches %}<li>Rattachement : {{ item.get_status_display }} · début {{ item.starts_at|date:'d/m/Y H:i' }}{% if item.ends_at %} · fin {{ item.ends_at|date:'d/m/Y H:i' }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+        </a>{% empty %}<div class="mk-panel p-5 text-sm" style="color:var(--mk-muted)">Aucune Subscription correspondante.</div>{% endfor %}
     </div>
-    {% if page_obj.paginator.num_pages > 1 %}<nav class="flex items-center justify-between gap-3" aria-label="Pagination Support Subscriptions">{% if page_obj.has_previous %}<a class="mk-btn mk-btn-secondary" href="?q={{ query|urlencode }}&status={{ status_filter|urlencode }}&page={{ page_obj.previous_page_number }}">Précédent</a>{% else %}<span></span>{% endif %}<span class="text-sm">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a class="mk-btn mk-btn-secondary" href="?q={{ query|urlencode }}&status={{ status_filter|urlencode }}&page={{ page_obj.next_page_number }}">Suivant</a>{% endif %}</nav>{% endif %}
+    {% if page_obj.paginator.num_pages > 1 %}<nav class="flex items-center justify-between gap-3" aria-label="Pagination Support Subscriptions">{% if page_obj.has_previous %}<a class="mk-btn mk-btn-secondary" href="{% querystring page=page_obj.previous_page_number %}">Précédent</a>{% else %}<span></span>{% endif %}<span class="text-sm">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a class="mk-btn mk-btn-secondary" href="{% querystring page=page_obj.next_page_number %}">Suivant</a>{% endif %}</nav>{% endif %}
+
 </section>
 {% endblock %}
