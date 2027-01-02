@@ -323,7 +323,7 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
         setState(() => _confirmedSaved = previousState != 'saved');
       }
     } on Object {
-      if (current()) {
+      if (mounted && current()) {
         setState(() => _saveFailed = true);
         showMakoloNotice(
           context,
@@ -408,7 +408,7 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
         );
       }
     } on Object {
-      if (current()) {
+      if (mounted && current()) {
         setState(() => _followFailed = true);
         showMakoloNotice(
           context,

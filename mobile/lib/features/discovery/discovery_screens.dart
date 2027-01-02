@@ -1198,7 +1198,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
     setState(() => _researching = true);
     try {
       final result = await repository.researchSources(requestedText);
-      if (!current()) return;
+      if (!mounted || !current()) return;
       if (result.status == 'unavailable') {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1206,7 +1206,11 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
             action: _canRepairDiscoveryConnection(result.reason)
                 ? SnackBarAction(
                     label: 'Connexions',
-                    onPressed: () => context.push('/connections'),
+                    onPressed: () {
+                      if (mounted && sameContext()) {
+                        context.push('/connections');
+                      }
+                    },
                   )
                 : null,
           ),
@@ -1258,7 +1262,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
         ),
       );
     } on Object {
-      if (current()) {
+      if (mounted && current()) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Impossible de rechercher des sources.'),
@@ -1283,7 +1287,7 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
     setState(() => _clarifying = true);
     try {
       final result = await repository.clarifySearch(requestQuery);
-      if (!current()) return;
+      if (!mounted || !current()) return;
       if (result.status == 'applied') {
         final params = result.criteria;
         _searchCoordinator.invalidate();
@@ -1311,14 +1315,18 @@ class _DiscoverySearchScreenState extends State<DiscoverySearchScreen> {
                     _canRepairDiscoveryConnection(result.reason)
                 ? SnackBarAction(
                     label: 'Connexions',
-                    onPressed: () => context.push('/connections'),
+                    onPressed: () {
+                      if (mounted && sameContext()) {
+                        context.push('/connections');
+                      }
+                    },
                   )
                 : null,
           ),
         );
       }
     } on Object {
-      if (current()) {
+      if (mounted && current()) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Impossible d’affiner la recherche.')),
         );

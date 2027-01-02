@@ -203,3 +203,14 @@ Contrôle visuel Discovery : [rapport de fixture](DISCOVERY-VISUAL-FIXTURE-20270
 | `docs/qualification/recette-2026-12-30/SP-RES-CONTINUATION-CANDIDAT.md` | `888dcdfbbe19de0f5908dd024bb1b7f203718627` | Preuve Resources 1fc9f1b |
 
 Ce tableau complète, sans effacer les manifestes historiques du regroupement et de l'intermédiaire, la liste définitive du cutoff. Aucun autre chantier en cours n'est inclus ; pas de test affaibli, pas de nouvelle release. CI du parent 5f9098c : 18 workflows verts ; centrale comporte les trois échecs E2E documentés, correctifs ciblés préparés mais non attestés sur le nouveau groupe.
+
+### Correctif statique Flutter et fin de fichier
+
+Les deux fichiers Discovery sont remplacés par les blobs exacts du correctif `2750333cc227b9b422e2d53f147b2d7309f15419`, enfant du formatage officiel `2e3a9d0b7d93f42e7119067508b869e8b9e10f62`. L'analyse groupée avait signalé huit avertissements `use_build_context_synchronously` ; la requalification est pilotée par la racine. Aucun ajout fonctionnel.
+
+| Fichier | Blob remplacé | Blob final |
+| --- | --- | --- |
+| `mobile/lib/features/discovery/discovery_screens.dart` | `da1932dc1510e8d9f1e7c601b9858a3b1fa37a12` | `68dbce22e7946447adc764e99bba00b51756512e` |
+| `mobile/lib/presentation/possibilities/discovery_possibility_unit.dart` | `7d96cb2b66ef5acb96e00952d21fd0fb8554181c` | `33e009c3b2139db9477a3a076826ddf8dbe72b97` |
+
+Le rapport Resources a perdu uniquement sa ligne vide finale ; son blob corrigé figure dans la table précédente.
