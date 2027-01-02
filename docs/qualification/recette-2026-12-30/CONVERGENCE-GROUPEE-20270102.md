@@ -200,6 +200,6 @@ Contrôle visuel Discovery : [rapport de fixture](DISCOVERY-VISUAL-FIXTURE-20270
 | `e2e/specs/visual.spec.mjs` | `7eaaec05100d68349c00fcd09772a5b740ff41ce` | Correction fixture visuelle |
 | `discovery/test_visual_fixture_schedule.py` | `b288a4e617575f9e05f0629629dc33a72b25b8f2` | Correction fixture visuelle |
 | `docs/qualification/recette-2026-12-30/DISCOVERY-VISUAL-FIXTURE-20270102.md` | `6acf940f0a573f92cf9ed6a3fd5a3c21b465a603` | Correction fixture visuelle |
-| `docs/qualification/recette-2026-12-30/SP-RES-CONTINUATION-CANDIDAT.md` | `16463a488e9be2d0de704b92ec13d68da7e78fdc` | Preuve Resources 1fc9f1b |
+| `docs/qualification/recette-2026-12-30/SP-RES-CONTINUATION-CANDIDAT.md` | `888dcdfbbe19de0f5908dd024bb1b7f203718627` | Preuve Resources 1fc9f1b |
 
 Ce tableau complète, sans effacer les manifestes historiques du regroupement et de l'intermédiaire, la liste définitive du cutoff. Aucun autre chantier en cours n'est inclus ; pas de test affaibli, pas de nouvelle release. CI du parent 5f9098c : 18 workflows verts ; centrale comporte les trois échecs E2E documentés, correctifs ciblés préparés mais non attestés sur le nouveau groupe.
