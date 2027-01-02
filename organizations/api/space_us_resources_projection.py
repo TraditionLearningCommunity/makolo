@@ -8,7 +8,7 @@ PersonalAsset and ActivityResource never become Space assets.
 """
 from __future__ import annotations
 
-from django.db.models import Prefetch, prefetch_related_objects
+from django.db.models import OuterRef, Prefetch, Subquery, prefetch_related_objects
 
 from authorization.constants import PermissionCode
 from authorization.selectors import has_direct_space_permission
@@ -17,7 +17,7 @@ from presentations.asset_models import PresentationAsset
 from presentations.enums import VersionStatus
 from presentations.media_models import PresentationMediaState, PresentationMediaUse
 from presentations.models import PresentationTemplateVersion, PresentationThemeVersion
-from space_assets.models import SpaceDocument
+from space_assets.models import SpaceDocument, SpaceDocumentVersion
 from space_assets.services import visible_documents, can_manage_documents
 from trust.credential_models import Credential
 from trust.credential_selectors import credentials_issued_by_space
@@ -51,8 +51,10 @@ def can_view_space_resources(*, profile, space):
 def _families(space, profile):
     manager = can_manage_documents(profile, space)
     trust_manager = can(profile, PermissionCode.SPACE_TRUST_MANAGE, space=space)
+    documents = visible_documents(actor=profile, space=space).order_by("-updated_at", "-pk")
+    latest_version = SpaceDocumentVersion.objects.filter(document_id=OuterRef("pk")).order_by("-version")
     return {
-        "document": visible_documents(actor=profile, space=space).order_by("-updated_at", "-pk"),
+        "document": documents,
         "asset": (
             PresentationAsset.objects.filter(owner_space=space).order_by("-created_at", "-pk")
             if manager else PresentationAsset.objects.none()
@@ -65,9 +67,9 @@ def _families(space, profile):
             theme__owner_space=space,
             status=VersionStatus.PUBLISHED,
         ).select_related("theme").order_by("-published_at", "-pk"),
-        "received_title": visible_documents(
-            actor=profile, space=space,
-        ).filter(kind="certificate").order_by("-updated_at", "-pk"),
+        "received_title": documents.filter(kind="certificate").annotate(
+            owner_issued_at=Subquery(latest_version.values("issued_at")[:1]),
+        ),
         "credential": (
             credentials_issued_by_space(space, valid_only=True)
             if trust_manager else Credential.objects.none()
@@ -157,7 +159,7 @@ def _item(kind, row, *, slug, profile):
             "id": str(row.pk),
             "title": row.title,
             "detail": "Titre reçu · document de cet Espace",
-            "issued_at": row.updated_at.isoformat(),
+            "issued_at": row.owner_issued_at.isoformat() if row.owner_issued_at else None,
             "owner": "space_assets",
             "handoff": f"/space/{slug}/us/documents/{row.pk}",
         }
@@ -202,7 +204,7 @@ def _item(kind, row, *, slug, profile):
 
 
 def build_space_us_resources_projection(
-    *, profile, space, kind=None, offset=0, preview=False
+    *, profile, space, kind=None, offset=0, preview=False, query=""
 ):
     """Return only authorized Space subject/ownership sources, without blobs."""
     if not can_view_space_resources(profile=profile, space=space):
@@ -212,6 +214,9 @@ def build_space_us_resources_projection(
     if not isinstance(offset, int) or offset < 0 or offset > 100000:
         raise ValueError("Invalid resource offset")
 
+    query = str(query or "").strip()[:120]
+    if query and (preview or kind not in (None, "document", "received_title")):
+        raise ValueError("Search is only available for institutional documents")
     families = _families(space, profile)
     counts = {name: qs.count() for name, qs in families.items()}
     # received_title is a focused view of document, not a second owned asset.
@@ -240,7 +245,10 @@ def build_space_us_resources_projection(
     if kind is None:
         # Explicit family paging avoids a misleading cross-domain cursor.
         kind = RESOURCE_KINDS[0]
-    rows = list(families[kind][offset:offset + PAGE_SIZE + 1])
+    selected = families[kind]
+    if query:
+        selected = selected.filter(title__icontains=query)
+    rows = list(selected[offset:offset + PAGE_SIZE + 1])
     page = rows[:PAGE_SIZE]
     if kind == "asset":
         # Django applies the slice per parent. Load only the selected page,
@@ -258,7 +266,8 @@ def build_space_us_resources_projection(
         "visibility": "visible",
         "kind": kind,
         "items": [_item(kind, row, slug=space.slug, profile=profile) for row in page],
-        "count": counts[kind],
+        "count": selected.count() if query else counts[kind],
+        "query": query,
         "counts": counts,
         "total_count": total,
         "has_more": len(rows) > PAGE_SIZE,

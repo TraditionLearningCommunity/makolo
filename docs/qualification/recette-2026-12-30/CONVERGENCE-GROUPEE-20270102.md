@@ -153,3 +153,25 @@ Métier/Piloter : code et tests préparés, Piloter 10 contrôles isolés de fon
 | `templates/organizations/space/now.html` | `75afe96c3c48b2b2819c2c5fd3b8c49c71424c21` | `c93c2330295fe61fa575cc8a6ea56ae8d78b36ba` |
 | `templates/organizations/space/pilot.html` | `f695d79bb4e2f8ead9ce8e0998c008bfac7737e3` | `f42ca04f8b25228f0470416006a0e088db2fb912` |
 | `templates/organizations/space/work_depth.html` | `888ddb18225e3a100c869705dab3ad0189a81cb4` | `88fc33ac4f6d6b0f031d23d8522bef779c8365cd` |
+
+## Addendum — cutoff complémentaire, candidat de code intermédiaire
+
+Sur le premier regroupement `fb6bf684764116a855746ea53b82e10e1f7fc53b`, ajout du lot Documents/Titres reçu Resources (code `40c0993e79fdf85990848b2adae8d572db7139f3`, descendant de 825f771), et correction E2E Subscription issue de la CI de base (voir [rapport](SUBSCRIPTION-WEB-CONVERGENCE-20270102.md)). Le premier test Resources a trouvé absence de private/no-store dans le détail document ; le correctif owner est inclus et son rejeu est en cours. Ne pas attribuer de PASS à ce SHA dans cet addendum. Aucun autre nouveau lot inclus. La CI centrale de base contient 183 E2E réussis, 2 skips et 3 échecs ; deux causes Subscription corrigées ici, le contrôle visuel distinct reste ouvert (aucune baseline modifiée).
+
+Deux hunks Resources sur le même SpaceWebViews base (indices 273–274 et insertion 281) sont disjoints des 6 Now +1 Piloter. Blob final de ce fichier `f776b39ce3c4cc56c37873472cb987a508c34f34`, 530 lignes. Ligne 6 du document Piloter : une espace terminale retirée, aucun mot ni contenu scientifique/fonctionnel changé. Le manifeste initial de 69 chemins est conservé comme trace du premier regroupement ; le tableau ci-dessous précise les remplacements et ajouts sur ce parent.
+
+| Fichier | Blob exact | Origine |
+|---|---|---|
+| `organizations/api/space_us_resources_projection.py` | `94e91325eecfff6df678e11856b0a44652a08060` | Resources 40c0993 |
+| `organizations/api/space_zs4_views.py` | `96df3aa3e05f0e99878b368a583fecdabe5000aa` | Resources 40c0993 |
+| `organizations/test_space_us_resources.py` | `76b33e8ea1af2d3ff4df2a478c04264399a8adac` | Resources 40c0993 |
+| `space_assets/web_views.py` | `6219ccfbcbc452065eeaffeacd9c72f4b9a1476b` | Resources 40c0993 |
+| `templates/organizations/space/us_resources.html` | `d754b6f4875fda4be236b953599dbe56cced2f5a` | Resources 40c0993 |
+| `templates/space_assets/detail.html` | `7b61ba5b2d28964fdea1e01971f608dca754a74c` | Resources 40c0993 |
+| `organizations/space_web_views.py` | `f776b39ce3c4cc56c37873472cb987a508c34f34` | Now + Piloter + Resources, hunks disjoints |
+| `templates/subscriptions/_product_content.html` | `2300b33b17e5e281d063d862bb04ad80476063c3` | Correctif CI Subscription |
+| `subscriptions/test_s6_product_ux.py` | `7f394028ed1675055813da5c9a6a4a28e45793d3` | Correctif CI Subscription |
+| `docs/qualification/recette-2026-12-30/SUBSCRIPTION-WEB-CONVERGENCE-20270102.md` | `f572fb74d4f8e6840f91f4180cebcba57793ee21` | Correctif CI Subscription |
+| `docs/qualification/recette-2026-12-30/LOT-PILOTER-COUVERTURE-ET-INSPECTION.md` | `e966a000fb7c1d33de6ba74cf054515d327a5be4` | Trim whitespace uniquement |
+
+Compléter la liste Django précédente par `organizations.test_space_us_resources` et `subscriptions.test_s6_product_ux` (SQLite frais puis PG, owner permissions et refus). Compléter la recette navigateur par `specs/subscriptions-v1.spec.mjs` et les comparaisons visuelles strictes existantes sans mise à jour automatique. Le lot Resources n'a pas de changement Flutter. Une qualification groupée sur ce code reste à exécuter ; l'intermédiaire permet ce travail pendant la réception finale des preuves documentaires. Aucun mouvement de ref.

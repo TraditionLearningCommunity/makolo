@@ -5,7 +5,11 @@
 <section class="mk-docs" aria-labelledby="docs-title">
   <header class="mk-docs-heading">
     <div>
+      {% if resources_return_url %}
+      <a class="mk-docs-back" href="{{ resources_return_url }}"><i data-lucide="arrow-left" aria-hidden="true"></i> Nos ressources</a>
+      {% else %}
       <a class="mk-docs-back" href="{% url 'organizations:space-documents' slug=space.slug %}"><i data-lucide="arrow-left" aria-hidden="true"></i> Documents</a>
+      {% endif %}
       <span class="mk-docs-kicker">{{ document.get_visibility_display }}</span>
       <h1 id="docs-title">{{ document.title }}</h1>
     </div>

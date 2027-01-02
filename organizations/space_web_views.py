@@ -280,7 +280,7 @@ class SpaceUsView(SpaceWebMixin):
                 offset = int(self.request.GET.get("offset", "0"))
                 resources = build_space_us_resources_projection(
                     profile=self.request.user, space=self.space,
-                    kind=kind, offset=offset,
+                    kind=kind, offset=offset, query=self.request.GET.get("q", ""),
                 )
             except (ValueError, TypeError) as exc:
                 raise Http404 from exc
@@ -288,6 +288,19 @@ class SpaceUsView(SpaceWebMixin):
                 raise Http404
             root_url = self._space_nav_url("organizations:space-us")
             separator = "&" if "?" in root_url else "?"
+            if resources["kind"] in {"document", "received_title"}:
+                return_fields = {
+                    "from_resources": "1",
+                    "kind": resources["kind"],
+                    "q": resources["query"],
+                    "offset": offset,
+                    "responsibility": self.selected_responsibility["key"],
+                }
+                for item in resources["items"]:
+                    item["web_detail"] = reverse(
+                        "organizations:space-document-detail",
+                        kwargs={"slug": self.space.slug, "document_id": item["id"]},
+                    ) + "?" + urlencode(return_fields)
             context["resources_depth"] = resources
             context["resources_back_url"] = root_url
             context["resources_base_url"] = f"{root_url}{separator}detail=resources"

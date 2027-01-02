@@ -47,6 +47,7 @@ class SpaceUsResourcesAPIView(_SpaceProjectionAPIView):
             offset = int(request.query_params.get("offset", "0"))
             payload = build_space_us_resources_projection(
                 profile=request.user, space=space, kind=kind, offset=offset,
+                query=request.query_params.get("q", ""),
             )
         except (ValueError, TypeError) as exc:
             raise ValidationError({"resources": "Filtres de ressources invalides."}) from exc

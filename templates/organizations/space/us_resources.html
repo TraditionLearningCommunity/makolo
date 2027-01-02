@@ -29,23 +29,40 @@
       {% if resources_depth.kind == 'document' %}Documents de l'Espace{% elif resources_depth.kind == 'asset' %}Médias de présentation{% elif resources_depth.kind == 'credential' %}Titres émis{% elif resources_depth.kind == 'received_title' %}Titres reçus{% elif resources_depth.kind == 'template' %}Modèles de présentation{% else %}Thèmes de présentation{% endif %}
       </h3></div>
     </div>
+    {% if resources_depth.kind == 'document' or resources_depth.kind == 'received_title' %}
+    <form method="get" class="mk-ws4-card-head" role="search" aria-label="Rechercher dans cette catégorie">
+      <input type="hidden" name="detail" value="resources">
+      <input type="hidden" name="kind" value="{{ resources_depth.kind }}">
+      <input type="hidden" name="responsibility" value="{{ selected_responsibility.key }}">
+      <label for="space-resource-search">Rechercher par titre</label>
+      <input id="space-resource-search" class="mk-interaction-field" type="search" name="q" value="{{ resources_depth.query }}" maxlength="120">
+      <button type="submit" class="mk-action-button" data-variant="secondary">Rechercher</button>
+      {% if resources_depth.query %}<a href="{{ resources_base_url }}&amp;kind={{ resources_depth.kind }}" class="mk-action-button" data-variant="link">Effacer la recherche</a>{% endif %}
+    </form>
+    {% endif %}
     {% if resources_depth.items %}
       <ul class="mk-ws4-list">
       {% for resource in resources_depth.items %}
         <li>
           <span class="mk-ws4-icon" aria-hidden="true"><i data-lucide="{% if resource.kind == 'credential' %}award{% elif resource.kind == 'received_title' %}badge-check{% elif resource.kind == 'asset' %}images{% else %}layers{% endif %}"></i></span>
           <div>
-            <strong>{{ resource.title }}</strong>
+            {% if resource.web_detail %}
+            <a href="{{ resource.web_detail }}" class="mk-action-button" data-variant="link"><strong>{{ resource.title }}</strong><i data-lucide="chevron-right" aria-hidden="true"></i></a>
+            {% else %}<strong>{{ resource.title }}</strong>{% endif %}
             <small>{{ resource.detail }}</small>
           </div>
         </li>
       {% endfor %}
       </ul>
     {% else %}
-      <p class="mk-ws4-empty">Aucune ressource dans cette catégorie.</p>
+      {% if resources_depth.query %}
+      <p class="mk-ws4-empty">Aucun titre correspondant parmi les ressources accessibles de cette catégorie.</p>
+      {% else %}
+      <p class="mk-ws4-empty">Aucune ressource visible dans cette catégorie actuellement.</p>
+      {% endif %}
     {% endif %}
     {% if resources_depth.has_more %}
-      <a class="mk-action-button" data-variant="link" href="{{ resources_base_url }}&amp;kind={{ resources_depth.kind|urlencode }}&amp;offset={{ resources_depth.next_offset }}">Voir les suivantes <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+      <a class="mk-action-button" data-variant="link" href="{{ resources_base_url }}&amp;kind={{ resources_depth.kind|urlencode }}&amp;offset={{ resources_depth.next_offset }}{% if resources_depth.query %}&amp;q={{ resources_depth.query|urlencode }}{% endif %}">Voir les suivantes <i data-lucide="arrow-right" aria-hidden="true"></i></a>
     {% endif %}
     {% if resources_depth.kind == 'document' %}
       <a class="mk-action-button" data-variant="link" href="{{ resources_documents_url }}">Ouvrir les documents <i data-lucide="arrow-right" aria-hidden="true"></i></a>

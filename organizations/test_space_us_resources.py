@@ -24,7 +24,7 @@ from presentations.models import (
     PresentationThemeVersion,
 )
 from sharing.models import PassportSnapshot, PublicSubjectKind
-from space_assets.models import SpaceDocument
+from space_assets.models import SpaceDocument, SpaceDocumentVersion
 from trust.credential_models import Credential, CredentialType
 
 
@@ -245,6 +245,106 @@ class SpaceUsResourcesTests(TestCase):
         )
         self.client.force_authenticate(viewer)
         self.assertEqual(self.client.get(path).status_code, 404)
+
+    def test_received_titles_searches_authorized_owner_before_paging_and_uses_real_issue_date(self):
+        from datetime import date
+
+        target = SpaceDocument.objects.create(
+            space=self.space, title="Convention alpha certificat",
+            kind="certificate", visibility="internal", created_by=self.owner,
+        )
+        # Synthetic metadata only: this test does not access or certify file bytes.
+        SpaceDocumentVersion.objects.create(
+            document=target, version=1, file="tests/synthetic.bin",
+            mime_type="application/pdf", size=1, content_hash="a" * 64,
+            issued_at=date(2025, 4, 3), created_by=self.owner,
+        )
+        unknown_date = SpaceDocument.objects.create(
+            space=self.space, title="Convention alpha sans date",
+            kind="certificate", visibility="internal", created_by=self.owner,
+        )
+        for i in range(22):
+            SpaceDocument.objects.create(
+                space=self.space, title=f"Autre certificat {i}",
+                kind="certificate", visibility="internal", created_by=self.owner,
+            )
+        secret = SpaceDocument.objects.create(
+            space=self.space, title="Convention alpha confidentielle",
+            kind="certificate", visibility="restricted", created_by=self.owner,
+        )
+        foreign = SpaceDocument.objects.create(
+            space=self.other_space, title="Convention alpha étrangère",
+            kind="certificate", visibility="internal", created_by=self.outsider,
+        )
+        self.client.force_authenticate(self.owner)
+        self.assertNotIn(str(target.pk), {
+            row["id"] for row in self.client.get(self.url + "?kind=received_title").data["items"]
+        })
+        result = self.client.get(self.url, {"kind": "received_title", "q": " alpha "})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result["Cache-Control"], "private, no-store")
+        self.assertEqual(result.data["query"], "alpha")
+        self.assertEqual(result.data["count"], 3)
+        self.assertEqual(result.data["counts"]["received_title"], 25)
+        self.assertEqual(result.data["total_count"], 25)
+        by_id = {row["id"]: row for row in result.data["items"]}
+        self.assertEqual(set(by_id), {str(target.pk), str(unknown_date.pk), str(secret.pk)})
+        self.assertEqual(by_id[str(target.pk)]["issued_at"], "2025-04-03")
+        self.assertIsNone(by_id[str(unknown_date.pk)]["issued_at"])
+        self.assertIsNone(by_id[str(secret.pk)]["issued_at"])
+        self.assertNotIn(str(foreign.pk), str(result.data))
+        self.assertFalse(result.data["has_more"])
+        self.assertEqual(self.client.get(self.url, {"kind": "asset", "q": "alpha"}).status_code, 400)
+
+        viewer = User.objects.create_user(username="us-res-search-viewer", password="x")
+        mandate = grant_space_role(
+            profile=viewer, space=self.space,
+            role=SystemRoleCode.MARKETING, granted_by=self.owner,
+        )
+        self.client.force_authenticate(viewer)
+        allowed = self.client.get(self.url, {"kind": "received_title", "q": "alpha"})
+        self.assertEqual(allowed.status_code, 200, allowed.data)
+        self.assertEqual({row["id"] for row in allowed.data["items"]},
+                         {str(target.pk), str(unknown_date.pk)})
+        self.assertNotIn(str(secret.pk), str(allowed.data))
+        self.assertEqual(allowed.data["count"], 2)
+        revoke_mandate(mandate=mandate, actor=self.owner)
+        self.assertEqual(self.client.get(self.url, {"kind": "received_title", "q": "alpha"}).status_code, 404)
+
+    def test_web_received_document_link_preserves_search_context_and_owner_revalidates(self):
+        from urllib.parse import urlencode
+
+        document = SpaceDocument.objects.create(
+            space=self.space, title="Attestation alpha",
+            kind="certificate", visibility="restricted", created_by=self.owner,
+        )
+        self.client.force_login(self.owner)
+        lens = f"mandate:{self.owner_mandate.pk}"
+        root = reverse("organizations:space-us", kwargs={"slug": self.space.slug})
+        params = {"detail": "resources", "kind": "received_title",
+                  "q": "alpha", "responsibility": lens}
+        page = self.client.get(root, params)
+        self.assertEqual(page.status_code, 200)
+        item = page.context["resources_depth"]["items"][0]
+        owner_url = reverse("organizations:space-document-detail",
+                            kwargs={"slug": self.space.slug, "document_id": document.pk})
+        self.assertTrue(item["web_detail"].startswith(owner_url + "?"))
+        self.assertContains(page, owner_url)
+        library = self.client.get(reverse("organizations:space-documents", kwargs={"slug": self.space.slug}))
+        self.assertEqual(library["Cache-Control"], "private, no-store")
+        detail = self.client.get(item["web_detail"])
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, document.title)
+        self.assertEqual(detail["Cache-Control"], "private, no-store")
+        returned = self.client.get(detail.context["resources_return_url"])
+        self.assertEqual(returned.status_code, 200)
+        self.assertEqual(returned.context["selected_responsibility"]["key"], lens)
+        self.assertEqual(returned.context["resources_depth"]["kind"], "received_title")
+        self.assertEqual(returned.context["resources_depth"]["query"], "alpha")
+        self.assertEqual(returned.context["resources_depth"]["items"][0]["id"], str(document.pk))
+        self.client.logout()
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(item["web_detail"]).status_code, 404)
 
     def test_received_titles_are_a_document_view_without_double_counting(self):
         SpaceDocument.objects.create(

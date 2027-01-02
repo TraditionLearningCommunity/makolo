@@ -140,8 +140,8 @@
 </section>
 {% elif product.transition %}
 <section class="mk-panel px-4 py-4 sm:px-6" aria-labelledby="transition-title">
-  <h2 id="transition-title" class="text-lg font-bold">{{ product.transition.target_name }}</h2>
-  <p class="mt-1 text-sm" style="color:var(--mk-muted)">{{ product.transition.status_label }} · {{ product.transition.status_explanation }}</p>
+  <h2 id="transition-title" class="text-lg font-bold">Dernier changement</h2>
+  <p class="mt-1 text-sm" style="color:var(--mk-muted)">{{ product.transition.target_name }} · {{ product.transition.status_label }} · {{ product.transition.status_explanation }}</p>
 </section>
 {% endif %}
 
@@ -169,7 +169,7 @@
           {% if option.eligibility_explanation %}<p class="mt-1 text-sm" style="color:var(--mk-muted)">{{ option.eligibility_explanation }}</p>{% endif %}
         {% endif %}
       </div>
-      {% if product.can_manage and option.can_request and not product.transition.open %}
+      {% if option.can_request and not product.transition.open %}
         {% if space_slug %}
           <a class="inline-flex min-h-11 items-center text-sm font-semibold" style="color:var(--mk-brand)" href="{% url 'organizations:console-subscription-preview' space_slug option.plan_version_id %}{% if subscription_return_url %}?next={{ subscription_return_url|urlencode }}{% endif %}">Voir les détails</a>
         {% else %}

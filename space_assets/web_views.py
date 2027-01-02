@@ -1,4 +1,6 @@
 """Compact institutional document UX, with current Space authority at every action."""
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from authorization.constants import PermissionCode
@@ -23,7 +25,14 @@ from .services import (
 )
 
 
-class SpaceDocumentsWebView(SpaceWebMixin):
+class _PrivateDocumentWebMixin(SpaceWebMixin):
+    def render_to_response(self, context, **response_kwargs):
+        response = super().render_to_response(context, **response_kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class SpaceDocumentsWebView(_PrivateDocumentWebMixin):
     template_name = "space_assets/library.html"
     space_nav_key = "us"
     space_page_title = "Documents"
@@ -60,7 +69,7 @@ class SpaceDocumentsWebView(SpaceWebMixin):
         return context
 
 
-class SpaceDocumentDetailWebView(SpaceWebMixin):
+class SpaceDocumentDetailWebView(_PrivateDocumentWebMixin):
     template_name = "space_assets/detail.html"
     space_nav_key = "us"
     space_page_title = "Document"
@@ -103,6 +112,28 @@ class SpaceDocumentDetailWebView(SpaceWebMixin):
             eligible.append(journey)
             if len(eligible) >= 20:
                 break
+        resource_kind = self.request.GET.get("kind", "")
+        # This is a return locator, never a grant or a caller-supplied URL.
+        if (
+            self.request.GET.get("from_resources") == "1"
+            and resource_kind in {"document", "received_title"}
+            and (resource_kind != "received_title" or document.kind == "certificate")
+        ):
+            try:
+                resource_offset = int(self.request.GET.get("offset", "0"))
+            except ValueError:
+                resource_offset = 0
+            resource_offset = resource_offset if 0 <= resource_offset <= 100000 else 0
+            return_fields = {
+                "detail": "resources",
+                "kind": resource_kind,
+                "offset": resource_offset,
+                "q": (self.request.GET.get("q") or "").strip()[:120],
+                "responsibility": self.selected_responsibility["key"],
+            }
+            context["resources_return_url"] = reverse(
+                "organizations:space-us", kwargs={"slug": self.space.slug},
+            ) + "?" + urlencode(return_fields)
         context.update({
             "eligible_journeys": eligible,
             "share_rows": grants,
