@@ -66,7 +66,11 @@ void main() {
   test('collective search cannot invoke personal clarification', () async {
     await expectLater(
       repository.clarifySearch(
-        const DiscoveryQuery(text: 'concert', spaceId: 'space-a', spaceSlug: 'space-a'),
+        const DiscoveryQuery(
+          text: 'concert',
+          spaceId: 'space-a',
+          spaceSlug: 'space-a',
+        ),
       ),
       throwsFormatException,
     );

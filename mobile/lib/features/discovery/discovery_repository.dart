@@ -480,7 +480,9 @@ class DiscoveryRepository {
   /// an outbox, or the Profile's projection history.
   Future<DiscoveryClarification> clarifySearch(DiscoveryQuery query) async {
     if (query.isSpace) {
-      throw const FormatException('Clarification indisponible dans ce contexte.');
+      throw const FormatException(
+        'Clarification indisponible dans ce contexte.',
+      );
     }
     const allowed = {
       'q',

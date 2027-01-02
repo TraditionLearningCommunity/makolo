@@ -168,13 +168,18 @@ String spaceWorkReturnRoute({
   bool titleOnly = false,
 }) {
   if (fromCollection && spaceWorkSectionKeys.contains(section)) {
-    final path = '/space/${Uri.encodeComponent(slug)}/work/'
+    final path =
+        '/space/${Uri.encodeComponent(slug)}/work/'
         '${Uri.encodeComponent(section!)}';
     if (query.trim().isEmpty && !titleOnly) return path;
-    return Uri.parse(path).replace(queryParameters: {
-      if (query.trim().isNotEmpty) 'q': query.trim(),
-      if (titleOnly) 'title_only': '1',
-    }).toString();
+    return Uri.parse(path)
+        .replace(
+          queryParameters: {
+            if (query.trim().isNotEmpty) 'q': query.trim(),
+            if (titleOnly) 'title_only': '1',
+          },
+        )
+        .toString();
   }
   return '/space/work';
 }

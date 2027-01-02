@@ -147,76 +147,78 @@ void main() {
     },
   );
 
-  testWidgets('Métier shows exact owner state and only authorized destination', (
-    tester,
-  ) async {
-    final router = GoRouter(
-      initialLocation: '/space/work',
-      routes: [
-        GoRoute(
-          path: '/space/work',
-          builder: (_, _) => Scaffold(
-            body: SpaceWorkSurface(
-              initialQuery: 'Vélo',
-              initialTitleOnly: true,
-              onLoadMore: (_) {},
-              payload: const {
-                'space': {'id': 'space-a', 'slug': 'atelier'},
-                'responsibility': 'all',
-                'archetype': 'commerce',
-                'coverage_state': 'established',
-                'sections': {
-                  'activities': {
-                    'representation': 'Activités',
-                    'items': [
-                      {
-                        'title': 'Vélo réservé',
-                        'state': 'confirmed',
-                        'source': {'kind': 'journey', 'id': 'a'},
-                        'context': {
-                          'owner_state_label': 'Réservation : démarche confirmée',
+  testWidgets(
+    'Métier shows exact owner state and only authorized destination',
+    (tester) async {
+      final router = GoRouter(
+        initialLocation: '/space/work',
+        routes: [
+          GoRoute(
+            path: '/space/work',
+            builder: (_, _) => Scaffold(
+              body: SpaceWorkSurface(
+                initialQuery: 'Vélo',
+                initialTitleOnly: true,
+                onLoadMore: (_) {},
+                payload: const {
+                  'space': {'id': 'space-a', 'slug': 'atelier'},
+                  'responsibility': 'all',
+                  'archetype': 'commerce',
+                  'coverage_state': 'established',
+                  'sections': {
+                    'activities': {
+                      'representation': 'Activités',
+                      'items': [
+                        {
+                          'title': 'Vélo réservé',
+                          'state': 'confirmed',
+                          'source': {'kind': 'journey', 'id': 'a'},
+                          'context': {
+                            'owner_state_label':
+                                'Réservation : démarche confirmée',
+                          },
+                          'capabilities': ['view'],
                         },
-                        'capabilities': ['view'],
-                      },
-                      {
-                        'title': 'Vélo pour examen',
-                        'state': 'confirmed',
-                        'source': {'kind': 'commerce_order', 'id': 'b'},
-                        'context': {'owner_state_label': 'Confirmée'},
-                        'capabilities': [],
-                      },
-                    ],
+                        {
+                          'title': 'Vélo pour examen',
+                          'state': 'confirmed',
+                          'source': {'kind': 'commerce_order', 'id': 'b'},
+                          'context': {'owner_state_label': 'Confirmée'},
+                          'capabilities': [],
+                        },
+                      ],
+                    },
                   },
                 },
-              },
+              ),
             ),
           ),
-        ),
-        GoRoute(
-          path: '/space/:slug/retrieval/:kind/:id',
-          builder: (_, state) => Scaffold(body: Text(state.uri.toString())),
-        ),
-      ],
-    );
-    addTearDown(router.dispose);
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.pumpAndSettle();
-    expect(find.text('Réservation : démarche confirmée'), findsOneWidget);
-    await tester.ensureVisible(find.text('Confirmée'));
-    expect(find.text('Confirmé'), findsNothing);
-    expect(find.text('Voir la commande'), findsNothing);
-    await tester.ensureVisible(find.text('Ouvrir la démarche'));
-    await tester.tap(find.text('Ouvrir la démarche'));
-    await tester.pumpAndSettle();
-    final uri = router.routeInformationProvider.value.uri;
-    expect(uri.path, '/space/atelier/retrieval/journey/a');
-    expect(uri.queryParameters, {
-      'work_section': 'activities',
-      'work_collection': '1',
-      'q': 'Vélo',
-      'title_only': '1',
-    });
-  });
+          GoRoute(
+            path: '/space/:slug/retrieval/:kind/:id',
+            builder: (_, state) => Scaffold(body: Text(state.uri.toString())),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      expect(find.text('Réservation : démarche confirmée'), findsOneWidget);
+      await tester.ensureVisible(find.text('Confirmée'));
+      expect(find.text('Confirmé'), findsNothing);
+      expect(find.text('Voir la commande'), findsNothing);
+      await tester.ensureVisible(find.text('Ouvrir la démarche'));
+      await tester.tap(find.text('Ouvrir la démarche'));
+      await tester.pumpAndSettle();
+      final uri = router.routeInformationProvider.value.uri;
+      expect(uri.path, '/space/atelier/retrieval/journey/a');
+      expect(uri.queryParameters, {
+        'work_section': 'activities',
+        'work_collection': '1',
+        'q': 'Vélo',
+        'title_only': '1',
+      });
+    },
+  );
 
   testWidgets(
     'Commerce preparation is visible only with direct owner capability and all lens',

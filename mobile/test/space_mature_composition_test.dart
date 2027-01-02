@@ -382,73 +382,77 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Pilot distinguishes a partial cohort and inspects only owner references', (
-    tester,
-  ) async {
-    String? opened;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildMakoloTheme(),
-        home: Scaffold(
-          body: SpacePilotSurface(
-            onInspectActivity: (id) => opened = id,
-            payload: const {
-              'capabilities': {'view_financials': false},
-              'sections': {
-                'analytics': {
-                  'state': 'known',
-                  'coverage': {
-                    'kind': 'latest_visible_events',
-                    'limit': 40,
-                    'state': 'partial',
-                    'observed_count': 40,
-                  },
-                  'observed_events': {
-                    'state': 'partial',
-                    'items': [
-                      {
-                        'title': 'Activité autorisée',
-                        'start_at': '2027-01-02T09:00:00Z',
-                        'active_tickets': 2,
-                        'used_tickets': 1,
-                        'confirmed_orders': 1,
-                        'waitlist_waiting': 0,
-                        'work_ref': {'kind': 'activity', 'id': 'a'},
-                      },
-                      {
-                        'title': 'Observation seule',
-                        'active_tickets': 0,
-                        'used_tickets': 0,
-                        'confirmed_orders': 0,
-                        'waitlist_waiting': 0,
-                      },
-                    ],
+  testWidgets(
+    'Pilot distinguishes a partial cohort and inspects only owner references',
+    (tester) async {
+      String? opened;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMakoloTheme(),
+          home: Scaffold(
+            body: SpacePilotSurface(
+              onInspectActivity: (id) => opened = id,
+              payload: const {
+                'capabilities': {'view_financials': false},
+                'sections': {
+                  'analytics': {
+                    'state': 'known',
+                    'coverage': {
+                      'kind': 'latest_visible_events',
+                      'limit': 40,
+                      'state': 'partial',
+                      'observed_count': 40,
+                    },
+                    'observed_events': {
+                      'state': 'partial',
+                      'items': [
+                        {
+                          'title': 'Activité autorisée',
+                          'start_at': '2027-01-02T09:00:00Z',
+                          'active_tickets': 2,
+                          'used_tickets': 1,
+                          'confirmed_orders': 1,
+                          'waitlist_waiting': 0,
+                          'work_ref': {'kind': 'activity', 'id': 'a'},
+                        },
+                        {
+                          'title': 'Observation seule',
+                          'active_tickets': 0,
+                          'used_tickets': 0,
+                          'confirmed_orders': 0,
+                          'waitlist_waiting': 0,
+                        },
+                      ],
+                    },
                   },
                 },
               },
-            },
+            ),
           ),
         ),
-      ),
-    );
-    expect(
-      find.text('40 événements couverts ; d’autres ne sont pas inclus.'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Examiner les événements couverts'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Activité autorisée'));
-    expect(find.textContaining('Accès utilisés : 1'), findsOneWidget);
-    await tester.tap(find.text('Activité autorisée'));
-    expect(opened, 'a');
-    opened = null;
-    await tester.ensureVisible(find.text('Observation seule'));
-    await tester.tap(find.text('Observation seule'));
-    expect(opened, isNull);
-    expect(find.textContaining('Demandes en attente : 0'), findsNWidgets(2));
-    expect(find.text('Le détail de certaines mesures n’est pas établi.'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      );
+      expect(
+        find.text('40 événements couverts ; d’autres ne sont pas inclus.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Examiner les événements couverts'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Activité autorisée'));
+      expect(find.textContaining('Accès utilisés : 1'), findsOneWidget);
+      await tester.tap(find.text('Activité autorisée'));
+      expect(opened, 'a');
+      opened = null;
+      await tester.ensureVisible(find.text('Observation seule'));
+      await tester.tap(find.text('Observation seule'));
+      expect(opened, isNull);
+      expect(find.textContaining('Demandes en attente : 0'), findsNWidgets(2));
+      expect(
+        find.text('Le détail de certaines mesures n’est pas établi.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final width in [360.0, 800.0, 1280.0]) {
     testWidgets('Pilot evidence remains readable at $width with large text', (

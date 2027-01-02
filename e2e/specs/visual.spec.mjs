@@ -133,16 +133,26 @@ async function assertDesktopShellStable(page) {
 test.beforeAll(() => {
   execFileSync('python', ['manage.py', 'prepare_e2e'], { stdio: 'inherit' });
   execFileSync('python', ['manage.py', 'prepare_transport_e2e'], { stdio: 'inherit' });
-  execFileSync('python', ['manage.py', 'prepare_discovery_e2e'], { stdio: 'inherit' });
+  execFileSync('python', ['manage.py', 'prepare_discovery_e2e', '--visual-fixture'], { stdio: 'inherit' });
 });
 
-// Visual fixtures intentionally reset the shared E2E database. Restore downstream
-// domain fixtures after this spec so later tests remain independent from spec order
-// without changing the visual baselines captured here.
+// The visual-only data is deliberately different from the ordinary relative
+// dates. Restore the canonical E2E seed sequence on a fresh reset (no second
+// migrate/collectstatic), so subsequent specs cannot inherit the visual cohort.
 test.afterAll(() => {
-  execFileSync('python', ['manage.py', 'prepare_services_e2e'], { stdio: 'inherit' });
-  execFileSync('python', ['manage.py', 'prepare_subscriptions_e2e'], { stdio: 'inherit' });
-  execFileSync('python', ['manage.py', 'prepare_m8c_e2e'], { stdio: 'inherit' });
+  execFileSync('python', ['manage.py', 'prepare_e2e'], { stdio: 'inherit' });
+  execFileSync('python', ['manage.py', 'shell', '-c',
+    'from accounts.models import User; from authorization.constants import SystemRoleCode; from authorization.services import grant_activity_role; from events.models import Event; scanner = User.objects.get(email="scanner@e2e.makolo.test"); event = Event.objects.select_related("activity", "organizer").get(slug="festival-makolo-e2e"); grant_activity_role(profile=scanner, activity=event.activity, role_code=SystemRoleCode.ACTIVITY_SCANNER, granted_by=event.organizer, source="e2e-fixture")',
+  ], { stdio: 'inherit' });
+  execFileSync('python', ['manage.py', 'shell', '-c',
+    'import importlib; from django.apps import apps; importlib.import_module("authorization.migrations.0015_dossier_scope").seed_dossier_authority(apps, None)',
+  ], { stdio: 'inherit' });
+  for (const command of [
+    'prepare_transport_e2e', 'prepare_discovery_e2e', 'prepare_services_e2e',
+    'prepare_subscriptions_e2e', 'prepare_m2_e2e', 'prepare_m4_e2e', 'prepare_m8c_e2e',
+  ]) {
+    execFileSync('python', ['manage.py', command], { stdio: 'inherit' });
+  }
 });
 
 

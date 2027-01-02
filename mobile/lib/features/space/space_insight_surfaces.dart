@@ -210,10 +210,7 @@ String? _pilotCoverageLabel(Map<String, dynamic>? coverage) {
 /// Event-level rows already projected by Analytics. Separate Work authority
 /// is represented only by a disclosed work_ref, never derived from a count.
 class _ObservedEventRows extends StatelessWidget {
-  const _ObservedEventRows({
-    required this.observation,
-    this.onInspectActivity,
-  });
+  const _ObservedEventRows({required this.observation, this.onInspectActivity});
 
   final Map<String, dynamic> observation;
   final void Function(String activityId)? onInspectActivity;
@@ -244,16 +241,18 @@ class _ObservedEventRows extends StatelessWidget {
                       row[key] is int ? '${row[key]}' : 'Inconnu';
                   return ListTile(
                     title: Text(title),
-                    subtitle: Text([
-                      if (start != null)
-                        'Début : ${labels.formatMediumDate(start)}',
-                      'Accès actifs : ${number('active_tickets')}',
-                      'Accès utilisés : ${number('used_tickets')}',
-                      'Commandes confirmées : ${number('confirmed_orders')}',
-                      'Demandes en attente : ${number('waitlist_waiting')}',
-                      if (id != null && onInspectActivity != null)
-                        'Voir l’activité liée',
-                    ].join('\n')),
+                    subtitle: Text(
+                      [
+                        if (start != null)
+                          'Début : ${labels.formatMediumDate(start)}',
+                        'Accès actifs : ${number('active_tickets')}',
+                        'Accès utilisés : ${number('used_tickets')}',
+                        'Commandes confirmées : ${number('confirmed_orders')}',
+                        'Demandes en attente : ${number('waitlist_waiting')}',
+                        if (id != null && onInspectActivity != null)
+                          'Voir l’activité liée',
+                      ].join('\n'),
+                    ),
                     trailing: id != null && onInspectActivity != null
                         ? const Icon(Icons.chevron_right_rounded)
                         : null,

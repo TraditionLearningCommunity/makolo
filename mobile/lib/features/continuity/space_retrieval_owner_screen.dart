@@ -213,7 +213,8 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
     }
     return {
       'title': item!['title'],
-      'type': spaceText(spaceMap(item['context'])?['work_label']) ?? _depthTitle,
+      'type':
+          spaceText(spaceMap(item['context'])?['work_label']) ?? _depthTitle,
       'status': item['state'],
       'summary': item['summary'],
       'timing': item['timing'],
@@ -347,7 +348,9 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
       'summary': activity is Map ? activity['title'] : null,
       'timing': payload['cancelled_at'],
       'context': {
-        'owner_state_label': spaceMap(selected?['context'])?['owner_state_label'],
+        'owner_state_label': spaceMap(
+          selected?['context'],
+        )?['owner_state_label'],
       },
       'owner_depth': selected?['owner_depth'],
       'space_archetype': work['archetype'],
@@ -485,8 +488,8 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
                     MakoloDetailHeader(
                       title: spaceText(data['title']) ?? 'Détail',
                       eyebrow: spaceText(data['type']),
-                      subtitle: spaceText(data['summary']) ==
-                              spaceText(data['title'])
+                      subtitle:
+                          spaceText(data['summary']) == spaceText(data['title'])
                           ? null
                           : spaceText(data['summary']),
                       status: ownerStateLabel == null
@@ -675,14 +678,17 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
                     if (activityRoute != null)
                       ListTile(
                         title: Text(
-                          spaceText(activity?['title']) == spaceText(data['title'])
+                          spaceText(activity?['title']) ==
+                                  spaceText(data['title'])
                               ? 'Voir l’activité liée'
-                              : spaceText(activity?['title']) ?? 'Activité liée',
+                              : spaceText(activity?['title']) ??
+                                    'Activité liée',
                         ),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () {
                           final criteria = GoRouterState.of(context)
-                              .uri.queryParameters;
+                              .uri
+                              .queryParameters;
                           final linked = Uri.parse(activityRoute);
                           final fields = {
                             ...linked.queryParameters,
@@ -693,9 +699,13 @@ class _SpaceRetrievalOwnerScreenState extends State<SpaceRetrievalOwnerScreen> {
                                 criteria['title_only'] == '1')
                               'title_only': '1',
                           };
-                          context.push(fields.isEmpty
-                              ? activityRoute
-                              : linked.replace(queryParameters: fields).toString());
+                          context.push(
+                            fields.isEmpty
+                                ? activityRoute
+                                : linked
+                                      .replace(queryParameters: fields)
+                                      .toString(),
+                          );
                         },
                       ),
                     if (data['presentation']

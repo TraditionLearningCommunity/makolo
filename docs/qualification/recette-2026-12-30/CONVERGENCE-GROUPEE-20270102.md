@@ -175,3 +175,31 @@ Deux hunks Resources sur le même SpaceWebViews base (indices 273–274 et inser
 | `docs/qualification/recette-2026-12-30/LOT-PILOTER-COUVERTURE-ET-INSPECTION.md` | `e966a000fb7c1d33de6ba74cf054515d327a5be4` | Trim whitespace uniquement |
 
 Compléter la liste Django précédente par `organizations.test_space_us_resources` et `subscriptions.test_s6_product_ux` (SQLite frais puis PG, owner permissions et refus). Compléter la recette navigateur par `specs/subscriptions-v1.spec.mjs` et les comparaisons visuelles strictes existantes sans mise à jour automatique. Le lot Resources n'a pas de changement Flutter. Une qualification groupée sur ce code reste à exécuter ; l'intermédiaire permet ce travail pendant la réception finale des preuves documentaires. Aucun mouvement de ref.
+
+## Réception du cutoff et consolidation finale
+
+Ressources : candidat final `1fc9f1bb16d254a350e25ea76710d6dcc94b05ed` (rapport ajouté, mêmes sept fichiers code que 40c0993). Rejeu réel **8/8 SQLite PASS**, zéro skip/échec/erreur, 3,903 s hors migrations, Django check conforme ; après le RED 7/8 qui révélait l'absence de Cache-Control au détail document. Voir [preuve et limites](SP-RES-CONTINUATION-CANDIDAT.md) : overlays exacts des sept fichiers, reste de copie non exhaustivement attesté, donc requalification groupée. Le code de cet intermédiaire est inchangé par cette réception de preuve.
+
+Format officiel Dart 3.13.3 par le coordinateur sur le candidat `2e3a9d0b7d93f42e7119067508b869e8b9e10f62` (parent du premier groupe fb6bf68). Dix blobs modifiés exclusivement par le formatter, lockfile intact. Le contrôle analyze et les tests runtime s'effectuent sur ces mêmes octets, ne pas leur attribuer un succès avant résultat réel.
+
+Contrôle visuel Discovery : [rapport de fixture](DISCOVERY-VISUAL-FIXTURE-20270102.md). Images exactes de l'artefact officiel examinées par le coordinateur ; le changement observé de cohortes dates/variantes explique le delta de hauteur. Un mode E2E visuel seul, à date future fixe et une occurrence, est ajouté sans toucher la préparation fonctionnelle relative aux deux dates. Après le spec, reset puis restauration de la préparation canonique E2E complète, ni migrations ni collectstatic répétés. Les baselines et comparateurs restent inchangés jusqu'à revue des nouvelles images. L'exécution ciblée visuelle reste à établir. Ajouter `discovery.test_visual_fixture_schedule` au groupe Django ; les tests ordinaires Discovery gardent leur propre fixture.
+
+| Chemin ajouté/remplacé après l'intermédiaire | Blob exact | Provenance |
+|---|---|---|
+| `mobile/lib/features/continuity/space_retrieval_owner_screen.dart` | `d03ba753581dd0989dd16d025fdad3c5c010ee1e` | Dart formatter root 2e3a9d0 |
+| `mobile/lib/features/discovery/discovery_repository.dart` | `6415df6b24890ca861b46ea2e43a4201adfa4667` | Dart formatter root 2e3a9d0 |
+| `mobile/lib/features/space/space_insight_surfaces.dart` | `03035cd5b1bd3989ec46d5c367d2962c87157dd3` | Dart formatter root 2e3a9d0 |
+| `mobile/lib/presentation/contracts/space_presentation.dart` | `8f2ec27234b51cb0541d51b0c34441b1c4acad3d` | Dart formatter root 2e3a9d0 |
+| `mobile/lib/presentation/possibilities/discovery_possibility_unit.dart` | `7d96cb2b66ef5acb96e00952d21fd0fb8554181c` | Dart formatter root 2e3a9d0 |
+| `mobile/test/discovery_account_scope_test.dart` | `3ee390a0ce6bfa9582d4ddf853dbe822c779205b` | Dart formatter root 2e3a9d0 |
+| `mobile/test/discovery_c5_connected_actions_test.dart` | `e5ea9bd0a2d8d10457cb1343ae5a466ae679c9cd` | Dart formatter root 2e3a9d0 |
+| `mobile/test/discovery_search_layout_test.dart` | `91f37e63b8daf924bda42b0096cf32c6181e8e83` | Dart formatter root 2e3a9d0 |
+| `mobile/test/space_mature_composition_test.dart` | `09a0f60ca02af4f0b403ff3739f7ca31430457f1` | Dart formatter root 2e3a9d0 |
+| `mobile/test/space_work_surface_test.dart` | `88fad584ee1bda49d4fd2627184500592b55127a` | Dart formatter root 2e3a9d0 |
+| `discovery/management/commands/prepare_discovery_e2e.py` | `6877ff7cf750ec3d19369ef8c78f7eee05f71d1c` | Correction fixture visuelle |
+| `e2e/specs/visual.spec.mjs` | `7eaaec05100d68349c00fcd09772a5b740ff41ce` | Correction fixture visuelle |
+| `discovery/test_visual_fixture_schedule.py` | `b288a4e617575f9e05f0629629dc33a72b25b8f2` | Correction fixture visuelle |
+| `docs/qualification/recette-2026-12-30/DISCOVERY-VISUAL-FIXTURE-20270102.md` | `6acf940f0a573f92cf9ed6a3fd5a3c21b465a603` | Correction fixture visuelle |
+| `docs/qualification/recette-2026-12-30/SP-RES-CONTINUATION-CANDIDAT.md` | `16463a488e9be2d0de704b92ec13d68da7e78fdc` | Preuve Resources 1fc9f1b |
+
+Ce tableau complète, sans effacer les manifestes historiques du regroupement et de l'intermédiaire, la liste définitive du cutoff. Aucun autre chantier en cours n'est inclus ; pas de test affaibli, pas de nouvelle release. CI du parent 5f9098c : 18 workflows verts ; centrale comporte les trois échecs E2E documentés, correctifs ciblés préparés mais non attestés sur le nouveau groupe.

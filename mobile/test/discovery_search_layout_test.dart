@@ -90,7 +90,10 @@ void main() {
         profileId: 'profile-a',
         api: api,
         sync: SyncEngine(
-          api: api, store: store, database: database, profileId: 'profile-a',
+          api: api,
+          store: store,
+          database: database,
+          profileId: 'profile-a',
         ),
       );
       await PresentationHarness.pump(
@@ -101,7 +104,9 @@ void main() {
         child: DiscoverySearchScreen(
           repository: discovery,
           initialQuery: const DiscoveryQuery(
-            text: 'concert', spaceId: 'space-a', spaceSlug: 'space-a',
+            text: 'concert',
+            spaceId: 'space-a',
+            spaceSlug: 'space-a',
           ),
           onOpenActivity: (_) {},
           onOpenItem: (_, _) {},
@@ -109,11 +114,20 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('discover-search-field')), findsOneWidget);
-      expect(find.byKey(const Key('discover-search-categories')), findsOneWidget);
-      expect(find.byKey(const Key('discover-search-filter-toggle')), findsOneWidget);
+      expect(
+        find.byKey(const Key('discover-search-categories')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('discover-search-filter-toggle')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('discover-search-clarify')), findsNothing);
       expect(find.byKey(const Key('discover-search-sources')), findsNothing);
-      expect(find.text('Frais possibles selon le service connecté.'), findsNothing);
+      expect(
+        find.text('Frais possibles selon le service connecté.'),
+        findsNothing,
+      );
       expect(discovery.activeExploration.isSpace, isTrue);
       expect(tester.takeException(), isNull);
     },

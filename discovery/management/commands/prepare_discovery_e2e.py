@@ -1,4 +1,4 @@
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -30,14 +30,34 @@ from transport.services import (
 
 
 TZ = ZoneInfo("Africa/Lubumbashi")
+# Keep the visual fixture before the existing fixed Transport dates.
+VISUAL_DISCOVERY_DAY = date(2031, 6, 14)
+
+
+def discovery_fixture_days(*, today, visual_fixture=False):
+    if visual_fixture:
+        if today >= VISUAL_DISCOVERY_DAY:
+            raise CommandError("La date de recette visuelle fixe doit être renouvelée explicitement.")
+        return (VISUAL_DISCOVERY_DAY,)
+    tomorrow = today + timedelta(days=1)
+    return (tomorrow, tomorrow + timedelta(days=1))
 
 
 class Command(BaseCommand):
     help = "Prepare clock-relative, multi-vertical Discovery fixtures for Playwright."
 
+    def add_arguments(self, parser):
+        parser.add_argument("--visual-fixture", action="store_true", help="Use the fixed visual-only Discovery cohort")
+
     def handle(self, *args, **options):
         if not getattr(settings, "IS_E2E", False):
             raise CommandError("prepare_discovery_e2e est réservé à DJANGO_ENV=e2e.")
+
+        # Ordinary E2E keeps both potential "tomorrow" dates, including
+        # midnight rollover. Only the separate visual cohort is fixed.
+        fixture_days = discovery_fixture_days(
+            today=timezone.localdate(timezone=TZ), visual_fixture=options["visual_fixture"],
+        )
 
         owner = User.objects.get(username="e2e-owner")
         event_space = Organization.objects.get(name="Makolo E2E Events")
@@ -47,11 +67,6 @@ class Command(BaseCommand):
         event_place.timezone = "Africa/Lubumbashi"
         event_place.save(update_fields=["latitude", "longitude", "timezone", "updated_at"])
 
-        tomorrow = timezone.localdate(timezone=TZ) + timedelta(days=1)
-        # The finite E2E run can cross Lubumbashi midnight after seeding.
-        # Keep distinct occurrences on both possible "tomorrow" dates;
-        # Discovery must still select only the requested local day.
-        fixture_days = (tomorrow, tomorrow + timedelta(days=1))
         category = EventCategory.objects.get(name="Culture E2E")
         activity = Activity.objects.create(
             space=event_space,

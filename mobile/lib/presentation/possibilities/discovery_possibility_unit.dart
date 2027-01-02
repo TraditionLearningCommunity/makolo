@@ -1572,8 +1572,8 @@ class _DiscoveryPossibilityUnitState extends State<DiscoveryPossibilityUnit> {
         widget.allowOwnerActions &&
         ((widget.onSave != null && canToggle) ||
             (widget.allowSavePrompt && widget.onSignIn != null));
-    final showSave = saveAvailable ||
-        (widget.allowOwnerActions && _confirmedSaved != null);
+    final showSave =
+        saveAvailable || (widget.allowOwnerActions && _confirmedSaved != null);
     final savePhase = _saving
         ? MakoloActionPhase.processing
         : _saveFailed
