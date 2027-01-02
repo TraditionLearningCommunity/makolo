@@ -3,6 +3,8 @@
 Technical BASEs and all feature values are the existing Subscription truth.
 No new plan, price, capability or persistent usage counter is required.
 """
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import TestCase
@@ -43,6 +45,66 @@ class RuntimeFeatureEnforcementTests(TestCase):
             feature=FeatureDefinition.objects.get(code=feature_code),
             value=value, reason="Test enforcement owner", **args,
         )
+
+    def test_creation_resolves_actual_owning_subject_gate_once(self):
+        with patch("activities.services.resolve_entitlement", wraps=resolve_entitlement) as gate:
+            personal = create_activity(
+                owner_profile=self.owner, created_by=self.owner, title="Single personal gate",
+            )
+            collective = create_activity(
+                space=self.space, created_by=self.owner, title="Single Space gate",
+            )
+        self.assertEqual(personal.owner_profile_id, self.owner.pk)
+        self.assertEqual(collective.space_id, self.space.pk)
+        self.assertEqual(
+            [(args[0].pk, args[1]) for args, kwargs in gate.call_args_list],
+            [(self.owner.pk, "activities.create"), (self.space.pk, "activities.create")],
+        )
+
+    def test_team_admission_uses_one_real_quota_gate_and_preserves_existing_profile(self):
+        # Observe actual resolver evaluation; wraps preserves the real decision.
+        self.grant(self.space, "team.members", 2)
+        with patch("organizations.team_entitlement.resolve_entitlement", wraps=resolve_entitlement) as owner_gate:
+            with patch("subscriptions.entitlements.resolve_entitlement", wraps=resolve_entitlement) as duplicate:
+                admitted = add_or_update_member(
+                    organization=self.space, actor=self.owner, user=self.second,
+                    role=SystemRoleCode.SPACE_ADMIN,
+                )
+                self.assertEqual(admitted.status, TeamMembershipStatus.ACTIVE)
+                add_or_update_member(
+                    organization=self.space, actor=self.owner, user=self.second,
+                    role=SystemRoleCode.FINANCE,
+                )
+        self.assertEqual(
+            [(args[0].pk, args[1]) for args, kwargs in owner_gate.call_args_list],
+            [(self.space.pk, "team.members")],
+        )
+        self.assertFalse(any(
+            len(args) > 1 and args[1] == "team.members"
+            for args, kwargs in duplicate.call_args_list
+        ))
+        self.assertEqual(resolve_entitlement(self.space, "team.members").usage, 2)
+        with self.assertRaises(ValidationError):
+            add_or_update_member(
+                organization=self.space, actor=self.owner, user=self.third,
+                role=SystemRoleCode.SPACE_ADMIN,
+            )
+
+    def test_missing_canonical_subscription_cannot_admit_new_profile(self):
+        # Deliberate missing state in an isolated synthetic fixture only.
+        # No user-facing deletion or recovery path is implied.
+        from subscriptions.runtime_models import Subscription
+        Subscription.objects.filter(space=self.space).delete()
+        self.assertFalse(Subscription.objects.filter(space=self.space).exists())
+        with self.assertRaisesMessage(ValidationError, "Subscription canonique"):
+            add_or_update_member(
+                organization=self.space, actor=self.owner, user=self.second,
+                role=SystemRoleCode.SPACE_ADMIN,
+            )
+        self.assertFalse(TeamMembership.objects.filter(
+            team__organization=self.space, user=self.second,
+            status=TeamMembershipStatus.ACTIVE,
+        ).exists())
 
     def test_activity_creation_uses_owning_subject_not_acting_profile(self):
         self.grant(self.owner, "activities.create", False)
