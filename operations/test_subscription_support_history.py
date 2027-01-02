@@ -3,7 +3,9 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -142,21 +144,30 @@ class SubscriptionSupportHistoryTests(TestCase):
         normal = self.client.get(self.url, {"transitions_page": 2, "billing_page": 2})
         self.assertContains(normal, f"transition_focus={transitions[0].pk}")
         self.assertContains(normal, "Examiner la demande rattachée")
-        focused = self.client.get(self.url, {"transition_focus": transitions[0].pk,
-            "transitions_page": 2, "billing_page": 2})
+        with CaptureQueriesContext(connection) as queries:
+            focused = self.client.get(self.url, {"transition_focus": transitions[0].pk,
+                "transitions_page": 2, "billing_page": 2})
+        sql = " ".join(query["sql"] for query in queries.captured_queries)
+        self.assertNotIn('"payments_payment"', sql)
+        self.assertNotIn('"payments_paymentevidence"', sql)
         self.assertEqual([row.pk for row in focused.context["transitions"]], [transitions[0].pk])
         self.assertEqual([row.pk for row in focused.context["billing_links"]], [links[0].pk])
         self.assertContains(focused, "satisfaction enregistrée le")
         self.assertContains(focused, "ne constitue pas une preuve de transaction")
         self.assertEqual(focused.context["billing_links"][0].obligation.status, PaymentObligationStatus.SATISFIED)
         self.assertContains(focused, "Voir toutes les demandes et obligations")
+        self.assertContains(focused, 'href="?transitions_page=1&amp;billing_page=1#subscription-transitions-title"')
         self.assertNotContains(focused, str(links[1].pk))
         waived = self.client.get(self.url, {"transition_focus": transitions[1].pk})
         self.assertEqual([row.pk for row in waived.context["billing_links"]], [links[1].pk])
         self.assertEqual(waived.context["billing_links"][0].obligation.status, PaymentObligationStatus.WAIVED)
         self.assertNotContains(waived, "satisfaction enregistrée le")
         self.assertContains(waived, "Dispensée")
-        first = self.client.get(self.url)
+        with CaptureQueriesContext(connection) as normal_queries:
+            first = self.client.get(self.url)
+        billing_sql = [row["sql"] for row in normal_queries.captured_queries
+            if 'FROM "subscriptions_subscriptionbillingobligation"' in row["sql"]]
+        self.assertEqual(len(billing_sql), 2)  # count + bounded page, not one per row
         self.assertContains(first, "Aucune transition rattachée.")
         self.assertIn(isolated_link.pk, [row.pk for row in first.context["billing_links"]])
         free, _ = self.plan("f06.focus.free")
