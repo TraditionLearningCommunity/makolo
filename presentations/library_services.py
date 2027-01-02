@@ -55,10 +55,11 @@ def _theme_selectable(actor, version, activity):
 
 @transaction.atomic
 def activate_template_version(*, actor, version):
-    version = PresentationTemplateVersion.objects.select_for_update().select_related(
-        "template", "template__owner_space"
-    ).get(pk=version.pk)
-    template = version.template
+    # Match the owner publication lock order: version, then its template.
+    # owner_space is optional and must not participate in a joined FOR UPDATE.
+    version = PresentationTemplateVersion.objects.select_for_update(of=("self",)).get(pk=version.pk)
+    template = PresentationTemplate.objects.select_for_update().get(pk=version.template_id)
+    version.template = template
     if template.owner_profile_id == getattr(actor, "pk", None):
         pass
     elif template.owner_space_id is not None:
