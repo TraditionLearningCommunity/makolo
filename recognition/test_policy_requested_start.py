@@ -18,7 +18,7 @@ from recognition.draft_edit_services import draft_schedule_review, edit_policy_r
 from recognition.governance_services import (policy_configuration_fingerprint, policy_draft_preparation_review,
     policy_publication_review, prepare_policy_draft, publish_policy_for_actor, record_policy_simulation)
 from recognition.models import PolicyStatus, RecognitionCursor, RecognitionLedgerEntry, RecognitionPolicy, RecognitionSignal
-from recognition.runtime import active_policy, policy_for_fact
+from recognition.runtime import active_policy, activate_due_policy, policy_for_fact
 from recognition.test_policy_draft_preparation import make_reference
 
 
@@ -95,10 +95,20 @@ class PolicyRequestedStartTests(TestCase):
         self.policy.refresh_from_db()
         self.assertEqual(self.policy.status, PolicyStatus.SCHEDULED)
         self.assertEqual(self.policy.effective_from, now + timedelta(hours=48))
-        self.assertEqual(policy_for_fact(at=self.policy.effective_from-timedelta(microseconds=1)), self.source)
-        self.assertEqual(policy_for_fact(at=self.policy.effective_from), self.policy)
         self.assertEqual(active_policy(at=now), self.source)
         self.assertEqual(self.client.get(self.edit).status_code, 404)
+        # Scheduling is not activation. Owner waits until its cursor has
+        # completed the window at the effective boundary, even when due.
+        cursor = RecognitionCursor.objects.get(pk="recognition-v1")
+        self.assertEqual(activate_due_policy(now=self.policy.effective_from, cursor=cursor), self.source)
+        self.assertEqual(policy_for_fact(at=self.policy.effective_from), self.source)
+        cursor.last_completed_end = self.policy.effective_from
+        cursor.save(update_fields=["last_completed_end"])
+        self.assertEqual(activate_due_policy(now=self.policy.effective_from, cursor=cursor), self.policy)
+        self.policy.refresh_from_db()
+        self.assertEqual(self.policy.status, PolicyStatus.ACTIVE)
+        self.assertEqual(policy_for_fact(at=self.policy.effective_from-timedelta(microseconds=1)), self.source)
+        self.assertEqual(policy_for_fact(at=self.policy.effective_from), self.policy)
         self.assertEqual(RecognitionLedgerEntry.objects.count(), ledger)
         self.assertEqual(RecognitionSignal.objects.count(), signals)
         audits = OperationsAuditLog.objects.filter(action="recognition.policy_requested_start_edited",
