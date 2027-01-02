@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:math';
 
 import '../../app/runtime/actor_context.dart';
 import '../../app/runtime/app_runtime.dart';
 import '../../auth/token_store.dart';
 import '../../network/api_error.dart';
+import '../../repositories/draft_repository.dart';
 
 const personalActivitiesPath = 'api/v1/activities/personal/';
 const personalScannerDatesPath = 'api/v1/scanner/personal-occurrences/';
@@ -117,6 +119,31 @@ class PersonalActivityCreation {
   final Map<String, String> fields;
 }
 
+/// Metadata only. The stored command is revealed by an explicit, session-bound
+/// review, never by opening the creation route.
+class PersonalActivityPending {
+  const PersonalActivityPending._(
+    this._record, {
+    required this.canReview,
+    required this.canRetry,
+  });
+
+  final StoredLocalDraft _record;
+  final bool canReview;
+  final bool canRetry;
+}
+
+class PersonalActivityJournalUnavailable implements Exception {
+  const PersonalActivityJournalUnavailable();
+}
+
+/// Django confirmed the item, but the local reference could not be removed.
+/// A later review must not silently turn that reference into a new command.
+class PersonalActivityReceiptRetained implements Exception {
+  const PersonalActivityReceiptRetained(this.item);
+  final PersonalActivityItem item;
+}
+
 String _creationReference() {
   final random = Random.secure();
   final bytes = List<int>.generate(16, (_) => random.nextInt(256));
@@ -129,8 +156,9 @@ String _creationReference() {
       '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
 
-/// The owner explicitly sends no-store. Nothing here persists potentially
-/// revoked mandate data, and no mutation is queued for replay.
+/// The owner explicitly sends no-store. Only user-authored creation fields may
+/// be retained in the existing local draft store; no owner projections, secrets
+/// or automatic replay are persisted.
 class PersonalActivityOwner {
   const PersonalActivityOwner(this.runtime);
   final AppRuntime runtime;
@@ -245,36 +273,267 @@ class PersonalActivityOwner {
     );
   }
 
-  Future<PersonalActivityItem> submitCreation(
-    PersonalActivityCreation intent,
+  static const _journalOwner = 'Activity';
+  static const _journalKind = 'activity.personal.creation';
+  static const _journalResource = 'personal';
+  static const _fieldNames = {
+    'title',
+    'short_description',
+    'description',
+    'visibility',
+  };
+
+  bool get hasCreationJournal =>
+      runtime.drafts != null || runtime.database != null;
+
+  DraftRepository get _journal {
+    final repository = runtime.drafts;
+    if (repository == null ||
+        repository.profileId != profileId ||
+        (runtime.database != null &&
+            !identical(runtime.database, repository.database)) ||
+        (runtime.session?.localSessionId?.isEmpty ?? true)) {
+      throw const PersonalActivityJournalUnavailable();
+    }
+    return repository;
+  }
+
+  String get _journalId => 'activity:personal:create:$profileId';
+
+  Future<StoredLocalDraft?> _readJournal(DraftRepository repository) =>
+      repository.read(
+        owner: _journalOwner,
+        resourceKind: _journalKind,
+        resourceId: _journalResource,
+      );
+
+  bool _sameRecord(StoredLocalDraft? current, StoredLocalDraft expected) =>
+      current != null &&
+      current.draftId == expected.draftId &&
+      current.updatedAt == expected.updatedAt &&
+      jsonEncode(current.payload) == jsonEncode(expected.payload);
+
+  Map<String, String>? _journalFields(StoredLocalDraft record) {
+    final payload = record.payload;
+    final reference = payload['reference'];
+    if (record.draftId != _journalId ||
+        payload.length != _fieldNames.length + 3 ||
+        payload['lineage'] != runtime.session?.localSessionId ||
+        reference is! String ||
+        !RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        ).hasMatch(reference) ||
+        !const {'pending', 'review_required'}.contains(payload['state']) ||
+        !_fieldNames.every((key) => payload[key] is String)) {
+      return null;
+    }
+    final fields = {for (final key in _fieldNames) key: payload[key] as String};
+    if (fields['title']!.trim().isEmpty ||
+        !const {
+          'private',
+          'public',
+          'unlisted',
+        }.contains(fields['visibility']) ||
+        fields.values.any((value) => value != value.trim())) {
+      return null;
+    }
+    return fields;
+  }
+
+  Future<PersonalActivityPending?> pendingCreation() async {
+    await check();
+    if (!hasCreationJournal) return null;
+    final record = await _readJournal(_journal);
+    await check();
+    if (record == null) return null;
+    final valid = _journalFields(record) != null;
+    return PersonalActivityPending._(
+      record,
+      canReview: valid,
+      canRetry: valid && record.payload['state'] == 'pending',
+    );
+  }
+
+  Future<PersonalActivityCreation> reviewCreation(
+    PersonalActivityPending pending,
   ) async {
+    await check();
+    final record = await _readJournal(_journal);
+    await check();
+    if (!_sameRecord(record, pending._record)) {
+      throw const PersonalActivityJournalUnavailable();
+    }
+    final current = record!;
+    final fields = _journalFields(current);
+    if (fields == null) throw const PersonalActivityJournalUnavailable();
+    return PersonalActivityCreation._(
+      runtime,
+      runtime.session!,
+      profileId,
+      current.payload['reference'] as String,
+      fields,
+    );
+  }
+
+  /// Removes only this exact local Activity slot, never a server Activity.
+  Future<void> withdrawCreation(PersonalActivityPending pending) async {
+    await check();
+    await _removeJournal(pending._record);
+    await check();
+  }
+
+  Map<String, dynamic> _journalPayload(
+    PersonalActivityCreation intent,
+    String state,
+  ) => {
+    'lineage': intent.session.localSessionId,
+    'reference': intent.reference,
+    'state': state,
+    ...intent.fields,
+  };
+
+  Future<StoredLocalDraft> _reserveCreation(
+    PersonalActivityCreation intent, {
+    required bool resume,
+  }) async {
+    final repository = _journal;
+    try {
+      return await repository.database.transaction(() async {
+        final prior = await _readJournal(repository);
+        if (prior != null) {
+          final fields = _journalFields(prior);
+          if (!resume ||
+              fields == null ||
+              prior.payload['reference'] != intent.reference ||
+              prior.payload['state'] != 'pending' ||
+              !_fieldNames.every((key) => fields[key] == intent.fields[key])) {
+            throw const PersonalActivityJournalUnavailable();
+          }
+          return prior;
+        }
+        if (resume) throw const PersonalActivityJournalUnavailable();
+        await repository.saveLocal(
+          draftId: _journalId,
+          owner: _journalOwner,
+          resourceKind: _journalKind,
+          resourceId: _journalResource,
+          payload: _journalPayload(intent, 'pending'),
+        );
+        final saved = await _readJournal(repository);
+        if (saved == null || _journalFields(saved) == null) {
+          throw const PersonalActivityJournalUnavailable();
+        }
+        return saved;
+      });
+    } on Object {
+      throw const PersonalActivityJournalUnavailable();
+    }
+  }
+
+  Future<void> _removeJournal(StoredLocalDraft expected) async {
+    final repository = _journal;
+    await repository.database.transaction(() async {
+      final current = await _readJournal(repository);
+      if (!_sameRecord(current, expected)) {
+        throw const PersonalActivityJournalUnavailable();
+      }
+      await repository.delete(
+        owner: _journalOwner,
+        resourceKind: _journalKind,
+        resourceId: _journalResource,
+      );
+    });
+  }
+
+  Future<void> _blockJournal(StoredLocalDraft expected) async {
+    final repository = _journal;
+    await repository.database.transaction(() async {
+      final current = await _readJournal(repository);
+      if (!_sameRecord(current, expected)) {
+        throw const PersonalActivityJournalUnavailable();
+      }
+      await repository.saveLocal(
+        draftId: expected.draftId,
+        owner: _journalOwner,
+        resourceKind: _journalKind,
+        resourceId: _journalResource,
+        payload: {...expected.payload, 'state': 'review_required'},
+      );
+    });
+  }
+
+  Future<PersonalActivityItem> submitCreation(
+    PersonalActivityCreation intent, {
+    bool resume = false,
+  }) async {
     await check();
     if (!identical(intent.runtime, runtime) ||
         intent.profileId != profileId ||
         !intent.session.sameLineage(runtime.session)) {
       throw const MakoloRequestCancelled();
     }
-    final response = await runtime.api!.postForSession(
-      personalActivitiesPath,
-      expectedSession: intent.session,
-      body: {...intent.fields, 'creation_id': intent.reference},
-    );
+    // Persist BEFORE any mutation. A failed write blocks the POST, while a
+    // cold restart may only offer an explicit review of the exact reference.
+    final stored = hasCreationJournal
+        ? await _reserveCreation(intent, resume: resume)
+        : null;
     await check();
-    final item = PersonalActivityItem.fromJson(
-      response.jsonObject(),
-      profileId,
-    );
-    if (!const {201, 200}.contains(response.statusCode) ||
-        item.relationship != 'owner' ||
-        item.ownerProfileId != intent.profileId ||
-        item.state != 'draft' ||
-        item.draft == null ||
-        item.title != intent.fields['title'] ||
-        item.shortDescription != intent.fields['short_description'] ||
-        item.description != intent.fields['description'] ||
-        item.visibility != intent.fields['visibility']) {
-      throw const FormatException('Confirmation de création incohérente');
+    late final PersonalActivityItem item;
+    try {
+      final response = await runtime.api!.postForSession(
+        personalActivitiesPath,
+        expectedSession: intent.session,
+        body: {...intent.fields, 'creation_id': intent.reference},
+      );
+      await check();
+      item = PersonalActivityItem.fromJson(response.jsonObject(), profileId);
+      if (!const {201, 200}.contains(response.statusCode) ||
+          item.relationship != 'owner' ||
+          item.ownerProfileId != intent.profileId ||
+          item.state != 'draft' ||
+          item.draft == null ||
+          item.title != intent.fields['title'] ||
+          item.shortDescription != intent.fields['short_description'] ||
+          item.description != intent.fields['description'] ||
+          item.visibility != intent.fields['visibility']) {
+        throw const FormatException('Confirmation de création incohérente');
+      }
+    } on MakoloApiError catch (error) {
+      if (stored != null) {
+        try {
+          if (error.statusCode == 400 && !resume) {
+            await _removeJournal(stored);
+          } else if (const {
+            400,
+            401,
+            403,
+            404,
+            409,
+          }.contains(error.statusCode)) {
+            await _blockJournal(stored);
+          }
+        } on Object {
+          throw const PersonalActivityJournalUnavailable();
+        }
+      }
+      rethrow;
     }
+    if (stored != null) {
+      try {
+        await _removeJournal(stored);
+      } on Object {
+        // If only deletion failed, preserve a review-only reference. If the
+        // entire store is unavailable, the previous pending record survives;
+        // a cold restart still cannot replay it without an explicit gesture.
+        try {
+          await _blockJournal(stored);
+        } on Object {
+          // Keep the exact server acknowledgement, even on local IO failure.
+        }
+        throw PersonalActivityReceiptRetained(item);
+      }
+    }
+    await check();
     return item;
   }
 
@@ -286,6 +545,11 @@ class PersonalActivityOwner {
     required String visibility,
   }) async {
     await check();
+    if (existing == null && hasCreationJournal) {
+      throw StateError(
+        'Durable creation requires prepareCreation and submitCreation',
+      );
+    }
     final body = {
       'title': title.trim(),
       'short_description': shortDescription.trim(),

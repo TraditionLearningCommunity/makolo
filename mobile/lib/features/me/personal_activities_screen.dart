@@ -410,13 +410,20 @@ class _PersonalActivityEditorScreenState
   PersonalActivityItem? _existing;
   PersonalActivityCreation? _creation;
   bool _retryCreation = false;
+  PersonalActivityPending? _pendingCreation;
+  bool _journalReadFailed = false;
+  bool _receiptRetained = false;
   bool _busy = false, _attempted = false, _invalidated = false;
   String? _message;
   @override
   void initState() {
     super.initState();
     widget.runtime.actorContext?.addListener(_actorChanged);
-    if (widget.id != null) _load();
+    if (widget.id != null) {
+      _load();
+    } else if (_owner.hasCreationJournal) {
+      _inspectCreation();
+    }
   }
 
   void _actorChanged() {
@@ -428,6 +435,7 @@ class _PersonalActivityEditorScreenState
         _description.clear();
         _existing = null;
         _creation = null;
+        _pendingCreation = null;
         _retryCreation = false;
       });
     }
@@ -440,6 +448,7 @@ class _PersonalActivityEditorScreenState
         oldWidget.id != widget.id) {
       _invalidated = true;
       _creation = null;
+      _pendingCreation = null;
       _retryCreation = false;
       _existing = null;
       _title.clear();
@@ -489,8 +498,166 @@ class _PersonalActivityEditorScreenState
     }
   }
 
+  Future<void> _inspectCreation() async {
+    if (_busy || _invalidated || !_owner.available) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+      _journalReadFailed = false;
+    });
+    try {
+      final pending = await _owner.pendingCreation();
+      if (!mounted || _invalidated || !_owner.available) return;
+      setState(() {
+        _pendingCreation = pending;
+        _creation = null;
+        _retryCreation = false;
+        _attempted = pending != null;
+        if (pending == null) _receiptRetained = false;
+        if (pending != null) {
+          _title.clear();
+          _short.clear();
+          _description.clear();
+          _visibility = 'private';
+          _message = pending.canReview
+              ? 'Une demande précédente reste à examiner. Elle n’est pas renvoyée automatiquement.'
+              : 'Une référence locale ne peut pas être reprise dans cette session. Relisez Mes activités.';
+        }
+      });
+    } on Object catch (error) {
+      if (!mounted || _invalidated) return;
+      setState(() {
+        if (error is MakoloRequestCancelled) {
+          _invalidated = true;
+          _pendingCreation = null;
+          _creation = null;
+          _title.clear();
+          _short.clear();
+          _description.clear();
+        }
+        _journalReadFailed = true;
+        _attempted = true;
+        _creation = null;
+        _retryCreation = false;
+        _message = 'Impossible de vérifier la demande locale. Aucun nouveau brouillon n’est envoyé.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reviewCreation() async {
+    final pending = _pendingCreation;
+    if (_busy || _invalidated || pending == null || !pending.canReview) return;
+    setState(() => _busy = true);
+    try {
+      final creation = await _owner.reviewCreation(pending);
+      if (!mounted ||
+          _invalidated ||
+          !_owner.available ||
+          !identical(pending, _pendingCreation)) {
+        return;
+      }
+      setState(() {
+        _creation = creation;
+        _title.text = creation.fields['title']!;
+        _short.text = creation.fields['short_description']!;
+        _description.text = creation.fields['description']!;
+        _visibility = creation.fields['visibility']!;
+        _retryCreation = pending.canRetry && !_receiptRetained;
+        _message = _retryCreation
+            ? 'L’enregistrement n’a pas été confirmé. Vous pouvez reprendre exactement cette demande, sans modifier ses champs.'
+            : 'La création ne peut pas être confirmée avec cette référence. Relisez Mes activités.';
+      });
+    } on Object catch (error) {
+      if (!mounted || _invalidated) return;
+      setState(() {
+        if (error is MakoloRequestCancelled) {
+          _invalidated = true;
+          _pendingCreation = null;
+          _creation = null;
+          _title.clear();
+          _short.clear();
+          _description.clear();
+        }
+        _journalReadFailed = true;
+        _retryCreation = false;
+        _message = 'La demande locale a changé ou n’est plus accessible. Relisez-la avant de continuer.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _withdrawCreation() async {
+    final pending = _pendingCreation;
+    if (_busy || _invalidated || !_owner.available || pending == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Retirer la référence locale ?'),
+        content: const Text(
+          'Ce retrait ne supprime ni n’annule une activité déjà créée sur Makolo. Vérifiez Mes activités avant de commencer une autre demande.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Conserver'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Retirer'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true ||
+        !mounted ||
+        _invalidated ||
+        !identical(pending, _pendingCreation) ||
+        _busy) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await _owner.withdrawCreation(pending);
+      if (!mounted || _invalidated || !_owner.available) return;
+      setState(() {
+        _pendingCreation = null;
+        _creation = null;
+        _attempted = false;
+        _retryCreation = false;
+        _journalReadFailed = false;
+        _receiptRetained = false;
+        _title.clear();
+        _short.clear();
+        _description.clear();
+        _visibility = 'private';
+        _message = 'Référence locale retirée. Vous pouvez commencer une demande distincte.';
+      });
+    } on Object catch (error) {
+      if (!mounted || _invalidated) return;
+      setState(() {
+        if (error is MakoloRequestCancelled) {
+          _invalidated = true;
+          _pendingCreation = null;
+          _creation = null;
+          _title.clear();
+          _short.clear();
+          _description.clear();
+        }
+        _journalReadFailed = true;
+        _retryCreation = false;
+        _message = 'La référence locale n’a pas été retirée. Vérifiez à nouveau la demande.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _save({bool resume = false}) async {
     if (_busy ||
+        _journalReadFailed ||
         (_attempted && !resume) ||
         (resume && (!_retryCreation || _creation == null)) ||
         !identical(_owner.runtime, widget.runtime) ||
@@ -515,7 +682,7 @@ class _PersonalActivityEditorScreenState
         );
       }
       final item = widget.id == null
-          ? await _owner.submitCreation(_creation!)
+          ? await _owner.submitCreation(_creation!, resume: resume)
           : await _owner.save(
               existing: _existing,
               title: _title.text,
@@ -527,30 +694,63 @@ class _PersonalActivityEditorScreenState
       context.pop(item.id);
     } on Object catch (error) {
       if (!mounted || _invalidated) return;
+      PersonalActivityPending? pending;
+      bool journalFailed = false;
+      bool sessionCancelled = error is MakoloRequestCancelled;
+      if (widget.id == null && _owner.hasCreationJournal) {
+        try {
+          pending = await _owner.pendingCreation();
+        } on Object catch (journalError) {
+          journalFailed = true;
+          sessionCancelled =
+              sessionCancelled || journalError is MakoloRequestCancelled;
+        }
+      }
+      if (!mounted || _invalidated) return;
       setState(() {
-        if (error is MakoloApiError && error.statusCode == 400 && !resume) {
+        _pendingCreation = pending;
+        _journalReadFailed = journalFailed;
+        if (sessionCancelled ||
+            (error is MakoloApiError &&
+                const {401, 403, 404}.contains(error.statusCode))) {
+          _invalidated = sessionCancelled;
+          if (sessionCancelled) _pendingCreation = null;
+          _existing = null;
+          _creation = null;
+          _title.clear();
+          _short.clear();
+          _description.clear();
+          _message = 'Cette opération n’est plus autorisée.';
+        } else if (error is PersonalActivityReceiptRetained) {
+          _receiptRetained = true;
+          _retryCreation = false;
+          _creation = null;
+          _title.clear();
+          _short.clear();
+          _description.clear();
+          _message = 'Création confirmée par Makolo. La référence locale reste à examiner ; retrouvez le brouillon dans Mes activités.';
+        } else if (error is PersonalActivityJournalUnavailable ||
+            journalFailed) {
+          _retryCreation = false;
+          _creation = null;
+          _journalReadFailed = true;
+          _message = 'La demande locale ne peut pas être vérifiée. Relisez Mes activités et la demande avant toute nouvelle émission.';
+        } else if (error is MakoloApiError &&
+            error.statusCode == 400 &&
+            !resume &&
+            pending == null) {
           _creation = null;
           _attempted = false;
           _message = 'Les données ont été refusées. Vérifiez les champs.';
-        } else if (error is MakoloRequestCancelled ||
-            (error is MakoloApiError &&
-                (error.statusCode == 401 ||
-                    error.statusCode == 403 ||
-                    error.statusCode == 404))) {
-          if (_existing != null || error is MakoloRequestCancelled) {
-            _existing = null;
-            _title.clear();
-            _short.clear();
-            _description.clear();
-          }
-          _creation = null;
-          _message = 'Cette opération n’est plus autorisée.';
         } else if (widget.id == null &&
             error is MakoloApiError &&
             (error.statusCode == 409 || error.statusCode == 400)) {
           _message = 'La création ne peut pas être confirmée avec cette référence. Relisez Mes activités.';
         } else {
-          _retryCreation = widget.id == null && _creation != null;
+          _retryCreation =
+              widget.id == null &&
+              _creation != null &&
+              (!_owner.hasCreationJournal || pending?.canRetry == true);
           _message = _retryCreation
               ? 'L’enregistrement n’a pas été confirmé. Vérifiez Mes activités ou reprenez explicitement la même demande, sans modifier ses champs.'
               : 'L’enregistrement n’a pas été confirmé. Vérifiez Mes activités avant toute nouvelle tentative.';
@@ -757,7 +957,24 @@ class _PersonalActivityEditorScreenState
                       label: 'Réessayer la consultation',
                       onPressed: _load,
                     ),
-                  if (widget.id == null || _existing != null) ...[
+                  if (widget.id == null && !_busy && _journalReadFailed)
+                    MakoloActionButton(
+                      label: 'Vérifier la demande locale',
+                      onPressed: _inspectCreation,
+                    ),
+                  if (widget.id == null &&
+                      _pendingCreation != null &&
+                      _creation == null &&
+                      !_busy &&
+                      !_journalReadFailed &&
+                      _pendingCreation!.canReview)
+                    MakoloActionButton(
+                      label: 'Examiner la demande précédente',
+                      onPressed: _reviewCreation,
+                    ),
+                  if ((widget.id == null &&
+                          (_pendingCreation == null || _creation != null)) ||
+                      _existing != null) ...[
                     Text(
                       widget.id == null
                           ? 'En votre nom personnel. L’activité restera un brouillon.'
@@ -833,29 +1050,36 @@ class _PersonalActivityEditorScreenState
                             : _publish,
                       ),
                     ],
-                    if (widget.id == null && _attempted && !_busy) ...[
-                      if (_retryCreation)
-                        MakoloActionButton(
-                          label: 'Reprendre la même demande',
-                          onPressed: () => _save(resume: true),
-                        ),
+                    if (widget.id == null &&
+                        _attempted &&
+                        !_busy &&
+                        _retryCreation)
                       MakoloActionButton(
-                        label: 'Relire Mes activités',
-                        onPressed: () {
-                          if (Navigator.of(context).canPop()) {
-                            context.pop();
-                          } else {
-                            context.go('/me/activities');
-                          }
-                        },
+                        label: 'Reprendre la même demande',
+                        onPressed: () => _save(resume: true),
                       ),
-                    ],
                     MakoloActionButton(
                       label: 'Enregistrer le brouillon',
                       appearance: MakoloActionAppearance.primary,
                       onPressed: _busy || _attempted ? null : _save,
                     ),
                   ],
+                  if (widget.id == null && _attempted && !_busy)
+                    MakoloActionButton(
+                      label: 'Relire Mes activités',
+                      onPressed: () {
+                        if (Navigator.of(context).canPop()) {
+                          context.pop();
+                        } else {
+                          context.go('/me/activities');
+                        }
+                      },
+                    ),
+                  if (widget.id == null && _pendingCreation != null && !_busy)
+                    MakoloActionButton(
+                      label: 'Retirer la référence locale',
+                      onPressed: _withdrawCreation,
+                    ),
                 ],
               ),
             ),

@@ -8,6 +8,9 @@ import 'package:makolo_mobile/app/runtime/app_runtime.dart';
 import 'package:makolo_mobile/app/session_recovery.dart';
 import 'package:makolo_mobile/auth/token_store.dart';
 import 'package:makolo_mobile/design/action_controls.dart';
+import 'package:makolo_mobile/data/local/makolo_database.dart';
+import 'package:makolo_mobile/repositories/draft_repository.dart';
+import 'package:makolo_mobile/sync/outbox/outbox_repository.dart';
 import 'package:makolo_mobile/features/me/personal_activities_screen.dart';
 import 'package:makolo_mobile/features/me/personal_activity_owner.dart';
 import 'package:makolo_mobile/network/api_error.dart';
@@ -15,6 +18,7 @@ import 'package:makolo_mobile/network/makolo_api_client.dart';
 
 import 'dio_testing.dart';
 import 'fakes.dart';
+import 'support/presentation_harness.dart';
 
 const _session = AuthSession(
   accessToken: 'a',
@@ -84,9 +88,11 @@ AppRuntime _runtime(
   MemoryTokenStore tokens,
   MockHandler handler, {
   AuthSession session = _session,
+  DraftRepository? drafts,
 }) => AppRuntime(
   tokens: tokens,
   session: session,
+  drafts: drafts,
   recovery: SessionRecoveryController(),
   api: MakoloApiClient(
     baseUri: Uri.parse('https://example.test/'),
@@ -94,7 +100,564 @@ AppRuntime _runtime(
     dio: MockClient(handler).dio,
   ),
 );
+const _durableSession = AuthSession(
+  accessToken: 'old',
+  refreshToken: 'refresh',
+  profileId: 'profile-a',
+  localSessionId: 'lineage-a',
+);
+
+class _FailingDraftRepository extends DraftRepository {
+  _FailingDraftRepository(MakoloDatabase db)
+    : super(
+        database: db,
+        outbox: OutboxRepository(db, 'profile-a'),
+        profileId: 'profile-a',
+      );
+  bool failSave = false, failDelete = false;
+
+  @override
+  Future<void> saveLocal({
+    required String draftId,
+    required String owner,
+    required String resourceKind,
+    String? resourceId,
+    required Map<String, dynamic> payload,
+  }) async {
+    if (failSave) throw StateError('Synthetic storage failure');
+    await super.saveLocal(
+      draftId: draftId,
+      owner: owner,
+      resourceKind: resourceKind,
+      resourceId: resourceId,
+      payload: payload,
+    );
+  }
+
+  @override
+  Future<int> delete({
+    required String owner,
+    required String resourceKind,
+    required String resourceId,
+  }) async {
+    if (failDelete) throw StateError('Synthetic deletion failure');
+    return super.delete(
+      owner: owner,
+      resourceKind: resourceKind,
+      resourceId: resourceId,
+    );
+  }
+}
+
+PersonalActivityCreation _creation(PersonalActivityOwner owner) =>
+    owner.prepareCreation(
+      title: 'Exercice synthétique',
+      shortDescription: '',
+      description: '',
+      visibility: 'private',
+    );
+
 void main() {
+  test(
+    'journal runtime forbids unreferenced save creation but keeps PATCH',
+    () async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      final drafts = _FailingDraftRepository(db);
+      final requests = <MockRequest>[];
+      final owner = PersonalActivityOwner(
+        _runtime(
+          MemoryTokenStore(session: _durableSession),
+          (request) async {
+            requests.add(request);
+            return MockResponse(
+              jsonEncode(_item()),
+              request.method == 'PATCH' ? 200 : 201,
+            );
+          },
+          session: _durableSession,
+          drafts: drafts,
+        ),
+      );
+      await expectLater(
+        owner.save(
+          title: 'Exercice synthétique',
+          shortDescription: '',
+          description: '',
+          visibility: 'private',
+        ),
+        throwsStateError,
+      );
+      expect(requests, isEmpty);
+      expect(await owner.pendingCreation(), isNull);
+      final item = PersonalActivityItem.fromJson(_item(), 'profile-a');
+      final patched = await owner.save(
+        existing: item,
+        title: item.title,
+        shortDescription: item.shortDescription,
+        description: item.description,
+        visibility: item.visibility,
+      );
+      expect(patched.id, item.id);
+      expect(requests.map((request) => request.method), ['PATCH']);
+      expect(
+        jsonDecode(requests.single.body).containsKey('creation_id'),
+        isFalse,
+      );
+      expect(await owner.pendingCreation(), isNull);
+      expect(await db.select(db.outboxOperations).get(), isEmpty);
+    },
+  );
+
+  test(
+    'durable creation survives a fresh runtime only via same-lineage review',
+    () async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      final drafts = _FailingDraftRepository(db);
+      final posts = <MockRequest>[];
+      Future<MockResponse> handler(MockRequest request) async {
+        posts.add(request);
+        final records = await drafts.listForOwner(
+          owner: 'Activity',
+          resourceKind: 'activity.personal.creation',
+        );
+        expect(records, hasLength(1));
+        expect(records.single.payload.keys.toSet(), {
+          'lineage',
+          'state',
+          'reference',
+          'title',
+          'short_description',
+          'description',
+          'visibility',
+        });
+        expect(
+          records.single.payload['reference'],
+          jsonDecode(request.body)['creation_id'],
+        );
+        expect(await db.select(db.outboxOperations).get(), isEmpty);
+        return posts.length == 1
+            ? const MockResponse('{}', 503)
+            : MockResponse(jsonEncode(_item()), 200);
+      }
+
+      final tokens = MemoryTokenStore(session: _durableSession);
+      final original = PersonalActivityOwner(
+        _runtime(tokens, handler, session: _durableSession, drafts: drafts),
+      );
+      final intent = _creation(original);
+      await expectLater(
+        original.submitCreation(intent),
+        throwsA(isA<MakoloApiError>()),
+      );
+      expect(posts, hasLength(1));
+      final rotated = _durableSession.copyWith(
+        accessToken: 'rotated',
+        refreshToken: 'rotated-refresh',
+      );
+      tokens.session = rotated;
+      final fresh = PersonalActivityOwner(
+        _runtime(tokens, handler, session: rotated, drafts: drafts),
+      );
+      final pending = (await fresh.pendingCreation())!;
+      expect(pending.canReview, isTrue);
+      expect(pending.canRetry, isTrue);
+      expect(posts, hasLength(1));
+      await expectLater(
+        fresh.submitCreation(intent, resume: true),
+        throwsA(isA<MakoloRequestCancelled>()),
+      );
+      final reviewed = await fresh.reviewCreation(pending);
+      expect(reviewed.reference, intent.reference);
+      expect(reviewed.fields, intent.fields);
+      expect(posts, hasLength(1));
+      final item = await fresh.submitCreation(reviewed, resume: true);
+      expect(item.id, _id);
+      expect(jsonDecode(posts[0].body), jsonDecode(posts[1].body));
+      expect(await fresh.pendingCreation(), isNull);
+      expect(await db.select(db.outboxOperations).get(), isEmpty);
+    },
+  );
+
+  test(
+    'new login cannot read fields or replace an uncertain owner slot silently',
+    () async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      final drafts = _FailingDraftRepository(db);
+      final tokens = MemoryTokenStore(session: _durableSession);
+      int posts = 0;
+      Future<MockResponse> handler(MockRequest request) async {
+        posts++;
+        return const MockResponse('{}', 503);
+      }
+
+      final original = PersonalActivityOwner(
+        _runtime(tokens, handler, session: _durableSession, drafts: drafts),
+      );
+      final intent = _creation(original);
+      await expectLater(
+        original.submitCreation(intent),
+        throwsA(isA<MakoloApiError>()),
+      );
+      final previous = (await original.pendingCreation())!;
+      final newLogin = _durableSession.copyWith(localSessionId: 'new-login');
+      tokens.session = newLogin;
+      final fresh = PersonalActivityOwner(
+        _runtime(tokens, handler, session: newLogin, drafts: drafts),
+      );
+      final blocked = (await fresh.pendingCreation())!;
+      expect(blocked.canReview, isFalse);
+      expect(blocked.canRetry, isFalse);
+      await expectLater(
+        fresh.reviewCreation(blocked),
+        throwsA(isA<PersonalActivityJournalUnavailable>()),
+      );
+      final newIntent = _creation(fresh);
+      await expectLater(
+        fresh.submitCreation(newIntent),
+        throwsA(isA<PersonalActivityJournalUnavailable>()),
+      );
+      expect(posts, 1);
+      final foreign = DraftRepository(
+        database: db,
+        outbox: OutboxRepository(db, 'profile-b'),
+        profileId: 'profile-b',
+      );
+      final foreignSession = _other.copyWith(localSessionId: 'lineage-b');
+      final foreignOwner = PersonalActivityOwner(
+        _runtime(
+          MemoryTokenStore(session: foreignSession),
+          handler,
+          session: foreignSession,
+          drafts: foreign,
+        ),
+      );
+      expect(await foreignOwner.pendingCreation(), isNull);
+      await expectLater(
+        foreignOwner.withdrawCreation(previous),
+        throwsA(isA<PersonalActivityJournalUnavailable>()),
+      );
+      await fresh.withdrawCreation(blocked);
+      expect(await fresh.pendingCreation(), isNull);
+      await expectLater(
+        fresh.submitCreation(newIntent),
+        throwsA(isA<MakoloApiError>()),
+      );
+      expect(posts, 2);
+      await expectLater(
+        fresh.withdrawCreation(previous),
+        throwsA(isA<PersonalActivityJournalUnavailable>()),
+      );
+      expect((await fresh.pendingCreation())!.canRetry, isTrue);
+    },
+  );
+
+  test('corrupted slot blocks mutation and exact withdrawal leaves other owner untouched', () async {
+    final db = MakoloDatabase.memory();
+    addTearDown(db.close);
+    final drafts = _FailingDraftRepository(db);
+    await drafts.saveLocal(
+      draftId: 'activity:personal:create:profile-a',
+      owner: 'Activity',
+      resourceKind: 'activity.personal.creation',
+      resourceId: 'personal',
+      payload: {
+        'reference': 'not-a-uuid',
+        'lineage': 'lineage-a',
+        'state': 'pending',
+      },
+    );
+    await drafts.saveLocal(
+      draftId: 'other-owner',
+      owner: 'Objectives',
+      resourceKind: 'objective.creation',
+      resourceId: 'personal',
+      payload: {'title': 'Ne pas effacer'},
+    );
+    int posts = 0;
+    final owner = PersonalActivityOwner(
+      _runtime(
+        MemoryTokenStore(session: _durableSession),
+        (request) async {
+          posts++;
+          return MockResponse(jsonEncode(_item()), 201);
+        },
+        session: _durableSession,
+        drafts: drafts,
+      ),
+    );
+    final corrupted = (await owner.pendingCreation())!;
+    expect(corrupted.canReview, isFalse);
+    expect(corrupted.canRetry, isFalse);
+    await expectLater(
+      owner.reviewCreation(corrupted),
+      throwsA(isA<PersonalActivityJournalUnavailable>()),
+    );
+    await expectLater(
+      owner.submitCreation(_creation(owner)),
+      throwsA(isA<PersonalActivityJournalUnavailable>()),
+    );
+    expect(posts, 0);
+    await owner.withdrawCreation(corrupted);
+    expect(
+      (await drafts.read(
+        owner: 'Objectives',
+        resourceKind: 'objective.creation',
+        resourceId: 'personal',
+      ))!.payload['title'],
+      'Ne pas effacer',
+    );
+    expect(await owner.pendingCreation(), isNull);
+  });
+
+  test('storage failure prevents POST; exact ACK remains confirmed if local purge fails', () async {
+    final db = MakoloDatabase.memory();
+    addTearDown(db.close);
+    final drafts = _FailingDraftRepository(db)..failSave = true;
+    int posts = 0;
+    final owner = PersonalActivityOwner(
+      _runtime(
+        MemoryTokenStore(session: _durableSession),
+        (request) async {
+          posts++;
+          return MockResponse(jsonEncode(_item()), 201);
+        },
+        session: _durableSession,
+        drafts: drafts,
+      ),
+    );
+    final intent = _creation(owner);
+    await expectLater(
+      owner.submitCreation(intent),
+      throwsA(isA<PersonalActivityJournalUnavailable>()),
+    );
+    expect(posts, 0);
+    expect(await owner.pendingCreation(), isNull);
+    drafts.failSave = false;
+    drafts.failDelete = true;
+    await expectLater(
+      owner.submitCreation(intent),
+      throwsA(
+        isA<PersonalActivityReceiptRetained>().having(
+          (error) => error.item.id,
+          'owner ACK',
+          _id,
+        ),
+      ),
+    );
+    expect(posts, 1);
+    final pending = (await owner.pendingCreation())!;
+    expect(pending.canReview, isTrue);
+    expect(pending.canRetry, isFalse);
+    final previous = await owner.reviewCreation(pending);
+    await expectLater(
+      owner.submitCreation(previous, resume: true),
+      throwsA(isA<PersonalActivityJournalUnavailable>()),
+    );
+    expect(posts, 1);
+    drafts.failDelete = false;
+    await owner.withdrawCreation(pending);
+    expect(await owner.pendingCreation(), isNull);
+  });
+
+  PresentationHarness.testWithLocalStorage(
+    'cold editor offers explicit review, then exact resume and explicit local withdrawal',
+    (tester) async {
+      final db = MakoloDatabase.memory();
+      addTearDown(db.close);
+      final drafts = _FailingDraftRepository(db);
+      final tokens = MemoryTokenStore(session: _durableSession);
+      int posts = 0;
+      final commands = <Map<String, dynamic>>[];
+      Future<MockResponse> handler(MockRequest request) async {
+        posts++;
+        commands.add(
+          Map<String, dynamic>.from(jsonDecode(request.body) as Map),
+        );
+        return MockResponse('{}', posts == 1 ? 503 : 409);
+      }
+
+      final firstRuntime = _runtime(
+        tokens,
+        handler,
+        session: _durableSession,
+        drafts: drafts,
+      );
+      final first = PersonalActivityOwner(firstRuntime);
+      final intent = _creation(first);
+      // Drift IO and Dio's timeout machinery must run outside FakeAsync.
+      await tester.runAsync(() async {
+        await expectLater(
+          first.submitCreation(intent),
+          throwsA(isA<MakoloApiError>()),
+        );
+      });
+      // Wait on the UI condition, allowing real IO to progress between frames.
+      // A zero-duration yield is a scheduler barrier, not a fixed wall wait.
+      bool actionReady(String label) => find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is MakoloActionButton &&
+                widget.label == label &&
+                widget.onPressed != null,
+          )
+          .evaluate()
+          .isNotEmpty;
+      Future<void> settleAfter(bool Function() ready) async {
+        for (int frame = 0; frame < 300; frame++) {
+          await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+          await tester.pump(const Duration(milliseconds: 16));
+          if (ready() &&
+              find.byType(LinearProgressIndicator).evaluate().isEmpty) {
+            return;
+          }
+        }
+        expect(
+          ready(),
+          isTrue,
+          reason: 'Owner operation did not reach its UI state',
+        );
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+      }
+
+      final fresh = _runtime(
+        tokens,
+        handler,
+        session: _durableSession,
+        drafts: drafts,
+      );
+      await tester.pumpWidget(
+        MaterialApp(home: PersonalActivityEditorScreen(runtime: fresh)),
+      );
+      await settleAfter(() => actionReady('Examiner la demande précédente'));
+      expect(find.text('Exercice synthétique'), findsNothing);
+      expect(find.text('Reprendre la même demande'), findsNothing);
+      expect(posts, 1);
+      await tester.runAsync(
+        () => tester.tap(find.text('Examiner la demande précédente')),
+      );
+      await settleAfter(
+        () => find.text('Exercice synthétique').evaluate().isNotEmpty,
+      );
+      expect(find.text('Exercice synthétique'), findsOneWidget);
+      expect(posts, 1);
+      final scrollable = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(
+        find.text('Reprendre la même demande'),
+        180,
+        scrollable: scrollable,
+      );
+      await tester.runAsync(
+        () => tester.tap(find.text('Reprendre la même demande')),
+      );
+      // A transport request is not a completed local conflict transition.
+      await settleAfter(
+        () =>
+            posts == 2 &&
+            actionReady('Relire Mes activités') &&
+            actionReady('Retirer la référence locale') &&
+            !actionReady('Reprendre la même demande'),
+      );
+      expect(posts, 2);
+      expect(commands[0], commands[1]);
+      final blocked = await tester.runAsync(
+        PersonalActivityOwner(fresh).pendingCreation,
+      );
+      expect(blocked, isNotNull);
+      expect(blocked?.canReview, isTrue);
+      expect(blocked?.canRetry, isFalse);
+      await tester.scrollUntilVisible(
+        find.text('Retirer la référence locale'),
+        180,
+        scrollable: scrollable,
+      );
+      expect(find.text('Reprendre la même demande'), findsNothing);
+      await tester.runAsync(
+        () => tester.tap(find.text('Retirer la référence locale')),
+      );
+      await settleAfter(
+        () =>
+            find.text('Retirer la référence locale ?').evaluate().isNotEmpty &&
+            !tester.binding.hasScheduledFrame,
+      );
+      expect(find.text('Retirer la référence locale ?'), findsOneWidget);
+      await tester.tap(find.text('Conserver'));
+      await settleAfter(
+        () =>
+            find.text('Retirer la référence locale ?').evaluate().isEmpty &&
+            actionReady('Retirer la référence locale') &&
+            !tester.binding.hasScheduledFrame,
+      );
+      final retained = await tester.runAsync(
+        PersonalActivityOwner(fresh).pendingCreation,
+      );
+      expect(retained, isNotNull);
+      expect(retained!.canRetry, isFalse);
+      await tester.runAsync(
+        () => tester.tap(find.text('Retirer la référence locale')),
+      );
+      await settleAfter(
+        () =>
+            find.text('Retirer la référence locale ?').evaluate().isNotEmpty &&
+            !tester.binding.hasScheduledFrame,
+      );
+      await tester.runAsync(() => tester.tap(find.text('Retirer')));
+      await settleAfter(
+        () =>
+            actionReady('Enregistrer le brouillon') &&
+            find.text('Retirer la référence locale ?').evaluate().isEmpty &&
+            find.text('Retirer la référence locale').evaluate().isEmpty,
+      );
+      expect(
+        await tester.runAsync(PersonalActivityOwner(fresh).pendingCreation),
+        isNull,
+      );
+      expect(posts, 2);
+      expect(
+        await tester.runAsync(() => db.select(db.outboxOperations).get()),
+        isEmpty,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('409 persists review-only state and cannot be automatically or explicitly replayed', () async {
+    final db = MakoloDatabase.memory();
+    addTearDown(db.close);
+    final drafts = _FailingDraftRepository(db);
+    final tokens = MemoryTokenStore(session: _durableSession);
+    int posts = 0;
+    Future<MockResponse> handler(MockRequest request) async {
+      posts++;
+      return const MockResponse('{}', 409);
+    }
+
+    final owner = PersonalActivityOwner(
+      _runtime(tokens, handler, session: _durableSession, drafts: drafts),
+    );
+    final intent = _creation(owner);
+    await expectLater(
+      owner.submitCreation(intent),
+      throwsA(isA<MakoloApiError>()),
+    );
+    expect(posts, 1);
+    final fresh = PersonalActivityOwner(
+      _runtime(tokens, handler, session: _durableSession, drafts: drafts),
+    );
+    final pending = (await fresh.pendingCreation())!;
+    expect(pending.canReview, isTrue);
+    expect(pending.canRetry, isFalse);
+    final reviewed = await fresh.reviewCreation(pending);
+    expect(reviewed.reference, intent.reference);
+    await expectLater(
+      fresh.submitCreation(reviewed, resume: true),
+      throwsA(isA<PersonalActivityJournalUnavailable>()),
+    );
+    expect(posts, 1);
+  });
+
   test(
     'creation intent restores exact owner receipt with stable UUID',
     () async {
