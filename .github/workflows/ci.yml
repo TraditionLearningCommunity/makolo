@@ -275,6 +275,7 @@ jobs:
           payments.test_task33_concurrency
           services.test_task33_external_flows
           services.test_operator_external_outcome
+          services.test_participant_submission_web
           services.test_task33_concurrency
       - name: Run Commerce and Capacity PostgreSQL tests
         if: ${{ matrix.shard == 'commerce' }}
