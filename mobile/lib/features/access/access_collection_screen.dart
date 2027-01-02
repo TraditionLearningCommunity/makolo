@@ -153,7 +153,8 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen>
     final repository = widget.repository;
     final relationship = _relationship;
     final requestKey = '$relationship:${view.nextOffset}';
-    if (_loadingMore ||
+    if (!identical(view, _visibleView) ||
+        _loadingMore ||
         _loadFailed ||
         !view.hasMore ||
         !_canLoadNext ||
@@ -177,7 +178,12 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen>
       if (source.invalidated ||
           source.lastErrorCode != null ||
           source.lastSuccessAt == null ||
-          received == null) {
+          received == null ||
+          !_AccessCollectionView.acceptsPage(
+            received,
+            relationship: relationship,
+            offset: view.nextOffset,
+          )) {
         throw StateError('Access continuation unavailable');
       }
       if (!_isCurrent(epoch)) return;
@@ -250,16 +256,7 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Mes accès'),
-        actions: [
-          MakoloIconActionButton(
-            tooltip: 'Actualiser',
-            onPressed: _refreshing ? null : _refreshFirst,
-            icon: Icons.refresh_rounded,
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Mes accès')),
       body: StreamBuilder<List<StoredProjection>>(
         key: ObjectKey(widget.repository),
         stream: _pages,
@@ -271,13 +268,11 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen>
             relationship: _relationship,
           );
           final hasKnownFirstPage = pages.any(
-            (page) =>
-                page.kind == AccessRepository.collectionProjectionKind &&
-                page.resourceKey ==
-                    widget.repository.collectionResourceKey(
-                      relationship: _relationship,
-                      offset: 0,
-                    ),
+            (page) => _AccessCollectionView.acceptsPage(
+              page,
+              relationship: _relationship,
+              offset: 0,
+            ),
           );
           return StreamBuilder<Set<String>>(
             stream: _revoked,
@@ -292,6 +287,11 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen>
                 builder: (context, sourceSnapshot) {
                   final source =
                       sourceSnapshot.data ?? AccessSourceState.unknown;
+                  final emptyConfirmed =
+                      view.coverageComplete &&
+                      hasKnownFirstPage &&
+                      source.lastErrorCode == null &&
+                      source.reachability != ReachabilityState.unreachable;
                   _visibleView = view;
                   _canLoadNext =
                       hasKnownFirstPage &&
@@ -343,6 +343,11 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen>
                             'Ces accès ne sont plus disponibles avec l’autorité actuelle. Actualisez après reconnexion.',
                             textAlign: TextAlign.center,
                           ),
+                          MakoloActionButton(
+                            label: 'Réessayer',
+                            onPressed: _refreshing ? null : _refreshFirst,
+                            appearance: MakoloActionAppearance.quiet,
+                          ),
                         ] else ...[
                           if (source.reachability ==
                                   ReachabilityState.unreachable &&
@@ -365,7 +370,7 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen>
                               padding: const EdgeInsets.symmetric(
                                 vertical: MakoloSpacing.xl,
                               ),
-                              child: _refreshing
+                              child: _refreshing || _loadingMore
                                   ? const Center(
                                       child:
                                           CircularProgressIndicator.adaptive(),
@@ -373,10 +378,7 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen>
                                   : Column(
                                       children: [
                                         Text(
-                                          !hasKnownFirstPage ||
-                                                  source.reachability ==
-                                                      ReachabilityState
-                                                          .unreachable
+                                          !emptyConfirmed
                                               ? 'Vos accès ne sont pas encore '
                                                     'disponibles sur cet appareil.'
                                               : _relationship == _mine
@@ -384,10 +386,9 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen>
                                               : 'Aucun accès obtenu pour une autre personne.',
                                           textAlign: TextAlign.center,
                                         ),
-                                        if (!hasKnownFirstPage ||
-                                            source.reachability ==
-                                                ReachabilityState
-                                                    .unreachable) ...[
+                                        if (!emptyConfirmed &&
+                                            (!view.hasMore ||
+                                                !_canLoadNext)) ...[
                                           const SizedBox(
                                             height: MakoloSpacing.sm,
                                           ),
@@ -416,14 +417,16 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen>
                               if (index < view.items.length - 1)
                                 const SizedBox(height: MakoloSpacing.sm),
                             ],
-                          if (_loadingMore && view.hasMore)
+                          if (_loadingMore &&
+                              view.hasMore &&
+                              view.items.isNotEmpty)
                             const Center(
                               child: Padding(
                                 padding: EdgeInsets.all(MakoloSpacing.md),
                                 child: CircularProgressIndicator.adaptive(),
                               ),
                             ),
-                          if (_loadFailed && view.hasMore)
+                          if (_loadFailed && view.hasMore && _canLoadNext)
                             Center(
                               child: MakoloActionButton(
                                 label: 'Réessayer',
@@ -434,16 +437,16 @@ class _AccessCollectionScreenState extends State<AccessCollectionScreen>
                                 appearance: MakoloActionAppearance.quiet,
                               ),
                             ),
-                          if (!view.hasMore &&
-                              hasKnownFirstPage &&
-                              view.items.isNotEmpty &&
-                              source.lastErrorCode == null &&
-                              source.reachability !=
-                                  ReachabilityState.unreachable)
-                            const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(MakoloSpacing.md),
-                                child: Text('Vous avez tout vu'),
+                          if (view.items.isNotEmpty &&
+                              (!hasKnownFirstPage ||
+                                  (!view.hasMore && !view.coverageComplete) ||
+                                  source.reachability ==
+                                      ReachabilityState.unreachable))
+                            Center(
+                              child: MakoloActionButton(
+                                label: 'Réessayer',
+                                onPressed: _refreshing ? null : _refreshFirst,
+                                appearance: MakoloActionAppearance.quiet,
                               ),
                             ),
                         ],
@@ -569,11 +572,32 @@ class _AccessCollectionView {
     required this.items,
     required this.hasMore,
     required this.nextOffset,
+    required this.coverageComplete,
   });
 
   final List<_AccessCollectionItem> items;
   final bool hasMore;
   final int nextOffset;
+  final bool coverageComplete;
+
+  static bool acceptsPage(
+    StoredProjection page, {
+    required String relationship,
+    required int offset,
+  }) {
+    final metadata = _map(page.payload['page']);
+    final declaredRelationship = page.payload['relationship'];
+    final expectedKey =
+        '$relationship:$offset:${AccessRepository.defaultCollectionLimit}';
+    return page.kind == AccessRepository.collectionProjectionKind &&
+        page.resourceKey == expectedKey &&
+        (declaredRelationship == null ||
+            declaredRelationship == relationship) &&
+        page.payload['items'] is List &&
+        metadata['offset'] == offset &&
+        metadata['limit'] == AccessRepository.defaultCollectionLimit &&
+        metadata['has_more'] is bool;
+  }
 
   factory _AccessCollectionView.fromPages(
     List<StoredProjection> pages, {
@@ -584,8 +608,13 @@ class _AccessCollectionView {
         pages
             .where(
               (page) =>
-                  page.kind == AccessRepository.collectionProjectionKind &&
-                  page.resourceKey.startsWith(prefix),
+                  page.resourceKey.startsWith(prefix) &&
+                  _offset(page) >= 0 &&
+                  acceptsPage(
+                    page,
+                    relationship: relationship,
+                    offset: _offset(page),
+                  ),
             )
             .toList()
           ..sort((a, b) => _offset(a).compareTo(_offset(b)));
@@ -595,21 +624,46 @@ class _AccessCollectionView {
         items: [],
         hasMore: false,
         nextOffset: 0,
+        coverageComplete: false,
       );
     }
 
     final seen = <String>{};
     final items = <_AccessCollectionItem>[];
+    var nextOffset = 0;
+    var hasMore = false;
+    int? terminalOffset;
     for (final page in selected) {
-      final rows = page.payload['items'];
-      if (rows is! List) continue;
+      if (_offset(page) != nextOffset) {
+        // A cached later page cannot attest the missing interval.
+        break;
+      }
+      final metadata = _map(page.payload['page']);
+      hasMore = metadata['has_more'] == true;
+      nextOffset += AccessRepository.defaultCollectionLimit;
+      if (!hasMore) {
+        terminalOffset = _offset(page);
+        break;
+      }
+    }
+
+    var recognizable = true;
+    for (final page in selected) {
+      if (terminalOffset != null && _offset(page) > terminalOffset) break;
+      // Keep authorized cached rows readable across a gap, without letting
+      // them claim collection coverage or skip the next missing owner page.
+      final rows = page.payload['items'] as List;
       for (final raw in rows) {
         final row = _map(raw);
         final identity = _map(row['identity']);
         final id = _string(identity['id']);
         final activity = _map(row['activity']);
         final title = _string(activity['title']);
-        if (id == null || title == null || !seen.add(id)) continue;
+        if (id == null || title == null) {
+          recognizable = false;
+          continue;
+        }
+        if (!seen.add(id)) continue;
         final state = _map(row['state']);
         final occurrence = _map(row['occurrence']);
         final timing = _map(occurrence['timing']);
@@ -635,19 +689,11 @@ class _AccessCollectionView {
       }
     }
 
-    final last = selected.last;
-    final page = _map(last.payload['page']);
-    final offset = page['offset'] is num
-        ? (page['offset'] as num).toInt()
-        : _offset(last);
-    final limit = page['limit'] is num
-        ? (page['limit'] as num).toInt()
-        : AccessRepository.defaultCollectionLimit;
-
     return _AccessCollectionView(
       items: List.unmodifiable(items),
-      hasMore: page['has_more'] == true,
-      nextOffset: offset + limit,
+      hasMore: hasMore,
+      nextOffset: nextOffset,
+      coverageComplete: terminalOffset != null && recognizable,
     );
   }
 

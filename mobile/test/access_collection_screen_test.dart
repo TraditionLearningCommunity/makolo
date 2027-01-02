@@ -68,6 +68,79 @@ class _PendingAccessRepository extends AccessRepository {
   }
 }
 
+Map<String, dynamic> _accessPage({
+  required int offset,
+  required bool hasMore,
+  String? title,
+  String accessId = 'access-1',
+  String relationship = 'beneficiary',
+}) => {
+  ...payload(
+    relationship: relationship,
+    accessId: accessId,
+    title: title ?? '',
+  ),
+  if (title == null) 'items': <Object>[],
+  'page': {
+    'offset': offset,
+    'limit': AccessRepository.defaultCollectionLimit,
+    'has_more': hasMore,
+    'count': title == null ? 0 : 1,
+  },
+};
+
+class _GapAccessRepository extends AccessRepository {
+  _GapAccessRepository({
+    required super.database,
+    required super.store,
+    required super.profileId,
+  });
+
+  final requests = <String>[];
+  bool failOnce = true;
+
+  @override
+  Future<void> refreshCollectionPage({
+    required String relationship,
+    required int offset,
+    int limit = AccessRepository.defaultCollectionLimit,
+  }) async {
+    requests.add('$relationship:$offset');
+    if (relationship != 'beneficiary' || offset != 24) return;
+    if (failOnce) {
+      failOnce = false;
+      throw StateError('Unavailable owner collection');
+    }
+    await store.putProjection(
+      kind: AccessRepository.collectionProjectionKind,
+      resourceKey: collectionResourceKey(
+        relationship: relationship,
+        offset: offset,
+      ),
+      schemaVersion: 1,
+      payload: _accessPage(
+        offset: 24,
+        hasMore: false,
+        title: 'Droit retrouvé',
+        accessId: 'access-24',
+      ),
+    );
+    await database
+        .into(database.syncSources)
+        .insertOnConflictUpdate(
+          SyncSourcesCompanion.insert(
+            profileId: profileId,
+            sourceKey: collectionSourceKey(
+              relationship: relationship,
+              offset: offset,
+            ),
+            route: 'api/v1/me/accesses/',
+            lastSuccessAt: Value(DateTime.now().toUtc()),
+          ),
+        );
+  }
+}
+
 void main() {
   test(
     'owner window facts are observations, never reconstructed from local clock',
@@ -351,6 +424,120 @@ void main() {
       expect(find.text('profile-a-purchased_for_other'), findsNothing);
       await tester.pumpAndSettle();
       expect(find.text('profile-b-purchased_for_other'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+    },
+  );
+  testWidgets(
+    'partial empty owner page is not a confirmed empty collection',
+    (tester) async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, 'profile-a');
+      final repo = AccessRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+      );
+      Future<void> putPage(int offset, bool hasMore) => store.putProjection(
+        kind: AccessRepository.collectionProjectionKind,
+        resourceKey: repo.collectionResourceKey(
+          relationship: 'beneficiary',
+          offset: offset,
+        ),
+        schemaVersion: 1,
+        payload: _accessPage(offset: offset, hasMore: hasMore),
+      );
+      await putPage(0, true);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMakoloTheme(),
+          home: AccessCollectionScreen(repository: repo, onOpenAccess: (_) {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Aucun accès disponible pour le moment.'), findsNothing);
+      expect(
+        find.text('Vos accès ne sont pas encore disponibles sur cet appareil.'),
+        findsOneWidget,
+      );
+      expect(find.text('Réessayer'), findsOneWidget);
+      expect(find.text('Vous avez tout vu'), findsNothing);
+      await putPage(24, false);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Aucun accès disponible pour le moment.'),
+        findsOneWidget,
+      );
+      expect(find.text('Réessayer'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+    },
+  );
+
+  testWidgets(
+    'a later cached Access page cannot skip the missing owner interval',
+    (tester) async {
+      final database = MakoloDatabase.memory();
+      addTearDown(database.close);
+      final store = ProfileStore(database, 'profile-a');
+      final repo = _GapAccessRepository(
+        database: database,
+        store: store,
+        profileId: 'profile-a',
+      );
+      await store.putProjection(
+        kind: AccessRepository.collectionProjectionKind,
+        resourceKey: repo.collectionResourceKey(
+          relationship: 'beneficiary',
+          offset: 0,
+        ),
+        schemaVersion: 1,
+        payload: _accessPage(offset: 0, hasMore: true),
+      );
+      await store.putProjection(
+        kind: AccessRepository.collectionProjectionKind,
+        resourceKey: repo.collectionResourceKey(
+          relationship: 'beneficiary',
+          offset: 48,
+        ),
+        schemaVersion: 1,
+        payload: _accessPage(
+          offset: 48,
+          hasMore: false,
+          title: 'Accès connu après intervalle',
+          accessId: 'access-48',
+        ),
+      );
+      String? opened;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMakoloTheme(),
+          home: AccessCollectionScreen(
+            repository: repo,
+            onOpenAccess: (id) => opened = id,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(repo.requests, ['beneficiary:0', 'beneficiary:24']);
+      expect(find.text('Accès connu après intervalle'), findsOneWidget);
+      expect(find.text('Vous avez tout vu'), findsNothing);
+      expect(find.byTooltip('Actualiser'), findsNothing);
+      expect(find.text('Aucun accès disponible pour le moment.'), findsNothing);
+      await tester.tap(find.text('Réessayer'));
+      await tester.pumpAndSettle();
+      expect(
+        repo.requests,
+        ['beneficiary:0', 'beneficiary:24', 'beneficiary:24'],
+      );
+      expect(find.text('Droit retrouvé'), findsOneWidget);
+      expect(find.text('Accès connu après intervalle'), findsNothing);
+      expect(find.text('Réessayer'), findsNothing);
+      expect(find.text('Vous avez tout vu'), findsNothing);
+      await tester.tap(find.text('Droit retrouvé'));
+      await tester.pump();
+      expect(opened, 'access-24');
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 1));
     },
