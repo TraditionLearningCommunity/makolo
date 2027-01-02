@@ -24,6 +24,7 @@ from .participant_views import (
     ParticipantExternalPaymentEvidenceView,
     ParticipantTrustedReuseView,
 )
+from .participant_submission_web import ParticipantSubmissionView
 from .views import ServiceCatalogView, ServiceIntakeView, ServiceStartView
 
 app_name = "services"
@@ -47,6 +48,8 @@ urlpatterns = [
     path("operator/reviews/<uuid:review_pk>/decision/", ServiceReviewDecisionView.as_view(), name="operator-review-decision"),
     path("operator/artifacts/<uuid:artifact_pk>/download/", ServiceArtifactDownloadView.as_view(), name="operator-artifact-download"),
     path("<uuid:pk>/start/", ServiceStartView.as_view(), name="start"),
+    path("journeys/<uuid:pk>/submissions/new/", ParticipantSubmissionView.as_view(), name="participant-submission-prepare"),
+    path("journeys/<uuid:pk>/submissions/<uuid:submission_pk>/declare/", ParticipantSubmissionView.as_view(), name="participant-submission-declare"),
     path("journeys/<uuid:pk>/intake/", ServiceIntakeView.as_view(), name="intake"),
     path("journeys/<uuid:pk>/requirements/<uuid:assessment_pk>/trusted-reuse/", ParticipantTrustedReuseView.as_view(), name="participant-trusted-reuse"),
     path("journeys/<uuid:pk>/artifacts/new/", ParticipantArtifactUploadView.as_view(), name="participant-artifact-upload"),

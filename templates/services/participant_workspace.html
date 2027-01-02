@@ -165,9 +165,10 @@
   </section>
   {% endif %}
 
-  {% if submissions %}
+  {% if submissions or journey.beneficiary_id == request.user.pk %}
   <section class="mk-panel p-5 sm:p-6" aria-labelledby="service-submissions-title">
     <h2 id="service-submissions-title" class="text-lg font-extrabold">Transmission du dossier</h2>
+    {% if journey.beneficiary_id == request.user.pk %}<a class="mk-action-button" data-variant="secondary" href="{% url 'services:participant-submission-prepare' journey.pk %}">Préparer une tentative externe</a>{% endif %}
     <div class="mt-3 space-y-3">
       {% for submission in submissions %}
       <div>
@@ -175,6 +176,7 @@
         {% if submission.external_reference %}
         <p class="text-sm" style="color:var(--mk-muted)">Référence : {{ submission.external_reference }}</p>
         {% endif %}
+        {% if journey.beneficiary_id == request.user.pk and submission.status == 'prepared' and submission.mode != 'makolo_integrated' %}<a class="mk-action-button" data-variant="secondary" href="{% url 'services:participant-submission-declare' journey.pk submission.pk %}">Déclarer la transmission effectuée</a>{% endif %}
       </div>
       {% endfor %}
     </div>
