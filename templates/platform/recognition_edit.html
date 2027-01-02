@@ -27,6 +27,20 @@
 </form>
 </section>
 {% if not rule %}
+<section class="section" aria-labelledby="requested-start-heading">
+<h2 id="requested-start-heading">Prise d’effet souhaitée</h2>
+<p>{% if policy.effective_from %}Date souhaitée enregistrée : {{ policy.effective_from|date:'d/m/Y H:i:s' }} ({{ schedule_timezone }}).{% else %}Aucune date souhaitée. La première prise d’effet possible sera déterminée à la publication.{% endif %}</p>
+<p>Fuseau horaire : {{ schedule_timezone }}. La date effective sera déterminée par le service Recognition lors d’une publication séparée, en respectant ses fenêtres de traitement. Aucun changement pour la politique en vigueur.</p>
+<form method="post">
+{% csrf_token %}
+<input type="hidden" name="action" value="requested_start">
+<input type="hidden" name="schedule_confirmation" value="{{ schedule_confirmation }}">
+{{ schedule_form.as_p }}
+<p><label for="schedule-reason">Motif de la modification de date</label><br><textarea id="schedule-reason" name="schedule_reason" minlength="5" maxlength="2000" required rows="3">{{ request.POST.schedule_reason }}</textarea></p>
+<p><label><input type="checkbox" name="schedule_confirm" value="1" required>Je confirme la date souhaitée, sans publier.</label></p>
+<button type="submit">Enregistrer la date souhaitée</button>
+</form>
+</section>
 <section class="section">
 <h2>Règles de cette version</h2>
 {% for item in rules %}

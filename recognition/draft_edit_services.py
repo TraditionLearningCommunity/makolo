@@ -169,3 +169,52 @@ def remove_draft_rule(*, actor, policy_id, rule_id, confirmation, reason):
         metadata={"reason": reason, "rule_id": str(removed_id)},
     )
     return policy
+
+
+def schedule_confirmation_for_review(reviewed):
+    """Use the existing reviewed state and bind its date input to the time zone."""
+    from django.utils import timezone
+
+    return sha256(json.dumps(["schedule", reviewed["confirmation"], timezone.get_current_timezone_name()],
+        separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def draft_schedule_review(*, actor, policy):
+    reviewed = draft_edit_review(actor=actor, policy=policy, allow_simulated=True)
+    return {**reviewed, "confirmation": schedule_confirmation_for_review(reviewed)}
+
+
+@transaction.atomic
+def edit_policy_requested_start(*, actor, policy_id, effective_from, confirmation, reason):
+    """Prepare only the requested start; publication computes the actual boundary."""
+    from datetime import datetime
+    from django.utils import timezone
+
+    _require(actor, PermissionCode.PLATFORM_RECOGNITION_POLICY_MANAGE)
+    reason = _reason(reason)
+    policy = RecognitionPolicy.objects.select_for_update().get(pk=policy_id)
+    review = draft_schedule_review(actor=actor, policy=policy)
+    if confirmation != review["confirmation"]:
+        raise ValidationError("La version ou le fuseau horaire a changé. Relisez la préparation.")
+    if effective_from is not None and (not isinstance(effective_from, datetime) or timezone.is_naive(effective_from)):
+        raise ValidationError("La date souhaitée doit identifier un instant avec son fuseau horaire.")
+    if policy.effective_from == effective_from:
+        raise ValidationError("La date souhaitée n’a pas changé.")
+    before = policy.effective_from.isoformat() if policy.effective_from else None
+    policy.effective_from = effective_from
+    policy.full_clean()
+    policy.save(update_fields=["effective_from", "updated_at"])
+    # Fingerprints describe persisted instants, not a transient local offset.
+    policy.refresh_from_db()
+    after = draft_schedule_review(actor=actor, policy=policy)
+    audit_action(actor=actor, action="recognition.policy_requested_start_edited",
+        target_type="recognition_policy", target_id=policy.pk,
+        summary=f"Date souhaitée de {policy.version_key} modifiée",
+        before={"effective_from": before, "status": policy.status,
+            "configuration_v1": review["configuration_fingerprint"],
+            "simulation_id": review["simulation_id"], "simulation_current": review["simulation_current"]},
+        after={"effective_from": policy.effective_from.isoformat() if policy.effective_from else None, "status": policy.status,
+            "configuration_v1": after["configuration_fingerprint"],
+            "simulation_id": after["simulation_id"], "simulation_current": after["simulation_current"]},
+        metadata={"reason": reason})
+    return policy

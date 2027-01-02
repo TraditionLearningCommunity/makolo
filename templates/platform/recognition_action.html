@@ -9,7 +9,8 @@
 {% if recognition_action == 'publish' %}
 <div class="section"><h2>Impact de la publication</h2>
 <p>Politique en vigueur : <strong>{% if active_policy %}{{ active_policy.name }} · version {{ active_policy.version }}{% else %}Aucune politique en vigueur{% endif %}</strong></p>
-<p>Prise d’effet estimée : <strong>{{ publication_boundary|date:'d/m/Y H:i:s' }}</strong>. Le serveur la recalculera pendant la confirmation.</p>
+<p>Date souhaitée : <strong>{% if policy.effective_from %}{{ policy.effective_from|date:'d/m/Y H:i:s O' }}{% else %}Première prise d’effet possible{% endif %}</strong>.</p>
+<p>Prise d’effet estimée : <strong>{{ publication_boundary|date:'d/m/Y H:i:s O' }}</strong>. Le serveur la recalculera pendant la confirmation.</p>
 <p>{% if publication_requires_schedule %}Cette décision planifiera la prise d’effet à une échéance de reconnaissance.{% else %}Cette décision peut activer la politique et remplacer la politique en vigueur.{% endif %}</p>
 {% include "platform/_recognition_publication_proof.html" with review=publication_review only %}
 </div>
