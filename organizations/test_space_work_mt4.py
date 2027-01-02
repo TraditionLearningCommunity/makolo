@@ -457,9 +457,13 @@ class MT4SpaceEducationServicesTests(TestCase):
         self.assertEqual(two.status, JourneyStepStatus.PENDING)
         self.assertTrue(JourneyStepDependency.objects.filter(step=two, depends_on=one).exists())
         api = self.case_url(journey)
-        self.assertEqual(self.client.post(api, {
+        blocked = self.client.post(api, {
             "action": "start_step", "id": str(two.pk),
-        }, content_type="application/json").status_code, 400)
+        }, content_type="application/json")
+        self.assertEqual(blocked.status_code, 409, blocked.content)
+        self.assertNotIn("confirmed_by_owner", blocked.json())
+        two.refresh_from_db()
+        self.assertEqual(two.status, JourneyStepStatus.PENDING)
         for action in ("start_step", "complete_step"):
             response = self.client.post(api, {"action": action, "id": str(one.pk)},
                                         content_type="application/json")
