@@ -31,6 +31,87 @@ class _ActorStore implements ActorContextStore {
 
 void main() {
   testWidgets(
+    'Education uses the same date draft owner with Session language',
+    (tester) async {
+      const session = AuthSession(
+        accessToken: 'a',
+        refreshToken: 'r',
+        profileId: 'viewer',
+      );
+      final tokens = MemoryTokenStore(session: session);
+      final controller = await ActorContextController.restore(
+        profileId: 'viewer',
+        store: _ActorStore(),
+      );
+      addTearDown(controller.dispose);
+      int posts = 0;
+      Map<String, dynamic>? row;
+      final api = MakoloApiClient(
+        baseUri: Uri.parse('https://makolo.invalid/'),
+        tokenStore: tokens,
+        dio: MockClient((request) async {
+          if (request.method == 'GET') {
+            return MockResponse(
+              jsonEncode({
+                'archetype': 'education',
+                'activity': {'id': 'act', 'title': 'Programme'},
+                'items': [?row],
+                'has_more': false,
+              }),
+              200,
+            );
+          }
+          posts++;
+          final body = jsonDecode(request.body) as Map;
+          expect(body['timing_kind'], 'date_only');
+          expect(body.containsKey('status'), false);
+          row = {
+            'id': 'sess',
+            'activity_id': 'act',
+            'state': 'draft',
+            'state_label': 'Brouillon',
+            'timing_kind': 'date_only',
+            'start_date': '2027-04-10',
+            'editable': true,
+          };
+          return MockResponse(jsonEncode(row), 201);
+        }).dio,
+      );
+      addTearDown(api.close);
+      final runtime = AppRuntime(
+        tokens: tokens,
+        session: session,
+        actorContext: controller,
+        recovery: SessionRecoveryController(),
+        api: api,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SpaceOccurrenceDraftsScreen(
+            runtime: runtime,
+            actor: actor,
+            activityId: 'act',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Aucune session préparée.'), findsOneWidget);
+      await tester.tap(find.text('Préparer une session'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Date de début (AAAA-MM-JJ)'),
+        '2027-04-10',
+      );
+      final save = find.text('Enregistrer le brouillon');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(posts, 1);
+      expect(find.text('Brouillon'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'date-only creation retries same reference after uncertain receipt, then clears upon actor switch',
     (tester) async {
       const session = AuthSession(

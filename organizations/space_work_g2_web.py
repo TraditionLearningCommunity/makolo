@@ -126,6 +126,21 @@ class SpaceWorkG2DepthView(SpaceWebMixin):
 
         actions = []
         if kind == "activity":
+            if is_education:
+                for handoff in selection.get("owner_handoffs", ()):
+                    intent = handoff.get("intent")
+                    route = {
+                        "edit_activity_draft": ("space-work-activity-draft", "Modifier le brouillon"),
+                        "prepare_occurrences": ("space-work-occurrences", "Préparer les sessions"),
+                    }.get(intent)
+                    if route:
+                        actions.append({
+                            "label": route[1],
+                            "url": reverse(
+                                "organizations:" + route[0],
+                                kwargs={"slug": self.space.slug, "activity_id": activity.pk},
+                            ) + "?" + urlencode({"responsibility": responsibility}),
+                        })
             if can(self.request.user, PermissionCode.ACTIVITY_MANAGE, activity=activity):
                 actions.append({
                     "label": "Gérer les ressources",

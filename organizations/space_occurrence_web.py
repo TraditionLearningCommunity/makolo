@@ -31,8 +31,14 @@ class SpaceOccurrenceContext(SpaceWebMixin):
                 "responsibility": self.selected_responsibility["key"]})
 
     def common(self, context, activity):
-        kind = "space-work-depth-g4" if self.space.archetype in {"creative", "media"} else "space-work-depth"
-        context.update(activity=activity,
+        is_programme = self.space.archetype == "education"
+        if is_programme:
+            kind = "space-work-depth-g2"
+        elif self.space.archetype in {"creative", "media"}:
+            kind = "space-work-depth-g4"
+        else:
+            kind = "space-work-depth"
+        context.update(activity=activity, is_programme=is_programme,
             collection_url=self.url("space-work-occurrences", activity),
             owner_url=reverse("organizations:"+kind, kwargs={"slug": self.space.slug, "kind":"activity",
                 "owner_id": activity.pk})+"?"+urlencode({"responsibility":self.selected_responsibility["key"]}))

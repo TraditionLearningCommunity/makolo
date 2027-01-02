@@ -3,7 +3,7 @@ from __future__ import annotations
 from urllib.parse import urlencode
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -22,6 +22,7 @@ from journeys.collaboration_models import JourneyBlocker, JourneyBlockerStatus
 from journeys.models import (
     Journey, JourneyRequest, JourneyStatus, RequestStatus, WorkflowKind,
 )
+from journeys.selectors import generic_space_reservations_for_manager
 from journeys.service_authorization import (
     CASE_SCOPE_VIEW_ALL,
     CASE_SCOPE_VIEW_ASSIGNED,
@@ -833,11 +834,22 @@ def build_space_work_projection(
             _append(sections[target], _order_item(order, caps, space_slug=space.slug))
 
     if education_ids:
+        # The original registration selection remains unchanged. A standalone
+        # generic reservation is a distinct Journey owner already covered by
+        # Activity Requests authority, not a Commerce/Transport/Service row.
+        reservations = generic_space_reservations_for_manager(
+            profile, space=space, activity_ids=education_ids,
+        )
+        current_request = JourneyRequest.objects.filter(
+            journey_id=OuterRef("pk"), status=RequestStatus.PENDING,
+        ).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
         journeys = (
-            Journey.objects.filter(
-                activity_id__in=education_ids,
-                workflow=WorkflowKind.REGISTRATION,
+            Journey.objects.filter(activity_id__in=education_ids)
+            .filter(
+                Q(workflow=WorkflowKind.REGISTRATION)
+                | Q(pk__in=reservations.order_by().values("pk"))
             )
+            .annotate(work_has_current_request=Exists(current_request))
             .select_related("activity")
             .prefetch_related(_work_blockers())
             .order_by("-created_at", "pk")
@@ -849,6 +861,10 @@ def build_space_work_projection(
                     JourneyStatus.SUBMITTED,
                     JourneyStatus.PENDING_APPROVAL,
                 }
+                and (
+                    journey.workflow == WorkflowKind.REGISTRATION
+                    or journey.work_has_current_request
+                )
             ):
                 target = "requests"
             else:
@@ -861,21 +877,33 @@ def build_space_work_projection(
     # A Journey awaiting approval is not proof that a decision Request exists.
     # Link to the canonical JourneyRequest owner only when that exact owner is
     # currently present. The owner endpoint rechecks permission and expiry.
-    registration_rows = [
+    request_rows = [
         item for section in sections.values() for item in section["items"]
         if (
             item["source"]["kind"] == "journey"
-            and item["context"].get("workflow") == WorkflowKind.REGISTRATION
+            and item["context"].get("workflow") in {
+                WorkflowKind.REGISTRATION, WorkflowKind.RESERVATION,
+            }
         )
     ]
-    if registration_rows:
-        registration_ids = [row["source"]["id"] for row in registration_rows]
+    if request_rows:
+        request_journey_ids = [row["source"]["id"] for row in request_rows]
         owner_requests = (
             JourneyRequest.objects.filter(
-                journey_id__in=registration_ids,
+                journey_id__in=request_journey_ids,
                 journey__activity_id__in=education_ids,
-                journey__workflow=WorkflowKind.REGISTRATION,
                 status=RequestStatus.PENDING,
+            ).filter(
+                Q(journey__workflow=WorkflowKind.REGISTRATION)
+                | (
+                    Q(
+                        journey__workflow=WorkflowKind.RESERVATION,
+                        journey__status__in=[
+                            JourneyStatus.SUBMITTED, JourneyStatus.PENDING_APPROVAL,
+                        ],
+                    )
+                    & (Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+                )
             )
             .order_by("-created_at", "pk")
             .values("journey_id", "pk")
@@ -885,7 +913,7 @@ def build_space_work_projection(
             request_by_journey.setdefault(
                 str(request["journey_id"]), request["pk"]
             )
-        for row in registration_rows:
+        for row in request_rows:
             request_id = request_by_journey.get(row["source"]["id"])
             if request_id:
                 row["links"]["request_detail"] = (
@@ -1209,14 +1237,20 @@ def build_space_work_projection(
             and selection.get("source") == {"kind": "activity", "id": str(source_id)}
             and "manage" in selection.get("capabilities", ())):
         from activities.space_occurrence import can_prepare_space_occurrences
+        from activities.space_activity_draft import can_manage_space_activity_draft
         draft_owner = Activity.objects.filter(pk=source_id, space=space).first()
         if draft_owner is not None and can_prepare_space_occurrences(profile, draft_owner, space):
             date_url = reverse("organizations_api:workspace-work-occurrences",
                                kwargs={"slug": space.slug, "activity_id": draft_owner.pk})
             selection["owner_handoffs"].append({
-                "intent": "prepare_occurrences", "label": "Préparer les dates",
+                "intent": "prepare_occurrences",
+                "label": "Préparer les sessions" if space.archetype == "education" else "Préparer les dates",
                 "owner": dict(selection["source"]), "channel": "api", "url": date_url,
             })
+        if (
+            draft_owner is not None and draft_owner.status == ActivityStatus.DRAFT
+            and can_manage_space_activity_draft(profile, draft_owner, space)
+        ):
             edit_url = reverse("organizations_api:workspace-work-activity-draft",
                                kwargs={"slug": space.slug, "activity_id": draft_owner.pk})
             selection["owner_handoffs"].append({

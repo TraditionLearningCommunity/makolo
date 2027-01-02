@@ -10,7 +10,7 @@ from activities.forms import PersonalActivityDraftForm
 from activities.space_activity_draft import (
     StaleActivityDraft, prepare_space_activity_draft, space_activity_draft_item,
 )
-from ..space_activity_draft_context import scoped_space_generic_activity
+from ..space_activity_draft_context import scoped_space_activity_draft
 from .workspace_projection import workspace_spaces
 
 
@@ -20,7 +20,7 @@ class SpaceActivityDraftBase(APIView):
     def context(self, request, slug, activity_id):
         space = get_object_or_404(workspace_spaces(request.user), slug=slug)
         responsibility = (request.query_params.get("responsibility") or "all").strip()
-        return space, scoped_space_generic_activity(request.user, space, activity_id, responsibility)
+        return space, scoped_space_activity_draft(request.user, space, activity_id, responsibility)
 
     def response(self, activity, space, code=200):
         result = Response({"space": {"id": str(space.pk), "slug":space.slug},

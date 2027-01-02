@@ -93,7 +93,9 @@ class SpaceWorkOwnerActions extends StatelessWidget {
           sourceKind == 'activity' &&
           kind == 'activity' &&
           id == sourceId) {
-        title = 'Préparer les dates';
+        title = archetype == 'education'
+            ? 'Préparer les sessions'
+            : 'Préparer les dates';
         icon = Icons.event_outlined;
         route =
             '/space/${Uri.encodeComponent(slug)}/work/activities/${Uri.encodeComponent(id)}/occurrences';

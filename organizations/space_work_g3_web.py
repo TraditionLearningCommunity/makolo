@@ -112,6 +112,17 @@ class SpaceWorkG3DepthView(SpaceWebMixin):
                     ) + "?" + urlencode({"responsibility": responsibility}),
                 })
         elif kind == "activity" and is_commerce and activity:
+            if any(
+                handoff.get("intent") == "edit_activity_draft"
+                for handoff in selection.get("owner_handoffs", ())
+            ):
+                actions.append({
+                    "label": "Modifier le brouillon",
+                    "url": reverse(
+                        "organizations:space-work-activity-draft",
+                        kwargs={"slug": self.space.slug, "activity_id": activity.pk},
+                    ) + "?" + urlencode({"responsibility": responsibility}),
+                })
             if has_direct_activity_permission(
                 self.request.user, activity, PermissionCode.ACTIVITY_COMMERCE_MANAGE,
             ):

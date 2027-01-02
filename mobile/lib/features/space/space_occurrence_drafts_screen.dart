@@ -45,6 +45,7 @@ class _SpaceOccurrenceDraftsState extends State<SpaceOccurrenceDraftsScreen> {
   String? _profileId;
   String? _error;
   String _title = 'Dates en préparation';
+  bool _isProgramme = false;
   List<dynamic> _rows = const [];
 
   bool get _valid =>
@@ -80,6 +81,7 @@ class _SpaceOccurrenceDraftsState extends State<SpaceOccurrenceDraftsScreen> {
       _form = false;
       _busy = false;
       _title = 'Dates en préparation';
+      _isProgramme = false;
       for (final field in [_start, _startTime, _end, _endTime, _zone]) {
         field.clear();
       }
@@ -110,6 +112,7 @@ class _SpaceOccurrenceDraftsState extends State<SpaceOccurrenceDraftsScreen> {
       }
       setState(() {
         _title = spaceText(activity?['title']) ?? _title;
+        _isProgramme = data['archetype'] == 'education';
         _rows = data['items'] as List;
         _hasMore = data['has_more'] == true;
         _offset = target;
@@ -242,7 +245,11 @@ class _SpaceOccurrenceDraftsState extends State<SpaceOccurrenceDraftsScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Dates en préparation')),
+      appBar: AppBar(
+        title: Text(
+          _isProgramme ? 'Sessions en préparation' : 'Dates en préparation',
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -257,10 +264,16 @@ class _SpaceOccurrenceDraftsState extends State<SpaceOccurrenceDraftsScreen> {
           if (_loaded && !_form) ...[
             FilledButton(
               onPressed: _busy ? null : () => _open(),
-              child: const Text('Préparer une date'),
+              child: Text(
+                _isProgramme ? 'Préparer une session' : 'Préparer une date',
+              ),
             ),
             if (_rows.isEmpty && _offset == 0)
-              const Text('Aucune date préparée.'),
+              Text(
+                _isProgramme
+                    ? 'Aucune session préparée.'
+                    : 'Aucune date préparée.',
+              ),
             for (final raw in _rows)
               if (spaceMap(raw) case final Map<String, dynamic> row)
                 ListTile(
@@ -333,7 +346,11 @@ class _SpaceOccurrenceDraftsState extends State<SpaceOccurrenceDraftsScreen> {
                         final confirmed = await showDialog<bool>(
                           context: context,
                           builder: (ctx) => AlertDialog(
-                            title: const Text('Annuler cette date ?'),
+                            title: Text(
+                              _isProgramme
+                                  ? 'Annuler cette session ?'
+                                  : 'Annuler cette date ?',
+                            ),
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.pop(ctx, false),
@@ -341,7 +358,11 @@ class _SpaceOccurrenceDraftsState extends State<SpaceOccurrenceDraftsScreen> {
                               ),
                               TextButton(
                                 onPressed: () => Navigator.pop(ctx, true),
-                                child: const Text('Annuler la date'),
+                                child: Text(
+                                  _isProgramme
+                                      ? 'Annuler la session'
+                                      : 'Annuler la date',
+                                ),
                               ),
                             ],
                           ),
@@ -350,7 +371,9 @@ class _SpaceOccurrenceDraftsState extends State<SpaceOccurrenceDraftsScreen> {
                           await _submit(cancel: true);
                         }
                       },
-                child: const Text('Annuler cette date'),
+                child: Text(
+                  _isProgramme ? 'Annuler cette session' : 'Annuler cette date',
+                ),
               ),
             TextButton(
               onPressed: _busy
@@ -359,7 +382,9 @@ class _SpaceOccurrenceDraftsState extends State<SpaceOccurrenceDraftsScreen> {
                       setState(() => _form = false);
                       unawaited(_load());
                     },
-              child: const Text('Retour aux dates'),
+              child: Text(
+                _isProgramme ? 'Retour aux sessions' : 'Retour aux dates',
+              ),
             ),
           ],
         ],

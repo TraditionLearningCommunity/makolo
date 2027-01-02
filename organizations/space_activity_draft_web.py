@@ -9,7 +9,7 @@ from django.views.generic import FormView
 from activities.forms import PersonalActivityDraftForm
 from activities.models import ActivityStatus
 from activities.space_activity_draft import StaleActivityDraft, prepare_space_activity_draft
-from .space_activity_draft_context import scoped_space_generic_activity
+from .space_activity_draft_context import scoped_space_activity_draft
 from .space_web_views import SpaceWebMixin
 
 
@@ -21,12 +21,19 @@ class SpaceActivityDraftWeb(SpaceWebMixin, FormView):
 
     def get_activity(self):
         if not hasattr(self, "_draft_activity"):
-            self._draft_activity = scoped_space_generic_activity(self.request.user, self.space,
+            self._draft_activity = scoped_space_activity_draft(self.request.user, self.space,
                 self.kwargs["activity_id"], self.selected_responsibility["key"])
         return self._draft_activity
 
     def owner_url(self, activity):
-        name = "space-work-depth-g4" if self.space.archetype in {"creative","media"} else "space-work-depth"
+        if self.space.archetype == "commerce":
+            name = "space-work-depth-g3"
+        elif self.space.archetype == "education":
+            name = "space-work-depth-g2"
+        elif self.space.archetype in {"creative", "media"}:
+            name = "space-work-depth-g4"
+        else:
+            name = "space-work-depth"
         return reverse("organizations:"+name, kwargs={"slug":self.space.slug,"kind":"activity",
             "owner_id":activity.pk})+"?"+urlencode({"responsibility":self.selected_responsibility["key"]})
 

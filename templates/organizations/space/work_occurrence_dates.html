@@ -3,12 +3,12 @@
 {% block space_content %}
 <main class="mx-auto max-w-3xl space-y-5">
   <a class="mk-btn mk-btn-secondary" href="{{ owner_url }}">{{ activity.title }}</a>
-  <header class="flex flex-wrap justify-between gap-3"><h1 class="mk-page-title">Dates en préparation</h1><a class="mk-btn mk-btn-primary" href="{{ new_url }}">Préparer une date</a></header>
+  <header class="flex flex-wrap justify-between gap-3"><h1 class="mk-page-title">{% if is_programme %}Sessions en préparation{% else %}Dates en préparation{% endif %}</h1><a class="mk-btn mk-btn-primary" href="{{ new_url }}">{% if is_programme %}Préparer une session{% else %}Préparer une date{% endif %}</a></header>
   <section class="mk-panel p-4">
   {% for row in date_rows %}{% with occurrence=row.occurrence %}
     <article class="border-b p-3 last:border-b-0"><h2 class="font-bold">{{ occurrence.start_date }}{% if occurrence.start_time %} · {{ occurrence.start_time }}{% endif %}</h2><p>{{ occurrence.get_status_display }} · {{ occurrence.get_timing_kind_display }} · {{ occurrence.timezone }}</p>
-    {% if row.url %}<a class="mk-btn mk-btn-secondary" href="{{ row.url }}">Reprendre cette date</a>{% endif %}</article>
-  {% endwith %}{% empty %}<p>Aucune date préparée.</p>{% endfor %}
+    {% if row.url %}<a class="mk-btn mk-btn-secondary" href="{{ row.url }}">{% if is_programme %}Reprendre cette session{% else %}Reprendre cette date{% endif %}</a>{% endif %}</article>
+  {% endwith %}{% empty %}<p>{% if is_programme %}Aucune session préparée.{% else %}Aucune date préparée.{% endif %}</p>{% endfor %}
   </section>
   {% if page_obj.paginator.num_pages > 1 %}<nav class="flex justify-between" aria-label="Pagination">{% if page_obj.has_previous %}<a href="?{{ page_query }}&amp;page={{ page_obj.previous_page_number }}">Précédent</a>{% endif %}<span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?{{ page_query }}&amp;page={{ page_obj.next_page_number }}">Suivant</a>{% endif %}</nav>{% endif %}
 </main>

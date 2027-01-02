@@ -43,9 +43,10 @@ Map<String, dynamic> data(
   String title,
   String revision, {
   String status = 'draft',
+  String archetype = 'generic',
 }) => {
   'space': {'id': 'space-a', 'slug': 'atelier'},
-  'archetype': 'generic',
+  'archetype': archetype,
   'activity': {
     'id': 'act',
     'title': title,
@@ -192,6 +193,37 @@ void main() {
       expect(find.text('Activité publiée.'), findsOneWidget);
     },
   );
+
+  testWidgets('Commerce generic owner opens the same draft confirmation', (
+    tester,
+  ) async {
+    int posts = 0;
+    await mount(tester, (req) async {
+      if (req.method == 'GET') {
+        return MockResponse(
+          jsonEncode(data('Kits', 'r1', archetype: 'commerce')),
+          200,
+        );
+      }
+      posts++;
+      expect(req.method, 'POST');
+      expect(req.url.path, '${base}publish/');
+      expect(jsonDecode(req.body), {'revision': 'r1', 'confirm': true});
+      return MockResponse(
+        jsonEncode(
+          data('Kits', 'r2', status: 'published', archetype: 'commerce'),
+        ),
+        200,
+      );
+    });
+    expect(find.text('Préparer l’activité commerciale'), findsWidgets);
+    await tapVisible(tester, find.text('Publier l’activité'));
+    expect(posts, 0);
+    await tester.tap(find.text('Publier'));
+    await tester.pumpAndSettle();
+    expect(posts, 1);
+    expect(find.text('Activité publiée.'), findsOneWidget);
+  });
 
   testWidgets(
     'stale publication does not assert success or automatically retry; new login cancels old confirmation',

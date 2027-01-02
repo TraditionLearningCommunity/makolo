@@ -145,6 +145,8 @@ class _SpaceWorkCreateActivityScreenState
           'community',
           'creative',
           'media',
+          'commerce',
+          'education',
         ].contains(archetype) ||
         revision == null ||
         (status != 'draft' && status != 'published')) {

@@ -59,6 +59,17 @@ class SpaceOccurrenceDraftTests(TestCase):
     def test_vertical_and_current_scope(self):
         self.space.archetype = SpaceArchetype.EDUCATION
         self.space.save(update_fields=["archetype", "updated_at"])
+        # Education's generic Programme is eligible now, but a specialty
+        # inside that Space remains outside the draft Occurrence adapter.
+        from services.models import ServiceDetails
+        specialty = Activity.objects.create(title="Prestation spécialisée", space=self.space,
+                                            created_by=self.owner, status=ActivityStatus.DRAFT)
+        ServiceDetails.objects.create(activity=specialty, service_kind="other")
+        specialty_collection = reverse("organizations_api:workspace-work-occurrences",
+                                       kwargs={"slug":self.space.slug,"activity_id":specialty.pk})
+        self.assertEqual(self.api.post(specialty_collection, self.payload, format="json").status_code, 404)
+        self.space.archetype = SpaceArchetype.TRANSPORT_OPERATOR
+        self.space.save(update_fields=["archetype", "updated_at"])
         self.assertEqual(self.api.post(self.collection, self.payload, format="json").status_code, 404)
         self.space.archetype = SpaceArchetype.COMMUNITY
         self.space.save(update_fields=["archetype", "updated_at"])

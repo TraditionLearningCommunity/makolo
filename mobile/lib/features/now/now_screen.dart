@@ -975,6 +975,7 @@ class _NowViewState extends State<NowView> {
 
   final _mediaScope = NowMediaAccessScope();
   double? _beforeSearchOffset;
+  int _searchRestoreGeneration = 0;
   String? _selectedKey;
   bool _newSituationsAvailable = false;
   final _targeted = <String, NowSituationPresentation>{};
@@ -1235,6 +1236,13 @@ class _NowViewState extends State<NowView> {
         oldWidget.profileId != widget.profileId ||
         oldWidget.actorSpaceId != widget.actorSpaceId ||
         oldWidget.actorContext != widget.actorContext) {
+      if (oldWidget.profileId != widget.profileId ||
+          oldWidget.actorSpaceId != widget.actorSpaceId ||
+          oldWidget.actorContext != widget.actorContext ||
+          oldWidget.searchRoot?.payload['responsibility'] !=
+              widget.searchRoot?.payload['responsibility']) {
+        ++_searchRestoreGeneration;
+      }
       _clearTargetSearch();
       _targetDenied = false;
       _targetInvalidated = false;
@@ -1324,6 +1332,7 @@ class _NowViewState extends State<NowView> {
       _responseFilter = null;
       _category = null;
       _beforeSearchOffset = null;
+      ++_searchRestoreGeneration;
       _wasSearchActive = false;
       _newSituationsAvailable = false;
       _search.clear();
@@ -1345,6 +1354,7 @@ class _NowViewState extends State<NowView> {
 
   void _searchChanged() {
     if (!mounted) return;
+    if (_wasSearchActive != _filtering) ++_searchRestoreGeneration;
     if (!_wasSearchActive && _filtering && _fieldController.hasClients) {
       _beforeSearchOffset = _fieldController.offset;
     } else if (_wasSearchActive && !_filtering) {
@@ -1352,17 +1362,26 @@ class _NowViewState extends State<NowView> {
       _beforeSearchOffset = null;
       if (previous != null) {
         final scope = (widget.profileId, widget.actorSpaceId);
+        final generation = _searchRestoreGeneration;
+        // Clearing a focused editor asks EditableText to reveal its caret
+        // after layout. Let that request arrive before restoring the ordinary
+        // collection's reading position; otherwise it overrides the jump.
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted &&
-              (widget.profileId, widget.actorSpaceId) == scope &&
-              !_filtering &&
-              _fieldController.hasClients) {
-            _fieldController.jumpTo(
-              previous
-                  .clamp(0.0, _fieldController.position.maxScrollExtent)
-                  .toDouble(),
-            );
-          }
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted &&
+                generation == _searchRestoreGeneration &&
+                _contextMatches &&
+                (widget.profileId, widget.actorSpaceId) == scope &&
+                !_filtering &&
+                _fieldController.hasClients) {
+              _fieldController.jumpTo(
+                previous
+                    .clamp(0.0, _fieldController.position.maxScrollExtent)
+                    .toDouble(),
+              );
+            }
+          });
+          WidgetsBinding.instance.ensureVisualUpdate();
         });
       }
     }
@@ -1479,7 +1498,11 @@ class _NowViewState extends State<NowView> {
       loadingMore: targeting ? _targetLoading : widget.loadingMore,
       loadMoreFailed: targeting ? _targetFailed : widget.loadMoreFailed,
       onRetryMore: targeting
-          ? () => unawaited(_loadTargetSearch())
+          ? () => unawaited(
+              _loadTargetSearch(
+                more: _targetNext != null && _targetStartedAt != null,
+              ),
+            )
           : widget.onRetryMore,
     );
 
@@ -1683,143 +1706,175 @@ class _NowField extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return ListView(
+    return CustomScrollView(
       key: PageStorageKey<Object>(('now-field-scroll', scrollScope)),
       controller: controller,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(
-        top: MakoloSpacing.sm,
-        bottom: MakoloSpacing.xl,
-      ),
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(MakoloSpacing.md),
-          child: LoadedContextSearchBar(
-            criteria: search,
-            surfaceKey: 'now',
-            compactFilters: true,
-            additionalChoices: responseChoices,
-            selectedChoice: responseFilter,
-            onChoice: onResponseFilter,
+      slivers: [
+        SliverFloatingHeader(
+          animationStyle: AnimationStyle(
+            duration: MakoloMotion.effective(context, MakoloMotion.short),
+            reverseDuration: MakoloMotion.effective(
+              context,
+              MakoloMotion.short,
+            ),
+          ),
+          child: Material(
+            color: theme.colorScheme.surface,
+            child: Padding(
+              padding: const EdgeInsets.only(top: MakoloSpacing.sm),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(MakoloSpacing.md),
+                    child: LoadedContextSearchBar(
+                      criteria: search,
+                      surfaceKey: 'now',
+                      compactFilters: true,
+                      additionalChoices: responseChoices,
+                      selectedChoice: responseFilter,
+                      onChoice: onResponseFilter,
+                    ),
+                  ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: MakoloSpacing.md,
+                    ),
+                    child: Row(
+                      children: [
+                        for (final entry in <String?, String>{
+                          null: 'Tout',
+                          'day_of': 'Jour J',
+                          'live': 'Makolo Live',
+                        }.entries)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              right: MakoloSpacing.sm,
+                            ),
+                            child: ChoiceChip(
+                              key: ValueKey(
+                                'now-category-${entry.key ?? "all"}',
+                              ),
+                              label: Text(entry.value),
+                              selected: category == entry.key,
+                              onSelected: (_) => onCategory(entry.key),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: MakoloSpacing.md),
-          child: Row(
+        SliverPadding(
+          padding: const EdgeInsets.only(bottom: MakoloSpacing.xl),
+          sliver: SliverList.list(
             children: [
-              for (final entry in <String?, String>{
-                null: 'Tout',
-                'day_of': 'Jour J',
-                'live': 'Makolo Live',
-              }.entries)
+              if (filtering)
                 Padding(
-                  padding: const EdgeInsets.only(right: MakoloSpacing.sm),
-                  child: ChoiceChip(
-                    key: ValueKey('now-category-${entry.key ?? "all"}'),
-                    label: Text(entry.value),
-                    selected: category == entry.key,
-                    onSelected: (_) => onCategory(entry.key),
+                  padding: const EdgeInsets.all(MakoloSpacing.md),
+                  child: Text(
+                    situations.isEmpty
+                        ? loadingMore
+                              ? 'Recherche en cours…'
+                              : complete
+                              ? 'Aucun résultat.'
+                              : 'Aucun résultat pour le moment. La sélection peut être incomplète.'
+                        : complete
+                        ? '${situations.length} résultat${situations.length == 1 ? '' : 's'}'
+                        : targetedSearch
+                        ? '${situations.length} résultat${situations.length == 1 ? '' : 's'} dans les situations consultées.'
+                        : '${situations.length} résultat${situations.length == 1 ? '' : 's'}. La sélection peut être incomplète.',
+                  ),
+                ),
+              for (var index = 0; index < situations.length; index++) ...[
+                if (index > 0 &&
+                    !filtering &&
+                    situations[index - 1].emphasis ==
+                        NowPresentationEmphasis.primary &&
+                    situations[index].emphasis ==
+                        NowPresentationEmphasis.secondary)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      MakoloSpacing.md,
+                      MakoloSpacing.lg,
+                      MakoloSpacing.md,
+                      MakoloSpacing.sm,
+                    ),
+                    child: Text(
+                      'Aussi maintenant',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                Padding(
+                  key: ValueKey('now-unit-${situations[index].identity}'),
+                  padding: EdgeInsets.only(
+                    top: index == 0 ? 0 : MakoloSpacing.md,
+                    bottom: index == 0 ? MakoloSpacing.md : 0,
+                  ),
+                  child: _NowSituationUnit(
+                    situation: situations[index],
+                    selected: selectedKey == _keyOf(situations[index]),
+                    onSelect: () => onSelect(situations[index]),
+                    onOpenOwner: onOpenOwner,
+                    api: api,
+                    profileId: profileId,
+                    mediaScope: mediaScope,
+                    actorSpaceId: actorSpaceId,
+                  ),
+                ),
+              ],
+              if (onLoadMore != null && !loadingMore && !loadMoreFailed)
+                Center(
+                  child: MakoloActionButton(
+                    label: 'Afficher davantage',
+                    onPressed: onLoadMore,
+                    appearance: MakoloActionAppearance.quiet,
+                  ),
+                ),
+              if (incomplete &&
+                  !filtering &&
+                  onLoadMore == null &&
+                  !loadingMore &&
+                  !loadMoreFailed)
+                Padding(
+                  padding: const EdgeInsets.all(MakoloSpacing.lg),
+                  child: Text(
+                    'D’autres situations peuvent rester à retrouver.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              if (complete && !filtering && !loadingMore && !loadMoreFailed)
+                Padding(
+                  padding: const EdgeInsets.all(MakoloSpacing.lg),
+                  child: Text(
+                    'Vous avez tout vu.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              if (loadingMore)
+                const Padding(
+                  padding: EdgeInsets.all(MakoloSpacing.lg),
+                  child: Center(child: CircularProgressIndicator.adaptive()),
+                )
+              else if (loadMoreFailed)
+                Center(
+                  child: MakoloActionButton(
+                    label: 'Réessayer',
+                    onPressed: onRetryMore,
+                    icon: Icons.refresh_rounded,
+                    appearance: MakoloActionAppearance.quiet,
                   ),
                 ),
             ],
           ),
         ),
-        if (filtering)
-          Padding(
-            padding: const EdgeInsets.all(MakoloSpacing.md),
-            child: Text(
-              situations.isEmpty
-                  ? loadingMore
-                        ? 'Recherche en cours…'
-                        : complete
-                        ? 'Aucun résultat.'
-                        : 'Aucun résultat pour le moment. La sélection peut être incomplète.'
-                  : complete || targetedSearch
-                  ? '${situations.length} résultat${situations.length == 1 ? '' : 's'}'
-                  : '${situations.length} résultat${situations.length == 1 ? '' : 's'}. La sélection peut être incomplète.',
-            ),
-          ),
-        for (var index = 0; index < situations.length; index++) ...[
-          if (index > 0 &&
-              !filtering &&
-              situations[index - 1].emphasis ==
-                  NowPresentationEmphasis.primary &&
-              situations[index].emphasis == NowPresentationEmphasis.secondary)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                MakoloSpacing.md,
-                MakoloSpacing.lg,
-                MakoloSpacing.md,
-                MakoloSpacing.sm,
-              ),
-              child: Text(
-                'Aussi maintenant',
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-          Padding(
-            key: ValueKey('now-unit-${situations[index].identity}'),
-            padding: EdgeInsets.only(
-              top: index == 0 ? 0 : MakoloSpacing.md,
-              bottom: index == 0 ? MakoloSpacing.md : 0,
-            ),
-            child: _NowSituationUnit(
-              situation: situations[index],
-              selected: selectedKey == _keyOf(situations[index]),
-              onSelect: () => onSelect(situations[index]),
-              onOpenOwner: onOpenOwner,
-              api: api,
-              profileId: profileId,
-              mediaScope: mediaScope,
-              actorSpaceId: actorSpaceId,
-            ),
-          ),
-        ],
-        if (onLoadMore != null && !loadingMore && !loadMoreFailed)
-          Center(
-            child: MakoloActionButton(
-              label: 'Afficher davantage',
-              onPressed: onLoadMore,
-              appearance: MakoloActionAppearance.quiet,
-            ),
-          ),
-        if (incomplete &&
-            !filtering &&
-            onLoadMore == null &&
-            !loadingMore &&
-            !loadMoreFailed)
-          Padding(
-            padding: const EdgeInsets.all(MakoloSpacing.lg),
-            child: Text(
-              'D’autres situations peuvent rester à retrouver.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-        if (complete && !filtering && !loadingMore && !loadMoreFailed)
-          Padding(
-            padding: const EdgeInsets.all(MakoloSpacing.lg),
-            child: Text(
-              'Vous avez tout vu.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-        if (loadingMore)
-          const Padding(
-            padding: EdgeInsets.all(MakoloSpacing.lg),
-            child: Center(child: CircularProgressIndicator.adaptive()),
-          )
-        else if (loadMoreFailed)
-          Center(
-            child: MakoloActionButton(
-              label: 'Réessayer',
-              onPressed: onRetryMore,
-              icon: Icons.refresh_rounded,
-              appearance: MakoloActionAppearance.quiet,
-            ),
-          ),
       ],
     );
   }

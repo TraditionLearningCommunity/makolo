@@ -184,6 +184,146 @@ void main() {
     },
   );
 
+  test('contact continuation selects only one actor-owned page', () async {
+    var wrongActor = false;
+    final repo = repoFor((request) async {
+      expect(request.headers['X-Makolo-Profile'], 'profile-a');
+      expect(request.url.queryParameters['limit'], '50');
+      expect(request.url.queryParameters['contacts_sent'], 'signed+/=');
+      expect(
+        request.url.queryParameters.containsKey('contacts_received'),
+        isFalse,
+      );
+      return response({
+        ...invitations(pending: true),
+        'viewer_profile_id': wrongActor ? 'profile-b' : 'profile-a',
+        'sent_contact_requests': [
+          {'id': 'later', 'recipient': 'marie', 'status': 'pending'},
+        ],
+        'sent_contact_requests_next': null,
+      });
+    });
+    final page = await repo.readContactPage(sent: true, cursor: 'signed+/=');
+    expect(page.rows.single['id'], 'later');
+    expect(page.next, isNull);
+    expect(await repo.readInvitations(), isNull);
+    wrongActor = true;
+    await expectLater(
+      repo.readContactPage(sent: true, cursor: 'signed+/='),
+      throwsFormatException,
+    );
+  });
+
+  dbWidgets('pending intent is visible but unavailable for duplicate send', (
+    tester,
+  ) async {
+    final repo = repoFor((request) async {
+      if (request.url.path.endsWith('/contact-start/')) {
+        final selected = request.url.queryParameters['recipient'] == 'marie';
+        expect(request.method, 'GET');
+        return response({
+          ...prepared(direct: false, selected: selected),
+          'pending_intents': selected
+              ? [
+                  ['question', 'Demander une information'],
+                ]
+              : [],
+        });
+      }
+      if (request.url.path.endsWith('/invitations/')) {
+        return response(invitations());
+      }
+      return response({'count': 0, 'results': []});
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConversationListScreen(repository: repo, onOpen: (_) {}),
+      ),
+    );
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('conversation-contact-start')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('conversation-contact-query')),
+      'Marie',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('conversation-contact-search')));
+    await settle(tester);
+    await tester.tap(
+      find.byKey(const Key('conversation-contact-candidate-marie')),
+    );
+    await settle(tester);
+    expect(find.text('Demande déjà envoyée · En attente'), findsOneWidget);
+    expect(find.byKey(const Key('conversation-contact-submit')), findsNothing);
+  });
+
+  dbWidgets(
+    'received continuation retains sent section and current page on temporary failure',
+    (tester) async {
+      var pages = 0;
+      final repo = repoFor((request) async {
+        if (request.url.path.endsWith('/invitations/')) {
+          final cursor = request.url.queryParameters['contacts_received'];
+          if (cursor != null) {
+            pages++;
+            if (pages == 1) return response({'detail': 'Unavailable'}, 503);
+            return response({
+              ...invitations(sent: false),
+              'contact_requests': [
+                {
+                  'id': 'later',
+                  'sender': 'alice',
+                  'status': 'pending',
+                  'can_accept': false,
+                },
+              ],
+              'contact_requests_next': null,
+            });
+          }
+          return response({
+            ...invitations(pending: true, sent: true),
+            'more_contact_requests': true,
+            'contact_requests_next': 'page2',
+          });
+        }
+        return response({'count': 0, 'results': []});
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConversationListScreen(repository: repo, onOpen: (_) {}),
+        ),
+      );
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('conversation-invitations-open')));
+      await settle(tester);
+      final next = find.byKey(const Key('contacts-received-next'));
+      await tester.ensureVisible(next);
+      await tester.tap(next);
+      await settle(tester);
+      expect(find.text('Question de Marie'), findsOneWidget);
+      expect(
+        find.text('Suite non confirmée. Actualisez ou réessayez.'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(next);
+      await tester.tap(next);
+      await settle(tester);
+      expect(find.text('@alice'), findsOneWidget);
+      expect(find.text('Question de Marie'), findsNothing);
+      expect(find.text('Demandes de contact envoyées'), findsOneWidget);
+      final accept = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Accepter'),
+      );
+      expect(accept.onPressed, isNull);
+      expect(find.text('Premières demandes'), findsOneWidget);
+      expect(
+        find.text('Aucune invitation ou demande en attente.'),
+        findsNothing,
+      );
+    },
+  );
+
   dbWidgets('personal list opens owner-selected direct thread, not Space', (
     tester,
   ) async {

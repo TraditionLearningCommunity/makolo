@@ -1060,32 +1060,24 @@ class _ConversationInvitationInboxState
                           ? 'Aucune invitation ou demande en attente.'
                           : 'Les invitations et demandes restent à vérifier.',
                     ),
-                  if (contacts.isNotEmpty) ...[
-                    Text(
-                      'Demandes de contact reçues',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    for (final row in contacts)
-                      _ContactRequestCard(
-                        key: Key('conversation-contact-request-${row['id']}'),
-                        row: row,
-                        repository: widget.repository,
-                        scopeActive: widget.scopeActive,
-                        onOpen: widget.onOpen,
-                      ),
-                  ],
-                  if (sentContacts.isNotEmpty) ...[
-                    const SizedBox(height: MakoloSpacing.md),
-                    Text(
-                      'Demandes de contact envoyées',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    for (final row in sentContacts)
-                      ListTile(
-                        title: Text('@${row['recipient']}'),
-                        subtitle: Text('${row['message']} · En attente'),
-                      ),
-                  ],
+                  _ContactInboxSection(
+                    key: const Key('contacts-received-section'),
+                    projection: projection,
+                    sent: false,
+                    repository: widget.repository,
+                    scopeActive: widget.scopeActive,
+                    onOpen: widget.onOpen,
+                    onRefresh: _refresh,
+                  ),
+                  _ContactInboxSection(
+                    key: const Key('contacts-sent-section'),
+                    projection: projection,
+                    sent: true,
+                    repository: widget.repository,
+                    scopeActive: widget.scopeActive,
+                    onOpen: widget.onOpen,
+                    onRefresh: _refresh,
+                  ),
                   if (invitations.isNotEmpty) ...[
                     Text(
                       'Invitations reçues',
@@ -1159,10 +1151,7 @@ class _ConversationInvitationInboxState
                       snapshot.data?.payload['more_collective'] == true ||
                       snapshot.data?.payload['more_sent'] == true ||
                       snapshot.data?.payload['more_join_requests'] == true ||
-                      snapshot.data?.payload['more_my_requests'] == true ||
-                      snapshot.data?.payload['more_contact_requests'] == true ||
-                      snapshot.data?.payload['more_sent_contact_requests'] ==
-                          true)
+                      snapshot.data?.payload['more_my_requests'] == true)
                     const Padding(
                       padding: EdgeInsets.only(top: MakoloSpacing.sm),
                       child: Text(
@@ -1194,6 +1183,183 @@ List<Map<String, dynamic>> _contactRows(
   ];
 }
 
+/// The first page stays in the Profile's local owner projection. Each
+/// section navigates independently; a continuation must not replace or
+/// manufacture coverage of the rest of the inbox.
+class _ContactInboxSection extends StatefulWidget {
+  const _ContactInboxSection({
+    super.key,
+    required this.projection,
+    required this.sent,
+    required this.repository,
+    required this.scopeActive,
+    required this.onOpen,
+    required this.onRefresh,
+  });
+
+  final StoredProjection? projection;
+  final bool sent;
+  final ConversationRepository repository;
+  final bool Function() scopeActive;
+  final ValueChanged<String> onOpen;
+  final Future<void> Function() onRefresh;
+
+  @override
+  State<_ContactInboxSection> createState() => _ContactInboxSectionState();
+}
+
+class _ContactInboxSectionState extends State<_ContactInboxSection> {
+  ({List<Map<String, dynamic>> rows, String? next})? _page;
+  bool _loading = false;
+  bool _unavailable = false;
+  String? _notice;
+  int _generation = 0;
+  String get _section =>
+      widget.sent ? 'sent_contact_requests' : 'contact_requests';
+
+  @override
+  void didUpdateWidget(covariant _ContactInboxSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repository != widget.repository ||
+        oldWidget.projection?.receivedAt != widget.projection?.receivedAt) {
+      _reset();
+    }
+  }
+
+  void _reset() {
+    ++_generation;
+    _page = null;
+    _loading = false;
+    _unavailable = false;
+    _notice = null;
+  }
+
+  Future<void> _next(String cursor) async {
+    if (_loading || !widget.scopeActive()) return;
+    final generation = ++_generation;
+    setState(() {
+      _loading = true;
+      _notice = null;
+    });
+    try {
+      final page = await widget.repository.readContactPage(
+        sent: widget.sent,
+        cursor: cursor,
+      );
+      if (!mounted || !widget.scopeActive() || generation != _generation) {
+        return;
+      }
+      setState(() => _page = page);
+    } on MakoloApiError catch (error) {
+      if (!mounted || !widget.scopeActive() || generation != _generation) {
+        return;
+      }
+      setState(() {
+        if ({401, 403, 404}.contains(error.statusCode)) {
+          _page = null;
+          _unavailable = true;
+        }
+        _notice = 'Suite non confirmée. Actualisez ou réessayez.';
+      });
+    } on Object {
+      if (mounted && widget.scopeActive() && generation == _generation) {
+        setState(() => _notice = 'Suite non confirmée. Réessayez.');
+      }
+    } finally {
+      if (mounted && widget.scopeActive() && generation == _generation) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.scopeActive()) return const SizedBox.shrink();
+    final first = widget.projection?.payload['${_section}_next'];
+    final more = widget.projection?.payload['more_$_section'] == true;
+    final next = _page == null
+        ? (first is String && first.isNotEmpty ? first : null)
+        : _page!.next;
+    final rows = _unavailable
+        ? <Map<String, dynamic>>[]
+        : _page?.rows ?? _contactRows(widget.projection, section: _section);
+    if (rows.isEmpty && _page == null && !more && !_unavailable) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: MakoloSpacing.md),
+        Text(
+          widget.sent
+              ? 'Demandes de contact envoyées'
+              : 'Demandes de contact reçues',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        for (final row in rows)
+          if (widget.sent)
+            ListTile(
+              title: Text('@${row['recipient']}'),
+              subtitle: Text(
+                [
+                  if (row['intent'] != null) row['intent'],
+                  if (row['message'] != null) row['message'],
+                  'En attente',
+                ].join(' · '),
+              ),
+            )
+          else
+            _ContactRequestCard(
+              key: Key('conversation-contact-request-${row['id']}'),
+              row: row,
+              repository: widget.repository,
+              scopeActive: widget.scopeActive,
+              onOpen: widget.onOpen,
+              onConfirmed: () {
+                // A decision from a later page must not leave its row visible.
+                if (mounted && _page != null) {
+                  setState(
+                    () => _page!.rows.removeWhere(
+                      (item) => item['id'] == row['id'],
+                    ),
+                  );
+                }
+              },
+            ),
+        if (_loading) const LinearProgressIndicator(minHeight: 2),
+        if (_notice != null) Text(_notice!),
+        if (_unavailable ||
+            _notice != null ||
+            (more && next == null && _page == null))
+          TextButton(
+            onPressed: _loading ? null : widget.onRefresh,
+            child: const Text('Vérifier les demandes'),
+          ),
+        if (_page != null || next != null)
+          Wrap(
+            children: [
+              if (_page != null)
+                TextButton(
+                  onPressed: _loading ? null : () => setState(_reset),
+                  child: const Text('Premières demandes'),
+                ),
+              if (next != null && !_unavailable)
+                TextButton(
+                  key: Key(
+                    'contacts-${widget.sent ? 'sent' : 'received'}-next',
+                  ),
+                  onPressed: _loading ? null : () => _next(next),
+                  child: const Text('Demandes suivantes'),
+                ),
+            ],
+          ),
+        if (_page != null && rows.isEmpty && next == null)
+          const Text('Fin de cette liste de demandes.'),
+      ],
+    );
+  }
+}
+
 class _ContactRequestCard extends StatefulWidget {
   const _ContactRequestCard({
     super.key,
@@ -1201,11 +1367,13 @@ class _ContactRequestCard extends StatefulWidget {
     required this.repository,
     required this.scopeActive,
     required this.onOpen,
+    required this.onConfirmed,
   });
   final Map<String, dynamic> row;
   final ConversationRepository repository;
   final bool Function() scopeActive;
   final ValueChanged<String> onOpen;
+  final VoidCallback onConfirmed;
 
   @override
   State<_ContactRequestCard> createState() => _ContactRequestCardState();
@@ -1226,6 +1394,7 @@ class _ContactRequestCardState extends State<_ContactRequestCard> {
     // the parent callback and scope now; never require this card to survive.
     final onOpen = widget.onOpen;
     final scopeActive = widget.scopeActive;
+    final onConfirmed = widget.onConfirmed;
     try {
       final result = await widget.repository.respondPersonalContact(
         requestId: widget.row['id'].toString(),
@@ -1233,6 +1402,7 @@ class _ContactRequestCardState extends State<_ContactRequestCard> {
       );
       if (!scopeActive()) return;
       if (mounted) setState(() => _confirmed = true);
+      onConfirmed();
       final id = result['conversation_id']?.toString();
       if (accept && id != null && id.isNotEmpty) onOpen(id);
     } on Object {
@@ -1274,7 +1444,9 @@ class _ContactRequestCardState extends State<_ContactRequestCard> {
                 child: const Text('Refuser'),
               ),
               FilledButton(
-                onPressed: _busy ? null : () => _respond(true),
+                onPressed: _busy || widget.row['can_accept'] == false
+                    ? null
+                    : () => _respond(true),
                 child: const Text('Accepter'),
               ),
             ],

@@ -330,15 +330,21 @@ class SpaceWorkG1DepthTests(TestCase):
         work_url = reverse(
             "organizations_api:workspace-work", kwargs={"slug": self.space.slug},
         )
-        # Work currently admits registration and service Journey through
-        # their respective owner capabilities, not every possible workflow.
-        # The preview helper's new vocabulary does not authorize Reservation.
-        self.assertEqual(self.client.get(work_url, {
+        # Standalone G1 Reservation now has its own bounded owner selector;
+        # the same Journey preview is reused without inferring any Request.
+        response = self.client.get(work_url, {
             "kind": "journey", "id": str(reservation.pk),
-        }).status_code, 404)
-        self.assertEqual(self.client.get(
-            self.depth_url("journey", reservation.pk),
-        ).status_code, 404)
+        })
+        self.assertEqual(response.status_code, 200)
+        selected = response.json()["selection"]
+        self.assertEqual(selected["context"]["owner_state_label"],
+                         "Réservation : démarche confirmée")
+        self.assertNotIn("open_request", selected["capabilities"])
+        self.assertIsNone(selected["context"]["journey_milestone"])
+        depth = self.client.get(self.depth_url("journey", reservation.pk))
+        self.assertContains(depth, "Réservation : démarche confirmée")
+        self.assertNotContains(depth, "Examiner la demande")
+        self.assertNotContains(depth, beneficiary.email)
 
         journey = Journey.objects.create(
             initiated_by=beneficiary, beneficiary=beneficiary, activity=activity,
@@ -357,6 +363,171 @@ class SpaceWorkG1DepthTests(TestCase):
         self.assertEqual(self.client.get(work_url, {
             "kind": "journey", "id": str(journey.pk),
         }).status_code, 404)
+
+    def test_generic_reservation_real_request_handoff_and_approval_without_fake_access(self):
+        from access.models import Access
+        from capacity.models import CapacityReservation
+        from commerce.models import CommerceOrder
+        from journeys.services import create_journey, create_request, submit_journey
+        from payments.models import PaymentObligation
+        from urllib.parse import parse_qs, urlsplit
+
+        activity = self.activity("Réservation autonome")
+        applicant = User.objects.create_user(username="mt3-reservation-applicant")
+        journey = create_journey(
+            initiated_by=applicant, beneficiary=applicant, activity=activity,
+            workflow=WorkflowKind.RESERVATION,
+        )
+        submit_journey(journey=journey, actor=applicant)
+        path = reverse("organizations_api:workspace-work", kwargs={"slug": self.space.slug})
+        params = {"kind": "journey", "id": str(journey.pk)}
+        submitted = self.client.get(path, params).json()["selection"]
+        self.assertEqual(submitted["state"], JourneyStatus.SUBMITTED)
+        self.assertNotIn("open_request", submitted["capabilities"])
+        before = self.client.get(path).json()["sections"]
+        self.assertIn(str(journey.pk), [row["source"]["id"] for row in before["preparation"]["items"]])
+        self.assertNotIn(str(journey.pk), [row["source"]["id"] for row in before["requests"]["items"]])
+        request = create_request(
+            journey=journey, requester=applicant, purpose=RequestPurpose.RESERVATION,
+        )
+        root = self.client.get(reverse("organizations:space-work", kwargs={"slug": self.space.slug}))
+        item = next(row for section in root.context["work_sections"]
+                    for row in section["items"]
+                    if row["source"] == {"kind": "journey", "id": str(journey.pk)})
+        self.assertEqual(parse_qs(urlsplit(item["owner_url"]).query)["from"], ["requests"])
+        depth = self.client.get(item["owner_url"])
+        self.assertContains(depth, "Réservation")
+        self.assertIn("#work-requests", depth.context["work_depth"]["back_url"])
+        web_request = next(row for row in depth.context["work_depth"]["actions"]
+                           if row["label"] == "Examiner la demande")
+        self.assertEqual(parse_qs(urlsplit(web_request["url"]).query)["request"], [str(request.pk)])
+        owner = self.client.get(path, params).json()["selection"]
+        handoff = next(row for row in owner["owner_handoffs"]
+                       if row["intent"] == "open_request")
+        self.assertEqual(handoff["owner"], {"kind": "journey_request", "id": str(request.pk)})
+        detail = self.client.get(handoff["url"])
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()["request"]["purpose"], RequestPurpose.RESERVATION)
+        self.assertTrue(detail.json()["capabilities"]["decide"])
+        before = (Access.objects.count(), CapacityReservation.objects.count(),
+                  CommerceOrder.objects.count(), PaymentObligation.objects.count())
+        decision = self.client.post(handoff["url"], {"decision": "approve"},
+                                    content_type="application/json")
+        self.assertEqual(decision.status_code, 200)
+        self.assertTrue(decision.json()["confirmed_by_owner"])
+        journey.refresh_from_db()
+        self.assertEqual(journey.status, JourneyStatus.APPROVED)
+        self.assertIsNone(journey.confirmed_at)
+        approved = self.client.get(path, params).json()["selection"]
+        self.assertNotIn("open_request", approved["capabilities"])
+        self.assertEqual(before, (Access.objects.count(), CapacityReservation.objects.count(),
+                                 CommerceOrder.objects.count(), PaymentObligation.objects.count()))
+        self.assertEqual(self.client.post(handoff["url"], {"decision": "approve"},
+                                         content_type="application/json").status_code, 409)
+
+        # A real but expired owner is not an available action. Its Journey
+        # remains pending until the owner actually records expiration.
+        old = timezone.now() - timedelta(days=2)
+        expired_journey = Journey.objects.create(
+            initiated_by=applicant, beneficiary=applicant, activity=activity,
+            workflow=WorkflowKind.RESERVATION, status=JourneyStatus.PENDING_APPROVAL,
+            submitted_at=old,
+        )
+        JourneyRequest.objects.create(
+            journey=expired_journey, requester=applicant,
+            purpose=RequestPurpose.RESERVATION, submitted_at=old + timedelta(minutes=1),
+            expires_at=old + timedelta(days=1),
+        )
+        selected = self.client.get(path, {
+            "kind": "journey", "id": str(expired_journey.pk),
+        }).json()["selection"]
+        self.assertEqual(selected["state"], JourneyStatus.PENDING_APPROVAL)
+        self.assertNotIn("open_request", selected["capabilities"])
+        sections = self.client.get(path).json()["sections"]
+        self.assertNotIn(str(expired_journey.pk), [
+            row["source"]["id"] for row in sections["requests"]["items"]
+        ])
+
+    def test_generic_reservation_does_not_cross_vertical_payment_or_mandate_boundary(self):
+        from decimal import Decimal
+        from commerce.models import CommerceOrder
+        from payments.models import (
+            PaymentObligation, PaymentObligationProcessingMode, PaymentObligationReason,
+        )
+        from events.models import Event, EventStatus, EventVisibility
+        from journeys.services import create_journey, submit_journey
+
+        applicant = User.objects.create_user(username="mt3-reservation-other")
+        ordinary = self.activity("Réservation visible")
+        unrelated = self.activity("Autre activité")
+        service = self.activity("Activité de prestation")
+        ServiceDetails.objects.create(activity=service, service_kind=ServiceKind.OTHER)
+        now = timezone.now()
+        event = Event.objects.create(
+            organizer=self.owner, organization=self.space, title="Réservation événement",
+            status=EventStatus.PUBLISHED, visibility=EventVisibility.PUBLIC,
+            start_at=now + timedelta(days=4), end_at=now + timedelta(days=4, hours=1),
+        )
+        foreign_space = Organization.objects.create(
+            name="Autre espace réservation", created_by=self.owner,
+        )
+        grant_space_role(profile=self.owner, space=foreign_space,
+                         role=SystemRoleCode.SPACE_OWNER, granted_by=self.owner)
+        foreign_activity = Activity.objects.create(
+            title="Réservation autre espace", created_by=self.owner, space=foreign_space,
+        )
+
+        def reservation(activity, submit=True):
+            value = create_journey(
+                initiated_by=applicant, beneficiary=applicant, activity=activity,
+                workflow=WorkflowKind.RESERVATION,
+            )
+            if submit:
+                submit_journey(journey=value, actor=applicant)
+            return value
+
+        allowed = reservation(ordinary)
+        other = reservation(unrelated)
+        vertical = reservation(service)
+        event_reservation = reservation(event.activity)
+        foreign = reservation(foreign_activity)
+        draft = reservation(ordinary, submit=False)
+        ordered = reservation(ordinary)
+        CommerceOrder.objects.create(
+            journey=ordered, buyer=applicant, payee_space=self.space,
+        )
+        paid = reservation(ordinary)
+        PaymentObligation.objects.create(
+            journey=paid, reason=PaymentObligationReason.OTHER, label="Obligation liée",
+            amount=Decimal("1.00"), currency="USD",
+            processing_mode=PaymentObligationProcessingMode.EXTERNAL,
+            external_payee_name="Destinataire de recette", created_by=self.owner,
+        )
+        path = reverse("organizations_api:workspace-work", kwargs={"slug": self.space.slug})
+        def select(journey, **query):
+            return self.client.get(path, {"kind": "journey", "id": str(journey.pk), **query})
+
+        self.assertEqual(select(allowed).status_code, 200)
+        for excluded in (vertical, event_reservation, foreign, draft, ordered, paid):
+            with self.subTest(excluded=excluded.pk):
+                self.assertEqual(select(excluded).status_code, 404)
+                self.assertEqual(self.client.get(self.depth_url("journey", excluded.pk)).status_code, 404)
+
+        self.client.force_login(applicant)
+        self.assertEqual(select(allowed).status_code, 404)
+
+        mandate = grant_activity_role(
+            profile=self.outsider, activity=ordinary,
+            role_code=SystemRoleCode.ACTIVITY_LOCAL_MANAGER, granted_by=self.owner,
+        )
+        self.client.force_login(self.outsider)
+        lens = f"mandate:{mandate.pk}"
+        self.assertEqual(select(allowed, responsibility=lens).status_code, 200)
+        self.assertEqual(select(other, responsibility=lens).status_code, 404)
+        self.assertEqual(select(other).status_code, 404)
+        revoke_mandate(mandate=mandate, actor=self.owner)
+        self.assertEqual(select(allowed, responsibility=lens).status_code, 404)
+        self.assertEqual(select(allowed).status_code, 404)
 
     def test_native_g1_activity_selection_returns_bounded_owner_relations(self):
         activity = self.activity("Activité à plusieurs dates")

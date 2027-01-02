@@ -53,7 +53,7 @@ class SpaceOccurrenceDraftBase(APIView):
 
 class SpaceOccurrenceDraftCollection(SpaceOccurrenceDraftBase):
     def get(self, request, slug, activity_id):
-        _, activity = self.context(request, slug, activity_id)
+        space, activity = self.context(request, slug, activity_id)
         try:
             offset = int(request.query_params.get("offset", "0"))
             if offset < 0 or offset > 10000:
@@ -61,7 +61,8 @@ class SpaceOccurrenceDraftCollection(SpaceOccurrenceDraftBase):
         except ValueError as exc:
             raise ValidationError("Décalage invalide.") from exc
         rows = list(activity.occurrences.filter(schedule__isnull=True, status__in=[OccurrenceStatus.DRAFT, OccurrenceStatus.CANCELLED])[offset:offset+21])
-        return self.response({"activity": {"id": str(activity.pk), "title": activity.title},
+        return self.response({"archetype": space.archetype,
+            "activity": {"id": str(activity.pk), "title": activity.title},
             "items": [space_occurrence_draft_item(row) for row in rows[:20]],
             "offset": offset, "has_more": len(rows)>20})
 

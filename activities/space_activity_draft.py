@@ -8,7 +8,8 @@ from presentations.product_language import vertical_for
 from .models import Activity, ActivityStatus
 from .services import update_activity_common
 
-SUPPORTED_ARCHETYPES = {"generic", "community", "creative", "media"}
+SUPPORTED_ARCHETYPES = {"generic", "community", "creative", "media", "education"}
+DRAFT_ARCHETYPES = SUPPORTED_ARCHETYPES | {"commerce"}
 DRAFT_FIELDS = {"title", "short_description", "description", "visibility"}
 
 
@@ -16,9 +17,9 @@ class StaleActivityDraft(ValidationError):
     """A previous preview no longer authorizes a later edit/publication."""
 
 
-def can_manage_space_generic_activity(actor, activity, space):
+def _can_manage_generic_activity(actor, activity, space, archetypes):
     return (
-        activity.space_id == space.pk and space.archetype in SUPPORTED_ARCHETYPES
+        activity.space_id == space.pk and space.archetype in archetypes
         and space_is_operational(space)
         and can(actor, PermissionCode.ACTIVITY_MANAGE, activity=activity,
                 include_platform=False, include_superuser=False)
@@ -26,10 +27,20 @@ def can_manage_space_generic_activity(actor, activity, space):
     )
 
 
+def can_manage_space_generic_activity(actor, activity, space):
+    """Generic date preparation includes a Programme; Commerce keeps separate draft scope."""
+    return _can_manage_generic_activity(actor, activity, space, SUPPORTED_ARCHETYPES)
+
+
+def can_manage_space_activity_draft(actor, activity, space):
+    """Education and Commerce parents may be generic Activities, not specialized verticals."""
+    return _can_manage_generic_activity(actor, activity, space, DRAFT_ARCHETYPES)
+
+
 @transaction.atomic
 def prepare_space_activity_draft(*, actor, space, activity_id, action, revision, **fields):
     activity = Activity.objects.select_for_update().filter(pk=activity_id, space=space).first()
-    if activity is None or not can_manage_space_generic_activity(actor, activity, activity.space):
+    if activity is None or not can_manage_space_activity_draft(actor, activity, activity.space):
         raise PermissionDenied("Préparation de cette activité non autorisée.")
     if activity.status != ActivityStatus.DRAFT or revision != activity.updated_at.isoformat():
         raise StaleActivityDraft("Cette activité a changé. Retrouvez son état actuel avant de confirmer.")

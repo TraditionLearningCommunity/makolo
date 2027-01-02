@@ -2,13 +2,13 @@
 {% block workspace_layout %}focus{% endblock %}
 {% block space_content %}
 <main class="mx-auto max-w-3xl space-y-5">
-  <a class="mk-btn mk-btn-secondary" href="{{ collection_url }}">Dates · {{ activity.title }}</a>
-  <h1 class="mk-page-title">{% if occurrence %}Modifier la date{% else %}Préparer une date{% endif %}</h1>
+  <a class="mk-btn mk-btn-secondary" href="{{ collection_url }}">{% if is_programme %}Sessions{% else %}Dates{% endif %} · {{ activity.title }}</a>
+  <h1 class="mk-page-title">{% if is_programme %}{% if occurrence %}Modifier la session{% else %}Préparer une session{% endif %}{% else %}{% if occurrence %}Modifier la date{% else %}Préparer une date{% endif %}{% endif %}</h1>
   <form method="post" class="mk-panel space-y-4 p-5">{% csrf_token %}{{ form.non_field_errors }}
     {% if not occurrence %}<input type="hidden" name="creation_ref" value="{{ creation_ref }}">{% endif %}
     {% for field in form %}<div><label for="{{ field.id_for_label }}" class="mb-2 block font-bold">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}
     <button class="mk-btn mk-btn-primary" type="submit">Enregistrer le brouillon</button>
   </form>
-  {% if occurrence %}<form method="post" class="mk-panel p-4">{% csrf_token %}<button class="mk-btn mk-btn-secondary" name="action" value="cancel" type="submit">Annuler cette date</button></form>{% endif %}
+  {% if occurrence %}<form method="post" class="mk-panel p-4">{% csrf_token %}<button class="mk-btn mk-btn-secondary" name="action" value="cancel" type="submit">{% if is_programme %}Annuler cette session{% else %}Annuler cette date{% endif %}</button></form>{% endif %}
 </main>
 {% endblock %}

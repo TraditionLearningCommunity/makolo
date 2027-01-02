@@ -394,6 +394,170 @@ void main() {
   }
 
   for (final space in <String?>[null, 'space-a']) {
+    testWidgets(
+      'targeted interruption retries the exact cursor without losing prior results $space',
+      (tester) async {
+        final api = _PageApi();
+        addTearDown(api.close);
+        final root = StoredProjection(
+          kind: space == null ? 'personal.now' : 'space.now',
+          schemaVersion: 1,
+          payload: _payload(
+            space: space,
+            rows: [_row('local', 'Concert local')],
+            coverage: 'partial',
+            next: 'ordinary',
+          ),
+          receivedAt: DateTime.utc(2026, 12, 31),
+        );
+        Map<String, dynamic> target(
+          List<Map<String, dynamic>> rows, {
+          String? next,
+        }) =>
+            _payload(space: space, rows: rows, coverage: 'partial', next: next)
+              ..['coverage_scope'] = {
+                'kind': 'owner_title_search',
+                'query': 'Concert',
+                'started_at': '2026-12-31T00:00:00Z',
+              };
+        await PresentationHarness.pump(
+          tester,
+          child: NowView(
+            selection: const NowSelector().select(
+              projection: root,
+              now: DateTime.utc(2026, 12, 31),
+            ),
+            profileId: _profile,
+            actorSpaceId: space,
+            api: api,
+            searchRoot: root,
+            searchPath: space == null ? 'api/v1/me/now/' : 'api/v1/organizations/workspaces/test/now/?responsibility=all',
+            onLoadMore: () =>
+                fail('Targeted retry must not crawl ordinary pages'),
+          ),
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('now-search-input')),
+          'Concert',
+        );
+        await tester.pump(const Duration(milliseconds: 351));
+        api.pages.single.complete(
+          _response(
+            space,
+            target([
+              _row('remote1', 'Concert distant premier'),
+            ], next: 'target-second'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('now-unit-local')), findsOneWidget);
+        expect(find.byKey(const ValueKey('now-unit-remote1')), findsOneWidget);
+        expect(
+          find.text('2 résultats dans les situations consultées.'),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(find.text('Afficher davantage'));
+        await tester.tap(find.text('Afficher davantage'));
+        await tester.pump();
+        expect(api.paths.last.queryParameters['continuation'], 'target-second');
+        api.pages.last.completeError(
+          const MakoloTransportError('makolo_unreachable', 'Indisponible'),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('now-unit-remote1')), findsOneWidget);
+        await tester.ensureVisible(find.text('Réessayer'));
+        await tester.tap(find.text('Réessayer'));
+        await tester.pump();
+        expect(api.paths.last.queryParameters['continuation'], 'target-second');
+        expect(api.paths.last.queryParameters['q'], 'Concert');
+        if (space != null) {
+          expect(api.paths.last.queryParameters['responsibility'], 'all');
+        }
+        api.pages.last.complete(
+          _response(
+            space,
+            target([
+              _row('remote1', 'Concert distant premier'),
+              _row('remote2', 'Concert distant second'),
+            ]),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('now-unit-remote1')), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('now-unit-remote2')),
+        );
+        expect(find.byKey(const ValueKey('now-unit-remote2')), findsOneWidget);
+        expect(find.text('Vous avez tout vu.'), findsNothing);
+        expect(api.paths.length, 3);
+      },
+    );
+
+    testWidgets(
+      'criteria reappear on modest reverse scroll without remounting the editor $space',
+      (tester) async {
+        final root = StoredProjection(
+          kind: space == null ? 'personal.now' : 'space.now',
+          schemaVersion: 1,
+          payload: _payload(
+            space: space,
+            rows: List.generate(28, (i) => _row('row-$i', 'Dossier $i')),
+            coverage: 'complete',
+          ),
+          receivedAt: DateTime.utc(2026, 12, 31),
+        );
+        await PresentationHarness.pump(
+          tester,
+          viewport: const Size(320, 720),
+          brightness: Brightness.dark,
+          textScale: 1.5,
+          child: NowView(
+            selection: const NowSelector().select(
+              projection: root,
+              now: DateTime.utc(2026, 12, 31),
+            ),
+            profileId: _profile,
+            actorSpaceId: space,
+          ),
+        );
+        final input = find.byKey(const ValueKey('now-search-input'));
+        final editable = find.descendant(
+          of: input,
+          matching: find.byType(EditableText),
+        );
+        final node = tester.widget<EditableText>(editable).focusNode;
+        final scroll = find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.drag(scroll, const Offset(0, -1100));
+        await tester.pumpAndSettle();
+        final position = tester.state<ScrollableState>(scroll).position;
+        expect(position.pixels, greaterThan(300));
+        expect(input.hitTestable(), findsNothing);
+        await tester.drag(scroll, const Offset(0, 160));
+        await tester.pumpAndSettle();
+        expect(position.pixels, greaterThan(100));
+        expect(input.hitTestable(), findsOneWidget);
+        expect(tester.widget<EditableText>(editable).focusNode, same(node));
+        final offset = position.pixels;
+        await tester.tap(input);
+        await tester.enterText(input, 'Dossier 4');
+        await tester.pumpAndSettle();
+        expect(tester.widget<EditableText>(editable).focusNode, same(node));
+        expect(node.hasFocus, isTrue);
+        expect(find.byKey(const ValueKey('now-unit-row-4')), findsOneWidget);
+        await tester.enterText(input, '');
+        await tester.pumpAndSettle();
+        expect(position.pixels, closeTo(offset, 2));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final space in <String?>[null, 'space-a']) {
     testWidgets('targeted continuation rejection withdraws old field $space', (
       tester,
     ) async {

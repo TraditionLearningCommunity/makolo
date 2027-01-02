@@ -26,3 +26,38 @@ La commande owner `activities.services.update_activity_common` accepte les champ
 - Les fichiers modifiés existants et contrats de référence ont été vérifiés sur le parent exact par comparaison d'OID. Les preuves des autres lots restent attachées à leur SHA.
 
 Recette restante : Web navigateur, PostgreSQL (concurrence de deux confirmations sur même révision, révocation concomitante, restauration), Samsung (création→modifier→enregistrer→confirmation publication, refus stale, perte de réponse/relecture et contexte retiré ; activité durable sans date, visibilité privée et publique ; date/offre préparée restant non publiée). Ne pas présenter ces essais préparés comme effectués. CI intégrée et réception réelle restent obligatoires.
+
+## G3 Commerce — rattacher le parent commercial générique à la publication Activity
+
+Base exacte de groupe `af3285829cb34c67a2976e2c0c2d3358e815376c`, code candidat `30445356076bb2d9ca0063173887eae988850129`. SP-MET-14/21/23, Q05 Commerce préparation et MC1. Neuf chemins de départ strictement identiques au SHA 5f9098c, neuf blobs candidats relus.
+
+### Pourquoi la correction appartient au propriétaire Activity
+
+Contrat Commerce §§20–22, 33–35, 47–49, 53, 74, 115 : Activity est la possibilité structurée lorsque nécessaire, l'Offer est une couche séparée, elle peut être active sans être disponible, les actions sensibles reviennent à leurs propriétaires, le mandat reste explicite. §33 exige de guider la création Activity avant Offer si besoin, il ne prescrit pas un flow universel. Q05 a effectivement permis la création d'un parent commercial DRAFT de verticale générique puis l'autorisation Commerce Activity explicite. Le runtime possède déjà Activity PUBLISHED, l'événement ActivityPublished, les règles de visibilité et le service de transition ; `commerce/native_activity_checkout_api.py:public_activity_for_commerce` refuse les Activities non publiées ou non publiques et maintient la condition de Space publiquement éligible. Découvrir exige aussi PUBLISHED. Le défaut n'est donc pas une nouvelle règle métier : le parcours normal Q05 ne rejoignait pas la transition Activity owner existante. La seule activation d'une Offer ne change pas ce fait.
+
+Le domaine Activity conserve quatre archétypes pour la **préparation de dates génériques**. Le nouvel accès au brouillon concerne seulement le parent de la verticale `generic` d'un Space Commerce et utilise exactement la garde de droits, d'état, de révision et de visibilité de MC1. Une Activity dotée d'une relation Event, Service, Funding, Obtention ou Transport n'est pas traitée par ce raccordement. L'archétype seul ne donne aucun droit; la publication nécessite ACTIVITY_MANAGE canonique sans permission Platform implicite, et le contexte Space/mandat/Activity exact attesté par Work. Le service vérifie à nouveau sous verrou. Une Offer conserve ses propres conditions, droits Commerce directs et état ; aucune date, paiement, Journey, disponibilité, Access ou Offer n'est créée/activée par publication de l'Activity. La publication reste possible sans imposer une Occurrence artificielle au parent commercial générique.
+
+Le Web et l'API réutilisent mêmes routes/formulaire distinct profondeur G3, retour exact au G3. Flutter réutilise l'écran de brouillon et le handoff propriétaire existants, reconnaît la grammaire `commerce` de la réponse vérifiée, sans créer une nouvelle page ni inventer de permission.
+
+### Lecture ciblée des huit contrats et frontières conservées
+
+Les sections de création contextuelle et les points ouverts des huit contrats UX ont été relus ; ce passage n'est pas un audit intégral de toutes les pages et transitions. La grammaire N1/N2 owner existante est conservée.
+
+| Archétype et contrat | Chemin owner existant | Décision/critères de maturité encore ouverts dans cette tranche |
+|---|---|---|
+| Générique §28/99 | G1, Activity/dates/occurrences MC1 | Rejeu physique des réalisations, actions propriétaires spécialisées et visibilité selon état ; aucun changement |
+| Communauté §34/107 | G1, initiative Activity ou owner vertical | Spécialités Funding, représentation et parcours effectif initiative/membre selon droit ; aucun nouvel accès |
+| Éducation §32/128 | G2 programme/session, création et profondeur programme | Publiabilité des programmes/sessions et inscriptions selon leurs propriétaires, requalification du contexte ; aucun accès par la garde générique |
+| Prestataire §28/126 | G2 prestation/dossier, propriétaire service | Demandes, réalisation, preuves et résultats sous autorité; ne pas inventer création dossier ni transitions ; aucun accès par la garde générique |
+| Commerce §33/115/116 | G3 activité, Offer, Order, propriétaires paiement/capacité/obtention | Parent générique raccordé dans cette tranche ; Offer publique et disponibilité, paiement, préparation, remise/fulfillment et rétractations restent leurs lots distincts ; aucun achat |
+| Transport §33/116 | G3 route/véhicule/départ et opérations spécialisées | Création et opérations route/départ/véhicule, disponibilité et capacité, tests de recette et continuité ; exclusion explicite de cet éditeur |
+| Créatif §38/119 | G4 création, Activity/dates MC1 et propriétaire présentation | Publication publique selon contrat, droits média, représentations et partage réels, pas de modèle Creation inventé ; inchangé |
+| Média §44/133 | G4 production, Activity/dates MC1 et propriétaire média | Publication/diffusion et formats réellement supportés ; versionnement éditorial éventuel non inventé ; inchangé |
+
+### Qualification
+
+Deux fichiers Dart réellement formatés puis vérifiés sans changements avec Dart 3.13.3 (format stdin, version langage 3.13, package lints non résolu dans la copie) ; test widget de confirmation Commerce préparé. Aucun test Flutter ni Samsung exécuté dans ce passage. La qualification intégrée du SHA de groupe et les tests PostgreSQL restent nécessaires.
+
+**37/37 Django SQLite réussis** (14,866 s de tests hors migrations, aucun échec, erreur ni ignoré ; Django check 0). Suites `organizations.test_space_activity_drafts`, `organizations.test_space_occurrence_drafts`, `organizations.test_space_work_mt5`, `commerce.test_native_activity_checkout_api.ActivityCheckoutAPITests`. Deux nouveaux scénarios : création du vrai parent Commerce générique depuis API, G3 visible avec habilitation actuelle, Offer DRAFT créée par owner seulement après mandat Commerce explicite, modification et publication de la version exacte de l'Activity depuis Web, retour G3, checkout GET passant de 404 à lecture publique mais sans offre achetable, Offre activée séparément par son endpoint propriétaire existant puis seule offre projetée achetable, aucune occurrence, Payment, Journey ou commande créés par ce parcours. Contrôles d'état/révision stale, refus des dates G1 pour Commerce, refus absence/ révocation de mandat, refus spécialité Service et absence de promotion implicite. Les tests Commerce historiques (y compris achat synthétique) ne constituent pas de transaction réelle.
+
+Exécution : sept modules Python exacts candidats chargés en mémoire par un importeur sur une copie locale de recette dont les sept blobs de départ coïncident au parent; les migrations SQLite sont exécutées. Le log fichier a été désactivé pour cet essai read-only uniquement. Le reste de la copie n'a pas été entièrement attesté au SHA groupé. Qualification intégrée/Flutter widget/formatage de groupe, PostgreSQL et Samsung encore requis; aucune donnée réelle, aucun déploiement, aucune ref modifiée.

@@ -24,6 +24,7 @@ class _ConversationStartScreenState extends State<ConversationStartScreen> {
   final _message = TextEditingController();
   List<Map<String, dynamic>> _candidates = [];
   List<List<String>> _intents = [];
+  List<List<String>> _pendingIntents = [];
   Map<String, dynamic>? _selected;
   String? _intent;
   String? _reference;
@@ -48,6 +49,7 @@ class _ConversationStartScreenState extends State<ConversationStartScreen> {
     _selected = null;
     _message.clear();
     _intents = [];
+    _pendingIntents = [];
     _intent = null;
     _reference = null;
     _canOpen = false;
@@ -83,11 +85,21 @@ class _ConversationStartScreenState extends State<ConversationStartScreen> {
             selected['identifier'] == recipient) {
           _selected = Map<String, dynamic>.from(selected);
           _canOpen = payload['can_open'] == true;
+          final pending = payload['pending_intents'];
+          _pendingIntents = [
+            if (pending is List)
+              for (final item in pending)
+                if (item is List &&
+                    item.length == 2 &&
+                    item.every((v) => v is String))
+                  List<String>.from(item),
+          ];
           _intents = [
             for (final item in payload['contact_intents'] as List)
               if (item is List &&
                   item.length == 2 &&
-                  item.every((v) => v is String))
+                  item.every((v) => v is String) &&
+                  !_pendingIntents.any((pending) => pending[0] == item[0]))
                 List<String>.from(item),
           ];
         } else {
@@ -213,49 +225,62 @@ class _ConversationStartScreenState extends State<ConversationStartScreen> {
                   const Text(
                     'Cette personne doit accepter votre demande de contact avant d’ouvrir une conversation.',
                   ),
-                  DropdownButtonFormField<String>(
-                    key: const Key('conversation-contact-intent'),
-                    initialValue: _intent,
-                    decoration: const InputDecoration(
-                      labelText: 'Objet du contact',
+                  for (final item in _pendingIntents)
+                    ListTile(
+                      leading: const Icon(Icons.schedule),
+                      title: Text(item[1]),
+                      subtitle: const Text('Demande déjà envoyée · En attente'),
                     ),
-                    items: [
-                      for (final item in _intents)
-                        DropdownMenuItem(value: item[0], child: Text(item[1])),
-                    ],
-                    onChanged: _sending || _reference != null
-                        ? null
-                        : (value) => setState(() => _intent = value),
-                  ),
-                  TextField(
-                    key: const Key('conversation-contact-message'),
-                    controller: _message,
-                    enabled: !_sending && _reference == null,
-                    maxLength: 500,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Votre demande',
+                  if (_intents.isNotEmpty) ...[
+                    DropdownButtonFormField<String>(
+                      key: const Key('conversation-contact-intent'),
+                      initialValue: _intent,
+                      decoration: const InputDecoration(
+                        labelText: 'Objet du contact',
+                      ),
+                      items: [
+                        for (final item in _intents)
+                          DropdownMenuItem(
+                            value: item[0],
+                            child: Text(item[1]),
+                          ),
+                      ],
+                      onChanged: _sending || _reference != null
+                          ? null
+                          : (value) => setState(() => _intent = value),
                     ),
-                    onChanged: (_) => setState(() {}),
-                  ),
+                    TextField(
+                      key: const Key('conversation-contact-message'),
+                      controller: _message,
+                      enabled: !_sending && _reference == null,
+                      maxLength: 500,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Votre demande',
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ],
                 ],
-                FilledButton(
-                  key: const Key('conversation-contact-submit'),
-                  onPressed:
-                      _sending ||
-                          _loading ||
-                          (!_canOpen &&
-                              (_intent == null || _message.text.trim().isEmpty))
-                      ? null
-                      : _send,
-                  child: Text(
-                    _sending
-                        ? 'Confirmation…'
-                        : _canOpen
-                        ? 'Ouvrir la conversation'
-                        : 'Envoyer la demande',
+                if (_canOpen || _intents.isNotEmpty)
+                  FilledButton(
+                    key: const Key('conversation-contact-submit'),
+                    onPressed:
+                        _sending ||
+                            _loading ||
+                            (!_canOpen &&
+                                (_intent == null ||
+                                    _message.text.trim().isEmpty))
+                        ? null
+                        : _send,
+                    child: Text(
+                      _sending
+                          ? 'Confirmation…'
+                          : _canOpen
+                          ? 'Ouvrir la conversation'
+                          : 'Envoyer la demande',
+                    ),
                   ),
-                ),
               ],
             ],
           ),

@@ -908,6 +908,62 @@ class ConversationRepository {
     await engine.refreshSource(invitationsSource());
   }
 
+  /// Contact continuation is a read of only the selected owner section.
+  /// Never replace the first inbox projection with a continuation response.
+  Future<({List<Map<String, dynamic>> rows, String? next})> readContactPage({
+    required bool sent,
+    required String cursor,
+  }) async {
+    final engine = sync;
+    if (engine == null) throw StateError('Connexion indisponible.');
+    final expected = boundSession ?? await tokens?.readSession();
+    await _checkReadSession(expected);
+    final epoch = _readEpoch;
+    final path =
+        'api/v1/conversations/invitations/?limit=50'
+        '&${sent ? 'contacts_sent' : 'contacts_received'}=${Uri.encodeQueryComponent(cursor)}';
+    final headers = {'X-Makolo-Profile': profileId};
+    final response = expected == null
+        ? await engine.api.get(
+            path,
+            expectedProfileId: profileId,
+            headers: headers,
+          )
+        : await engine.api.getForSession(
+            path,
+            expectedSession: expected,
+            headers: headers,
+          );
+    await _checkReadSession(expected);
+    _checkReadEpoch(epoch, null);
+    final payload = response.jsonObject();
+    final section = sent ? 'sent_contact_requests' : 'contact_requests';
+    final rows = payload[section];
+    final next = payload['${section}_next'];
+    if (payload['viewer_profile_id'] != profileId ||
+        rows is! List ||
+        !payload.containsKey('${section}_next') ||
+        (next != null && (next is! String || next.isEmpty || next == cursor)) ||
+        payload['more_$section'] != (next != null)) {
+      throw const FormatException('Suite de demandes non confirmée.');
+    }
+    final ids = <String>{};
+    final parsed = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      if (row is! Map ||
+          row['id'] is! String ||
+          (row['id'] as String).isEmpty ||
+          !ids.add(row['id'] as String) ||
+          row['status'] != 'pending' ||
+          row[sent ? 'recipient' : 'sender'] is! String ||
+          (!sent && row['can_accept'] is! bool)) {
+        throw const FormatException('Demande de contact non confirmée.');
+      }
+      parsed.add(Map<String, dynamic>.from(row));
+    }
+    return (rows: parsed, next: next as String?);
+  }
+
   /// An explicit user refresh must report a failed owner acquisition.
   Future<void> verifyInvitations() async {
     final engine = sync;
@@ -1054,6 +1110,7 @@ class ConversationRepository {
             : receipt['conversation_id'] != null)) {
       throw const FormatException('Décision non confirmée.');
     }
+    ++_readEpoch;
     await _forgetConfirmedPendingRow('contact_requests', requestId);
     try {
       await refreshInvitations();
