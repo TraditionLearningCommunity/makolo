@@ -185,9 +185,12 @@ def publish_template_version(*, actor, version, note=""):
 @transaction.atomic
 def suspend_template_version(*, actor, version, note=""):
     _require_platform_moderator(actor)
+    version = PresentationTemplateVersion.objects.select_for_update(of=("self",)).get(pk=version.pk)
+    version.template = PresentationTemplate.objects.select_for_update().get(pk=version.template_id)
+    _require_platform_moderator(actor)
     version.status = VersionStatus.SUSPENDED
     version.save(update_fields=["status"])
-    moderation = PresentationTemplateModeration.objects.filter(version=version).first()
+    moderation = PresentationTemplateModeration.objects.select_for_update().filter(version=version).first()
     if moderation:
         moderation.reviewed_by = actor
         moderation.reviewed_at = timezone.now()
@@ -244,4 +247,57 @@ def govern_official_template_version(*, actor, version, action, expected_status,
         target_type="presentation_template_version", target_id=changed.pk,
         summary=f"Modèle Makolo : {changed.template.name} v{changed.version_number}",
         before={"status": previous}, after={"status": changed.status}, metadata={"reason": reason})
+    return changed
+
+
+def community_publication_revision(moderation, version, template):
+    """Fingerprint the exact public version and review, not holder activities."""
+    import hashlib
+    import json
+
+    payload = [
+        str(moderation.pk), version.pk, version.version_number, version.status,
+        version.schema_version, version.manifest, version.published_at.isoformat(),
+        str(template.pk), template.name, template.description, template.provenance,
+        template.visibility, template.updated_at.isoformat(),
+        str(moderation.submitted_by_id), moderation.submitted_at.isoformat(),
+        str(moderation.reviewed_by_id), moderation.reviewed_at.isoformat(),
+        moderation.decision_note,
+    ]
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+@transaction.atomic
+def suspend_reviewed_community_publication(*, actor, moderation, expected_revision, reason):
+    """Suspend only a reviewed public contribution, with the prior review preserved."""
+    from operations.services import audit_action
+    from .selectors import community_publications
+
+    if not can(actor, PermissionCode.PLATFORM_MANAGE):
+        raise PermissionDenied("Une autorité Platform est requise.")
+    reason = (reason or "").strip()
+    if not reason or len(reason) > 500:
+        raise ValidationError("Indiquez la raison de cette décision (500 caractères maximum).")
+    version = PresentationTemplateVersion.objects.select_for_update(of=("self",)).get(pk=moderation.version_id)
+    template = PresentationTemplate.objects.select_for_update().get(pk=version.template_id)
+    current = PresentationTemplateModeration.objects.select_for_update().get(pk=moderation.pk)
+    if not can(actor, PermissionCode.PLATFORM_MANAGE):
+        raise PermissionDenied("L’autorité Platform a changé.")
+    if not community_publications().filter(pk=current.pk, version_id=version.pk).exists():
+        raise PermissionDenied("Cette version n’est pas une contribution publique examinée.")
+    if (version.status not in (VersionStatus.PUBLISHED, VersionStatus.RETIRED)
+            or expected_revision != community_publication_revision(current, version, template)):
+        raise ValidationError("La contribution a changé. Relisez-la avant de décider.")
+    previous = {
+        "status": version.status, "publication_reviewed_by": str(current.reviewed_by_id),
+        "publication_reviewed_at": current.reviewed_at.isoformat(),
+        "publication_decision_note": current.decision_note,
+    }
+    # The historical service records the latest moderation decision. Capture its
+    # previous recorded review in the same audit transaction before it changes.
+    changed = suspend_template_version(actor=actor, version=version, note=reason)
+    audit_action(actor=actor, action="presentation.community_template.suspend",
+        target_type="presentation_template_version", target_id=changed.pk,
+        summary=f"Contribution Communauté : {template.name} v{version.version_number}",
+        before=previous, after={"status": changed.status}, metadata={"reason": reason})
     return changed

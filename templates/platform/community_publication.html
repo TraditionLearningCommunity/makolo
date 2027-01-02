@@ -1,0 +1,18 @@
+{% extends "platform/page.html" %}
+{% block platform_content %}
+<a class="link secondary" href="{% url 'platform_web:community-publications' %}">Retour aux contributions diffusées</a>
+<section class="section">
+<h2>{{ version.template.name }} · Version {{ version.version_number }}</h2>
+<p>{{ version.get_status_display }} · Publiée le {{ version.published_at|date:'d/m/Y H:i' }}</p>
+{% if version.template.description %}<p>{{ version.template.description }}</p>{% endif %}
+{% if version.status == 'published' or version.status == 'retired' %}<p>Le modèle est prévisualisé avec des données de démonstration.</p><a class="link secondary" href="{% url 'platform_web:community-publication-preview' publication.pk %}">Ouvrir l'aperçu</a>{% endif %}
+{% if error_message %}<p class="notice" role="alert">{{ error_message }}</p>{% endif %}
+</section>
+{% if version.status == 'published' or version.status == 'retired' %}
+<section class="section"><h2>Suspendre cette version</h2>
+<p>Cette version ne sera plus sélectionnable. Les présentations existantes utiliseront une version sûre disponible ou Makolo Essential, sans modifier les droits sous-jacents.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="expected_revision" value="{{ review_revision }}">
+<p><label>Motif <textarea name="reason" rows="3" required maxlength="500"></textarea></label></p>
+<p><label><input type="checkbox" name="confirmed" value="yes" required> Je confirme la suspension de cette version.</label></p><button type="submit">Suspendre la version</button></form></section>
+{% else %}<p class="notice">Cette version est suspendue. Les mécanismes de repli assurent la continuité du rendu.</p>{% endif %}
+{% endblock %}

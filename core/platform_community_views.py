@@ -6,13 +6,16 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
 
 from presentations.enums import Provenance, VersionStatus
 from presentations.library_models import PresentationTemplateModeration
-from presentations.library_services import publish_template_version
+from presentations.library_services import (community_publication_revision, publish_template_version,
+    suspend_reviewed_community_publication)
 from presentations.library_views import render_demo_template_version
 from presentations.models import PresentationTemplate, PresentationTemplateVersion
+from presentations.selectors import community_publications
 
 from .platform_web_views import PlatformView
 
@@ -91,3 +94,59 @@ class PlatformCommunityPreviewView(PlatformCommunityQueueView):
     def get(self, request, pk):
         submitted = get_object_or_404(_submitted(), pk=pk)
         return render_demo_template_version(submitted.version)
+
+
+class PlatformCommunityPublicationsView(PlatformCommunityQueueView):
+    heading = "Contributions diffusées"
+    template_name = "platform/community_publications.html"
+
+    def get_context_data(self, **kwargs):
+        context = PlatformView.get_context_data(self, **kwargs)
+        query = (self.request.GET.get("q") or "").strip()
+        qs = community_publications().select_related("version__template").defer("version__manifest")
+        if len(query) > 180:
+            qs = qs.none()
+        elif query:
+            qs = qs.filter(Q(version__template__name__icontains=query) | Q(version__template__slug__icontains=query))
+        context.update(publications=Paginator(qs.order_by("version__template__name", "version__template_id",
+            "-version__version_number", "pk"), 25).get_page(self.request.GET.get("page")),
+            query=query[:180], invalid_filter=len(query) > 180)
+        return context
+
+
+class PlatformCommunityPublicationView(PlatformCommunityQueueView):
+    heading = "Disponibilité d’une contribution"
+    template_name = "platform/community_publication.html"
+
+    def _publication(self):
+        return get_object_or_404(community_publications().select_related("version__template"), pk=self.kwargs["pk"])
+
+    def get_context_data(self, **kwargs):
+        context = PlatformView.get_context_data(self, **kwargs)
+        publication = self._publication()
+        context.update(publication=publication, version=publication.version,
+            review_revision=community_publication_revision(publication, publication.version, publication.version.template),
+            error_message=kwargs.get("error_message", ""))
+        return context
+
+    def post(self, request, pk):
+        publication = self._publication()
+        reason = (request.POST.get("reason") or "").strip()
+        if not reason or len(reason) > 500 or request.POST.get("confirmed") != "yes":
+            return self.render_to_response(self.get_context_data(error_message="Confirmez la suspension et indiquez sa raison."), status=400)
+        try:
+            changed = suspend_reviewed_community_publication(actor=request.user, moderation=publication,
+                expected_revision=request.POST.get("expected_revision") or "", reason=reason)
+        except ValidationError as exc:
+            return self.render_to_response(self.get_context_data(error_message="; ".join(exc.messages)), status=409)
+        messages.success(request, f"Version {changed.version_number} suspendue. Décision enregistrée.")
+        return redirect("platform_web:community-publication", pk=pk)
+
+
+class PlatformCommunityPublicationPreviewView(PlatformCommunityPublicationView):
+    http_method_names = ["get", "head", "options"]
+
+    def get(self, request, pk):
+        publication = get_object_or_404(community_publications().filter(
+            version__status__in=(VersionStatus.PUBLISHED, VersionStatus.RETIRED)), pk=pk)
+        return render_demo_template_version(publication.version)

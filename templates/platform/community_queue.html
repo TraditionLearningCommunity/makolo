@@ -2,6 +2,7 @@
 {% block platform_content %}
 <p>Examiner les modèles que leurs propriétaires ont soumis à la publication dans Communauté. Ce parcours ne concerne pas les modèles officiels de Makolo ni les bibliothèques privées.</p>
 <a class="link secondary" href="{% url 'platform_web:operations' %}">Retour à Opérations</a>
+<a class="link secondary" href="{% url 'platform_web:community-publications' %}">Contributions diffusées</a>
 <section class="section" aria-labelledby="community-heading">
     <h2 id="community-heading">Contributions à examiner</h2>
     {% for item in submissions %}

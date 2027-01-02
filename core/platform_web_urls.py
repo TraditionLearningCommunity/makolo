@@ -1,6 +1,7 @@
 from django.urls import path
 from .platform_trust_views import PlatformTrustCaseView
-from .platform_community_views import PlatformCommunityQueueView, PlatformCommunityReviewView, PlatformCommunityPreviewView
+from .platform_community_views import (PlatformCommunityQueueView, PlatformCommunityReviewView, PlatformCommunityPreviewView,
+    PlatformCommunityPublicationsView, PlatformCommunityPublicationView, PlatformCommunityPublicationPreviewView)
 from .platform_authority_views import PlatformOwnAuthorityView
 from .platform_official_templates import PlatformOfficialTemplateListView, PlatformOfficialTemplateDetailView, PlatformOfficialTemplatePreviewView
 from .platform_recognition_prepare_views import PlatformRecognitionPrepareView
@@ -27,6 +28,9 @@ urlpatterns = [
     path("operations/official-templates/", PlatformOfficialTemplateListView.as_view(), name="official-templates"),
     path("operations/official-templates/<int:pk>/", PlatformOfficialTemplateDetailView.as_view(), name="official-template"),
     path("operations/official-templates/<int:pk>/preview/", PlatformOfficialTemplatePreviewView.as_view(), name="official-template-preview"),
+    path("operations/contributions/diffusees/", PlatformCommunityPublicationsView.as_view(), name="community-publications"),
+    path("operations/contributions/diffusees/<uuid:pk>/", PlatformCommunityPublicationView.as_view(), name="community-publication"),
+    path("operations/contributions/diffusees/<uuid:pk>/preview/", PlatformCommunityPublicationPreviewView.as_view(), name="community-publication-preview"),
     path("operations/contributions/<uuid:pk>/", PlatformCommunityReviewView.as_view(), name="community-review"),
     path("operations/contributions/<uuid:pk>/preview/", PlatformCommunityPreviewView.as_view(), name="community-preview"),
     path("operations/spaces/<uuid:pk>/decide/", PlatformSpaceDecisionView.as_view(), name="space-decision"),
