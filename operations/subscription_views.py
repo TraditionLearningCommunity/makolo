@@ -773,10 +773,24 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
                 .select_related("plan_requirement", "transition")
                 .order_by("created_at", "pk")
             )
-        billing_links = (SubscriptionBillingObligation.objects.filter(
-            subscription=subscription,
-        ).select_related("obligation", "billing_terms__plan_version").order_by("-created_at", "pk"))
+        # Both lists already have Support scope. A focus only narrows the
+        # existing owner population; it cannot open another holder's dossier.
         params = self.request.GET
+        transition_focus = None
+        focus_reference = params.get("transition_focus")
+        if focus_reference is not None:
+            try:
+                focus_id = UUID(focus_reference)
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise Http404 from exc
+            transition_focus = get_object_or_404(transitions, pk=focus_id)
+        billing_links = (SubscriptionBillingObligation.objects.filter(subscription=subscription)
+            .annotate(linked_transition_exists=Exists(SubscriptionTransition.objects.filter(
+                subscription=subscription, pk=OuterRef("transition_id"))))
+            .select_related("obligation", "billing_terms__plan_version").order_by("-created_at", "pk"))
+        if transition_focus is not None:
+            transitions = transitions.filter(pk=transition_focus.pk)
+            billing_links = billing_links.filter(transition_id=transition_focus.pk)
         billing_page = Paginator(billing_links, 20).get_page(params.get("billing_page"))
         transitions_page = Paginator(transitions, 20).get_page(params.get("transitions_page"))
         for transition in transitions_page:
@@ -794,6 +808,7 @@ class OperationsSubscriptionSupportDetailView(SubscriptionSupportViewMixin, Temp
             {
                 "subscription": subscription,
                 "billing_links": billing_page,
+                "transition_focus": transition_focus,
                 "product": build_subscription_product_view(
                     subscription, can_manage=can_manage, include_catalog=False, include_sources=True,
                 ),

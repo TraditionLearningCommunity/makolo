@@ -11,8 +11,11 @@ from authorization.constants import PermissionCode, SystemRoleCode
 from authorization.models import RolePermission
 from authorization.platform_services import grant_platform_role
 from requirements.contracts import RequirementMode
+from payments.models import Payment, PaymentObligationStatus
+from payments.obligation_services import satisfy_payment_obligation
+from payments.obligation_transitions import waive_payment_obligation
 from subscriptions.billing_models import BillingPeriodUnit, PlanVersionBillingTerms, SubscriptionBillingObligation
-from subscriptions.billing_services import create_subscription_billing_obligation
+from subscriptions.billing_services import create_subscription_billing_obligation, ensure_transition_billing_obligation
 from subscriptions.contracts import RequirementFailurePolicy, RequirementPhase, SubscriptionTransitionKind
 from subscriptions.eligibility_models import PlanRequirement
 from subscriptions.models import FeatureDefinition, PlanVersion, SubscriptionPlan
@@ -111,3 +114,76 @@ class SubscriptionSupportHistoryTests(TestCase):
         self.assertFalse(support.context["pending_reviews"])
         self.assertFalse(support.context["grants"])
         self.assertEqual(self.client.get(reverse("operations:subscription-reviews")).status_code, 403)
+
+
+    def test_billing_focus_follows_owner_relation_across_pages_without_inference(self):
+        version, terms = self.plan("f06.focus.paid", paid=True)
+        transitions = []
+        links = []
+        for index in range(21):
+            transition = self.request(version, f"focus-transition-{index}")
+            obligation = ensure_transition_billing_obligation(transition=transition, actor=self.holder)
+            link = SubscriptionBillingObligation.objects.get(obligation=obligation)
+            self.assertEqual(link.transition_id, transition.pk)
+            if index == 0:
+                satisfy_payment_obligation(obligation=obligation, source="synthetic fixture")
+            elif index == 1:
+                waive_payment_obligation(obligation=obligation, actor=self.operator)
+            cancel_subscription_transition(transition=transition, actor=self.holder, reason="Fixture")
+            transitions.append(transition)
+            links.append(link)
+        isolated = create_subscription_billing_obligation(subscription=self.sub, billing_terms=terms,
+            billing_key="separate-billing", actor=self.holder)
+        isolated_link = SubscriptionBillingObligation.objects.get(obligation=isolated)
+        self.assertIsNone(isolated_link.transition_id)
+        self.assertEqual(Payment.objects.count(), 0)
+        # The oldest of 21 transitions is on the second page; focus ignores
+        # the independent billing and transition page indices.
+        normal = self.client.get(self.url, {"transitions_page": 2, "billing_page": 2})
+        self.assertContains(normal, f"transition_focus={transitions[0].pk}")
+        self.assertContains(normal, "Examiner la demande rattachée")
+        focused = self.client.get(self.url, {"transition_focus": transitions[0].pk,
+            "transitions_page": 2, "billing_page": 2})
+        self.assertEqual([row.pk for row in focused.context["transitions"]], [transitions[0].pk])
+        self.assertEqual([row.pk for row in focused.context["billing_links"]], [links[0].pk])
+        self.assertContains(focused, "satisfaction enregistrée le")
+        self.assertContains(focused, "ne constitue pas une preuve de transaction")
+        self.assertEqual(focused.context["billing_links"][0].obligation.status, PaymentObligationStatus.SATISFIED)
+        self.assertContains(focused, "Voir toutes les demandes et obligations")
+        self.assertNotContains(focused, str(links[1].pk))
+        waived = self.client.get(self.url, {"transition_focus": transitions[1].pk})
+        self.assertEqual([row.pk for row in waived.context["billing_links"]], [links[1].pk])
+        self.assertEqual(waived.context["billing_links"][0].obligation.status, PaymentObligationStatus.WAIVED)
+        self.assertNotContains(waived, "satisfaction enregistrée le")
+        self.assertContains(waived, "Dispensée")
+        first = self.client.get(self.url)
+        self.assertContains(first, "Aucune transition rattachée.")
+        self.assertIn(isolated_link.pk, [row.pk for row in first.context["billing_links"]])
+        free, _ = self.plan("f06.focus.free")
+        free_transition = self.request(free, "unbilled-transition")
+        free_focus = self.client.get(self.url, {"transition_focus": free_transition.pk})
+        self.assertEqual(list(free_focus.context["billing_links"]), [])
+        self.assertContains(free_focus, "Aucune obligation de facturation rattachée à cette demande.")
+        self.assertIn("no-store", focused["Cache-Control"])
+        self.assertEqual(Payment.objects.count(), 0)
+
+    def test_billing_focus_remains_within_exact_support_dossier(self):
+        version, _ = self.plan("f06.focus.scope", paid=True)
+        target = self.request(version, "own-transition")
+        ensure_transition_billing_obligation(transition=target, actor=self.holder)
+        foreign_holder = get_user_model().objects.create_user(username="f06-focus-other")
+        foreign = Subscription.objects.get(profile=foreign_holder)
+        foreign_transition = request_subscription_transition(subscription=foreign, kind=SubscriptionTransitionKind.ADDON_ADD,
+            target_plan_version=version, requested_by=foreign_holder, idempotency_key="foreign-transition")
+        ensure_transition_billing_obligation(transition=foreign_transition, actor=foreign_holder)
+        self.assertEqual(self.client.get(self.url, {"transition_focus": foreign_transition.pk}).status_code, 404)
+        self.assertEqual(self.client.get(self.url, {"transition_focus": "not-a-uuid"}).status_code, 404)
+        self.assertEqual(self.client.get(self.url, {"transition_focus": ""}).status_code, 404)
+        RolePermission.objects.filter(role=self.mandate.role).exclude(permission__code=PermissionCode.PLATFORM_SUBSCRIPTIONS_VIEW).delete()
+        support = self.client.get(self.url, {"transition_focus": target.pk})
+        self.assertEqual(support.status_code, 200)
+        self.assertEqual([row.pk for row in support.context["transitions"]], [target.pk])
+        self.assertFalse(support.context["can_manage"])
+        self.assertEqual([row.transition_id for row in support.context["billing_links"]], [target.pk])
+        self.client.force_login(self.holder)
+        self.assertEqual(self.client.get(self.url, {"transition_focus": target.pk}).status_code, 403)
